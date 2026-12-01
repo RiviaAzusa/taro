@@ -85,6 +85,7 @@ export type EditorCommand =
   | 'bulletList'
   | 'orderedList'
   | 'taskList'
+  | 'clearList'
   | 'blockquote'
   | 'codeBlock'
   | 'horizontalRule'
@@ -116,7 +117,7 @@ export interface TaroEditorBridge {
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot
   applyExternalReload(request: ExternalReloadRequest): ExternalReloadResult
   getMarkdown(): string
-  markSaved(markdown: string): void
+  markSaved(markdown: string, docVersion: number): boolean
   setAssetBaseUrl(baseUrl: string): void
   getState(): EditorStateSnapshot
   setMode(mode: EditorMode): EditorStateSnapshot

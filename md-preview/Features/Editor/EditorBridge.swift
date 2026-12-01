@@ -40,6 +40,29 @@ nonisolated struct EditorBridgeDocument {
     }
 }
 
+nonisolated enum EditorListStyle: String, CaseIterable {
+    case none = "clearList"
+    case bulletList, orderedList, taskList
+
+    var title: String {
+        switch self {
+        case .none: NSLocalizedString("None", comment: "List style")
+        case .bulletList: NSLocalizedString("Bulleted List", comment: "List style")
+        case .orderedList: NSLocalizedString("Numbered List", comment: "List style")
+        case .taskList: NSLocalizedString("Task List", comment: "List style")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .none: "paragraphsign"
+        case .bulletList: "list.bullet"
+        case .orderedList: "list.number"
+        case .taskList: "checklist"
+        }
+    }
+}
+
 nonisolated struct EditorFormattingState: Decodable {
     let heading: Int?
     let bold: Bool
@@ -52,6 +75,13 @@ nonisolated struct EditorFormattingState: Decodable {
     let blockquote: Bool
     let codeBlock: Bool
     let link: Bool
+
+    var listStyle: EditorListStyle {
+        if bulletList { return .bulletList }
+        if orderedList { return .orderedList }
+        if taskList { return .taskList }
+        return .none
+    }
 
     var commands: Set<String> {
         let states = ["bold": bold, "italic": italic, "strikethrough": strike, "code": inlineCode,

@@ -112,7 +112,6 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="aJh-i4-bef"/>
-                            <menuItem isSeparatorItem="YES" id="Ex3-pd-F03"/>
                         </items>
                     </menu>
                 </menuItem>

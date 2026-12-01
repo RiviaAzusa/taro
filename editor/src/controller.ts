@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { liftListItem } from '@tiptap/pm/schema-list'
+import { AllSelection, EditorState, TextSelection, type Selection } from '@tiptap/pm/state'
 import type {
   BookmarkAction,
   CommandPayload,
@@ -64,6 +65,18 @@ function headingID(text: string, identifiers: Map<string, number>): string {
   const occurrence = (identifiers.get(base) ?? 0) + 1
   identifiers.set(base, occurrence)
   return occurrence === 1 ? base : `${base}-${occurrence}`
+}
+
+function selectedListRange({ $from, $to }: Selection) {
+  return $from.blockRange($to, node => node.type.isInGroup('list'))
+}
+
+function selectedListName(selection: Selection): string | undefined {
+  if (selection instanceof AllSelection) {
+    const doc = selection.$from.doc
+    if (doc.childCount === 1 && doc.firstChild?.type.isInGroup('list')) return doc.firstChild.type.name
+  }
+  return selectedListRange(selection)?.parent.type.name
 }
 
 export class TaroEditorController implements TaroEditorBridge {
@@ -320,11 +333,13 @@ export class TaroEditorController implements TaroEditorBridge {
     return serializeMarkdownEnvelope(this.envelope, this.currentEditor.getMarkdown())
   }
 
-  markSaved(markdown: string): void {
+  markSaved(markdown: string, docVersion: number): boolean {
+    if (docVersion !== this.docVersion) return false
     const latest = this.getMarkdown()
     this.savedMarkdown = markdown
     this.savedModelSnapshot = this.mode !== 'source' && latest === markdown ? this.modelSnapshot() : null
     this.publishContentChange()
+    return true
   }
 
   getState(): EditorStateSnapshot {
@@ -345,6 +360,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private formattingState(): FormattingState {
     if (this.mode === 'source') return { ...emptyFormattingState }
     const editor = this.currentEditor
+    const list = selectedListName(editor.state.selection)
     let heading: number | null = null
     for (let level = 1; level <= 6; level += 1) {
       if (editor.isActive('heading', { level })) heading = level
@@ -355,9 +371,9 @@ export class TaroEditorController implements TaroEditorBridge {
       strike: editor.isActive('strike'),
       inlineCode: editor.isActive('code'),
       heading,
-      bulletList: editor.isActive('bulletList'),
-      orderedList: editor.isActive('orderedList'),
-      taskList: editor.isActive('taskList'),
+      bulletList: list === 'bulletList',
+      orderedList: list === 'orderedList',
+      taskList: list === 'taskList',
       blockquote: editor.isActive('blockquote'),
       codeBlock: editor.isActive('codeBlock'),
       link: editor.isActive('link'),
@@ -622,6 +638,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const editor = this.currentEditor
     if (command === 'undo') return editor.commands.undo()
     if (command === 'redo') return editor.commands.redo()
+    if (command === 'clearList') return this.clearList()
     const chain = editor.chain().focus()
     switch (command) {
       case 'bold': return chain.toggleBold().run()
@@ -649,6 +666,32 @@ export class TaroEditorController implements TaroEditorBridge {
       }).run()
       default: return false
     }
+  }
+
+  private clearList(): boolean {
+    const editor = this.currentEditor
+    if (!selectedListName(editor.state.selection)) return false
+    return editor.chain().focus().command(({ tr }) => {
+      if (tr.selection instanceof AllSelection) {
+        tr.setSelection(TextSelection.between(tr.doc.resolve(1), tr.doc.resolve(tr.doc.content.size - 1)))
+      }
+      let range = selectedListRange(tr.selection)
+      let changed = false
+      while (range) {
+        const itemType = range.parent.firstChild?.type
+        if (!itemType) break
+        // Each lift maps positions from its own starting document. Replay its
+        // steps in the shared transaction so clearing is a single undo action.
+        const state = EditorState.create({ doc: tr.doc, selection: tr.selection })
+        if (!liftListItem(itemType)(state, lift => lift.steps.forEach(step => tr.step(step)))) break
+        changed = true
+        const next = selectedListRange(tr.selection)
+        if (!next || next.depth >= range.depth) break
+        range = next
+      }
+      if (changed) tr.scrollIntoView()
+      return changed
+    }).run()
   }
 
   captureSelectionBookmark(): SelectionBookmark {

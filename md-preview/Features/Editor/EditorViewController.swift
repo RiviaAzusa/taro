@@ -142,7 +142,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         headings = []
         scrollPosition = 0
         webView?.isHidden = true
-        assetScheme.setBaseURL(nil)
+        setAssetBase(nil)
         onModeChange?()
     }
 
@@ -210,8 +210,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
-    func markSaved(_ markdown: String, completion: @escaping () -> Void) {
-        call("window.__taroEditor.markSaved(markdown)", ["markdown": markdown]) { _ in completion() }
+    func markSaved(_ markdown: String, docVersion version: Int, completion: @escaping (Bool) -> Void) {
+        guard hasLoadedDocument, docVersion == version else { completion(false); return }
+        call("return window.__taroEditor.markSaved(markdown, docVersion)", ["markdown": markdown, "docVersion": version]) { [weak self] result in
+            completion(self?.docVersion == version && result as? Bool == true)
+        }
     }
 
     func reloadDocument(markdown: String, fileURL: URL, completion: @escaping (Bool) -> Void) {

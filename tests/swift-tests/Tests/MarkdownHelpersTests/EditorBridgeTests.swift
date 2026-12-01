@@ -30,6 +30,21 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertNil(EditorBridgeEvent.decode(["type": "modeChanged", "payload": ["mode": "preview"]], as: EditorBridgeEvent.self))
     }
 
+    func testListPopoverRowsMatchFormattingStateAndBridgeCommands() throws {
+        let commands = ["clearList", "bulletList", "orderedList", "taskList"]
+        XCTAssertEqual(EditorListStyle.allCases.map(\.rawValue), commands)
+        for command in commands {
+            let input: [String: Any] = [
+                "bold": false, "italic": false, "strike": false, "inlineCode": false,
+                "bulletList": command == "bulletList", "orderedList": command == "orderedList",
+                "taskList": command == "taskList", "blockquote": false, "codeBlock": false, "link": false,
+            ]
+            let event = try decode(["type": "selectionChanged", "payload": ["docVersion": 22, "formattingState": input]])
+            let state = try XCTUnwrap(event.payload.formattingState)
+            XCTAssertEqual(state.listStyle.rawValue, command)
+        }
+    }
+
     func testOutlineRoundsTripIntoNativeTreeInDocumentOrder() throws {
         let headings: [[String: Any]] = [
             ["id": "heading-child", "level": 2, "text": "Child", "index": 1],

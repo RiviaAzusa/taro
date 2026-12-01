@@ -129,6 +129,7 @@ extension DocumentWindowController {
         }
         isEditorCommitInFlight = true
         let version = editor.docVersion
+        let revision = editorChangeRevision
         editor.fetchMarkdown { [weak self, weak editor] body in
             guard let self, let editor else { return }
             guard let body, version == editor.docVersion else {
@@ -137,6 +138,7 @@ extension DocumentWindowController {
             }
             let baseline = self.currentMarkdown
             if let baseline, body.utf8.elementsEqual(baseline.utf8), self.currentFileURL != nil {
+                if self.editorChangeRevision == revision { self.hasUnsavedEditorChanges = false }
                 if case .modified(let external) = self.diskFileState(for: self.currentFileURL, expectedMarkdown: baseline) {
                     self.reloadCleanDocument(external) { self.finishEditorCommit(success: $0) }
                 } else {
@@ -145,13 +147,17 @@ extension DocumentWindowController {
                 return
             }
             let didSave: (EditedMarkdownSaveResult) -> Void = { [weak self, weak editor] result in
-                guard let self, let editor else { return }
+                guard let self else { return }
+                guard let editor, editor.docVersion == version else {
+                    self.finishEditorCommit(success: false)
+                    return
+                }
                 switch result {
                 case .saved:
                     self.updateDiskBaseline(body)
-                    editor.markSaved(body) { [weak self] in
-                        self?.scheduleInspectorRefresh()
-                        self?.finishEditorCommit(success: true)
+                    editor.markSaved(body, docVersion: version) { [weak self] applied in
+                        if applied { self?.scheduleInspectorRefresh() }
+                        self?.finishEditorCommit(success: applied)
                     }
                 case .reloaded(let markdown):
                     self.adoptExternalMarkdown(markdown)

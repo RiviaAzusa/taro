@@ -520,22 +520,19 @@ extension DocumentWindowController {
     @available(macOS 26.0, *)
     private func showListPopover(_ sender: NSButton) {
         formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
+        guard sender.window != nil, let editor = mainSplit?.editorViewController else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover
-        let style = ["bulletList", "orderedList", "taskList"].first { editor.formatting?.commands.contains($0) == true } ?? ""
-        do {
-            guard sender.window != nil else { return }
-            let host = NSHostingController(rootView: ListFormatPopover(selectedStyle: style) { [weak self, weak editor] style in
-                self?.formattingPopover?.close()
-                self?.formattingPopover = nil
-                editor?.exec(style)
-            })
-            host.sizingOptions = .preferredContentSize
-            popover.contentViewController = host
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
-        }
+        let selectedStyle = editor.formatting?.listStyle ?? .none
+        let host = NSHostingController(rootView: ListFormatPopover(selectedStyle: selectedStyle) { [weak self, weak editor] style in
+            self?.formattingPopover?.close()
+            self?.formattingPopover = nil
+            if style != selectedStyle { editor?.exec(style.rawValue) }
+        })
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
 
     @available(macOS 26.0, *)
@@ -664,26 +661,19 @@ extension DocumentWindowController {
 }
 
 private struct ListFormatPopover: View {
-    let selectedStyle: String
-    let select: (String) -> Void
-    @State private var hoveredStyle: String?
-
-    private let rows: [(id: String, title: String, symbol: String)] = [
-        ("none", NSLocalizedString("None", comment: "List style"), "paragraphsign"),
-        ("bullet", NSLocalizedString("Bulleted List", comment: "List style"), "list.bullet"),
-        ("ordered", NSLocalizedString("Numbered List", comment: "List style"), "list.number"),
-        ("task", NSLocalizedString("Task List", comment: "List style"), "checklist"),
-    ]
+    let selectedStyle: EditorListStyle
+    let select: (EditorListStyle) -> Void
+    @State private var hoveredStyle: EditorListStyle?
 
     var body: some View {
         VStack(spacing: 2) {
             Text("List").font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 4)
-            ForEach(rows, id: \.id) { row in
-                Button { select(row.id) } label: {
+            ForEach(EditorListStyle.allCases, id: \.self) { row in
+                Button { select(row) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .medium))
-                            .opacity(selectedStyle == row.id ? 1 : 0)
+                            .opacity(selectedStyle == row ? 1 : 0)
                             .frame(width: 14)
                         Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: 16)
                         Text(row.title)
@@ -694,12 +684,12 @@ private struct ListFormatPopover: View {
                     .padding(.horizontal, 8)
                     .frame(height: 26)
                     .contentShape(Rectangle())
-                    .background(hoveredStyle == row.id ? Color.primary.opacity(0.08) : .clear,
+                    .background(hoveredStyle == row ? Color.primary.opacity(0.08) : .clear,
                                 in: RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(selectedStyle == row.id ? Text("Selected") : Text(""))
-                .onHover { hoveredStyle = $0 ? row.id : nil }
+                .accessibilityValue(selectedStyle == row ? Text("Selected") : Text(""))
+                .onHover { hoveredStyle = $0 ? row : nil }
             }
         }
         .padding(8)
