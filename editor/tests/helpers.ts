@@ -1,0 +1,43 @@
+import { onTestFinished } from 'vitest'
+import type { EditorMode, NativeEvent } from '../src/bridge/protocol.ts'
+import { TaroEditorController } from '../src/controller.ts'
+
+export function controllerFixture(
+  markdown: string,
+  options: { baseUrl?: string; mode?: EditorMode; docVersion?: number } = {},
+) {
+  const editor = document.createElement('div')
+  const source = document.createElement('textarea')
+  const frontmatter = document.createElement('section')
+  document.body.append(frontmatter, editor, source)
+  const events: NativeEvent[] = []
+  const controller = new TaroEditorController(
+    { editor, source, frontmatter },
+    event => events.push(event),
+  )
+  controller.loadDocument({
+    markdown,
+    baseUrl: options.baseUrl,
+    mode: options.mode ?? 'wysiwyg',
+    docVersion: options.docVersion ?? 1,
+  })
+  onTestFinished(() => {
+    controller.destroy()
+    frontmatter.remove()
+    editor.remove()
+    source.remove()
+  })
+  return { controller, editor, source, frontmatter, events }
+}
+
+export function appendToFirstTextblock(controller: TaroEditorController, text: string): void {
+  let inserted = false
+  controller.editor.state.doc.descendants((node, position) => {
+    if (inserted || !node.isTextblock) return
+    controller.editor.view.dispatch(
+      controller.editor.state.tr.insertText(text, position + node.nodeSize - 1),
+    )
+    inserted = true
+  })
+  if (!inserted) throw new Error('Document has no editable textblock')
+}
