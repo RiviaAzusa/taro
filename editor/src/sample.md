@@ -34,7 +34,6 @@ published: false
             fmt.Println("配置已加载")
         }
         ```
-
 2. 汇总结果，保留原始文件风格。
 
 ### 语法高亮
@@ -50,11 +49,13 @@ export const isClean = (state: DocumentState) => !state.dirty;
 
 ## 表格与任务
 
-| 模块 | 能力 | 状态 |
-| :--- | :--- | :---: |
-| Markdown | 列表、围栏、表格往返 | 完成 |
-| Frontmatter | 原始切片与元数据 | 完成 |
-| Bridge | 三态、查找、外部重载 | 验证中 |
+
+| 模块          | 能力         | 状态  |
+| :----------- | :---------- | :---: |
+| Markdown    | 列表、围栏、表格往返 | 完成  |
+| Frontmatter | 原始切片与元数据   | 完成  |
+| Bridge      | 三态、查找、外部重载 | 验证中 |
+
 
 - [x] 零编辑返回磁盘原文
 - [x] Undo 回到 clean baseline

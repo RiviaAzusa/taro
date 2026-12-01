@@ -85,6 +85,32 @@ describe('TipTap Markdown 原型兼容性', () => {
     expect(output).toMatch(/^````markdown/)
   })
 
+  it('软换行与两种硬换行逐字往返，不累积尾随空格', () => {
+    const markdown = 'soft\nline\n\nhard  \nline\n\nhard\\\nline'
+    const first = createEditor(markdown)
+    const second = createEditor(first.getMarkdown())
+    const third = createEditor(second.getMarkdown())
+    try {
+      expect(first.getMarkdown()).toBe(markdown)
+      expect(second.getMarkdown()).toBe(markdown)
+      expect(third.getMarkdown()).toBe(markdown)
+      expect(second.getJSON()).toEqual(first.getJSON())
+    } finally {
+      first.destroy()
+      second.destroy()
+      third.destroy()
+    }
+  })
+
+  it('松散列表和多级嵌套列表保留围栏代码前的空行', () => {
+    const markdown = '- item\n\n  ```python\n  print(1)\n  ```'
+    const { output } = roundTrip(markdown)
+    expect(output).toBe(markdown)
+    const nested = '1. top\n   - item\n\n     ```python\n     print(1)\n     ```'
+    const { output: nestedOutput } = roundTrip(nested)
+    expect(nestedOutput).toBe(nested)
+  })
+
   it('空文件可导入与导出', () => {
     const { doc, output } = roundTrip('')
     expect(doc.firstChild?.type.name).toBe('paragraph')

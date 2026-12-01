@@ -21,6 +21,7 @@ import type {
 import { postToNative } from './bridge/protocol.ts'
 import { createEditor, validateRoundtrip } from './editor.ts'
 import { clearFind, moveFind, setFind } from './find.ts'
+import { markdownImageDestination } from './raw-nodes.ts'
 import {
   hasUnsafeSourceEdges,
   parseMarkdownEnvelope,
@@ -48,10 +49,6 @@ const emptyFormattingState: FormattingState = {
   link: false,
 }
 
-function normalizedSourceText(markdown: string): string {
-  return markdown.replace(/\r\n?/g, '\n')
-}
-
 function headingSlug(text: string): string {
   const slug = text
     .normalize('NFKC')
@@ -74,7 +71,6 @@ export class TaroEditorController implements TaroEditorBridge {
   private roundtripSafe = true
   private baseUrl = ''
   private sourceEntryMarkdown = ''
-  private sourceEntryDirty = false
   private lastOutlineJSON = ''
   private readonly abortController = new AbortController()
 
@@ -127,11 +123,8 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.source.addEventListener('input', () => {
       if (this.mode !== 'source') return
       this.envelope = this.sourceEnvelope()
-      const source = this.elements.source.value
-      const nextDirty = source === normalizedSourceText(this.diskEnvelope.rawDiskMarkdown)
-        ? false
-        : this.sourceEntryDirty || source !== this.sourceEntryMarkdown
-      this.setDirty(nextDirty)
+      const output = serializeMarkdownEnvelope(this.envelope, this.envelope.body)
+      this.setDirty(output !== this.diskEnvelope.rawDiskMarkdown)
       this.renderFrontmatter()
     }, { signal })
     for (const eventName of ['select', 'keyup', 'click']) {
@@ -142,17 +135,31 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private recreateEditor(body: string, editable: boolean): void {
-    this.currentEditor.destroy()
-    this.elements.editor.replaceChildren()
-    this.currentEditor = createEditor(body, this.elements.editor, {
+    let ready = false
+    const next = createEditor(body, null, {
       editable,
       onUpdate: () => {
+        if (!ready) return
         this.setDirty(!this.isModelClean())
         this.publishSelection()
         this.publishOutline()
       },
-      onSelectionUpdate: () => this.publishSelection(),
+      onSelectionUpdate: () => {
+        if (ready) this.publishSelection()
+      },
     })
+    const staging = document.createElement('div')
+    try {
+      next.mount(staging)
+    } catch (error) {
+      next.destroy()
+      throw error
+    }
+    const previous = this.currentEditor
+    this.currentEditor = next
+    previous.destroy()
+    this.elements.editor.replaceChildren(...Array.from(staging.childNodes))
+    ready = true
   }
 
   private isModelClean(): boolean {
@@ -185,6 +192,11 @@ export class TaroEditorController implements TaroEditorBridge {
     envelope.lineEnding = this.diskEnvelope.lineEnding
     envelope.trailingNewline = this.diskEnvelope.trailingNewline
     envelope.bom = this.diskEnvelope.bom
+    if (envelope.lineEnding === '\r\n') {
+      envelope.frontmatterSeparator = envelope.frontmatterSeparator
+        .replace(/\r\n?/g, '\n')
+        .replace(/\n/g, '\r\n')
+    }
     if (envelope.frontmatter && envelope.lineEnding === '\r\n') {
       const raw = envelope.frontmatter.raw.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n')
       envelope.frontmatter = { ...envelope.frontmatter, raw }
@@ -199,15 +211,34 @@ export class TaroEditorController implements TaroEditorBridge {
     this.envelope = this.diskEnvelope
     this.mode = request.mode ?? 'wysiwyg'
     this.composing = false
-    this.recreateEditor(this.envelope.body, this.mode === 'wysiwyg')
+    try {
+      this.recreateEditor(this.envelope.body, this.mode === 'wysiwyg')
+    } catch (error) {
+      this.mode = 'source'
+      this.recreateEditor('', false)
+      this.cleanModelSnapshot = JSON.stringify(this.currentEditor.getJSON())
+      this.roundtripSafe = false
+      this.elements.source.value = request.markdown
+      this.sourceEntryMarkdown = this.elements.source.value
+      this.lastOutlineJSON = ''
+      this.setDirty(false)
+      this.applyModeVisibility()
+      this.publishOutline()
+      this.publishSelection()
+      this.sendEvent({
+        type: 'modeChanged',
+        payload: { docVersion: this.docVersion, mode: 'source' },
+      })
+      this.notifyContentError(error)
+      return this.getState()
+    }
     this.cleanModelSnapshot = JSON.stringify(this.currentEditor.getJSON())
-    this.dirty = false
+    this.setDirty(false)
     this.roundtripSafe = !this.envelope.hasUnclosedFrontmatter
       && !hasUnsafeSourceEdges(this.envelope.body)
       && validateRoundtrip(this.currentEditor)
     this.elements.source.value = request.markdown
     this.sourceEntryMarkdown = this.elements.source.value
-    this.sourceEntryDirty = false
     this.lastOutlineJSON = ''
     this.renderFrontmatter()
     this.applyModeVisibility()
@@ -216,11 +247,23 @@ export class TaroEditorController implements TaroEditorBridge {
     return this.getState()
   }
 
+  private notifyContentError(error: unknown): void {
+    this.sendEvent({
+      type: 'contentError',
+      payload: {
+        docVersion: this.docVersion,
+        mode: 'source',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    })
+  }
+
   applyExternalReload(request: ExternalReloadRequest): ExternalReloadResult {
     if (this.composing) return { applied: false, reason: 'composing' }
     if (request.expectedDocVersion !== this.docVersion) {
       return { applied: false, reason: 'version-mismatch' }
     }
+    if (this.dirty && !request.force) return { applied: false, reason: 'dirty' }
     this.loadDocument({
       markdown: request.markdown,
       baseUrl: request.baseUrl,
@@ -312,15 +355,35 @@ export class TaroEditorController implements TaroEditorBridge {
     container.hidden = !frontmatter || this.mode === 'source'
     if (!frontmatter) return
 
-    const details = document.createElement('details')
-    details.className = 'frontmatter-details'
-    const summary = document.createElement('summary')
-    const title = frontmatter.data?.title
-    summary.textContent = `${frontmatter.format.toUpperCase()} Frontmatter${typeof title === 'string' ? ` · ${title}` : ''}`
-    const source = document.createElement('pre')
-    source.textContent = frontmatter.raw
-    details.append(summary, source)
-    container.append(details)
+    const table = document.createElement('table')
+    const body = document.createElement('tbody')
+    const entries = Object.entries(frontmatter.data ?? {})
+    if (frontmatter.error) entries.push(['解析错误', frontmatter.error])
+    if (!entries.length) entries.push([frontmatter.format.toUpperCase(), null])
+
+    for (const [key, value] of entries) {
+      const row = document.createElement('tr')
+      const heading = document.createElement('th')
+      const cell = document.createElement('td')
+      heading.scope = 'row'
+      heading.textContent = key
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          const pill = document.createElement('span')
+          pill.className = 'md-fm-pill'
+          pill.textContent = typeof item === 'string' ? item : JSON.stringify(item)
+          cell.append(pill)
+        }
+      } else if (value === null || value === undefined) {
+        cell.className = 'md-fm-empty'
+      } else {
+        cell.textContent = typeof value === 'object' ? JSON.stringify(value) : String(value)
+      }
+      row.append(heading, cell)
+      body.append(row)
+    }
+    table.append(body)
+    container.append(table)
   }
 
   private applyModeVisibility(): void {
@@ -341,14 +404,25 @@ export class TaroEditorController implements TaroEditorBridge {
       clearFind(this.currentEditor)
       this.elements.source.value = this.getMarkdown()
       this.sourceEntryMarkdown = this.elements.source.value
-      this.sourceEntryDirty = this.dirty
       this.mode = 'source'
       this.applyModeVisibility()
       this.elements.source.focus()
     } else if (previousMode === 'source') {
       if (this.elements.source.value !== this.sourceEntryMarkdown) {
         const nextEnvelope = this.sourceEnvelope()
-        this.recreateEditor(nextEnvelope.body, mode === 'wysiwyg')
+        try {
+          this.recreateEditor(nextEnvelope.body, mode === 'wysiwyg')
+        } catch (error) {
+          this.envelope = nextEnvelope
+          this.roundtripSafe = false
+          this.setDirty(
+            serializeMarkdownEnvelope(nextEnvelope, nextEnvelope.body)
+              !== this.diskEnvelope.rawDiskMarkdown,
+          )
+          this.notifyContentError(error)
+          this.publishSelection()
+          return this.getState()
+        }
         this.envelope = nextEnvelope
         this.roundtripSafe = !nextEnvelope.hasUnclosedFrontmatter
           && !hasUnsafeSourceEdges(nextEnvelope.body)
@@ -370,7 +444,8 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   setTheme(theme: EditorTheme): void {
-    document.documentElement.dataset.theme = theme
+    document.documentElement.dataset.mdpColorScheme = theme
+    delete document.documentElement.dataset.theme
     document.documentElement.style.colorScheme = theme
   }
 
@@ -492,7 +567,7 @@ export class TaroEditorController implements TaroEditorBridge {
       if (action.type === 'insertLink') replacement = `[${action.text ?? (selected || action.href)}](${action.href})`
       if (action.type === 'insertImage') {
         const title = action.title ? ` "${action.title.replace(/(["\\])/g, '\\$1')}"` : ''
-        replacement = `![${action.alt ?? ''}](${action.src}${title})`
+        replacement = `![${action.alt ?? ''}](${markdownImageDestination(action.src)}${title})`
       }
       source.setRangeText(replacement, bookmark.from, bookmark.to, 'select')
       source.dispatchEvent(new Event('input', { bubbles: true }))

@@ -1,39 +1,20 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
     <base id="taro-asset-base">
     <title>Taro Editor</title>
+    <script type="module" src="/src/main.ts"></script>
+    <style id="mdp-theme-overrides"></style>
+    <style id="mdp-reader-layout"></style>
   </head>
   <body>
-    <div id="app">
-      <header class="chrome" aria-label="编辑器工具栏">
-        <div class="document-identity">
-          <span class="document-mark" aria-hidden="true">T</span>
-          <div>
-            <strong id="document-title">Taro Editor</strong>
-            <span id="document-status">Markdown</span>
-          </div>
-        </div>
-        <nav class="mode-switch" aria-label="编辑模式">
-          <button type="button" data-mode="wysiwyg" aria-pressed="true">写作</button>
-          <button type="button" data-mode="readonly" aria-pressed="false">阅读</button>
-          <button type="button" data-mode="source" aria-pressed="false">源码</button>
-        </nav>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换明暗主题">◐</button>
-      </header>
-      <main class="workspace">
-        <section id="frontmatter" class="frontmatter" hidden></section>
-        <div id="editor" class="editor-mount" aria-label="Markdown 编辑区"></div>
-        <textarea id="source" class="source-editor" aria-label="Markdown 源码" spellcheck="false" wrap="soft" hidden></textarea>
-      </main>
-      <footer class="statusbar">
-        <span id="mode-label">所见即所得</span>
-        <span id="dirty-label">已载入</span>
-      </footer>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+    <main id="app" class="workspace">
+      <section id="frontmatter" class="md-frontmatter" hidden></section>
+      <div id="editor" class="editor-mount" aria-label="Markdown 编辑区"></div>
+      <textarea id="source" class="source-editor" aria-label="Markdown 源码" spellcheck="false" wrap="soft" hidden></textarea>
+    </main>
   </body>
 </html>

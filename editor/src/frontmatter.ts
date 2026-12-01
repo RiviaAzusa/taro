@@ -7,6 +7,7 @@ export interface MarkdownEnvelope {
   bom: string
   body: string
   frontmatter: FrontmatterState | null
+  frontmatterSeparator: string
   lineEnding: '\n' | '\r\n'
   trailingNewline: boolean
   hasUnclosedFrontmatter: boolean
@@ -35,9 +36,9 @@ function readLineEnd(source: string, start: number): number {
 
 export function parseFrontmatter(
   source: string,
-): { frontmatter: FrontmatterState | null; body: string; unclosed: boolean } {
+): { frontmatter: FrontmatterState | null; separator: string; body: string; unclosed: boolean } {
   const opening = /^(---|\+\+\+)(\r\n|\n|\r)/.exec(source)
-  if (!opening) return { frontmatter: null, body: source, unclosed: false }
+  if (!opening) return { frontmatter: null, separator: '', body: source, unclosed: false }
 
   const delimiter = opening[1]!
   const openingLength = opening[0].length
@@ -65,9 +66,12 @@ export function parseFrontmatter(
       } catch (cause) {
         error = cause instanceof Error ? cause.message : String(cause)
       }
+      const remainder = source.slice(nextLineStart)
+      const separator = /^(?:[ \t]*(?:\r\n|\n|\r))+/.exec(remainder)?.[0] ?? ''
       return {
         frontmatter: { format, raw, data, ...(error ? { error } : {}) },
-        body: source.slice(nextLineStart),
+        separator,
+        body: remainder.slice(separator.length),
         unclosed: false,
       }
     }
@@ -76,18 +80,19 @@ export function parseFrontmatter(
     lineStart = nextLineStart
   }
 
-  return { frontmatter: null, body: source, unclosed: true }
+  return { frontmatter: null, separator: '', body: source, unclosed: true }
 }
 
 export function parseMarkdownEnvelope(markdown: string): MarkdownEnvelope {
   const bom = markdown.startsWith('\uFEFF') ? '\uFEFF' : ''
   const withoutBom = bom ? markdown.slice(1) : markdown
-  const { frontmatter, body, unclosed } = parseFrontmatter(withoutBom)
+  const { frontmatter, separator, body, unclosed } = parseFrontmatter(withoutBom)
   return {
     rawDiskMarkdown: markdown,
     bom,
     body: body.replace(/\r\n?/g, '\n'),
     frontmatter,
+    frontmatterSeparator: separator,
     lineEnding: /\r\n/.test(markdown) ? '\r\n' : '\n',
     trailingNewline: /(?:\r\n|\r|\n)$/.test(markdown),
     hasUnclosedFrontmatter: unclosed,
@@ -99,26 +104,64 @@ export function serializeMarkdownEnvelope(
   bodyMarkdown: string,
 ): string {
   let body = bodyMarkdown.replace(/\r\n?/g, '\n')
-  if (!body) return `${envelope.bom}${envelope.frontmatter?.raw ?? ''}`
+  const frontmatter = envelope.frontmatter
+  const rawFrontmatter = frontmatter?.raw ?? ''
+  let separator = envelope.frontmatterSeparator
+  if (body && frontmatter && !/(?:\r\n|\r|\n)$/.test(rawFrontmatter) && !separator) {
+    separator = envelope.lineEnding
+  }
+  const prefix = `${envelope.bom}${rawFrontmatter}${separator}`
+  if (!body) return prefix
   if (envelope.trailingNewline) {
     if (!body.endsWith('\n')) body += '\n'
   } else {
     body = body.replace(/\n$/, '')
   }
   if (envelope.lineEnding === '\r\n') body = body.replace(/\n/g, '\r\n')
-  return `${envelope.bom}${envelope.frontmatter?.raw ?? ''}${body}`
+  return `${prefix}${body}`
+}
+
+function stripContainerPrefixes(line: string): string {
+  let rest = line
+  for (let depth = 0; depth < 12; depth += 1) {
+    const quote = /^[ \t]*>[ \t]?/.exec(rest)
+    if (quote) {
+      rest = rest.slice(quote[0].length)
+      continue
+    }
+    const list = /^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/.exec(rest)
+    if (list) {
+      rest = rest.slice(list[0].length)
+      continue
+    }
+    break
+  }
+  return rest
 }
 
 function outsideFencedCode(source: string): string {
-  let fence = ''
+  let marker = ''
+  let fenceLength = 0
   return source
     .split(/\r\n|\r|\n/)
     .filter(line => {
-      const opening = /^[ \t]*(`{3,}|~{3,})/.exec(line)
-      if (!opening) return !fence
-      const marker = opening[1]!.charAt(0)
-      if (fence && marker === fence) fence = ''
-      else if (!fence) fence = marker
+      const candidate = stripContainerPrefixes(line)
+      const fence = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(candidate)
+      if (marker) {
+        if (
+          fence
+          && fence[1]!.charAt(0) === marker
+          && fence[1]!.length >= fenceLength
+          && !fence[2]!.trim()
+        ) {
+          marker = ''
+          fenceLength = 0
+        }
+        return false
+      }
+      if (!fence) return true
+      marker = fence[1]!.charAt(0)
+      fenceLength = fence[1]!.length
       return false
     })
     .join('\n')
@@ -127,12 +170,11 @@ function outsideFencedCode(source: string): string {
 export function hasUnsafeSourceEdges(source: string): boolean {
   const outsideCode = outsideFencedCode(source)
   const blockMathDelimiters = (outsideCode.match(/\$\$/g) ?? []).length
-  const squareMathDelimiters = (
-    outsideCode.match(/\\\[[\s\S]*?\\\]/g) ?? []
-  ).length
+  const squareMathOpen = (outsideCode.match(/\\\[/g) ?? []).length
+  const squareMathClose = (outsideCode.match(/\\\]/g) ?? []).length
   const comments = (outsideCode.match(/<!--/g) ?? []).length
   const commentEnds = (outsideCode.match(/-->/g) ?? []).length
   return blockMathDelimiters % 2 !== 0
-    || squareMathDelimiters % 2 !== 0
+    || squareMathOpen !== squareMathClose
     || comments !== commentEnds
 }

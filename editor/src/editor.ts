@@ -1,4 +1,4 @@
-import { Editor } from '@tiptap/core'
+import { Editor, mergeAttributes } from '@tiptap/core'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
@@ -34,11 +34,15 @@ export const CommonMarkOrderedList = OrderedList.extend({
 // opening fence onto the marker line so Markdown readers retain the list item.
 export const MarkdownListItem = ListItem.extend({
   renderMarkdown(node, helpers, context) {
-    const output = this.parent?.(node, helpers, context) ?? ''
-    if (node.content?.[0]?.content?.length || node.content?.[1]?.type !== 'codeBlock') {
-      return output
+    let output = this.parent?.(node, helpers, context) ?? ''
+    const hasLeadingText = Boolean(node.content?.[0]?.content?.length)
+    const hasCodeBlock = node.content?.[1]?.type === 'codeBlock'
+    if (hasLeadingText && hasCodeBlock) {
+      output = output.replace(/\n(?=[ \t]+`{3,})/, '\n\n')
+    } else if (!hasLeadingText && hasCodeBlock) {
+      output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,})/, '$1 ')
     }
-    return output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,})/, '$1 ')
+    return output.split('\n').map(line => line.trim() ? line : '').join('\n')
   },
 })
 
@@ -52,6 +56,23 @@ export const MarkdownParagraph = Paragraph.extend({
 })
 
 export const FencedCodeBlock = CodeBlockLowlight.extend({
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      'pre',
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+        'data-code-language': node.attrs.language || null,
+      }),
+      [
+        'code',
+        {
+          class: node.attrs.language
+            ? this.options.languageClassPrefix + node.attrs.language
+            : null,
+        },
+        0,
+      ],
+    ]
+  },
   renderMarkdown(node) {
     const code = node.content?.map(child => child.text ?? '').join('') ?? ''
     const fenceLength = (code.match(/`{3,}/g) ?? []).reduce(
@@ -68,6 +89,7 @@ export interface CreateEditorOptions {
   onUpdate?: (editor: Editor) => void
   onSelectionUpdate?: (editor: Editor) => void
   onTransaction?: (editor: Editor) => void
+  onContentError?: (error: Error) => void
 }
 
 export function createEditor(
@@ -75,6 +97,9 @@ export function createEditor(
   element: HTMLElement | null = null,
   options: CreateEditorOptions = {},
 ) {
+  if (/\[\[[^\]\n]+\]\([^)\n]+\)\]\([^)\n]+\)/.test(markdown)) {
+    throw new Error('Nested link markup requires source mode')
+  }
   const content = markdown.trim() ? markdown : { type: 'doc', content: [{ type: 'paragraph' }] }
   return new Editor({
     element,
@@ -85,6 +110,7 @@ export function createEditor(
     extensions: [
       StarterKit.configure({
         codeBlock: false,
+        hardBreak: false,
         paragraph: false,
         orderedList: false,
         listItem: false,
@@ -112,6 +138,7 @@ export function createEditor(
     onUpdate: ({ editor }) => options.onUpdate?.(editor),
     onSelectionUpdate: ({ editor }) => options.onSelectionUpdate?.(editor),
     onTransaction: ({ editor }) => options.onTransaction?.(editor),
+    onContentError: ({ error }) => options.onContentError?.(error),
   })
 }
 

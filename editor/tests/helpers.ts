@@ -30,6 +30,17 @@ export function controllerFixture(
   return { controller, editor, source, frontmatter, events }
 }
 
+export function appendToLastTextblock(controller: TaroEditorController, text: string): void {
+  let last: { position: number; nodeSize: number } | undefined
+  controller.editor.state.doc.descendants((node, position) => {
+    if (node.isTextblock) last = { position, nodeSize: node.nodeSize }
+  })
+  if (!last) throw new Error('Document has no editable textblock')
+  controller.editor.view.dispatch(
+    controller.editor.state.tr.insertText(text, last.position + last.nodeSize - 1),
+  )
+}
+
 export function appendToFirstTextblock(controller: TaroEditorController, text: string): void {
   let inserted = false
   controller.editor.state.doc.descendants((node, position) => {

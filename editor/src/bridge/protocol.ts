@@ -45,11 +45,12 @@ export interface ExternalReloadRequest {
   baseUrl?: string
   docVersion: number
   expectedDocVersion: number
+  force?: boolean
 }
 
 export interface ExternalReloadResult {
   applied: boolean
-  reason?: 'composing' | 'version-mismatch'
+  reason?: 'composing' | 'version-mismatch' | 'dirty'
 }
 
 export interface HeadingItem {
@@ -147,6 +148,7 @@ export interface NativeEventPayloads {
   outlineChanged: Outline
   modeChanged: { docVersion: number; mode: EditorMode }
   linkClicked: { docVersion: number; href: string; resolvedHref: string }
+  contentError: { docVersion: number; mode: 'source'; message: string }
 }
 
 declare global {

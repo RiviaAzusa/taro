@@ -1,7 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createEditor } from '../src/editor.ts'
-import { parseMarkdownEnvelope, serializeMarkdownEnvelope } from '../src/frontmatter.ts'
-import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
+import {
+  hasUnsafeSourceEdges,
+  parseMarkdownEnvelope,
+  serializeMarkdownEnvelope,
+} from '../src/frontmatter.ts'
+import { appendToFirstTextblock, appendToLastTextblock, controllerFixture } from './helpers.ts'
+
+const sampleMarkdown = readFileSync(resolve(process.cwd(), 'src/sample.md'), 'utf8')
 
 describe('文档信封与双基线', () => {
   it('YAML 原始切片、BOM、注释、CRLF 与末尾换行在零编辑时逐字保留', () => {
@@ -57,6 +65,19 @@ describe('文档信封与双基线', () => {
       data: { title: 'TOML 文档', owner: { name: 'Azusa' } },
     })
     expect(controller.getMarkdown()).toBe(markdown)
+  })
+
+  it('编辑正文后完整还原 Frontmatter 与正文之间的分隔空行', () => {
+    const markdown = '---\ntitle: separator\n---\n\n\n# 正文'
+    const { controller } = controllerFixture(markdown)
+    appendToFirstTextblock(controller, '改')
+    expect(controller.getMarkdown()).toBe('---\ntitle: separator\n---\n\n\n# 正文改')
+  })
+
+  it('无末尾换行的纯 Frontmatter 在新增正文时自动补充分隔换行', () => {
+    const { controller } = controllerFixture('---\ntitle: x\n---')
+    appendToFirstTextblock(controller, '新正文')
+    expect(controller.getMarkdown()).toBe('---\ntitle: x\n---\n新正文')
   })
 
   it('未闭合 Frontmatter 给出显式非安全能力标记', () => {
@@ -122,6 +143,25 @@ describe('相对图片与特殊语法保源', () => {
     expect(controller.getMarkdown()).toBe(markdown)
   })
 
+  it('未加尖括号且含空格或括号的图片 URL 仍解析为图片并收敛', () => {
+    for (const [source, serialized] of [
+      ['![图](./assets/a b.png)', '![图](<./assets/a b.png>)'],
+      ['![图](./assets/a(b).png)', '![图](<./assets/a(b).png>)'],
+    ] as const) {
+      const first = createEditor(source)
+      const second = createEditor(first.getMarkdown())
+      try {
+        expect(first.getMarkdown()).toBe(serialized)
+        expect(second.getMarkdown()).toBe(serialized)
+        expect(second.getJSON()).toEqual(first.getJSON())
+        expect(first.getJSON().content?.[0]?.content?.[0]?.type).toBe('image')
+      } finally {
+        first.destroy()
+        second.destroy()
+      }
+    }
+  })
+
   it('TeX、math/mermaid 围栏、HTML 与脚注在编辑其他段落后不丢源码', () => {
     const constructs = [
       '$E = mc^2 + a_b$',
@@ -157,9 +197,40 @@ describe('相对图片与特殊语法保源', () => {
   })
 })
 
+describe('整篇样例保真', () => {
+  it('末尾修改一个字只改变最后一行，二次编辑立即收敛', () => {
+    const { controller } = controllerFixture(sampleMarkdown)
+    appendToLastTextblock(controller, '。')
+    const firstOutput = controller.getMarkdown()
+    const beforeLines = sampleMarkdown.split('\n')
+    const afterLines = firstOutput.split('\n')
+    expect(afterLines).toHaveLength(beforeLines.length)
+    const changedIndex = beforeLines.length - (beforeLines.at(-1) === '' ? 2 : 1)
+    afterLines.forEach((line, index) => {
+      expect(line).toBe(index === changedIndex ? `${beforeLines[index]}。` : beforeLines[index])
+    })
+
+    const { controller: reopened } = controllerFixture(firstOutput)
+    appendToLastTextblock(reopened, '！')
+    const secondLines = reopened.getMarkdown().split('\n')
+    secondLines.forEach((line, index) => {
+      expect(line).toBe(index === changedIndex ? `${afterLines[index]}！` : afterLines[index])
+    })
+    expect(reopened.getState().canRoundtripSafely).toBe(true)
+  })
+})
+
 describe('信封纯函数', () => {
   it('序列化空正文不会擅自添加末尾换行', () => {
     const envelope = parseMarkdownEnvelope('---\ntitle: empty\n---\n')
     expect(serializeMarkdownEnvelope(envelope, '')).toBe('---\ntitle: empty\n---\n')
+  })
+
+  it('列表和引用前缀围栏中的箭头与数学定界符不参与安全检查', () => {
+    expect(hasUnsafeSourceEdges('- ```mermaid\n  A --> B\n  ```')).toBe(false)
+    expect(hasUnsafeSourceEdges('> ```sql\n> SELECT 1;\n> ```')).toBe(false)
+    expect(hasUnsafeSourceEdges('> - ```text\n>   $$\n>   ```')).toBe(false)
+    expect(hasUnsafeSourceEdges('> ```text\n> ```\n\n$$')).toBe(true)
+    expect(hasUnsafeSourceEdges(parseMarkdownEnvelope(sampleMarkdown).body)).toBe(false)
   })
 })

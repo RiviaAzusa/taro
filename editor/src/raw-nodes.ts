@@ -1,4 +1,5 @@
-import { Extension, mergeAttributes, Node, type MarkdownToken } from '@tiptap/core'
+import { mergeAttributes, Node, type MarkdownToken } from '@tiptap/core'
+import { HardBreak } from '@tiptap/extension-hard-break'
 
 function withoutTrailingLineEndings(raw: string): string {
   return raw.replace(/(?:\r\n|\r|\n)+$/g, '')
@@ -9,10 +10,21 @@ function rawAttributes() {
 }
 
 function rawBlockHTML(name: string, raw: string) {
+  const language = name === 'mermaidOrMathFence'
+    ? 'mermaid / math'
+    : name === 'mathBlock'
+      ? 'math'
+      : name === 'htmlBlock'
+        ? 'html'
+        : null
   return [
     'pre',
-    mergeAttributes({ class: 'raw-source-block', 'data-raw-kind': name }),
-    raw,
+    mergeAttributes({
+      class: 'raw-source-block',
+      'data-raw-kind': name,
+      'data-code-language': language,
+    }),
+    ['code', {}, raw],
   ] as const
 }
 
@@ -195,6 +207,83 @@ export const FootnoteReference = rawInlineNode('footnoteReference', 'footnoteRef
   },
 })
 
+function parseImageDestination(source: string): { href: string; title: string | null } {
+  const input = source.trim()
+  if (input.startsWith('<')) {
+    const match = /^<([\s\S]*?)>([\s\S]*)$/.exec(input)
+    if (match) {
+      const rest = match[2]!.trim()
+      const title = /^(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))$/.exec(rest)
+      return {
+        href: match[1]!,
+        title: rest ? (title?.[1] ?? title?.[2] ?? title?.[3] ?? null) : null,
+      }
+    }
+  }
+  const title = /\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))\s*$/.exec(input)
+  if (!title) return { href: input, title: null }
+  return {
+    href: input.slice(0, title.index).trim(),
+    title: title[1] ?? title[2] ?? title[3] ?? null,
+  }
+}
+
+function tokenizeImage(src: string): MarkdownToken | undefined {
+  if (!src.startsWith('![')) return undefined
+  let altEnd = -1
+  for (let index = 2; index < src.length; index += 1) {
+    if (src[index] === '\\') {
+      index += 1
+    } else if (src[index] === ']') {
+      altEnd = index
+      break
+    }
+  }
+  if (altEnd < 0 || src[altEnd + 1] !== '(') return undefined
+
+  const destinationStart = altEnd + 2
+  let depth = 1
+  let quote = ''
+  let angle = false
+  for (let index = destinationStart; index < src.length; index += 1) {
+    const character = src[index]!
+    if (character === '\\') {
+      index += 1
+      continue
+    }
+    if (quote) {
+      if (character === quote) quote = ''
+      continue
+    }
+    if ((character === '"' || character === "'") && /\s/.test(src[index - 1] ?? '')) {
+      quote = character
+      continue
+    }
+    if (character === '<') angle = true
+    if (character === '>') angle = false
+    if (angle) continue
+    if (character === '(') depth += 1
+    if (character === ')') {
+      depth -= 1
+      if (depth === 0) {
+        const destination = parseImageDestination(src.slice(destinationStart, index))
+        return {
+          type: 'image',
+          raw: src.slice(0, index + 1),
+          text: src.slice(2, altEnd),
+          href: destination.href,
+          title: destination.title,
+        }
+      }
+    }
+  }
+  return undefined
+}
+
+export function markdownImageDestination(source: string): string {
+  return /[\s()]/.test(source) ? `<${source.replace(/([<>])/g, '\\$1')}>` : source
+}
+
 export const MarkdownImage = Node.create({
   name: 'image',
   inline: true,
@@ -202,6 +291,12 @@ export const MarkdownImage = Node.create({
   atom: true,
   draggable: true,
   markdownTokenName: 'image',
+  markdownTokenizer: {
+    name: 'image',
+    level: 'inline',
+    start: src => src.indexOf('!['),
+    tokenize: src => tokenizeImage(src),
+  },
   addAttributes() {
     return {
       src: { default: '' },
@@ -225,7 +320,7 @@ export const MarkdownImage = Node.create({
   renderMarkdown: node => {
     const alt = String(node.attrs?.alt ?? '').replace(/([\\\]])/g, '\\$1')
     const originalSource = String(node.attrs?.src ?? '')
-    const source = /\s/.test(originalSource) ? `<${originalSource}>` : originalSource
+    const source = markdownImageDestination(originalSource)
     const title = node.attrs?.title == null
       ? ''
       : ` "${String(node.attrs.title).replace(/(["\\])/g, '\\$1')}"`
@@ -233,9 +328,12 @@ export const MarkdownImage = Node.create({
   },
 })
 
-export const MarkdownSoftBreak = Extension.create({
+export const MarkdownSoftBreak = Node.create({
   name: 'softBreak',
   priority: 1250,
+  inline: true,
+  group: 'inline',
+  selectable: false,
   markdownTokenName: 'softBreak',
   markdownTokenizer: {
     name: 'softBreak',
@@ -243,11 +341,36 @@ export const MarkdownSoftBreak = Extension.create({
     start: src => src.indexOf('\n'),
     tokenize: src => src.startsWith('\n') ? { type: 'softBreak', raw: '\n' } : undefined,
   },
-  parseMarkdown: () => ({ type: 'hardBreak' }),
+  parseHTML: () => [{ tag: 'br[data-soft-break]' }],
+  renderHTML: () => ['br', { 'data-soft-break': 'true' }],
+  renderText: () => '\n',
+  parseMarkdown: () => ({ type: 'softBreak' }),
+  renderMarkdown: () => '\n',
+})
+
+export const MarkdownHardBreak = HardBreak.extend({
+  addAttributes() {
+    return { raw: { default: null, rendered: false } }
+  },
+  markdownTokenizer: {
+    name: 'br',
+    level: 'inline',
+    start: src => src.search(/(?: {2,}|\\)(?:\r\n|\n|\r)/),
+    tokenize: src => {
+      const match = /^(?: {2,}|\\)(?:\r\n|\n|\r)/.exec(src)
+      return match ? { type: 'br', raw: match[0] } : undefined
+    },
+  },
+  parseMarkdown: token => ({
+    type: 'hardBreak',
+    attrs: { raw: token.raw ?? '  \n' },
+  }),
+  renderMarkdown: node => String(node.attrs?.raw ?? '  \n'),
 })
 
 export const rawMarkdownExtensions = [
   MarkdownSoftBreak,
+  MarkdownHardBreak,
   MermaidOrMathFence,
   MathBlock,
   HtmlBlock,

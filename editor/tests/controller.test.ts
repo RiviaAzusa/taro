@@ -5,11 +5,11 @@ describe('三态切换与源码提交', () => {
   it('浏览器规范化软换行后仍保持零编辑 clean', () => {
     const markdown = '> 第一行\n> 第二行'
     const { controller } = controllerFixture(markdown)
-    let hardBreaks = 0
+    let softBreaks = 0
     controller.editor.state.doc.descendants(node => {
-      if (node.type.name === 'hardBreak') hardBreaks += 1
+      if (node.type.name === 'softBreak') softBreaks += 1
     })
-    expect(hardBreaks).toBe(1)
+    expect(softBreaks).toBe(1)
     expect(controller.getState().dirty).toBe(false)
     expect(controller.getMarkdown()).toBe(markdown)
   })
@@ -126,6 +126,53 @@ describe('外部重载与宿主安全契约', () => {
     expect(events.filter(event => event.type === 'dirtyChanged')).toHaveLength(0)
   })
 
+  it('脏文档默认拒绝外部重载，force 后覆盖并通知 dirtyChanged(false)', () => {
+    const { controller, events } = controllerFixture('# 原文', { docVersion: 7 })
+    appendToFirstTextblock(controller, '本地修改')
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 7,
+    })).toEqual({ applied: false, reason: 'dirty' })
+    expect(controller.getMarkdown()).toContain('本地修改')
+
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 7,
+      force: true,
+    })).toEqual({ applied: true })
+    expect(controller.getState()).toMatchObject({ docVersion: 8, dirty: false })
+    expect(controller.getMarkdown()).toBe('# 磁盘新文')
+    expect(events.filter(event => event.type === 'dirtyChanged').at(-1)).toEqual({
+      type: 'dirtyChanged',
+      payload: { docVersion: 8, dirty: false },
+    })
+  })
+
+  it('非常规嵌套链接安全降级到 source 并通知宿主', () => {
+    const markdown = '[[a](b)](c)'
+    const { controller, editor, source, events } = controllerFixture('# 正常文档')
+    const state = controller.loadDocument({ markdown, docVersion: 2 })
+    expect(state).toMatchObject({ mode: 'source', dirty: false, canRoundtripSafely: false })
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(editor.hidden).toBe(true)
+    expect(source.hidden).toBe(false)
+    expect(source.value).toBe(markdown)
+    expect(events.filter(event => event.type === 'contentError')).toHaveLength(1)
+  })
+
+  it('source 中删除 BOM 或末尾换行不会形成永久假脏', () => {
+    const markdown = '\uFEFF# 标题\n'
+    const { controller, source } = controllerFixture(markdown)
+    controller.setMode('source')
+    source.value = '# 标题'
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getState().dirty).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
   it('选区书签绑定版本，可在原位置插入链接与相对图片', () => {
     const { controller } = controllerFixture('# 标题\n\nhello')
     let position = -1
@@ -142,11 +189,11 @@ describe('外部重载与宿主安全契约', () => {
     const imageBookmark = controller.captureSelectionBookmark()
     expect(controller.applyAtBookmark(imageBookmark, {
       type: 'insertImage',
-      src: './pasted image.png',
+      src: './pasted (image).png',
       alt: '截图',
       title: '粘贴',
     })).toBe(true)
-    expect(controller.getMarkdown()).toContain('![截图](<./pasted image.png> "粘贴")')
+    expect(controller.getMarkdown()).toContain('![截图](<./pasted (image).png> "粘贴")')
     expect(controller.applyAtBookmark({ ...bookmark, docVersion: 999 }, {
       type: 'insertText',
       text: '不应写入',

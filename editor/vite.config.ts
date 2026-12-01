@@ -2,16 +2,25 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   base: './',
+  plugins: [{
+    name: 'taro-classic-offline-bundle',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html
+          .replace(/<script\b([^>]*)\stype="module"([^>]*)>/g, '<script$1 defer$2>')
+          .replace(/\s+crossorigin(?=[ >])/g, '')
+      },
+    },
+  }],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (/node_modules\/(?:marked|yaml|smol-toml)\//.test(id)) return 'markdown-parser'
-          if (/node_modules\/(?:lowlight|highlight\.js)\//.test(id)) return 'syntax-highlighting'
-          return undefined
-        },
+        inlineDynamicImports: true,
+        format: 'iife',
+        name: 'TaroEditor',
       },
     },
   },
