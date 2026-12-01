@@ -3,7 +3,7 @@
 //  md-preview
 //
 //  os_signpost intervals for the launch path. Visible in Instruments
-//  (os_signpost instrument, subsystem doc.md-preview.launch) and cheap
+//  (os_signpost instrument, subsystem dev.azusa.taro.launch) and cheap
 //  enough to stay in Release builds.
 //
 
@@ -11,7 +11,7 @@ import Foundation
 import os
 
 nonisolated enum LaunchSignposts {
-    static let signposter = OSSignposter(subsystem: "doc.md-preview.launch", category: "launch")
+    static let signposter = OSSignposter(subsystem: "dev.azusa.taro.launch", category: "launch")
 
     @discardableResult
     static func interval<T>(_ name: StaticString, _ body: () throws -> T) rethrows -> T {

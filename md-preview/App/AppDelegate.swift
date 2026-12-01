@@ -4,54 +4,6 @@
 //
 
 import Cocoa
-import Sparkle
-
-private enum CommandLineToolInstallError: LocalizedError {
-    case terminalAutomationFailed(String?)
-    case installerScriptWriteFailed(String)
-    case bundledToolMissing
-
-    var errorDescription: String? {
-        switch self {
-        case .terminalAutomationFailed(let message):
-            if let message, !message.isEmpty {
-                return String(
-                    format: NSLocalizedString(
-                        "Terminal automation failed: %@",
-                        comment: "CLI installer error"
-                    ),
-                    message
-                )
-            }
-            return NSLocalizedString("Terminal automation failed.", comment: "CLI installer error")
-        case .installerScriptWriteFailed(let message):
-            return String(
-                format: NSLocalizedString(
-                    "Failed to write CLI installer script: %@",
-                    comment: "CLI installer error"
-                ),
-                message
-            )
-        case .bundledToolMissing:
-            return NSLocalizedString(
-                "The bundled Markdown Preview CLI could not be found.",
-                comment: "CLI installer error"
-            )
-        }
-    }
-}
-
-private extension String {
-    var appleScriptQuotedString: String {
-        let escaped = replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        return "\"\(escaped)\""
-    }
-
-    var shellQuotedString: String {
-        "'\(replacingOccurrences(of: "'", with: "'\\''"))'"
-    }
-}
 
 private extension AppearanceMode {
     var title: String {
@@ -74,27 +26,13 @@ private extension AppearanceMode {
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
 
-    /// Replaces the synthesized entry point: the settings of the earlier
-    /// bundle id have to be in place before the first read of a setting.
-    static func main() {
-        BundleIdentifierMigration.runIfNeeded()
-        _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
-    }
-
-    @IBOutlet private weak var checkForUpdatesMenuItem: NSMenuItem?
-
-    /// Started from `startDeferredLaunchServices()`, after the first
-    /// document window is on screen, so Sparkle's XPC setup never shares
-    /// the launch turn with the first frame.
-    let updaterController = UpdateController()
-    private var didStartDeferredLaunchServices = false
     /// The pictures of the menu items that the app adds, until they are
     /// set (`setSymbolImage`).
     private var pendingMenuItemSymbols: [(item: NSMenuItem, symbol: String, configuration: NSImage.SymbolConfiguration?)] = []
     private var didLoadMenuItemSymbols = false
     private var menuTrackingObserver: NSObjectProtocol?
-    /// The shared reading look the first window was rendered with, compared
-    /// again when the deferred services create the settings model.
+    /// The first window's reading preferences, checked again when deferred
+    /// settings initialization runs.
     private var launchLook: SharedLook?
 
     /// The values another instance can change behind this one's back; the
@@ -140,12 +78,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// afterwards, such as a window AppKit restores.
     private(set) var hasFinishedLaunching = false
     private var pendingOpenURLCount = 0
-    /// Shares being downloaded or opened. A second open of the same link
-    /// waits for the first, which would otherwise unpack into the folder the
-    /// first is writing or opening.
-    private var pendingShareIDs: Set<String> = []
-    private var isDownloadingReleaseNotes = false
-    private var isDownloadingWhatsNew = false
     private var isTerminationSaveInProgress = false
     private var pendingTerminationSaveCount = 0
     private var terminationSaveFailed = false
@@ -153,7 +85,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
-        ReleaseNotes.noteLaunch()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -162,8 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let launchedAsLoginItem = LaunchReason.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
         let signpost = LaunchSignposts.begin("didFinishLaunching")
         defer { LaunchSignposts.end(signpost) }
-        let storedAppearance = AppearanceMode.migrateLegacyValue()
-        if AppearanceMode.settingsGroupIdentifier != nil { ThemePreset.migrateLegacyValues() }
+        let storedAppearance = AppearanceMode.current
         let appearanceMode = ThemePreset.applied().requiredAppearance ?? storedAppearance
         if appearanceMode != storedAppearance { AppearanceMode.current = appearanceMode }
         applyAppearanceMode(appearanceMode, reloadPreviews: false)
@@ -181,86 +111,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         installSelectTabMenuItems()
         installSettingsMenuItem()
         NSApp.windowsMenu?.delegate = self
-        installAppMenuItems()
-        installReleaseNotesMenuItem()
         installViewMenuItemIcons()
         hasFinishedLaunching = true
         if !didReceiveOpenURLsDuringLaunch && !launchedAsLoginItem {
             scheduleDocumentPrompt(requiresNoDocuments: true)
         }
-        // Nothing below is visible in the first frame. A document opened
-        // from Finder arrives before this callback, so by now its window is
-        // ordered front; give the first frame and WebKit's first paint the
-        // main thread before starting the updater and the crash reporter.
+        // Leave settings initialization and menu images until after the first frame.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
-            self?.startDeferredLaunchServices()
+            self?.finishDeferredLaunch()
         }
     }
 
-    /// Sparkle and Sentry both do XPC and file work at start; neither is
-    /// needed for the first frame. Idempotent, so an early caller (Check for
-    /// Updates…) can run it ahead of the launch timer.
-    func startDeferredLaunchServices() {
-        guard !didStartDeferredLaunchServices else { return }
-        didStartDeferredLaunchServices = true
-        LaunchSignposts.interval("deferredServices") {
-            updaterController.startUpdater()
-            CrashReporter.start()
-            // Capture launch settings before another instance can change
-            // them while we're inactive, even if this user never opens the
-            // Settings window. Creating the model reads every setting and
-            // registers Sparkle observers, so it waits with the rest. The
-            // model reads the values as they are now; if another instance
-            // changed the shared look since the first window rendered, that
-            // window still shows the old look, so repaint it here — the
-            // activation check that normally does this would see no change.
-            // Compared after the refresh: a change before it is caught here,
-            // a change after it by the next activation.
+    private func finishDeferredLaunch() {
+        if let launchLook {
+            self.launchLook = nil
             SettingsModel.shared.refreshFromExternalSources()
-            let lookChanged = launchLook.map { $0 != SharedLook.current() } ?? false
-            launchLook = nil
-            if lookChanged {
+            if launchLook != SharedLook.current() {
                 applyAppearanceMode(ThemePreset.applied().requiredAppearance ?? AppearanceMode.current,
                                     reloadPreviews: true)
             }
-            loadMenuItemSymbols()
         }
-        offerCommandLineToolUpdateIfNeeded()
-    }
-
-    /// Once, after the move to the new bundle id: the installed `md-preview`
-    /// command starts the app by the old id and now finds nothing.
-    private func offerCommandLineToolUpdateIfNeeded() {
-        guard canInstallCommandLineTools else { return }
-        let key = BundleIdentifierMigration.commandLineToolCheckKey
-        guard UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.removeObject(forKey: key)
-        // The folders `choose_install_dir` in the installer script picks
-        // from. This app's PATH is not the shell's, so it adds little.
-        let home = URL.realHomeDirectory
-        let folders = [home.appendingPathComponent(".local/bin"), home.appendingPathComponent("bin")]
-            + (["/usr/local/bin", "/opt/homebrew/bin"]
-                + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init))
-            .map { URL(fileURLWithPath: $0, isDirectory: true) }
-        guard BundleIdentifierMigration.hasOutdatedCommandLineTool(in: folders) else { return }
-        let alert = NSAlert()
-        alert.messageText = L("Update the md-preview command?")
-        alert.informativeText = L("After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again.")
-        alert.addButton(withTitle: L("Update"))
-        alert.addButton(withTitle: L("Later"))
-        if alert.runModal() == .alertFirstButtonReturn {
-            installCommandLineTools(nil)
-        }
+        loadMenuItemSymbols()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        // The daily ping builds a request and touches defaults; it has no
-        // place in the launch turn.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            UsageAnalyticsReporter.recordAppBecameActive()
-        }
-        // Until the deferred services created the model, no other instance
-        // can have changed a setting behind this one's back.
         guard hasFinishedLaunching, SettingsModel.hasLoadedShared else { return }
         let model = SettingsModel.shared
         let changed = model.appliedPreset != ThemePreset.applied()
@@ -306,10 +180,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         var malformedSchemeURLs: [URL] = []
         for incoming in urls {
-            if let link = ShareLinkOpener.parse(incoming) {
-                openSharedLink(link)
-                continue
-            }
             guard let url = ExternalOpenScheme.resolvedURL(opening: incoming) else {
                 malformedSchemeURLs.append(incoming)
                 continue
@@ -329,11 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private func openDocument(at url: URL, completion: (() -> Void)? = nil) {
+    private func openDocument(at url: URL) {
         pendingOpenURLCount += 1
         NSDocumentController.shared.openDocument(withContentsOf: url,
                                                  display: true) { [weak self] document, _, error in
-            defer { completion?() }
             if let error {
                 NSAlert(error: error).runModal()
             }
@@ -346,145 +215,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Unpacks a received share and opens it read-only. Its window opens at
-    /// once, with the Loading panel, and takes the document when the
-    /// download ends. A window already showing that share comes forward
-    /// instead of being replaced.
-    private func openSharedLink(_ link: ShareLink) {
-        if let document = NSDocumentController.shared.documents.first(where: {
-            ShareLinkOpener.isReceivedCopy($0.fileURL, id: link.id)
-        }) {
-            bringForward(document)
-            return
-        }
-        guard pendingShareIDs.insert(link.id).inserted else { return }
-        pendingOpenURLCount += 1
-        let placeholder = openDownloadPlaceholder(asTab: false)
-        Task { @MainActor in
-            let controller = placeholder.windowControllers.first as? DocumentWindowController
-            let file = await ShareLinkOpener.download(link) { waiting in
-                // The Loading panel must not sit behind the password
-                // prompt or a failure alert.
-                guard let controller, controller.isUnusedDownloadPlaceholder else { return }
-                if waiting {
-                    controller.showDownloadFeedback()
-                } else {
-                    controller.cancelFileLoadIndicator()
-                }
-            }
-            pendingOpenURLCount -= 1
-            pendingShareIDs.remove(link.id)
-            fill(placeholder, with: file)
-            if file == nil {
-                scheduleDocumentPromptIfIdle()
-            }
-        }
-    }
-
-    /// What's New in the update capsule: the notes downloaded while it
-    /// showed, waiting for them in a loading tab if the click came first.
-    /// When they cannot be had, every release opens instead.
-    func openWhatsNew() {
-        if let document = ReleaseNotes.openDocument(at: ReleaseNotes.whatsNewFile) {
-            bringForward(document)
-            return
-        }
-        guard !isDownloadingWhatsNew else { return }
-        isDownloadingWhatsNew = true
-        let placeholder = openDownloadPlaceholder(asTab: true,
-                                                  title: ReleaseNotes.title(for: ReleaseNotes.whatsNewFile))
-        Task { @MainActor in
-            defer { isDownloadingWhatsNew = false }
-            do {
-                fill(placeholder, with: try await ReleaseNotes.whatsNew())
-            } catch {
-                NSLog("ReleaseNotes: could not download What's New: \(error)")
-                openReleaseNotes(reusing: placeholder)
-            }
-        }
-    }
-
-    /// Every release, from Help › Release Notes and the "Previous releases"
-    /// link, downloaded from GitHub once a launch into a tab that opens at
-    /// once with the Loading panel (`placeholder`, when a caller already
-    /// opened one). A window already showing them comes forward instead,
-    /// and reloads when the download rewrites the file; a failed download
-    /// opens the releases page in the browser.
-    func openReleaseNotes(reusing placeholder: MarkdownDocument? = nil) {
-        let existing = ReleaseNotes.openDocument(at: ReleaseNotes.historyFile)
-        if let existing {
-            if let placeholder { fill(placeholder, with: nil) }
-            bringForward(existing)
-            if ReleaseNotes.hasDownloadedHistory { return }
-        }
-        guard !isDownloadingReleaseNotes else {
-            if let placeholder { fill(placeholder, with: nil) }
-            return
-        }
-        isDownloadingReleaseNotes = true
-        let tab = existing == nil
-            ? placeholder ?? openDownloadPlaceholder(asTab: true,
-                                                     title: ReleaseNotes.title(for: ReleaseNotes.historyFile))
-            : nil
-        Task { @MainActor in
-            defer { isDownloadingReleaseNotes = false }
-            do {
-                let file = try await ReleaseNotes.downloadHistory()
-                if let tab { fill(tab, with: file) }
-            } catch {
-                NSLog("ReleaseNotes: could not download the notes: \(error)")
-                guard let tab else { return }
-                fill(tab, with: nil)
-                NSWorkspace.shared.open(ReleaseNotes.webURL)
-            }
-        }
-    }
-
-    /// A blank window, or tab of the front window, for a document that is
-    /// still downloading: the click shows at once where the document will
-    /// open, and the Loading panel appears there if the download is slow.
-    private func openDownloadPlaceholder(asTab: Bool, title: String? = nil) -> MarkdownDocument {
-        let document = MarkdownDocument()
-        NSDocumentController.shared.addDocument(document)
-        if asTab {
-            DocumentWindowController.markNextWindowAsTab()
-        }
-        document.makeWindowControllers()
-        document.showWindows()
-        // Not consumed when no window was created.
-        DocumentWindowController.nextWindowRequestsTab = false
-        if let controller = document.windowControllers.first as? DocumentWindowController {
-            controller.documentWindow.title = title
-                ?? NSLocalizedString("Loading…", comment: "Title of a window whose document is still downloading")
-            controller.showDownloadFeedback()
-        }
-        return document
-    }
-
-    /// Shows the downloaded `file` in `placeholder`; nil closes it. A
-    /// placeholder the reader closed during the download stays closed. One
-    /// they started to use — typed in, or opened a file in — is theirs now:
-    /// it is left alone, and the download opens the usual way.
-    private func fill(_ placeholder: MarkdownDocument, with file: URL?) {
-        guard NSDocumentController.shared.documents.contains(placeholder),
-              let controller = placeholder.windowControllers.first as? DocumentWindowController else { return }
-        guard controller.isUnusedDownloadPlaceholder else {
-            controller.releaseDownloadPlaceholder()
-            if let file { openDocument(at: file) }
-            return
-        }
-        guard let file else {
-            placeholder.close()
-            return
-        }
-        controller.present(url: file)
-    }
-
-    private func bringForward(_ document: NSDocument) {
-        showWindowIfNeeded(for: document)
-        document.showWindows()
-    }
-
     /// Re-offers the open panel once every open in the batch has failed —
     /// without it the app would sit windowless after a bad link or a
     /// vanished file.
@@ -493,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         scheduleDocumentPrompt(requiresNoDocuments: true)
     }
 
-    /// A malformed md-preview:// link tells the reader what shape the app
+    /// A malformed taro:// link tells the reader what shape the app
     /// expects instead of failing silently — the link usually comes from a
     /// hand-written web page, so the author is the one looking at the alert.
     private func presentUnsupportedSchemeURLAlert(_ urls: [URL]) {
@@ -502,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                               comment: "URL scheme error")
         alert.informativeText = String(
             format: NSLocalizedString(
-                "“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md.",
+                "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md.",
                 comment: "URL scheme error"
             ),
             urls.map(\.absoluteString).joined(separator: "\n")
@@ -565,16 +295,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         true
     }
 
-    @IBAction func checkForUpdates(_ sender: Any?) {
-        startDeferredLaunchServices()
-        updaterController.updater.checkForUpdates()
-    }
-
     // MARK: - Settings
 
-    /// Opens the group after About and Check for Updates, where macOS puts
-    /// Settings, since MainMenu.xib predates the window and has no item for
-    /// it.
+    /// Places Settings after the About group in the application menu.
     private func installSettingsMenuItem() {
         // The app menu is always the first top-level item; its title is the
         // localized app name, so it can't be matched the way the others are.
@@ -591,8 +314,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let aboutIndex = appMenu.items.firstIndex {
             $0.action == #selector(NSApplication.orderFrontStandardAboutPanel(_:))
         }
-        // MainMenu.xib already separates the About group from the settings
-        // and tools group.
         let separatorIndex = aboutIndex.flatMap { about in
             appMenu.items[(about + 1)...].firstIndex(where: \.isSeparatorItem)
         }
@@ -600,23 +321,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc func showSettingsWindow(_ sender: Any?) {
-        // Settings reads and writes the updater; make sure it is running.
-        startDeferredLaunchServices()
+        finishDeferredLaunch()
         SettingsModel.shared.refreshFromExternalSources()
         SettingsModel.shared.reloadOpenTargets()
         let controller = settingsWindowController ?? SettingsWindowController()
         settingsWindowController = controller
         controller.show()
-    }
-
-    /// Opens Settings directly on a pane.
-    func showSettingsWindow(pane: SettingsPane) {
-        startDeferredLaunchServices()
-        SettingsModel.shared.refreshFromExternalSources()
-        SettingsModel.shared.reloadOpenTargets()
-        let controller = settingsWindowController ?? SettingsWindowController()
-        settingsWindowController = controller
-        controller.show(pane: pane)
     }
 
     /// Offers to restart now, so a new language shows up right away rather
@@ -633,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// which the picker's footer still describes.
     private func presentLanguageRelaunchAlert() {
         let alert = NSAlert()
-        alert.messageText = L("Restart Markdown Preview to change the language?")
+        alert.messageText = L("Restart Taro to change the language?")
         alert.informativeText = L("The new language applies to menus, settings, and document controls after the app restarts.")
         alert.addButton(withTitle: L("Restart Now"))
         alert.addButton(withTitle: L("Later"))
@@ -738,31 +448,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .forEach { $0.applyThemeColorsSetting() }
     }
 
-    var canInstallCommandLineTools: Bool {
-        (try? bundledCommandLineToolURL()) != nil
-    }
-
-    func installCommandLineToolsFromSettings() {
-        installCommandLineTools(nil)
-    }
-
-    /// Re-reads the persisted default so every open document's Open button
-    /// shows the app that was just picked in Settings.
     func refreshOpenTargetsInOpenDocuments() {
         documentWindowControllers.forEach { $0.refreshOpenTargets() }
-    }
-
-    @objc private func installCommandLineTools(_ sender: Any?) {
-        do {
-            let commandLineToolURL = try bundledCommandLineToolURL()
-            let installerScriptURL = try writeCommandLineToolInstallerScript(
-                commandLineToolURL: commandLineToolURL
-            )
-            let installCommand = makeCommandLineToolInstallCommand(scriptURL: installerScriptURL)
-            try runInstallCommandInTerminal(installCommand)
-        } catch {
-            NSLog("Failed to run Markdown Preview CLI installer in Terminal: \(error.localizedDescription)")
-        }
     }
 
     @IBAction func openDocument(_ sender: Any?) {
@@ -847,10 +534,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncAppearanceMenuState()
         syncContentWidthMenuState()
         switch menuItem.action {
-        case #selector(checkForUpdates(_:)):
-            // Before the updater starts, the click starts it; afterwards
-            // Sparkle decides (a check may already be running).
-            return !didStartDeferredLaunchServices || updaterController.updater.canCheckForUpdates
         case #selector(toggleSidebarFromMenu(_:)),
              #selector(hideSidebarFromMenu(_:)),
              #selector(selectOutlineMode(_:)),
@@ -973,249 +656,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         NSApp.windows.contains { $0 is NSOpenPanel && $0.isVisible }
     }
 
-    /// The installed `md-preview` is a symlink to the launcher inside the app,
-    /// not a copy of it, so each app update also updates the command. A copy
-    /// kept the old bundle id after the move to the new one and stopped
-    /// opening the app. The cost: moving the app breaks the link, and the
-    /// reader runs Install CLI again.
-    private func makeCommandLineToolInstallerScript(commandLineToolURL: URL) -> String {
-        """
-        #!/bin/sh
-        set -eu
-        installer_path=$0
-        trap 'rm -f "$installer_path"' EXIT
-        bundled_cli=\(commandLineToolURL.path.shellQuotedString)
-
-        # A translocated app runs from a random read-only path that is gone
-        # after the next launch, so a link to it would break at once.
-        case "$bundled_cli" in
-          */AppTranslocation/*)
-            echo "Move Markdown Preview to the Applications folder, open it from there, then choose Install CLI again." >&2
-            exit 1
-            ;;
-        esac
-
-        path_contains() {
-          case ":$PATH:" in
-            *":$1:"*) return 0 ;;
-            *) return 1 ;;
-          esac
-        }
-
-        can_install_without_sudo() {
-          dir="$1"
-          if [ -d "$dir" ]; then
-            [ -w "$dir" ] && [ -x "$dir" ]
-            return
-          fi
-
-          parent="${dir%/*}"
-          [ "$parent" != "$dir" ] || parent="."
-          [ -d "$parent" ] && [ -w "$parent" ] && [ -x "$parent" ]
-        }
-
-        is_safe_path_dir() {
-          case "$1" in
-            ""|.|/bin|/sbin|/usr/bin|/usr/sbin|/System/*) return 1 ;;
-            /*) return 0 ;;
-            *) return 1 ;;
-          esac
-        }
-
-        choose_install_dir() {
-          for dir in "$HOME/.local/bin" "$HOME/bin"; do
-            if path_contains "$dir" && can_install_without_sudo "$dir"; then
-              printf '%s\t%s\n' "$dir" "false"
-              return 0
-            fi
-          done
-
-          old_ifs=$IFS
-          IFS=:
-          set -- $PATH
-          IFS=$old_ifs
-
-          for dir in /usr/local/bin /opt/homebrew/bin; do
-            if path_contains "$dir"; then
-              if can_install_without_sudo "$dir"; then
-                printf '%s\t%s\n' "$dir" "false"
-              else
-                printf '%s\t%s\n' "$dir" "true"
-              fi
-              return 0
-            fi
-          done
-
-          for dir do
-            if is_safe_path_dir "$dir" && can_install_without_sudo "$dir"; then
-              printf '%s\t%s\n' "$dir" "false"
-              return 0
-            fi
-          done
-
-          for dir do
-            if is_safe_path_dir "$dir"; then
-              printf '%s\t%s\n' "$dir" "true"
-              return 0
-            fi
-          done
-
-          return 1
-        }
-
-        choice=$(choose_install_dir) || {
-          echo "Could not find a usable PATH directory for Markdown Preview command line tools." >&2
-          exit 1
-        }
-
-        install_dir=${choice%	*}
-        needs_sudo=${choice#*	}
-        primary="$install_dir/md-preview"
-
-        is_markdown_preview_launcher() {
-          path="$1"
-          if [ -L "$path" ] && [ ! -e "$path" ]; then
-            # A link this installer made to an app that was moved or deleted.
-            # Only the link text is left to tell whose it was.
-            case $(readlink "$path" || true) in
-              */Contents/Resources/bin/markdown-preview) return 0 ;;
-              *) return 1 ;;
-            esac
-          fi
-          # A link to the launcher inside an app, or a copy that an earlier
-          # version of this installer made. Both hold a marker line.
-          [ -f "$path" ] || return 1
-          if grep -q '^# Managed by Markdown Preview CLI$' "$path"; then
-            return 0
-          fi
-          grep -q '\(BundleIdentifierMigration.outdatedLauncherMarker)' "$path"
-        }
-
-        can_replace_primary() {
-          path="$1"
-          if [ ! -e "$path" ] && [ ! -L "$path" ]; then
-            return 0
-          fi
-          is_markdown_preview_launcher "$path"
-        }
-
-        can_replace_alias() {
-          alias_path="$1"
-          if [ ! -e "$alias_path" ] && [ ! -L "$alias_path" ]; then
-            return 0
-          fi
-          [ -L "$alias_path" ] || return 1
-          alias_target=$(readlink "$alias_path" || true)
-          [ "$alias_target" = "md-preview" ] ||
-            [ "$alias_target" = "$primary" ] ||
-            [ "$alias_target" = "$install_dir/md-preview" ]
-        }
-
-        refuse_existing_command() {
-          echo "Refusing to replace existing command that was not installed by Markdown Preview: $1" >&2
-          exit 1
-        }
-
-        can_replace_primary "$primary" || refuse_existing_command "$primary"
-        for alias in mdp markdown-preview; do
-          can_replace_alias "$install_dir/$alias" || refuse_existing_command "$install_dir/$alias"
-        done
-
-        if [ "$needs_sudo" = "true" ]; then
-          echo "Installing Markdown Preview command line tools to $install_dir requires your password."
-          sudo mkdir -p "$install_dir"
-          sudo ln -sfn "$bundled_cli" "$primary"
-        else
-          mkdir -p "$install_dir"
-          ln -sfn "$bundled_cli" "$primary"
-        fi
-
-        for alias in mdp markdown-preview; do
-          alias_path="$install_dir/$alias"
-          if [ "$needs_sudo" = "true" ]; then
-            sudo ln -sfn "md-preview" "$alias_path"
-          else
-            ln -sfn "md-preview" "$alias_path"
-          fi
-        done
-
-        echo
-        echo "Markdown Preview CLI is ready."
-        echo
-        echo "Use any of these commands:"
-        echo "  mdp"
-        echo "  md-preview"
-        echo "  markdown-preview"
-        echo
-        echo "Examples:"
-        echo "  mdp README.md        Open a Markdown file"
-        echo "  mdp .                Open the current folder"
-        echo "  mdp docs             Browse a folder in Markdown Preview"
-        echo
-        echo "Tips:"
-        echo "  Use mdp for the shortest command."
-        echo "  These commands stay current when the app updates."
-        echo "  If you move Markdown Preview, choose Install CLI again."
-        echo "  Installed in: $install_dir"
-        echo
-
-        if command -v mdp >/dev/null 2>&1; then
-          echo "Try it now: mdp ."
-        else
-          echo "Open a new terminal window, then try: mdp ."
-        fi
-        """
-    }
-
-    private func bundledCommandLineToolURL() throws -> URL {
-        guard let url = Bundle.main.url(forResource: "markdown-preview",
-                                        withExtension: nil,
-                                        subdirectory: "bin") else {
-            throw CommandLineToolInstallError.bundledToolMissing
-        }
-        return url
-    }
-
-    private func writeCommandLineToolInstallerScript(commandLineToolURL: URL) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("install-markdown-preview-cli-\(UUID().uuidString).sh")
-
-        do {
-            try makeCommandLineToolInstallerScript(commandLineToolURL: commandLineToolURL)
-                .write(to: url, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o700],
-                                                  ofItemAtPath: url.path)
-            return url
-        } catch {
-            throw CommandLineToolInstallError.installerScriptWriteFailed(error.localizedDescription)
-        }
-    }
-
-    private func makeCommandLineToolInstallCommand(scriptURL: URL) -> String {
-        "/bin/sh \(scriptURL.path.shellQuotedString)"
-    }
-
-    private func runInstallCommandInTerminal(_ command: String) throws {
-        let source = """
-        tell application "Terminal"
-            activate
-            do script \(command.appleScriptQuotedString)
-        end tell
-        """
-
-        var errorInfo: NSDictionary?
-        guard let script = NSAppleScript(source: source) else {
-            throw CommandLineToolInstallError.terminalAutomationFailed(nil)
-        }
-
-        script.executeAndReturnError(&errorInfo)
-        if let errorInfo {
-            let message = errorInfo[NSAppleScript.errorMessage] as? String
-                ?? errorInfo.description
-            throw CommandLineToolInstallError.terminalAutomationFailed(message)
-        }
-    }
-
     private func installCopyAsPlainTextMenuItem() {
         let action = #selector(MarkdownWebView.copyAsPlainText(_:))
         for editMenu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
@@ -1308,13 +748,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let shareItem = NSDocumentController.shared.standardShareMenuItem()
         fileMenu.insertItem(shareItem, at: pdfIndex + 1)
 
-        // nil target: the key document window's controller handles it, and
-        // retitles it Manage Shared Document… once the file has a link.
-        let shareLinkItem = NSMenuItem(title: L("Share as Link…"),
-                                       action: #selector(DocumentWindowController.shareAsLink(_:)),
-                                       keyEquivalent: "")
-        fileMenu.insertItem(shareLinkItem, at: pdfIndex + 1)
-
         guard #available(macOS 26.0, *) else { return }
         let icons: [(item: NSMenuItem?, symbol: String)] = [
             (
@@ -1331,7 +764,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 },
                 "arrow.up.document"
             ),
-            (shareLinkItem, "link"),
             (shareItem, "square.and.arrow.up"),
             (
                 fileMenu.items.first {
@@ -1603,42 +1035,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard coalescedReloadDepth == 0, needsCoalescedPreviewReload else { return }
         needsCoalescedPreviewReload = false
         reloadDocumentPreviewsForSettingChange()
-    }
-
-    private func installAppMenuItems() {
-        // Through the delegate, so a check requested before the deferred
-        // services timer fires starts the updater first.
-        checkForUpdatesMenuItem?.target = self
-        checkForUpdatesMenuItem?.action = #selector(checkForUpdates(_:))
-
-        guard canInstallCommandLineTools,
-              let appMenu = checkForUpdatesMenuItem?.menu,
-              let settingsIndex = appMenu.items.firstIndex(where: {
-                  $0.action == #selector(showSettingsWindow(_:))
-              })
-        else { return }
-
-        let cliItem = NSMenuItem(title: L("Install CLI"),
-                                 action: #selector(installCommandLineTools(_:)),
-                                 keyEquivalent: "")
-        cliItem.target = self
-        appMenu.insertItem(cliItem, at: settingsIndex + 1)
-    }
-
-    private func installReleaseNotesMenuItem() {
-        guard let helpMenu = NSApp.helpMenu,
-              helpMenu.items.first(where: { $0.action == #selector(showReleaseNotes(_:)) }) == nil
-        else { return }
-
-        let item = NSMenuItem(title: L("Release Notes"),
-                              action: #selector(showReleaseNotes(_:)),
-                              keyEquivalent: "")
-        item.target = self
-        helpMenu.addItem(item)
-    }
-
-    @objc private func showReleaseNotes(_ sender: Any?) {
-        openReleaseNotes()
     }
 
     private func installSidebarViewMenuItems() {

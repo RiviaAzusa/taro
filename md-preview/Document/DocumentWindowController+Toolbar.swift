@@ -314,7 +314,7 @@ extension DocumentWindowController {
             label: NSLocalizedString("Always on Top", comment: "Always on Top toolbar item label"),
             action: #selector(toggleAlwaysOnTop(_:))
         )
-        item.toolTip = NSLocalizedString("Keep Markdown Preview windows in front of other apps",
+        item.toolTip = NSLocalizedString("Keep Taro windows in front of other apps",
                                          comment: "Always on Top toolbar item tooltip")
         button.toolTip = item.toolTip
         button.state = isAlwaysOnTop ? .on : .off
@@ -612,7 +612,7 @@ extension DocumentWindowController {
         }
         // The share-link row ends the section, right above the system's Copy,
         // which sits in its own section that apps cannot add rows to.
-        return services + shareLinkServices() + proposedServices
+        return services + proposedServices
     }
 }
 

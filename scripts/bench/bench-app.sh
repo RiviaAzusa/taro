@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# bench-app.sh — CPU/memory/first-paint benchmark for the Markdown Preview app.
+# bench-app.sh — CPU/memory/first-paint benchmark for Taro.
 #
 # For each sample file it launches the built app cold, captures the debug
 # perf log lines from the app's exact bundle-id subsystem, samples RSS/CPU
@@ -8,7 +8,7 @@
 # writes one CSV of metrics per run.
 #
 # Usage:
-#   scripts/bench/bench-app.sh [--app <path/to/Markdown Preview.app>]
+#   scripts/bench/bench-app.sh [--app <path/to/Taro.app>]
 #                              [--duration <sec>] [--out <dir>] [--label <name>]
 #                              [sample.md ...]
 #
@@ -66,19 +66,14 @@ echo "label,sample,metric,value" > "$CSV"
 
 if [[ -z "$APP_PATH" ]]; then
     echo "==> Building Debug (pass --app to skip)…"
-    xcodebuild -project "$REPO_ROOT/md-preview.xcodeproj" -scheme md-preview \
-        -configuration Debug build -quiet || { echo "build failed" >&2; exit 1; }
-    SETTINGS="$(xcodebuild -project "$REPO_ROOT/md-preview.xcodeproj" \
-        -scheme md-preview -configuration Debug -showBuildSettings 2>/dev/null)"
-    PRODUCTS_DIR="$(echo "$SETTINGS" | awk -F' = ' '/ BUILT_PRODUCTS_DIR =/ {print $2; exit}')"
-    PRODUCT_NAME="$(echo "$SETTINGS" | awk -F' = ' '/ FULL_PRODUCT_NAME =/ {print $2; exit}')"
-    APP_PATH="$PRODUCTS_DIR/$PRODUCT_NAME"
+    "$REPO_ROOT/scripts/build.sh" || { echo "build failed" >&2; exit 1; }
+    APP_PATH="$REPO_ROOT/build/DerivedData/Build/Products/Debug/Taro.app"
 fi
 [[ -d "$APP_PATH" ]] || { echo "app not found: $APP_PATH" >&2; exit 1; }
 echo "==> App: $APP_PATH"
 echo "==> Output: $OUT_DIR"
 
-APP_PROC_NAME="Markdown Preview"
+APP_PROC_NAME="$(defaults read "$APP_PATH/Contents/Info" CFBundleExecutable)" || exit 1
 BUNDLE_ID="$(defaults read "$APP_PATH/Contents/Info" CFBundleIdentifier 2>/dev/null || true)"
 [[ -n "$BUNDLE_ID" ]] || { echo "bundle id not found in app: $APP_PATH" >&2; exit 1; }
 [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] \

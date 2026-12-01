@@ -108,7 +108,7 @@ final class TableContextMenuPresenter: NSObject {
 }
 
 extension Logger {
-    private nonisolated static let subsystem = Bundle.main.bundleIdentifier ?? "sh.pluk.md-preview"
+    private nonisolated static let subsystem = Bundle.main.bundleIdentifier ?? "dev.azusa.taro"
     nonisolated static let perf = Logger(subsystem: subsystem, category: "perf")
 }
 
@@ -212,9 +212,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         let math: Bool
         let mermaid: Bool
         let code: Bool
-        /// Release notes bring their own stylesheet, which a body swap
-        /// cannot add or remove.
-        let releaseNotes: Bool
 
         /// True if every renderer the new doc needs is already loaded — the
         /// gate for the fast-path innerHTML swap.
@@ -222,7 +219,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             (!other.math || math)
                 && (!other.mermaid || mermaid)
                 && (!other.code || code)
-                && other.releaseNotes == releaseNotes
         }
     }
     private var loadedFingerprint: RendererFingerprint?
@@ -446,8 +442,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         loadedFingerprint = RendererFingerprint(
             math: rendered.containsMath,
             mermaid: rendered.containsMermaid,
-            code: rendered.containsCode,
-            releaseNotes: rendered.isReleaseNotes
+            code: rendered.containsCode
         )
         webView.loadHTMLString(rendered.html, baseURL: nil)
     }
@@ -552,17 +547,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     /// built rather than after the launch turn.
     private static let immediateRenderByteLimit = 256 * 1024
 
-    /// Rules that block network loads, set before a document that must not
-    /// reach the network renders (a received share). Nil removes them.
-    var remoteContentBlocker: WKContentRuleList? {
-        didSet {
-            guard oldValue !== remoteContentBlocker else { return }
-            let controller = webView.configuration.userContentController
-            if let oldValue { controller.remove(oldValue) }
-            if let remoteContentBlocker { controller.add(remoteContentBlocker) }
-        }
-    }
-
     func display(markdown: String, assetBaseURL: URL? = nil, renderImmediately: Bool = false) {
         pendingContentProcessReload?.cancel()
         pendingContentProcessReload = nil
@@ -611,7 +595,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
 
     /// Logs Swift-side render duration alongside the JS-side `MdPreviewPerf`
     /// entries, so a single `log stream --predicate 'subsystem ==
-    /// "sh.pluk.md-preview"'` shows render → load → first-paint end to end.
+    /// "dev.azusa.taro.dev"'` shows render → load → first-paint end to end.
     private nonisolated static func timedRender(label: String,
                                                 markdown: String,
                                                 assetBaseHref: String,
@@ -667,8 +651,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         let fingerprint = RendererFingerprint(
             math: rendered.containsMath,
             mermaid: rendered.containsMermaid,
-            code: rendered.containsCode,
-            releaseNotes: rendered.isReleaseNotes
+            code: rendered.containsCode
         )
         lastDisplayMayChangeAfterFirstPaint = fingerprint.math || fingerprint.mermaid || fingerprint.code
             || rendered.articleHTML.range(of: "<img", options: .caseInsensitive) != nil
@@ -809,7 +792,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         case "log":
             // MdPreviewPerf.log() — debug-only; release builds never post.
             // Routed through os.Logger so `log stream --level=debug
-            // --predicate 'subsystem == "sh.pluk.md-preview"'` surfaces them.
+            // --predicate 'subsystem == "dev.azusa.taro.dev"'` surfaces them.
             guard let message = dict["message"] as? String else { return }
             Logger.perf.debug("\(message, privacy: .public)")
         case "mermaidHover":
@@ -825,7 +808,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             guard let markdown = dict["markdown"] as? String else { return }
             TablePreviewWindow.shared.present(markdown: markdown, title: dict["title"] as? String,
                                               assetBaseURL: currentAssetBase, pageZoom: pageZoom,
-                                              remoteContentBlocker: remoteContentBlocker,
                                               relativeTo: window)
         case "copyCode":
             guard let text = dict["value"] as? String else { return }

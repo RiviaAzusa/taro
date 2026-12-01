@@ -120,14 +120,10 @@ final class SidebarViewController: NSViewController {
         projectNavigator.installAccessories(on: item)
     }
 
-    /// `remember: false` switches this window only, without changing the
-    /// mode new windows start in.
-    func setMode(_ newMode: Mode, remember: Bool = true) {
+    func setMode(_ newMode: Mode) {
         guard newMode != currentMode else { return }
         currentMode = newMode
-        if remember {
-            UserDefaults.standard.set(newMode.rawValue, forKey: Self.modeDefaultsKey)
-        }
+        UserDefaults.standard.set(newMode.rawValue, forKey: Self.modeDefaultsKey)
         if isViewLoaded {
             applyMode()
             if newMode == .files {

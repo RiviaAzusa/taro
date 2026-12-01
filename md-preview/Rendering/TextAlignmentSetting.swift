@@ -7,8 +7,8 @@ nonisolated enum TextAlignmentSetting: String, CaseIterable {
     static let defaultsKey = "MarkdownPreview.textAlignment"
 
     static var current: Self {
-        get { read(from: AppearanceMode.defaults) }
-        set { write(newValue, to: AppearanceMode.defaults) }
+        get { read(from: UserDefaults.standard) }
+        set { write(newValue, to: UserDefaults.standard) }
     }
 
     static func read(from defaults: UserDefaults?) -> Self {

@@ -6,8 +6,8 @@ nonisolated enum StrictLineBreaksSetting {
     static let defaultsKey = "MarkdownPreview.strictLineBreaks"
 
     static var current: Bool {
-        get { read(from: AppearanceMode.defaults) }
-        set { write(newValue, to: AppearanceMode.defaults) }
+        get { read(from: UserDefaults.standard) }
+        set { write(newValue, to: UserDefaults.standard) }
     }
 
     static func read(from defaults: UserDefaults?) -> Bool {

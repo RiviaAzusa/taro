@@ -157,7 +157,7 @@ final class EPUBPackageTests: XCTestCase {
         }
     }
 
-    func testBookWithoutHeadingsStillHasAContentsEntry() throws {
+    func testBookWithoutHeadingsStillHasAnEntryInTheContents() throws {
         var package = makePackage()
         package.headings = []
         let document = try XMLDocument(xmlString: package.navigationDocument)

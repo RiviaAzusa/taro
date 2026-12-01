@@ -531,7 +531,7 @@ final class ProjectNavigatorView: NSView {
         panel.directoryURL = grantFolder
         panel.prompt = NSLocalizedString("Allow", comment: "Project navigator write access panel button")
         panel.message = String(
-            format: NSLocalizedString("Allow Markdown Preview to make files in “%@”.",
+            format: NSLocalizedString("Allow Taro to make files in “%@”.",
                                       comment: "Project navigator write access panel message; folder name"),
             grantFolder.lastPathComponent)
         panel.beginSheetModal(for: window) { [weak self] response in

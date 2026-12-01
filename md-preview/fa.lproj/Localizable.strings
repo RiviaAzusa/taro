@@ -1,10 +1,8 @@
 /* App menu */
-"Install CLI" = "نصب CLI";
 "Settings…" = "تنظیمات…";
 
 /* Settings */
 "General" = "عمومی";
-"Privacy" = "حریم خصوصی";
 "About" = "درباره";
 "Layout" = "طرح‌بندی";
 "Text size" = "اندازهٔ متن";
@@ -22,16 +20,8 @@
 "Hand-off" = "انتقال";
 "Open documents in" = "باز کردن اسناد در";
 "AI apps" = "برنامه‌های هوش مصنوعی";
-"Command line tools" = "ابزارهای خط فرمان";
-"Install…" = "نصب…";
-"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "‏mdp،‏ md-preview و markdown-preview را به PATH شما اضافه می‌کند. پس از به‌روزرسانی برنامه، آن را دوباره اجرا کنید تا دستورها تازه‌سازی شوند.";
-"Markdown Preview" = "Markdown Preview";
-"Check for Updates" = "بررسی به‌روزرسانی‌ها";
-"Automatically check for updates" = "بررسی خودکار به‌روزرسانی‌ها";
-"Automatically download updates" = "دانلود خودکار به‌روزرسانی‌ها";
-"Last checked" = "آخرین بررسی";
+"Taro" = "Taro";
 "Never" = "هرگز";
-"Downloaded updates install the next time you quit Markdown Preview." = "به‌روزرسانی‌های دانلودشده دفعهٔ بعدی که از Markdown Preview خارج می‌شوید نصب می‌شوند.";
 "Colors" = "رنگ‌ها";
 "Window background" = "پس‌زمینهٔ پنجره";
 "Editor background" = "پس‌زمینهٔ ویرایشگر";
@@ -51,10 +41,6 @@
 "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "هر رنگ مقدار جداگانه‌ای برای ظاهر روشن و تاریک دارد. انتخاب رنگ پیش‌فرض، مقدار جایگزین را حذف می‌کند.";
 "Reset Colors" = "بازنشانی رنگ‌ها";
 "Restores the default Normal theme." = "پوستهٔ عادی پیش‌فرض را بازیابی می‌کند.";
-"Send anonymous crash reports" = "ارسال گزارش‌های ناشناس خرابی";
-"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "گزارش‌های خرابی شامل جزئیات تشخیصی مانند رد پشته و نسخه‌های سیستم‌عامل و برنامه هستند. آن‌ها ممکن است شامل مسیرهای فنی فایل باشند؛ Markdown Preview عمداً محتوای سند یا اطلاعات شخصی را پیوست نمی‌کند.";
-"Share anonymous usage analytics" = "اشتراک‌گذاری آمار ناشناس استفاده";
-"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "وقتی فعال باشد، Markdown Preview حداکثر روزی یک رویداد هنگام فعال شدن برنامه ارسال می‌کند که به یک شناسهٔ نصب تصادفی مرتبط است. همچنین نسخهٔ برنامه، نسخهٔ macOS، معماری پردازنده، کشور یا منطقهٔ تنظیمات محلی و زبان سیستم را ارسال می‌کند. این اطلاعات فقط برای شمارش نصب‌های فعال روزانه و ماهانه، درک سازگاری پایهٔ پلتفرم و انتخاب زبان‌هایی که برنامه باید به آن‌ها ترجمه شود استفاده می‌شود. محتوای سندها، نام یا مسیر فایل‌ها، اقدامات، صفحه‌ها، موقعیت مکانی دقیق، اطلاعات شخصی یا شناسه‌های تبلیغاتی ارسال نمی‌شوند.";
 
 /* View menu */
 "Appearance" = "ظاهر";
@@ -136,7 +122,7 @@
 "Inspector" = "بازرس";
 "Get Info" = "دریافت اطلاعات";
 "Always on Top" = "همیشه در بالا";
-"Keep Markdown Preview windows in front of other apps" = "نگه‌داشتن پنجره‌های Markdown Preview در جلوی سایر برنامه‌ها";
+"Keep Taro windows in front of other apps" = "نگه‌داشتن پنجره‌های Taro در جلوی سایر برنامه‌ها";
 "Show the inspector" = "نمایش بازرس";
 "Share" = "اشتراک‌گذاری";
 "Share document" = "اشتراک‌گذاری سند";
@@ -218,7 +204,7 @@
 "Reload from Disk" = "بارگذاری مجدد از دیسک";
 "Unable to verify the document on disk" = "امکان تأیید سند روی دیسک وجود ندارد";
 "%@ Cancel keeps your changes unsaved." = "%@ «لغو» تغییرات شما را ذخیره‌نشده نگه می‌دارد.";
-"Markdown Preview needs your permission to save this file." = "‏Markdown Preview برای ذخیرهٔ این فایل به مجوز شما نیاز دارد.";
+"Taro needs your permission to save this file." = "‏Taro برای ذخیرهٔ این فایل به مجوز شما نیاز دارد.";
 "The clipboard does not contain an image." = "کلیپ‌بورد حاوی هیچ تصویری نیست.";
 "The pasted image could not be placed next to the Markdown file." = "قرار دادن تصویر جای‌گذاری‌شده در کنار فایل Markdown امکان‌پذیر نبود.";
 "Choose the folder containing this Markdown file to save the pasted image." = "برای ذخیرهٔ تصویر جای‌گذاری‌شده، پوشهٔ حاوی این فایل Markdown را انتخاب کنید.";
@@ -298,13 +284,7 @@
 
 /* URL scheme errors */
 "Cannot open link" = "پیوند باز نمی‌شود";
-"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "\U2068«%@»\U2069 پیوندی نیست که Markdown Preview تشخیص دهد. از \U2068md-preview://file/\U2069 و به دنبال آن مسیر مطلق فایل استفاده کنید، برای مثال \U2068md-preview://file/Users/me/notes/README.md\U2069.";
-
-/* CLI installer errors */
-"Terminal automation failed: %@" = "خودکارسازی Terminal ناموفق بود: %@";
-"Terminal automation failed." = "خودکارسازی Terminal ناموفق بود.";
-"Failed to write CLI installer script: %@" = "نوشتن اسکریپت نصب‌کنندهٔ CLI ناموفق بود: %@";
-"The bundled Markdown Preview CLI could not be found." = "ابزار CLI همراه Markdown Preview پیدا نشد.";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "\U2068«%@»\U2069 پیوندی نیست که Taro تشخیص دهد. از \U2068taro://file/\U2069 و به دنبال آن مسیر مطلق فایل استفاده کنید، برای مثال \U2068taro://file/Users/me/notes/README.md\U2069.";
 
 /* Settings — Reading */
 "Reading" = "خواندن";
@@ -329,16 +309,6 @@
 "Search for Document" = "جستجوی سند";
 "Search for a file by name" = "جستجوی فایل بر اساس نام";
 
-/* Release notes */
-"Release Notes" = "یادداشت‌های انتشار";
-"Release notes are read-only" = "یادداشت‌های انتشار فقط‌خواندنی هستند";
-"Updated to %@" = "به نسخهٔ %@ به‌روز شد";
-"What’s New" = "ویژگی‌های جدید";
-"What’s New in Markdown Preview %@" = "ویژگی‌های جدید Markdown Preview %@";
-"Previous releases" = "نسخه‌های قبلی";
-"Shipped by" = "ارائه‌شده توسط";
-"Thanks to %@." = "سپاس از %@.";
-
 /* Reading preferences */
 "Strict line breaks" = "شکست دقیق خطوط";
 
@@ -356,7 +326,7 @@
 /* App language */
 "Language" = "زبان";
 "System Default" = "پیش‌فرض سیستم";
-"Restart Markdown Preview to change the language?" = "برای تغییر زبان، Markdown Preview دوباره راه‌اندازی شود؟";
+"Restart Taro to change the language?" = "برای تغییر زبان، Taro دوباره راه‌اندازی شود؟";
 "The new language applies to menus, settings, and document controls after the app restarts." = "زبان جدید پس از راه‌اندازی دوبارهٔ برنامه روی منوها، تنظیمات و کنترل‌های سند اعمال می‌شود.";
 "Restart Now" = "اکنون راه‌اندازی دوباره";
 "Later" = "بعداً";
@@ -386,25 +356,14 @@
 "Math formula. Click to edit source." = "فرمول ریاضی. برای ویرایش کد منبع کلیک کنید.";
 
 /* Additional settings, navigation, formatting, and export strings. */
-"GitHub Project" = "پروژهٔ GitHub";
 "Version" = "نسخه";
 "Spacing" = "فاصله‌گذاری";
-"Updates" = "به‌روزرسانی‌ها";
 "%@:" = "%@:";
 "Advanced" = "پیشرفته";
 "Opening files" = "باز کردن فایل‌ها";
-"Takes effect after you reopen Markdown Preview." = "پس از باز کردن دوبارهٔ Markdown Preview اعمال می‌شود.";
+"Takes effect after you reopen Taro." = "پس از باز کردن دوبارهٔ Taro اعمال می‌شود.";
 "Turn this off to keep every line break as written." = "برای حفظ همهٔ شکست‌های خط همان‌طور که نوشته شده‌اند، این را خاموش کنید.";
-"Crash reports" = "گزارش‌های خرابی";
-"Analytics" = "تحلیل‌ها";
-"Contains technical details, not document contents." = "شامل جزئیات فنی است، نه محتوای سند.";
-"At most one event a day, to count active installations." = "حداکثر یک رویداد در روز، برای شمارش نصب‌های فعال.";
-"Details" = "جزئیات";
-"Discord Community" = "انجمن Discord";
-"Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "بستن";
-"Support Markdown Preview" = "از Markdown Preview حمایت کنید";
-"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview رایگان و متن‌باز است. یک قهوه کمک می‌کند همین‌طور بماند.";
 "Bold Text" = "متن ضخیم";
 "Accessibility & Layout Options" = "گزینه‌های دسترس‌پذیری و طرح‌بندی";
 "Customize" = "سفارشی‌سازی";
@@ -477,73 +436,13 @@
 "Add Files to “%@”…" = "افزودن فایل‌ها به «%@»…";
 "New File in “%@”" = "فایل جدید در «%@»";
 "New Folder in “%@”" = "پوشهٔ جدید در «%@»";
-"Allow Markdown Preview to make files in “%@”." = "به Markdown Preview اجازه دهید در «%@» فایل بسازد.";
+"Allow Taro to make files in “%@”." = "به Taro اجازه دهید در «%@» فایل بسازد.";
 
-/* Share links */
-"Share as Link" = "اشتراک‌گذاری به‌صورت پیوند";
 "Favorite Folders" = "پوشه‌های دلخواه";
 "Add folders you use often, and switch between them here." = "پوشه‌های پرکاربردتان را اضافه کنید و از اینجا بین آن‌ها جابه‌جا شوید.";
-"Share as Link…" = "اشتراک‌گذاری به‌صورت پیوند…";
-"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "هر کسی که پیوند را دارد می‌تواند این سند را بخواند، تا زمانی که اشتراک‌گذاری را متوقف کنید یا پیوند پس از ۷ روز منقضی شود. سند رمزگذاری شده است و فقط با این پیوند باز می‌شود.";
-"Uploading Document…" = "در حال بارگذاری سند…";
-"Could Not Create Link" = "پیوند ساخته نشد";
-"Manage Shared Document…" = "مدیریت سند اشتراک‌گذاشته‌شده…";
-"Shared" = "اشتراک‌گذاشته‌شده";
-"Shared · Link expires %@" = "اشتراک‌گذاشته‌شده · انقضای پیوند: %@";
-"Permissions" = "مجوزها";
-"Anyone with the link" = "هر کسی که پیوند را دارد";
-"People you choose" = "افرادی که انتخاب می‌کنید";
-"can view only" = "فقط می‌تواند مشاهده کند";
-"can edit" = "می‌تواند ویرایش کند";
-"Stop Sharing" = "توقف اشتراک‌گذاری";
-"Stop sharing this document?" = "اشتراک‌گذاری این سند متوقف شود؟";
-"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "اگر اشتراک‌گذاری را متوقف کنید، افرادی که پیوند را دارند دیگر نمی‌توانند این سند را باز کنند و نسخهٔ آن از سرور حذف می‌شود.";
-"This document is too large to share as a link." = "این سند برای اشتراک‌گذاری با پیوند بیش از حد بزرگ است.";
-"Too many links in a short time. Wait a minute, then try again." = "در مدت کوتاهی پیوندهای زیادی ساخته شده است. یک دقیقه صبر کنید و دوباره امتحان کنید.";
-"Sharing reached its daily limit. Try again after %@." = "اشتراک‌گذاری به سقف روزانه‌اش رسیده است. پس از %@ دوباره امتحان کنید.";
-"You are offline. Connect to the internet, then try again." = "آفلاین هستید. به اینترنت وصل شوید و دوباره امتحان کنید.";
-"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview نتوانست به سرور اشتراک‌گذاری وصل شود. بعداً دوباره امتحان کنید.";
-"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview نتوانست از جاکلیدی استفاده کند. دوباره امتحان کنید.";
-
-/* Share links */
-"Keep Document Private" = "سند خصوصی بماند";
-
-/* Share links */
-"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview کلید این پیوند را از دست داده است، بنابراین نمی‌تواند آن را تغییر دهد یا متوقف کند. این پیوند تا %@ کار می‌کند. «کپی پیوند» یک پیوند تازه می‌سازد.";
-"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview کلید این پیوند را از دست داده است، بنابراین نمی‌تواند نسخهٔ روی سرور را حذف کند. افرادی که پیوند را دارند تا %@ می‌توانند این سند را باز کنند.";
-
-/* Opening share links */
-"Enter Password" = "رمز عبور را وارد کنید";
-"Incorrect Password" = "رمز عبور نادرست است";
-"The sender protected this shared document with a password." = "فرستنده این سند اشتراک‌گذاشته‌شده را با رمز عبور محافظت کرده است.";
-"Shared Document" = "سند اشتراک‌گذاشته‌شده";
-"The shared document can’t be opened." = "سند اشتراک‌گذاشته‌شده باز نمی‌شود.";
-"This link has expired, or sharing was stopped." = "این پیوند منقضی شده یا اشتراک‌گذاری آن متوقف شده است.";
-"This link is damaged, or it does not match the shared document." = "این پیوند آسیب دیده است یا با سند اشتراک‌گذاشته‌شده مطابقت ندارد.";
-"Shared documents are read-only" = "سندهای اشتراک‌گذاشته‌شده فقط‌خواندنی هستند";
-"Continue" = "ادامه";
-"Read only" = "فقط‌خواندنی";
-
-/* Update capsule */
-"Version %@" = "نسخه %@";
-"Checking for updates" = "در حال بررسی به‌روزرسانی‌ها";
-"An update is available" = "به‌روزرسانی در دسترس است";
-"Downloading update" = "در حال دانلود به‌روزرسانی";
-"Preparing update" = "در حال آماده‌سازی به‌روزرسانی";
-"Update installed." = "به‌روزرسانی نصب شد.";
-"Installing update…" = "در حال نصب به‌روزرسانی…";
-"Markdown Preview is up to date" = "Markdown Preview به‌روز است";
-"Update failed" = "به‌روزرسانی ناموفق بود";
-"Download" = "دانلود";
-"Relaunch Now" = "راه‌اندازی مجدد";
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "کپی به‌صورت متن ساده";
-
-/* Alert after the move to a new bundle identifier */
-"Update the md-preview command?" = "فرمان md-preview به‌روزرسانی شود؟";
-"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "پس از این به‌روزرسانی، فرمان md-preview در Terminal دیگر نمی‌تواند Markdown Preview را باز کند. Terminal باز می‌شود تا فرمان دوباره نصب شود.";
-"Update" = "به‌روزرسانی";
 
 /* Editor context menu in Markdown source: submenu with the places that show the open file */
 "Navigate" = "پیمایش";

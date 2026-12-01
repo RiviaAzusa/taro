@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    printf '%s\n' '用法: scripts/pr-image [-r owner/repo] [-l 说明] 截图.png [更多截图.png ...]' \
+        '默认写入当前仓库的 pr-assets 分支。可用 PR_ASSETS_REPO 或 -r 指定仓库。'
+}
+
+fail() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+repo=${PR_ASSETS_REPO:-}
+label=
+while getopts ':r:l:h' option; do
+    case "$option" in
+        r) repo=$OPTARG ;;
+        l) label=$OPTARG ;;
+        h) usage; exit 0 ;;
+        :) fail "参数 -$OPTARG 缺少值" ;;
+        \?) fail "未知参数 -$OPTARG" ;;
+    esac
+done
+shift "$((OPTIND - 1))"
+if [ "$#" -eq 0 ]; then
+    usage >&2
+    exit 1
+fi
+[[ "$label" != *$'\n'* && "$label" != *$'\r'* ]] || fail '图片说明必须是单行'
+
+for image in "$@"; do
+    [[ "$image" == *.png && -f "$image" && -r "$image" ]] || fail "需要可读的 .png 文件：$image"
+    signature=$(od -An -N8 -tx1 < "$image" | tr -d '[:space:]')
+    [ "$signature" = 89504e470d0a1a0a ] || fail "文件不是 PNG：$image"
+done
+
+[ -n "$repo" ] || repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+[[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]] || fail "无效的 GitHub 仓库：$repo"
+api="repos/$repo"
+branch=pr-assets
+ref="$api/git/ref/heads/$branch"
+
+# 区分不存在与权限、网络等错误。
+lookup() {
+    local response
+    if response=$(LC_ALL=C gh api "$@" 2>&1); then
+        printf '%s\n' "$response"
+    elif [[ "$response" == *'gh: '*'(HTTP 404)'* ]]; then
+        return 1
+    else
+        printf '%s\n' "$response" >&2
+        return 2
+    fi
+}
+
+if lookup "$ref" >/dev/null; then
+    :
+else
+    [ "$?" -eq 1 ] || exit 1
+    base=$(gh api "$api" --jq .default_branch)
+    head=$(gh api "$api/git/ref/heads/$base" --jq .object.sha)
+    if ! error=$(gh api -X POST "$api/git/refs" -f ref="refs/heads/$branch" -f sha="$head" 2>&1); then
+        # 另一个上传者可能已经创建了分支。
+        lookup "$ref" >/dev/null || fail "$error"
+    fi
+fi
+
+month=$(date +%Y-%m)
+for image in "$@"; do
+    filename=${image##*/}
+    stem=${filename%.png}
+    safe_name=$(printf '%s' "$stem" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-')
+    digest=$(shasum -a 256 < "$image")
+    path="assets/$month/${digest:0:8}-${safe_name:-screenshot}.png"
+    endpoint="$api/contents/$path"
+    blob=$(git hash-object --stdin < "$image")
+
+    if existing=$(lookup "$endpoint?ref=$branch" --jq .sha); then
+        [ "$existing" = "$blob" ] || fail "截图路径哈希冲突：$path"
+    else
+        [ "$?" -eq 1 ] || exit 1
+        # 直接向 gh 提交 JSON，每次上传结束即释放资源。
+        if ! error=$(uv run --no-project python -c '
+import base64
+import json
+import sys
+from pathlib import Path
+
+image, path, branch = sys.argv[1:]
+content = base64.b64encode(Path(image).read_bytes()).decode("ascii")
+json.dump({"message": f"assets: {path}", "content": content, "branch": branch}, sys.stdout)
+' "$image" "$path" "$branch" 2>&1 | gh api -X PUT "$endpoint" --input - 2>&1); then
+            existing=$(lookup "$endpoint?ref=$branch" --jq .sha) || fail "$error"
+            [ "$existing" = "$blob" ] || fail "截图路径哈希冲突：$path"
+        fi
+    fi
+
+    alt=${label:-$stem}
+    alt=${alt//\\/\\\\}
+    alt=${alt//\[/\\[}
+    alt=${alt//\]/\\]}
+    printf '![%s](https://github.com/%s/blob/%s/%s?raw=true)\n' "$alt" "$repo" "$branch" "$path"
+done

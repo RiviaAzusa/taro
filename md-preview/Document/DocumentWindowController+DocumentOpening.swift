@@ -58,9 +58,6 @@ extension DocumentWindowController {
 
     func openFolder(_ folderURL: URL) {
         let folderURL = folderURL.standardizedFileURL
-        // The reader took a blank loading window for a folder; its
-        // download opens elsewhere.
-        releaseDownloadPlaceholder()
         if currentFileURL == nil {
             documentWindow.title = folderURL.lastPathComponent
             updateWindowSubtitle()
@@ -213,37 +210,6 @@ extension DocumentWindowController {
         return requestID
     }
 
-    /// For a window opened ahead of a document that is still downloading
-    /// (a shared link, the release notes): the same delayed Loading panel
-    /// over its blank page. The read of the downloaded file clears it.
-    func showDownloadFeedback() {
-        isDownloadPlaceholder = true
-        fileLoadIndicatorWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.mainSplit?.showLoadingPanel()
-        }
-        fileLoadIndicatorWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fileLoadIndicatorDelay, execute: work)
-    }
-
-    /// Still the blank window `showDownloadFeedback` was called on: no
-    /// file, no folder, no text, no editing session.
-    var isUnusedDownloadPlaceholder: Bool {
-        isDownloadPlaceholder && currentFileURL == nil && (currentMarkdown ?? "").isEmpty
-            && !isEditing && !hasPendingEditorChanges
-    }
-
-    /// The reader put something of their own in the loading window, or its
-    /// download ended: the window stops being the download's.
-    func releaseDownloadPlaceholder() {
-        guard isDownloadPlaceholder else { return }
-        isDownloadPlaceholder = false
-        // A file the reader opened here owns the feedback now.
-        if currentFileURL == nil {
-            cancelFileLoadIndicator()
-        }
-    }
-
     func cancelFileLoadIndicator() {
         fileLoadIndicatorWork?.cancel()
         fileLoadIndicatorWork = nil
@@ -293,7 +259,7 @@ extension DocumentWindowController {
     func renderCurrentDocument(text: String, fileURL: URL?, renderImmediately: Bool = false) {
         (documentWindow.contentViewController as? MainSplitViewController)?
             .display(markdown: text,
-                     fileName: ReleaseNotes.displayName(for: fileURL),
+                     fileName: MarkdownDocument.displayName(for: fileURL),
                      url: fileURL,
                      assetBaseURL: fileURL?.deletingLastPathComponent(),
                      renderImmediately: renderImmediately)

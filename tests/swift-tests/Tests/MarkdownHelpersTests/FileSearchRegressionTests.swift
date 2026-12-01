@@ -35,13 +35,22 @@ final class FileSearchRegressionTests: XCTestCase {
         let candidates = baseline.paths.map { FileSearchMatcher.Candidate(relativePath: $0) }
         for item in baseline.cases {
             let query = FileSearchMatcher.PreparedQuery(item.query)
+            let expectedOrder = item.matches.sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                let lhsPath = baseline.paths[lhs.index]
+                let rhsPath = baseline.paths[rhs.index]
+                if lhsPath.count != rhsPath.count { return lhsPath.count < rhsPath.count }
+                // Finder-style collation of equally ranked paths depends on macOS and locale.
+                let order = lhsPath.localizedStandardCompare(rhsPath)
+                return order == .orderedSame ? lhsPath < rhsPath : order == .orderedAscending
+            }
             XCTAssertEqual(FileSearchMatcher.rank(query: item.query, candidates: candidates),
-                           item.matches.map(\.index), item.query)
+                           expectedOrder.map(\.index), item.query)
             // Changing filesystem enumeration order must not change result order.
             let reversed = Array(candidates.reversed())
             XCTAssertEqual(FileSearchMatcher.rank(query: item.query, candidates: reversed)
                 .map { reversed[$0].relativePath },
-                           item.matches.map { baseline.paths[$0.index] }, item.query)
+                           expectedOrder.map { baseline.paths[$0.index] }, item.query)
             let expected = Dictionary(uniqueKeysWithValues: item.matches.map { ($0.index, $0) })
             for (index, candidate) in candidates.enumerated() {
                 let context = "\(item.query.debugDescription) in \(candidate.relativePath)"

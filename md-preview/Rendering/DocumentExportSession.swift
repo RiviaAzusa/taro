@@ -289,7 +289,7 @@ final class DocumentExportSession {
     }
 
     private static func exportError(_ message: String) -> NSError {
-        NSError(domain: "doc.md-preview.export", code: 1, userInfo: [
+        NSError(domain: "dev.azusa.taro.export", code: 1, userInfo: [
             NSLocalizedDescriptionKey: NSLocalizedString(message, comment: "Document export failure"),
         ])
     }

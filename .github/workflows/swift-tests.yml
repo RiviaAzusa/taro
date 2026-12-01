@@ -2,16 +2,12 @@ name: Swift Tests
 
 on:
   pull_request:
-    paths-ignore:
-      - server/share-worker/**
   push:
     branches: [main]
-    paths-ignore:
-      - server/share-worker/**
 
 jobs:
   test:
-    name: swift test
+    name: Taro checks
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -19,11 +15,11 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
-      - name: Run tests
+      - name: Run local checks
         env:
-          MDP_LAYOUT_ARTIFACTS: ${{ runner.temp }}/md-preview-layout-failures
+          MDP_LAYOUT_ARTIFACTS: ${{ runner.temp }}/taro-layout-failures
           MDP_TEST_TIMING: ${{ runner.temp }}/test-timing.tsv
-        run: swift test --package-path tests/swift-tests --parallel
+        run: ./scripts/check.sh
 
       - name: Report test timing
         if: always()
@@ -51,5 +47,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: webkit-layout-failures
-          path: ${{ runner.temp }}/md-preview-layout-failures
+          path: ${{ runner.temp }}/taro-layout-failures
           if-no-files-found: ignore

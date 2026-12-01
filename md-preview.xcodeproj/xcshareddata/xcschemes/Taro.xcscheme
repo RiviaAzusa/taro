@@ -16,8 +16,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "9A0207C02FA0ED7C00092060"
-               BuildableName = "Markdown Preview.app"
-               BlueprintName = "md-preview"
+               BuildableName = "Taro.app"
+               BlueprintName = "Taro"
                ReferencedContainer = "container:md-preview.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -46,8 +46,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "9A0207C02FA0ED7C00092060"
-            BuildableName = "Markdown Preview.app"
-            BlueprintName = "md-preview"
+            BuildableName = "Taro.app"
+            BlueprintName = "Taro"
             ReferencedContainer = "container:md-preview.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -69,8 +69,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "9A0207C02FA0ED7C00092060"
-            BuildableName = "Markdown Preview.app"
-            BlueprintName = "md-preview"
+            BuildableName = "Taro.app"
+            BlueprintName = "Taro"
             ReferencedContainer = "container:md-preview.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

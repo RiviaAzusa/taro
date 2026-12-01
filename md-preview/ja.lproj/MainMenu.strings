@@ -5,7 +5,7 @@
 	<key>1UK-8n-QPP.title</key>
 	<string>ツールバーをカスタマイズ…</string>
 	<key>1Xt-HY-uBw.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>1b7-l0-nxx.title</key>
 	<string>検索</string>
 	<key>2oI-Rn-ZJC.title</key>
@@ -19,11 +19,11 @@
 	<key>4J7-dP-txa.title</key>
 	<string>フルスクリーンにする</string>
 	<key>4sb-4s-VLi.title</key>
-	<string>Markdown Preview を終了</string>
+	<string>Taro を終了</string>
 	<key>5QF-Oa-p0T.title</key>
 	<string>編集</string>
 	<key>5kV-Vb-QxS.title</key>
-	<string>Markdown Preview について</string>
+	<string>Taro について</string>
 	<key>6dh-zS-Vam.title</key>
 	<string>やり直し</string>
 	<key>78Y-hA-62v.title</key>
@@ -47,7 +47,7 @@
 	<key>F2S-fz-NVQ.title</key>
 	<string>ヘルプ</string>
 	<key>FKE-Sm-Kum.title</key>
-	<string>Markdown Preview ヘルプ</string>
+	<string>Taro ヘルプ</string>
 	<key>FeM-D8-WVr.title</key>
 	<string>置換</string>
 	<key>H8h-7b-M4v.title</key>
@@ -71,7 +71,7 @@
 	<key>OY7-WF-poV.title</key>
 	<string>しまう</string>
 	<key>Olw-nP-bQN.title</key>
-	<string>Markdown Preview を非表示</string>
+	<string>Taro を非表示</string>
 	<key>OwM-mh-QMV.title</key>
 	<string>前を検索</string>
 	<key>Oyz-dy-DGm.title</key>
@@ -152,8 +152,6 @@
 	<string>スマートダッシュ記号</string>
 	<key>snW-S8-Cw5.title</key>
 	<string>ツールバーを表示</string>
-	<key>spk-cu-itm.title</key>
-	<string>アップデートを確認…</string>
 	<key>tRr-pd-1PS.title</key>
 	<string>データ検出</string>
 	<key>mdp-sbr-add.title</key>
@@ -161,7 +159,7 @@
 	<key>tXI-mr-wws.title</key>
 	<string>最近使った項目を開く</string>
 	<key>uQy-DD-JDr.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>uRl-iY-unG.title</key>
 	<string>カット</string>
 	<key>vNY-rz-j42.title</key>

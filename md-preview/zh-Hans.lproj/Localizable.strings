@@ -1,10 +1,8 @@
 /* App menu */
-"Install CLI" = "安装命令行工具";
 "Settings…" = "设置…";
 
 /* Settings */
 "General" = "通用";
-"Privacy" = "隐私";
 "About" = "关于";
 "Layout" = "布局";
 "Text size" = "文本大小";
@@ -22,16 +20,8 @@
 "Hand-off" = "打开方式";
 "Open documents in" = "打开文稿时使用";
 "AI apps" = "AI App";
-"Command line tools" = "命令行工具";
-"Install…" = "安装…";
-"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "将 mdp、md-preview 和 markdown-preview 添加到 PATH。更新 App 后请再次运行，以刷新这些命令。";
-"Markdown Preview" = "Markdown Preview";
-"Check for Updates" = "检查更新";
-"Automatically check for updates" = "自动检查更新";
-"Automatically download updates" = "自动下载更新";
-"Last checked" = "上次检查";
+"Taro" = "Taro";
 "Never" = "从未";
-"Downloaded updates install the next time you quit Markdown Preview." = "已下载的更新将在下次退出 Markdown Preview 时安装。";
 "Colors" = "颜色";
 "Window background" = "窗口背景";
 "Editor background" = "编辑器背景";
@@ -51,10 +41,6 @@
 "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "每种颜色在浅色和深色外观下分别设置。选择默认颜色即移除自定义。";
 "Reset Colors" = "重置颜色";
 "Restores the default Normal theme." = "恢复默认的“标准”主题。";
-"Send anonymous crash reports" = "发送匿名崩溃报告";
-"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "崩溃报告包含堆栈跟踪、系统版本和 App 版本等诊断信息，可能包含技术文件路径；Markdown Preview 不会主动附加文稿内容或个人信息。";
-"Share anonymous usage analytics" = "共享匿名使用情况分析";
-"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "启用后，Markdown Preview 在应用程序激活时每天最多发送一个事件，并与随机安装标识符关联。同时还会发送应用程序版本、macOS 版本、处理器架构、语言环境国家或地区以及系统语言。此数据仅用于统计每日和每月的活跃安装数量、了解基本平台兼容性，以及决定将应用程序翻译成哪些语言。不会发送文档内容、文件名或路径、操作、屏幕、精确位置、个人信息或广告标识符。";
 
 /* View menu */
 "Appearance" = "外观";
@@ -136,7 +122,7 @@
 "Inspector" = "检查器";
 "Get Info" = "显示简介";
 "Always on Top" = "始终置顶";
-"Keep Markdown Preview windows in front of other apps" = "让 Markdown Preview 窗口始终显示在其他 App 前面";
+"Keep Taro windows in front of other apps" = "让 Taro 窗口始终显示在其他 App 前面";
 "Show the inspector" = "显示检查器";
 "Share" = "共享";
 "Share document" = "共享文稿";
@@ -218,7 +204,7 @@
 "Reload from Disk" = "从磁盘重新载入";
 "Unable to verify the document on disk" = "无法验证磁盘上的文稿";
 "%@ Cancel keeps your changes unsaved." = "%@选择“取消”会保留您的未存储更改。";
-"Markdown Preview needs your permission to save this file." = "Markdown Preview 需要您的权限才能存储此文件。";
+"Taro needs your permission to save this file." = "Taro 需要您的权限才能存储此文件。";
 "The clipboard does not contain an image." = "剪贴板中不包含图像。";
 "The pasted image could not be placed next to the Markdown file." = "无法将粘贴的图像放置在 Markdown 文件旁。";
 "Choose the folder containing this Markdown file to save the pasted image." = "请选择包含此 Markdown 文件的文件夹，以存储粘贴的图像。";
@@ -298,13 +284,7 @@
 
 /* URL scheme errors */
 "Cannot open link" = "无法打开链接";
-"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "Markdown Preview 无法识别链接“%@”。请使用 md-preview://file/ 加文件的绝对路径，例如 md-preview://file/Users/me/notes/README.md。";
-
-/* CLI installer errors */
-"Terminal automation failed: %@" = "终端自动化失败：%@";
-"Terminal automation failed." = "终端自动化失败。";
-"Failed to write CLI installer script: %@" = "无法写入 CLI 安装脚本：%@";
-"The bundled Markdown Preview CLI could not be found." = "找不到随附的 Markdown Preview CLI。";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "Taro 无法识别链接“%@”。请使用 taro://file/ 加文件的绝对路径，例如 taro://file/Users/me/notes/README.md。";
 
 /* Settings — Reading */
 "Reading" = "阅读";
@@ -329,16 +309,6 @@
 "Search for Document" = "搜索文稿";
 "Search for a file by name" = "按名称搜索文件";
 
-/* Release notes */
-"Release Notes" = "发布说明";
-"Release notes are read-only" = "发布说明为只读";
-"Updated to %@" = "已更新至 %@";
-"What’s New" = "新功能";
-"What’s New in Markdown Preview %@" = "Markdown Preview %@ 的新功能";
-"Previous releases" = "以前的版本";
-"Shipped by" = "发布者";
-"Thanks to %@." = "感谢 %@。";
-
 /* Reading preferences */
 "Strict line breaks" = "严格换行";
 
@@ -356,7 +326,7 @@
 /* App language */
 "Language" = "语言";
 "System Default" = "跟随系统";
-"Restart Markdown Preview to change the language?" = "重新启动 Markdown Preview 以更改语言？";
+"Restart Taro to change the language?" = "重新启动 Taro 以更改语言？";
 "The new language applies to menus, settings, and document controls after the app restarts." = "应用重新启动后，新语言将应用于菜单、设置和文稿控件。";
 "Restart Now" = "立即重新启动";
 "Later" = "稍后";
@@ -386,25 +356,14 @@
 "Math formula. Click to edit source." = "数学公式。点按以编辑源代码。";
 
 /* Additional settings, navigation, formatting, and export strings. */
-"GitHub Project" = "GitHub 项目";
 "Version" = "版本";
 "Spacing" = "间距";
-"Updates" = "更新";
 "%@:" = "%@：";
 "Advanced" = "高级";
 "Opening files" = "打开文件";
-"Takes effect after you reopen Markdown Preview." = "重新打开 Markdown Preview 后生效。";
+"Takes effect after you reopen Taro." = "重新打开 Taro 后生效。";
 "Turn this off to keep every line break as written." = "关闭后将按原样保留每个换行。";
-"Crash reports" = "崩溃报告";
-"Analytics" = "分析";
-"Contains technical details, not document contents." = "仅包含技术细节，不包含文稿内容。";
-"At most one event a day, to count active installations." = "每天最多一次，用于统计活跃安装数。";
-"Details" = "详细信息";
-"Discord Community" = "Discord 社区";
-"Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "关闭";
-"Support Markdown Preview" = "支持 Markdown Preview";
-"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview 免费且开源。一杯咖啡能帮助它保持下去。";
 "Bold Text" = "粗体文本";
 "Accessibility & Layout Options" = "辅助功能与布局选项";
 "Customize" = "自定";
@@ -477,73 +436,13 @@
 "Add Files to “%@”…" = "将文件添加到“%@”…";
 "New File in “%@”" = "在“%@”中新建文件";
 "New Folder in “%@”" = "在“%@”中新建文件夹";
-"Allow Markdown Preview to make files in “%@”." = "允许 Markdown Preview 在“%@”中创建文件。";
+"Allow Taro to make files in “%@”." = "允许 Taro 在“%@”中创建文件。";
 
-/* Share links */
-"Share as Link" = "以链接形式共享";
 "Favorite Folders" = "收藏文件夹";
 "Add folders you use often, and switch between them here." = "将常用文件夹添加到收藏，并在此处快速切换。";
-"Share as Link…" = "以链接形式共享…";
-"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "在你停止共享或链接于 7 天后过期之前，任何拥有链接的人都可以阅读此文稿。文稿已加密，只有此链接才能打开。";
-"Uploading Document…" = "正在上传文稿…";
-"Could Not Create Link" = "无法创建链接";
-"Manage Shared Document…" = "管理共享文稿…";
-"Shared" = "已共享";
-"Shared · Link expires %@" = "已共享 · 链接到期：%@";
-"Permissions" = "权限";
-"Anyone with the link" = "任何拥有链接的人";
-"People you choose" = "你选择的人";
-"can view only" = "仅可查看";
-"can edit" = "可编辑";
-"Stop Sharing" = "停止共享";
-"Stop sharing this document?" = "要停止共享此文稿吗？";
-"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "如果停止共享，拥有链接的人将无法再打开此文稿，服务器上的副本也会被删除。";
-"This document is too large to share as a link." = "此文稿过大，无法通过链接共享。";
-"Too many links in a short time. Wait a minute, then try again." = "短时间内创建的链接过多。请等待一分钟后再试。";
-"Sharing reached its daily limit. Try again after %@." = "共享已达到每日上限。请在 %@ 之后再试。";
-"You are offline. Connect to the internet, then try again." = "你已离线。请连接互联网后再试。";
-"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview 无法连接共享服务器。请稍后再试。";
-"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview 无法使用钥匙串。请重试。";
-
-/* Share links */
-"Keep Document Private" = "保持文稿私密";
-
-/* Share links */
-"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview 丢失了此链接的密钥，因此无法更改或停止它。此链接在 %@ 之前有效。“拷贝链接”会创建新链接。";
-"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview 丢失了此链接的密钥，因此无法删除服务器上的副本。拥有链接的人在 %@ 之前仍可打开此文稿。";
-
-/* Opening share links */
-"Enter Password" = "输入密码";
-"Incorrect Password" = "密码不正确";
-"The sender protected this shared document with a password." = "发送者已使用密码保护此共享文稿。";
-"Shared Document" = "共享文稿";
-"The shared document can’t be opened." = "无法打开共享的文稿。";
-"This link has expired, or sharing was stopped." = "此链接已过期，或已停止共享。";
-"This link is damaged, or it does not match the shared document." = "此链接已损坏，或与共享的文稿不符。";
-"Shared documents are read-only" = "共享的文稿为只读";
-"Continue" = "继续";
-"Read only" = "只读";
-
-/* Update capsule */
-"Version %@" = "版本 %@";
-"Checking for updates" = "正在检查更新";
-"An update is available" = "有可用的更新";
-"Downloading update" = "正在下载更新";
-"Preparing update" = "正在准备更新";
-"Update installed." = "更新已安装。";
-"Installing update…" = "正在安装更新…";
-"Markdown Preview is up to date" = "Markdown Preview 已是最新版本";
-"Update failed" = "更新失败";
-"Download" = "下载";
-"Relaunch Now" = "立即重新启动";
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "拷贝为纯文本";
-
-/* Alert after the move to a new bundle identifier */
-"Update the md-preview command?" = "更新 md-preview 命令？";
-"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "此次更新后，终端中的 md-preview 命令将无法再打开 Markdown Preview。终端将打开以重新安装该命令。";
-"Update" = "更新";
 
 /* Editor context menu in Markdown source: submenu with the places that show the open file */
 "Navigate" = "导航";

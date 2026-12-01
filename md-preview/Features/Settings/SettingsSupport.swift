@@ -50,29 +50,3 @@ extension View {
         padding(.bottom, 12)
     }
 }
-
-/// An ⓘ button that shows the full explanation in a popover, for settings
-/// whose caption would otherwise run to several lines.
-struct SettingsInfoButton: View {
-    let text: String
-    @State private var isShown = false
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Button {
-            isShown.toggle()
-        } label: {
-            Image(systemName: "info.circle")
-                .foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("Details"))
-        .popover(isPresented: $isShown, arrowEdge: .trailing) {
-            Text(text)
-                .frame(width: 300, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
-        }
-    }
-}

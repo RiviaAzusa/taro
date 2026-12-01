@@ -1,10 +1,8 @@
 /* App menu */
-"Install CLI" = "Zainstaluj narzędzia wiersza poleceń";
 "Settings…" = "Ustawienia…";
 
 /* Settings */
 "General" = "Ogólne";
-"Privacy" = "Prywatność";
 "About" = "Informacje";
 "Layout" = "Układ";
 "Text size" = "Wielkość tekstu";
@@ -22,16 +20,8 @@
 "Hand-off" = "Przekazywanie";
 "Open documents in" = "Otwieraj dokumenty w";
 "AI apps" = "Aplikacje AI";
-"Command line tools" = "Narzędzia wiersza poleceń";
-"Install…" = "Zainstaluj…";
-"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "Dodaje polecenia mdp, md-preview i markdown-preview do ścieżki PATH. Po uaktualnieniu aplikacji uruchom instalację ponownie, aby uaktualnić polecenia.";
-"Markdown Preview" = "Markdown Preview";
-"Check for Updates" = "Sprawdź uaktualnienia";
-"Automatically check for updates" = "Sprawdzaj uaktualnienia automatycznie";
-"Automatically download updates" = "Pobieraj uaktualnienia automatycznie";
-"Last checked" = "Ostatnio sprawdzono";
+"Taro" = "Taro";
 "Never" = "Nigdy";
-"Downloaded updates install the next time you quit Markdown Preview." = "Pobrane uaktualnienia zostaną zainstalowane przy następnym zakończeniu pracy z Markdown Preview.";
 "Colors" = "Kolory";
 "Window background" = "Tło okna";
 "Editor background" = "Tło edytora";
@@ -51,10 +41,6 @@
 "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "Każdy kolor ma osobną wartość dla jasnego i ciemnego wyglądu. Wybranie koloru domyślnego usuwa własne ustawienie.";
 "Reset Colors" = "Wyzeruj kolory";
 "Restores the default Normal theme." = "Przywraca domyślny motyw Standardowy.";
-"Send anonymous crash reports" = "Wysyłaj anonimowe raporty o awariach";
-"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "Raporty o awariach zawierają dane diagnostyczne, takie jak ślady stosu oraz wersje systemu i aplikacji. Mogą zawierać techniczne ścieżki do plików; Markdown Preview nie dołącza celowo treści dokumentów ani danych osobowych.";
-"Share anonymous usage analytics" = "Udostępniaj anonimowe dane o użyciu";
-"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "Po włączeniu Markdown Preview wysyła co najwyżej jedno zdarzenie dziennie, gdy aplikacja staje się aktywna, powiązane z losowym identyfikatorem instalacji. Wysyła również wersję aplikacji, wersję systemu macOS, architekturę procesora, kraj lub region ustawień regionalnych oraz język systemowy. Służy to wyłącznie do zliczania dziennych i miesięcznych aktywnych instalacji, poznania podstawowej zgodności z platformami oraz wyboru języków, na które aplikacja ma być tłumaczona. Nie są wysyłane zawartość dokumentów, nazwy ani ścieżki plików, działania, ekrany, dokładna lokalizacja, dane osobowe ani identyfikatory reklamowe.";
 
 /* View menu */
 "Appearance" = "Wygląd";
@@ -136,7 +122,7 @@
 "Inspector" = "Inspektor";
 "Get Info" = "Informacje";
 "Always on Top" = "Zawsze na wierzchu";
-"Keep Markdown Preview windows in front of other apps" = "Utrzymuj okna Markdown Preview przed oknami innych aplikacji";
+"Keep Taro windows in front of other apps" = "Utrzymuj okna Taro przed oknami innych aplikacji";
 "Show the inspector" = "Pokaż inspektora";
 "Share" = "Udostępnij";
 "Share document" = "Udostępnij dokument";
@@ -218,7 +204,7 @@
 "Reload from Disk" = "Wczytaj ponownie z dysku";
 "Unable to verify the document on disk" = "Nie można zweryfikować dokumentu na dysku";
 "%@ Cancel keeps your changes unsaved." = "%@ Wybranie Anuluj pozostawi Twoje zmiany niezachowane.";
-"Markdown Preview needs your permission to save this file." = "Markdown Preview wymaga Twojej zgody na zachowanie tego pliku.";
+"Taro needs your permission to save this file." = "Taro wymaga Twojej zgody na zachowanie tego pliku.";
 "The clipboard does not contain an image." = "Schowek nie zawiera obrazka.";
 "The pasted image could not be placed next to the Markdown file." = "Nie można umieścić wklejonego obrazka obok pliku Markdown.";
 "Choose the folder containing this Markdown file to save the pasted image." = "Wybierz folder zawierający ten plik Markdown, aby zachować wklejony obrazek.";
@@ -299,13 +285,7 @@
 
 /* URL scheme errors */
 "Cannot open link" = "Nie można otworzyć łącza";
-"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "„%@” nie jest łączem rozpoznawanym przez Markdown Preview. Użyj md-preview://file/, a następnie bezwzględnej ścieżki do pliku, na przykład md-preview://file/Users/me/notes/README.md.";
-
-/* CLI installer errors */
-"Terminal automation failed: %@" = "Automatyzacja Terminala nie powiodła się: %@";
-"Terminal automation failed." = "Automatyzacja Terminala nie powiodła się.";
-"Failed to write CLI installer script: %@" = "Nie można zapisać skryptu instalującego narzędzia wiersza poleceń: %@";
-"The bundled Markdown Preview CLI could not be found." = "Nie można znaleźć dołączonych narzędzi wiersza poleceń Markdown Preview.";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "„%@” nie jest łączem rozpoznawanym przez Taro. Użyj taro://file/, a następnie bezwzględnej ścieżki do pliku, na przykład taro://file/Users/me/notes/README.md.";
 
 /* Settings — Reading */
 "Reading" = "Czytanie";
@@ -330,16 +310,6 @@
 "Search for Document" = "Szukaj dokumentu";
 "Search for a file by name" = "Szukaj pliku według nazwy";
 
-/* Release notes */
-"Release Notes" = "Informacje o wydaniu";
-"Release notes are read-only" = "Informacje o wydaniu są tylko do odczytu";
-"Updated to %@" = "Zaktualizowano do %@";
-"What’s New" = "Co nowego";
-"What’s New in Markdown Preview %@" = "Co nowego w Markdown Preview %@";
-"Previous releases" = "Poprzednie wydania";
-"Shipped by" = "Wydane przez";
-"Thanks to %@." = "Dziękujemy: %@.";
-
 /* Reading preferences */
 "Strict line breaks" = "Ścisłe reguły podziału wierszy";
 
@@ -357,7 +327,7 @@
 /* App language */
 "Language" = "Język";
 "System Default" = "Domyślny systemowy";
-"Restart Markdown Preview to change the language?" = "Czy uruchomić ponownie Markdown Preview, aby zmienić język?";
+"Restart Taro to change the language?" = "Czy uruchomić ponownie Taro, aby zmienić język?";
 "The new language applies to menus, settings, and document controls after the app restarts." = "Nowy język zostanie zastosowany w menu, ustawieniach i elementach sterujących dokumentów po ponownym uruchomieniu aplikacji.";
 "Restart Now" = "Uruchom ponownie teraz";
 "Later" = "Później";
@@ -386,25 +356,14 @@
 "Expand Table" = "Rozwiń tabelę";
 
 /* Additional settings, navigation, formatting, and export strings. */
-"GitHub Project" = "Projekt w GitHub";
 "Version" = "Wersja";
 "Spacing" = "Odstępy";
-"Updates" = "Aktualizacje";
 "%@:" = "%@:";
 "Advanced" = "Zaawansowane";
 "Opening files" = "Otwieranie plików";
-"Takes effect after you reopen Markdown Preview." = "Zmiana zadziała po ponownym otwarciu Markdown Preview.";
+"Takes effect after you reopen Taro." = "Zmiana zadziała po ponownym otwarciu Taro.";
 "Turn this off to keep every line break as written." = "Wyłącz, aby zachować każde złamanie wiersza tak, jak zostało zapisane.";
-"Crash reports" = "Raporty o awariach";
-"Analytics" = "Analityka";
-"Contains technical details, not document contents." = "Zawiera szczegóły techniczne, a nie treść dokumentów.";
-"At most one event a day, to count active installations." = "Najwyżej jedno zdarzenie dziennie, aby policzyć aktywne instalacje.";
-"Details" = "Szczegóły";
-"Discord Community" = "Społeczność na Discordzie";
-"Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "Zamknij";
-"Support Markdown Preview" = "Wesprzyj Markdown Preview";
-"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview jest darmowy i otwartoźródłowy. Kawa pomaga, by tak zostało.";
 "Bold Text" = "Tekst pogrubiony";
 "Accessibility & Layout Options" = "Opcje dostępności i układu";
 "Customize" = "Dostosuj";
@@ -477,73 +436,13 @@
 "Add Files to “%@”…" = "Dodaj pliki do „%@”…";
 "New File in “%@”" = "Nowy plik w „%@”";
 "New Folder in “%@”" = "Nowy folder w „%@”";
-"Allow Markdown Preview to make files in “%@”." = "Zezwól aplikacji Markdown Preview na tworzenie plików w „%@”.";
+"Allow Taro to make files in “%@”." = "Zezwól aplikacji Taro na tworzenie plików w „%@”.";
 
-/* Share links */
-"Share as Link" = "Udostępnij jako link";
 "Favorite Folders" = "Ulubione foldery";
 "Add folders you use often, and switch between them here." = "Dodaj często używane foldery i przełączaj się między nimi tutaj.";
-"Share as Link…" = "Udostępnij jako link…";
-"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "Każdy, kto ma link, może czytać ten dokument, dopóki nie zatrzymasz udostępniania lub link nie wygaśnie po 7 dniach. Dokument jest zaszyfrowany i można go otworzyć tylko za pomocą tego linku.";
-"Uploading Document…" = "Wysyłanie dokumentu…";
-"Could Not Create Link" = "Nie można utworzyć linku";
-"Manage Shared Document…" = "Zarządzaj udostępnionym dokumentem…";
-"Shared" = "Udostępniony";
-"Shared · Link expires %@" = "Udostępniony · Link wygasa %@";
-"Permissions" = "Uprawnienia";
-"Anyone with the link" = "Każdy, kto ma link";
-"People you choose" = "Wybrane osoby";
-"can view only" = "może tylko wyświetlać";
-"can edit" = "może edytować";
-"Stop Sharing" = "Zatrzymaj udostępnianie";
-"Stop sharing this document?" = "Zatrzymać udostępnianie tego dokumentu?";
-"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "Jeśli zatrzymasz udostępnianie, osoby mające link nie będą mogły już otworzyć tego dokumentu, a jego kopia zostanie usunięta z serwera.";
-"This document is too large to share as a link." = "Ten dokument jest za duży, aby udostępnić go jako link.";
-"Too many links in a short time. Wait a minute, then try again." = "Zbyt wiele linków w krótkim czasie. Poczekaj minutę i spróbuj ponownie.";
-"Sharing reached its daily limit. Try again after %@." = "Udostępnianie osiągnęło dzienny limit. Spróbuj ponownie po %@.";
-"You are offline. Connect to the internet, then try again." = "Jesteś offline. Połącz się z internetem i spróbuj ponownie.";
-"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview nie może połączyć się z serwerem udostępniania. Spróbuj ponownie później.";
-"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview nie mógł użyć pęku kluczy. Spróbuj ponownie.";
-
-/* Share links */
-"Keep Document Private" = "Zachowaj dokument jako prywatny";
-
-/* Share links */
-"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview utracił klucz tego linku, więc nie może go zmienić ani zatrzymać. Link działa do %@. „Kopiuj łącze” tworzy nowy link.";
-"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview utracił klucz tego linku, więc nie może usunąć kopii z serwera. Osoby mające link mogą otworzyć ten dokument do %@.";
-
-/* Opening share links */
-"Enter Password" = "Wprowadź hasło";
-"Incorrect Password" = "Nieprawidłowe hasło";
-"The sender protected this shared document with a password." = "Nadawca zabezpieczył ten udostępniony dokument hasłem.";
-"Shared Document" = "Udostępniony dokument";
-"The shared document can’t be opened." = "Nie można otworzyć udostępnionego dokumentu.";
-"This link has expired, or sharing was stopped." = "To łącze wygasło lub udostępnianie zostało zatrzymane.";
-"This link is damaged, or it does not match the shared document." = "To łącze jest uszkodzone lub nie pasuje do udostępnionego dokumentu.";
-"Shared documents are read-only" = "Udostępnione dokumenty są tylko do odczytu";
-"Continue" = "Dalej";
-"Read only" = "Tylko do odczytu";
-
-/* Update capsule */
-"Version %@" = "Wersja %@";
-"Checking for updates" = "Sprawdzanie uaktualnień";
-"An update is available" = "Dostępne jest uaktualnienie";
-"Downloading update" = "Pobieranie uaktualnienia";
-"Preparing update" = "Przygotowywanie uaktualnienia";
-"Update installed." = "Uaktualnienie zainstalowane.";
-"Installing update…" = "Instalowanie uaktualnienia…";
-"Markdown Preview is up to date" = "Markdown Preview jest aktualny";
-"Update failed" = "Uaktualnienie nie powiodło się";
-"Download" = "Pobierz";
-"Relaunch Now" = "Uruchom ponownie";
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "Kopiuj jako zwykły tekst";
-
-/* Alert after the move to a new bundle identifier */
-"Update the md-preview command?" = "Zaktualizować polecenie md-preview?";
-"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "Po tej aktualizacji polecenie md-preview w Terminalu nie będzie już mogło otwierać Markdown Preview. Terminal otworzy się, aby ponownie zainstalować to polecenie.";
-"Update" = "Aktualizuj";
 
 /* Editor context menu in Markdown source: submenu with the places that show the open file */
 "Navigate" = "Nawiguj";

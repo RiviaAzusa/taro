@@ -7,7 +7,6 @@ import Cocoa
 
 final class MainSplitViewController: NSSplitViewController {
 
-    /// Also read by `ReleaseNotes` as a sign of earlier use.
     static let didSeedKey = "MainSplitView.didSeedInitialState"
     /// Keeps the pane picker and sidebar toggle visible beside the window controls.
     private static let minimumSidebarWidth: CGFloat = 230
@@ -218,7 +217,7 @@ final class MainSplitViewController: NSSplitViewController {
         if let outline, showsOutline {
             sidebarViewController?.refreshOutline(
                 outline: outline,
-                fileName: ReleaseNotes.displayName(for: fileURL)
+                fileName: MarkdownDocument.displayName(for: fileURL)
             )
         }
         if let metadata, isInspectorVisible {
@@ -232,7 +231,7 @@ final class MainSplitViewController: NSSplitViewController {
     func openFileURLDidChange(_ newURL: URL, markdown: String) {
         contentViewController?.sourceFileURLDidChange(newURL)
         sidebarViewController?.openFileURLDidChange(newURL)
-        let fileName = ReleaseNotes.displayName(for: newURL)
+        let fileName = MarkdownDocument.displayName(for: newURL)
         if outlineWork != nil {
             makeOutlineAndMetadata(markdown: markdown, fileName: fileName, url: newURL)
             return
@@ -257,11 +256,6 @@ final class MainSplitViewController: NSSplitViewController {
     func setLoadingFile(_ fileURL: URL?) {
         sidebarViewController?.setLoadingFile(fileURL)
         contentViewController?.setLoading(fileURL != nil)
-    }
-
-    /// The panel alone, for a document that has no file yet.
-    func showLoadingPanel() {
-        contentViewController?.setLoading(true)
     }
 
     func clearContent() {
@@ -439,8 +433,8 @@ final class MainSplitViewController: NSSplitViewController {
         sidebarViewController?.currentMode ?? .outline
     }
 
-    func setSidebarMode(_ mode: SidebarViewController.Mode, remember: Bool = true) {
-        sidebarViewController?.setMode(mode, remember: remember)
+    func setSidebarMode(_ mode: SidebarViewController.Mode) {
+        sidebarViewController?.setMode(mode)
     }
 
     func revealOpenFileInNavigator() {
@@ -687,10 +681,6 @@ final class MainSplitViewController: NSSplitViewController {
         return accessory
     }
 
-    func installUpdatePill(_ model: UpdateModel) {
-        layeredContentViewController?.installUpdatePill(model)
-    }
-
     /// Mounts the find bar the same way — see installFormattingBar. Stays
     /// mounted for the window's lifetime; visibility toggles via isHidden.
     func installFindOverlay(_ bar: NSView) {
@@ -913,25 +903,6 @@ private final class LayeredContentViewController: NSViewController {
             editorView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         updateChromeOverlayLayout()
-    }
-
-    private weak var updatePill: NSView?
-
-    /// The update capsule, at the bottom trailing corner over the preview
-    /// and the editor alike. The editor goes in just above the preview, so
-    /// it stays below the capsule. The host spans the width, so a step that
-    /// widens the capsule never resizes it: a host that grew while pinned at
-    /// its trailing edge would shift the capsule left for the animation.
-    func installUpdatePill(_ model: UpdateModel) {
-        guard updatePill == nil else { return }
-        let host = UpdatePill.host(model)
-        view.addSubview(host)
-        NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            host.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            host.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
-        ])
-        updatePill = host
     }
 
     private var legacyEditorTopConstraint: NSLayoutConstraint?

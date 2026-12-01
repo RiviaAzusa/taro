@@ -9,9 +9,8 @@ The app runs on a virtual display that the user cannot see. You read it with
 `screencapture` and drive it with events sent to the app's PID. The user's
 cursor, keyboard, frontmost app, and Dock do not change.
 
-`vdisplay.m` (in this skill folder) creates the display with the private
-`CGVirtualDisplay` API. It is a developer tool only. Never link it into the app
-or the Quick Look extension.
+- `vdisplay.m` (in this skill folder) creates the display with the private
+  `CGVirtualDisplay` API for local development only.
 
 ## Rules
 
@@ -89,9 +88,9 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
    wait for the PID:
 
    ```bash
-   xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug \
-     -derivedDataPath "$OUT/dd" build -quiet
-   APP="$OUT/dd/Build/Products/Debug/Markdown Preview.app"
+   xcodebuild -project md-preview.xcodeproj -scheme Taro -configuration Debug \
+     -derivedDataPath "$OUT/dd" CODE_SIGNING_ALLOWED=NO build -quiet
+   APP="$OUT/dd/Build/Products/Debug/Taro.app"
    open -g -n -a "$APP" /path/to/file.md --args -ApplePersistenceIgnoreState YES
    for i in $(seq 1 50); do PID=$(pgrep -nf "$APP/Contents/MacOS/") && break; sleep 0.1; done
    ```

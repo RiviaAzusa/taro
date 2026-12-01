@@ -82,14 +82,9 @@ extension DocumentWindowController {
             documentWindow.subtitle = NSLocalizedString(
                 "Auto-save failed", comment: "Window subtitle after an automatic save failure")
         case .none:
-            let edited = NSLocalizedString("Edited", comment: "Window subtitle for unsaved changes")
-            let shared = NSLocalizedString("Shared", comment: "Window subtitle for a document with a live share link")
-            let readOnly = NSLocalizedString("Read only", comment: "Window subtitle for a document opened from a share link or for the release notes")
-            documentWindow.subtitle = [isSharedByLink ? shared : nil,
-                                       isReadOnlyDocument ? readOnly : nil,
-                                       hasUnsavedEditorChanges ? edited : nil]
-                .compactMap { $0 }
-                .joined(separator: " · ")
+            documentWindow.subtitle = hasUnsavedEditorChanges
+                ? NSLocalizedString("Edited", comment: "Window subtitle for unsaved changes")
+                : ""
         }
     }
 }

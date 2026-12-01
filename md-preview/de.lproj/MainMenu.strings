@@ -5,7 +5,7 @@
 	<key>1UK-8n-QPP.title</key>
 	<string>Symbolleiste anpassen …</string>
 	<key>1Xt-HY-uBw.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>1b7-l0-nxx.title</key>
 	<string>Suchen</string>
 	<key>2oI-Rn-ZJC.title</key>
@@ -19,11 +19,11 @@
 	<key>4J7-dP-txa.title</key>
 	<string>Vollbildmodus aktivieren</string>
 	<key>4sb-4s-VLi.title</key>
-	<string>Markdown Preview beenden</string>
+	<string>Taro beenden</string>
 	<key>5QF-Oa-p0T.title</key>
 	<string>Bearbeiten</string>
 	<key>5kV-Vb-QxS.title</key>
-	<string>Über Markdown Preview</string>
+	<string>Über Taro</string>
 	<key>6dh-zS-Vam.title</key>
 	<string>Wiederholen</string>
 	<key>78Y-hA-62v.title</key>
@@ -47,7 +47,7 @@
 	<key>F2S-fz-NVQ.title</key>
 	<string>Hilfe</string>
 	<key>FKE-Sm-Kum.title</key>
-	<string>Markdown Preview-Hilfe</string>
+	<string>Taro-Hilfe</string>
 	<key>FeM-D8-WVr.title</key>
 	<string>Ersetzungen</string>
 	<key>H8h-7b-M4v.title</key>
@@ -71,7 +71,7 @@
 	<key>OY7-WF-poV.title</key>
 	<string>Im Dock ablegen</string>
 	<key>Olw-nP-bQN.title</key>
-	<string>Markdown Preview ausblenden</string>
+	<string>Taro ausblenden</string>
 	<key>OwM-mh-QMV.title</key>
 	<string>Vorheriges suchen</string>
 	<key>Oyz-dy-DGm.title</key>
@@ -152,8 +152,6 @@
 	<string>Intelligente Bindestriche</string>
 	<key>snW-S8-Cw5.title</key>
 	<string>Symbolleiste einblenden</string>
-	<key>spk-cu-itm.title</key>
-	<string>Nach Updates suchen …</string>
 	<key>tRr-pd-1PS.title</key>
 	<string>Datenerkennung</string>
 	<key>mdp-sbr-add.title</key>
@@ -161,7 +159,7 @@
 	<key>tXI-mr-wws.title</key>
 	<string>Zuletzt benutzt</string>
 	<key>uQy-DD-JDr.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>uRl-iY-unG.title</key>
 	<string>Ausschneiden</string>
 	<key>vNY-rz-j42.title</key>

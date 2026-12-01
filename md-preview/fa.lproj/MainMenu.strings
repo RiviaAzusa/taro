@@ -5,7 +5,7 @@
 	<key>1UK-8n-QPP.title</key>
 	<string>سفارشی‌سازی نوار ابزار…</string>
 	<key>1Xt-HY-uBw.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>1b7-l0-nxx.title</key>
 	<string>یافتن</string>
 	<key>2oI-Rn-ZJC.title</key>
@@ -19,11 +19,11 @@
 	<key>4J7-dP-txa.title</key>
 	<string>ورود به حالت تمام‌صفحه</string>
 	<key>4sb-4s-VLi.title</key>
-	<string>خروج از Markdown Preview</string>
+	<string>خروج از Taro</string>
 	<key>5QF-Oa-p0T.title</key>
 	<string>ویرایش</string>
 	<key>5kV-Vb-QxS.title</key>
-	<string>دربارهٔ Markdown Preview</string>
+	<string>دربارهٔ Taro</string>
 	<key>6dh-zS-Vam.title</key>
 	<string>ازنو</string>
 	<key>78Y-hA-62v.title</key>
@@ -47,7 +47,7 @@
 	<key>F2S-fz-NVQ.title</key>
 	<string>راهنما</string>
 	<key>FKE-Sm-Kum.title</key>
-	<string>راهنمای Markdown Preview</string>
+	<string>راهنمای Taro</string>
 	<key>FeM-D8-WVr.title</key>
 	<string>جایگزینی‌ها</string>
 	<key>H8h-7b-M4v.title</key>
@@ -71,7 +71,7 @@
 	<key>OY7-WF-poV.title</key>
 	<string>کوچک کردن</string>
 	<key>Olw-nP-bQN.title</key>
-	<string>پنهان کردن Markdown Preview</string>
+	<string>پنهان کردن Taro</string>
 	<key>OwM-mh-QMV.title</key>
 	<string>یافتن قبلی</string>
 	<key>Oyz-dy-DGm.title</key>
@@ -152,8 +152,6 @@
 	<string>خط‌تیره‌های هوشمند</string>
 	<key>snW-S8-Cw5.title</key>
 	<string>نمایش نوار ابزار</string>
-	<key>spk-cu-itm.title</key>
-	<string>بررسی به‌روزرسانی‌ها…</string>
 	<key>tRr-pd-1PS.title</key>
 	<string>تشخیص‌دهنده‌های داده</string>
 	<key>mdp-sbr-add.title</key>
@@ -161,7 +159,7 @@
 	<key>tXI-mr-wws.title</key>
 	<string>باز کردن موارد اخیر</string>
 	<key>uQy-DD-JDr.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>uRl-iY-unG.title</key>
 	<string>برش</string>
 	<key>vNY-rz-j42.title</key>

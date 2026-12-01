@@ -94,9 +94,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var fileLoadIndicatorURL: URL?
     var fileLoadIndicatorRequestID: UUID?
     var fileLoadIndicatorWork: DispatchWorkItem?
-    /// True for a blank window opened ahead of a download, until the
-    /// reader puts something else in it. See `showDownloadFeedback()`.
-    var isDownloadPlaceholder = false
     var searchOpenRequestID: UUID?
     var autoSaveTimer: Timer?
     var autoSaveTimerID: UUID?
@@ -180,12 +177,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             backing: .buffered,
             defer: false
         )
-        window.title = "Markdown Preview"
+        window.title = "Taro"
         window.animationBehavior = .default
         window.allowsToolTipsWhenApplicationIsInactive = false
         super.init(window: window)
         setupWindow()
-        observeShareLinks()
         LaunchSignposts.end(signpost)
     }
 
@@ -233,12 +229,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             self?.present(url: url)
         }
         split.onOpenMarkdownLink = { [weak self] url in
-            // "Previous releases" at the end of a version's notes: the
-            // history has to be downloaded before it can open.
-            if ReleaseNotes.isHistoryFile(url) {
-                appDelegate?.openReleaseNotes()
-                return
-            }
             if SettingsModel.shared.opensMarkdownLinksInNewWindows {
                 self?.openInNewWindow(url)
             } else {
@@ -246,9 +236,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             }
         }
         documentWindow.contentViewController = split
-        if let updates = appDelegate?.updaterController.model, updates.phase != .idle {
-            split.installUpdatePill(updates)
-        }
         documentWindow.setContentSize(NSSize(width: 1100, height: 720))
         documentWindow.center()
         documentWindow.setFrameAutosaveName("MainWindow")
@@ -452,9 +439,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         if fileURL == nil {
             stopAutoSaveTimer()
         }
-        documentWindow.title = ReleaseNotes.displayName(for: fileURL)
+        documentWindow.title = MarkdownDocument.displayName(for: fileURL)
         updateWindowSubtitle()
-        showOutlineForReadOnlyDocument()
         if let fileURL {
             LaunchSignposts.interval("renderBeforeShow") {
                 renderCurrentDocument(text: markdown, fileURL: fileURL, renderImmediately: true)
@@ -545,8 +531,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     private func finishFirstShow(fileURL: URL?) {
         LaunchSignposts.interval("postShow") {
             updateEditToolbarItem()
-            // Folder and untitled windows count too.
-            ReleaseNotes.announceUpdateIfNeeded()
             if let fileURL {
                 NSDocumentController.shared.noteNewRecentDocumentURL(fileURL)
                 offerToBecomeDefaultHandlerIfNeeded()
@@ -599,10 +583,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         lastFindQuery = ""
         pendingEditModeURL = preservingEditMode ? url.standardizedFileURL : nil
         markdownDocument?.replaceFileURL(url)
-        documentWindow.title = ReleaseNotes.displayName(for: url)
+        documentWindow.title = MarkdownDocument.displayName(for: url)
         resetAutoSaveFeedback()
         updateWindowSubtitle()
-        showOutlineForReadOnlyDocument()
         if isFileSwitch {
             split?.clearContent()
         }
@@ -702,7 +685,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         guard currentFileURL != nil else { return }
         currentFileURL = newURL
         markdownDocument?.replaceFileURL(newURL)
-        documentWindow.title = ReleaseNotes.displayName(for: newURL)
+        documentWindow.title = MarkdownDocument.displayName(for: newURL)
         updateWindowSubtitle()
         NSDocumentController.shared.noteNewRecentDocumentURL(newURL)
         refreshOpenWithItem()
@@ -720,7 +703,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         if isEditing { refreshInspectorAfterRename() }
     }
 
-    /// Also read by `ReleaseNotes` as a sign of earlier use.
     static let didOfferDefaultHandlerKey = "MarkdownPreview.didOfferAsDefaultHandler"
 
     private func offerToBecomeDefaultHandlerIfNeeded() {

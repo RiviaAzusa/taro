@@ -85,7 +85,7 @@ final class AppRelauncher {
     /// Files go as paths, which Launch Services opens with the sandbox
     /// access this instance has. A folder-only window has no file URL; its
     /// folder is the one the sidebar mounted, and it goes as an
-    /// `md-preview://file/` link because `open` run from inside the sandbox
+    /// `taro://file/` link because `open` run from inside the sandbox
     /// rejects a directory path and then launches nothing at all.
     private static func documentsToReopen() -> [String] {
         let restoresWindowsAfterQuit = UserDefaults.standard.bool(forKey: "NSQuitAlwaysKeepsWindows")

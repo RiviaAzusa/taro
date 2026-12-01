@@ -33,7 +33,7 @@ nonisolated final class MarkdownAssetScheme: NSObject, WKURLSchemeHandler {
     /// bundle (KaTeX, Pele, highlight.js) from disk.
     private nonisolated static let vendorDataCache = VendorDataCache()
 
-    private let queue = DispatchQueue(label: "doc.md-preview.asset-scheme", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.azusa.taro.asset-scheme", qos: .userInitiated)
     private let lock = NSLock()
     private let tasks = TaskRegistry()
     private var _baseURL: URL?

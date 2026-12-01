@@ -1,6 +1,6 @@
 # Benchmark harness
 
-Pragmatic CPU/memory/first-paint benchmarking for the Markdown Preview app. The scripts below are manual profiling tools. Automated Release comparisons and failure thresholds run in
+Pragmatic CPU/memory/first-paint benchmarking for the Taro app. The scripts below are manual profiling tools. Automated Release comparisons and failure thresholds run in
 GitHub Actions; see [the performance check](../../tests/performance/README.md).
 
 ## What's here
@@ -29,7 +29,7 @@ scripts/bench/report.py --baseline /tmp/bench/baseline --candidate /tmp/bench/ca
 ```
 
 `bench-app.sh` builds Debug via xcodebuild by default; pass
-`--app <path/to/Markdown Preview.app>` to reuse an existing build. Default
+`--app <path/to/Taro.app>` to reuse an existing build. Default
 samples are `samples/navigation.md` (small/plain), `samples/full.md`
 (math + code), and `samples/mermaid-heavy.md`; pass sample paths as
 positional args to override. `--duration` (default 20 s) controls the
@@ -68,9 +68,7 @@ Measures the innerHTML-swap (or morphdom) update path under repeated edits:
 - `bench-app.sh` launches with `open -F` and deletes the app's saved window
   state (in its sandbox container) before each run so macOS window restoration
   doesn't reopen previous samples and pollute RSS/CPU and update timings.
-- App log capture matches the built app's exact bundle id. Prefix matching
-  (`subsystem BEGINSWITH "sh.pluk.md-preview"`) can accidentally ingest Quick
-  Actions or extensions and assign their timings to the document under test.
+- App log capture matches the built app's bundle ID, keeping Debug and Release timings separate.
 - `footprint` snapshots usually need sudo; the script degrades to ps-only
   RSS when unavailable.
 - `update_ms` blends in one small launch-warmup `MdPreview.update` that the

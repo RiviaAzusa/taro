@@ -21,7 +21,7 @@ final class DocumentSnapshotCache {
     /// Saved images show document content, so keep only recent ones.
     private nonisolated static let maximumSnapshots = 40
     /// One writer at a time, so pruning and replacing never interleave.
-    private nonisolated static let writeQueue = DispatchQueue(label: "doc.md-preview.snapshots", qos: .utility)
+    private nonisolated static let writeQueue = DispatchQueue(label: "dev.azusa.taro.snapshots", qos: .utility)
 
     /// Everything the saved image depends on.
     nonisolated struct Metadata: Codable, Equatable, Sendable {
