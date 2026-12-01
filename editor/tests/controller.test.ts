@@ -1,3 +1,4 @@
+import { AllSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
 
@@ -211,5 +212,116 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.execCommand('redo')).toBe(true)
     expect(controller.getMarkdown()).toBe('**hello**')
     expect(controller.execCommand('heading', { level: 0 })).toBe(false)
+  })
+
+  it('确认保存保留撤销历史，后续输入和撤销按保存版本标脏', () => {
+    const { controller, events } = controllerFixture('hello')
+    const eventsBeforeEditing = events.length
+    controller.editor.commands.setTextSelection({ from: 1, to: 6 })
+    controller.execCommand('bold')
+    const saved = controller.getMarkdown()
+    expect(controller.markSaved(saved, controller.getState().docVersion)).toBe(true)
+    expect(controller.getState().dirty).toBe(false)
+    controller.execCommand('undo')
+    expect(controller.getMarkdown()).toBe('hello')
+    expect(controller.getState().dirty).toBe(true)
+    controller.execCommand('redo')
+    expect(controller.getMarkdown()).toBe(saved)
+    expect(controller.getState().dirty).toBe(false)
+    expect(events.slice(eventsBeforeEditing).filter(event => event.type === 'contentChanged').map(event => event.payload.dirty))
+      .toEqual([true, false, true, false])
+  })
+
+  it('文档切换后拒绝旧版本的保存回执', () => {
+    const { controller, events } = controllerFixture('first', { docVersion: 11 })
+    appendToFirstTextblock(controller, ' changed')
+    const previousSave = controller.getMarkdown()
+    controller.loadDocument({ markdown: 'second', docVersion: 12 })
+    appendToFirstTextblock(controller, ' unsaved')
+    const eventCount = events.length
+    expect(controller.markSaved(previousSave, 11)).toBe(false)
+    expect(controller.getState()).toMatchObject({ docVersion: 12, dirty: true })
+    expect(controller.getMarkdown()).toBe('second unsaved')
+    expect(events).toHaveLength(eventCount)
+  })
+
+  it('原生列表选项切换三种列表并可恢复成普通正文', () => {
+    const { controller } = controllerFixture('body')
+    for (const target of ['bulletList', 'orderedList', 'taskList'] as const) {
+      expect(controller.execCommand(target)).toBe(true)
+      expect(controller.editor.state.doc.firstChild?.type.name).toBe(target)
+      const { bulletList, orderedList, taskList } = controller.getState().formattingState
+      expect({ bulletList, orderedList, taskList }).toEqual({
+        bulletList: target === 'bulletList',
+        orderedList: target === 'orderedList',
+        taskList: target === 'taskList',
+      })
+    }
+    expect(controller.execCommand('clearList')).toBe(true)
+    expect(controller.editor.state.doc.firstChild?.type.name).toBe('paragraph')
+    expect(controller.getMarkdown()).toBe('body')
+    expect(controller.getState().formattingState).toMatchObject({ bulletList: false, orderedList: false, taskList: false })
+    expect(controller.execCommand('clearList')).toBe(false)
+  })
+
+  it.each(['- left\n- **middle**\n- right', '1. left\n2. **middle**\n3. right', '- [x] left\n- [ ] **middle**\n- [x] right'])(
+    '清除当前列表项时保留相邻列表项和行内格式', (markdown) => {
+      const { controller } = controllerFixture(markdown)
+      controller.editor.state.doc.descendants((node, position) => {
+        if (node.isText && node.text === 'middle') controller.editor.commands.setTextSelection(position + 1)
+      })
+      expect(controller.execCommand('clearList')).toBe(true)
+      const doc = controller.editor.state.doc
+      expect(doc.childCount).toBe(3)
+      expect(doc.child(0).textContent).toBe('left')
+      expect(doc.child(1).type.name).toBe('paragraph')
+      expect(doc.child(1).firstChild?.marks[0]?.type.name).toBe('bold')
+      expect(doc.child(2).textContent).toBe('right')
+    },
+  )
+
+  it('全选单个任务列表后可一次清除全部选中的列表项', () => {
+    const { controller } = controllerFixture('- [x] first\n- [ ] second')
+    const { state, view } = controller.editor
+    view.dispatch(state.tr.setSelection(new AllSelection(state.doc)))
+    expect(controller.getState().formattingState.taskList).toBe(true)
+    expect(controller.execCommand('clearList')).toBe(true)
+    expect(controller.getMarkdown()).toBe('first\n\nsecond')
+  })
+
+  it('混合嵌套列表显示当前层的类型，清除后选区落在普通正文', () => {
+    const { controller } = controllerFixture('- outer\n  1. inner\n- tail')
+    controller.editor.state.doc.descendants((node, position) => {
+      if (node.isText && node.text === 'inner') controller.editor.commands.setTextSelection(position + 1)
+    })
+    expect(controller.getState().formattingState).toMatchObject({ bulletList: false, orderedList: true })
+    expect(controller.execCommand('clearList')).toBe(true)
+    expect(controller.getState().formattingState).toMatchObject({ bulletList: false, orderedList: false, taskList: false })
+    expect(controller.editor.state.selection.$from.parent.textContent).toBe('inner')
+  })
+
+  it('退出源码模式保留只改过的 frontmatter 和原始正文', () => {
+    const { controller, source } = controllerFixture('---\ntitle: Before\n---\n\n# A\n\n* item\n')
+    controller.setMode('source')
+    source.value = source.value.replace('Before', 'After')
+    source.dispatchEvent(new Event('input'))
+    const edited = controller.getMarkdown()
+    controller.setMode('readonly')
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.getMarkdown()).toBe(edited)
+    expect(edited).toContain('* item')
+  })
+
+  it('源码模式查找和大纲跟随同一份文本', () => {
+    const { controller, source } = controllerFixture('# One\n\nOne two\n')
+    controller.setMode('source')
+    source.value += '\n## Two\n'
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getOutline().items.map(item => item.text)).toEqual(['One', 'Two'])
+    expect(controller.scrollToHeading(1)).toBe(true)
+    expect(source.selectionStart).toBe(source.value.indexOf('## Two'))
+    expect(controller.find('one', { beginsWith: true })).toEqual({ activeIndex: 0, total: 2 })
+    expect(controller.findPrev()).toEqual({ activeIndex: 1, total: 2 })
+    expect(controller.clearFind()).toEqual({ activeIndex: -1, total: 0 })
   })
 })

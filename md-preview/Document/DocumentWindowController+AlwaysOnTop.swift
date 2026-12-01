@@ -51,7 +51,11 @@ extension DocumentWindowController {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(saveDocument(_:)) {
-            return isEditing || hasPendingEditorChanges
+            return canChangeEditorMode || hasPendingEditorChanges
+        }
+        if menuItem.action == #selector(selectEditorMode(_:)) {
+            menuItem.state = (menuItem.representedObject as? String) == editorMode.rawValue ? .on : .off
+            return canChangeEditorMode
         }
         if menuItem.action == #selector(searchForDocument(_:)) {
             return true

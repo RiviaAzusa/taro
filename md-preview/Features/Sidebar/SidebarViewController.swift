@@ -14,7 +14,6 @@ final class SidebarViewController: NSViewController {
 
     var onSelectHeading: ((Int, Int) -> Void)?
     var onSelectFile: ((URL) -> Void)?
-    var onModeChanged: ((Mode) -> Void)?
 
     private var contentContainer: NSView!
     private var scrollView: NSScrollView!
@@ -22,7 +21,6 @@ final class SidebarViewController: NSViewController {
     private var projectNavigator: ProjectNavigatorView!
     private var roots: [TOCNode] = []
     private var titleItem: TitleItem?
-    private var lastRenderedMarkdown: String?
     private var lastRenderedFileName: String?
     private var lastRenderedOutline: [TOCItem] = []
     private var resetOutlineState = false
@@ -130,7 +128,6 @@ final class SidebarViewController: NSViewController {
                 refreshNavigatorIfNeeded()
             }
         }
-        onModeChanged?(newMode)
     }
 
     /// Expands the file tree down to the open file and scrolls to its row.
@@ -161,17 +158,6 @@ final class SidebarViewController: NSViewController {
         projectNavigator.accessoriesActive = currentMode == .files
     }
 
-    func display(markdown: String, fileName: String, fileURL: URL?) {
-        prepare(for: fileURL)
-        refreshOutline(markdown: markdown, fileName: fileName)
-        // Also when the text and the name are the ones shown already, and
-        // the outline was not set again.
-        awaitsFirstOutline = false
-    }
-
-    /// The part of a new document's display that needs no outline. A caller
-    /// that parses the outline off the main thread calls this at once, and
-    /// `refreshOutline(outline:fileName:)` when the outline is ready.
     func prepare(for fileURL: URL?) {
         loadViewIfNeeded()
         let isOtherFile = pendingFileURL != fileURL?.standardizedFileURL
@@ -189,30 +175,7 @@ final class SidebarViewController: NSViewController {
         outlineView.reloadData()
     }
 
-    /// Full document display may parse synchronously; live edits supply a
-    /// precomputed outline so parsing stays off the main thread.
-    func refreshOutline(markdown: String, fileName: String) {
-        guard resetOutlineState || markdown != lastRenderedMarkdown || fileName != lastRenderedFileName else { return }
-        let outline = MarkdownTOC.parse(markdown)
-        lastRenderedMarkdown = markdown
-        displayOutline(outline, fileName: fileName)
-    }
-
-    /// An outline from a live edit replaces the first outline of the
-    /// document, also one that is not here yet. The heading that the page
-    /// reported for the text before the edit is not replayed on it: an
-    /// edit can move the headings, and their numbers are positions.
-    func liveOutlineReplacesFirstOutline() {
-        awaitsFirstOutline = false
-    }
-
     func refreshOutline(outline: [TOCItem], fileName: String) {
-        // Invalidate the full-source cache: its value predates this live outline.
-        lastRenderedMarkdown = nil
-        displayOutline(outline, fileName: fileName)
-    }
-
-    private func displayOutline(_ outline: [TOCItem], fileName: String) {
         loadViewIfNeeded()
         let isFirstOutline = awaitsFirstOutline
         awaitsFirstOutline = false

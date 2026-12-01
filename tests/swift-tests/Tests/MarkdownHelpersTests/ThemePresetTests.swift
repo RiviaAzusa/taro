@@ -66,16 +66,11 @@ final class ThemePresetTests: XCTestCase {
     func testOriginalLeavesPageBackgroundToNativeWindow() throws {
         let original = ThemePreset.defaultPreset.setting
         XCTAssertFalse(original.isCustomized)
-        XCTAssertNil(original.markdownThemeOverrides)
-        XCTAssertEqual(EditorHTML.Configuration().lightPageBackground, "transparent")
-        XCTAssertEqual(EditorHTML.Configuration().darkPageBackground, "transparent")
-        XCTAssertEqual(original.editorOverrideCSS.components(separatedBy: "background: transparent").count - 1, 2)
+        XCTAssertEqual(original.editorOverrideCSS, "")
         for preset in ThemePreset.builtIn where preset != .defaultPreset {
-            XCTAssertEqual(preset.setting.markdownThemeOverrides?.darkPageBackground,
-                           preset.setting.hexValue(.windowBackground, .dark))
             for scheme in ThemeColorScheme.allCases {
                 let background = try XCTUnwrap(preset.setting.hexValue(.windowBackground, scheme))
-                XCTAssertTrue(preset.setting.editorOverrideCSS.contains("background: \(background)"))
+                XCTAssertTrue(preset.setting.editorOverrideCSS.contains("--mdp-page-bg: \(background)"))
             }
         }
     }
@@ -96,7 +91,7 @@ final class ThemePresetTests: XCTestCase {
 
         let restored = ThemeColorsSetting.read(from: defaults)
         XCTAssertFalse(restored.isCustomized)
-        XCTAssertNil(restored.markdownThemeOverrides)
+        XCTAssertEqual(restored.editorOverrideCSS, "")
         for scheme in ThemeColorScheme.allCases {
             XCTAssertFalse(restored.hasWindowBackgroundOverride(for: scheme))
             for slot in ThemeColorSlot.allCases {

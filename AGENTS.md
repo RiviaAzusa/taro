@@ -5,8 +5,8 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS Markdown 阅读和编辑应用。`main` 
 ## 工程目录
 
 - `md-preview.xcodeproj/` 声明 `Taro` target 和共享 scheme。Debug 应用标识为 `dev.azusa.taro.dev`，Release 为 `dev.azusa.taro`。
-- `md-preview/` 存放 AppKit 应用、SwiftUI 设置和 WKWebView 阅读器与编辑器。`App/` 负责启动和文档入口，`Document/` 负责窗口与文件读写，`Rendering/` 负责 Markdown 渲染，`Features/` 按功能组织。`Vendor/` 存放随应用打包的前端依赖。
-- `scripts/editor-bundle/` 构建当前编辑器使用的前端资源。独立的 `editor/` 工程接入后，由根目录脚本调用它的 npm 命令。
+- `md-preview/` 存放 AppKit 应用、SwiftUI 设置和 承载 TipTap 的 WKWebView。`App/` 负责启动和文档入口，`Document/` 负责窗口与文件读写，`Rendering/` 负责文档样式和资源解析，`Features/` 按功能组织。
+- `editor/` 维护 TipTap、Markdown 保真序列化和原生桥接。Xcode 将 `editor/dist/` 拷贝到应用资源目录。
 - `tests/swift-tests/` 是 SwiftPM 测试包，`tests/fixtures/` 和 `samples/` 提供测试和验收文档。
 - `scripts/` 存放构建、检查和截图上传脚本。`Version.xcconfig` 管理版本号和构建号。
 
@@ -15,15 +15,16 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS Markdown 阅读和编辑应用。`main` 
 使用 macOS 15 或更高版本及支持本工程 Swift 设置的 Xcode。在仓库根目录执行：
 
 ```bash
+npm --prefix editor ci
 ./scripts/build.sh
 ./scripts/check.sh
 ```
 
-`build.sh` 生成本地无签名应用 `build/DerivedData/Build/Products/Debug/Taro.app`。`check.sh` 依次执行前端类型检查、测试和生产构建（存在 `editor/package.json` 时）、Swift 测试以及无签名 Debug 构建。门禁逐项排除 10 个已在基线上复现的旧编辑器表格焦点用例。Issue #4 替换编辑器时同步删除这些过滤项。提交 PR 前运行完整门禁。
+`build.sh` 生成本地无签名应用 `build/DerivedData/Build/Products/Debug/Taro.app`。`check.sh` 依次执行前端类型检查、测试和生产构建、Swift 测试以及无签名 Debug 构建。改动 `editor/` 时另外运行 `npm --prefix editor run test:e2e`。提交 PR 前运行完整门禁。
 
 ## Worktree 隔离
 
-并行任务和子智能体使用各自的 `git worktree`。在任务 worktree 中构建和验证，构建输出归该 worktree 的 `build/`。存在 `editor/package.json` 时，在当前 worktree 执行 `npm --prefix editor ci`，禁止软链接其他 worktree 的 `node_modules`。构建产物和临时文件留在 Git 之外。
+并行任务和子智能体使用各自的 `git worktree`。在任务 worktree 中构建和验证，构建输出归该 worktree 的 `build/`。在当前 worktree 执行 `npm --prefix editor ci`，禁止软链接其他 worktree 的 `node_modules`。构建产物和临时文件留在 Git 之外。
 
 ## UI 验收与截图
 

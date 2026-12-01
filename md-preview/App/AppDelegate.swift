@@ -44,7 +44,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let font: DocumentFontSetting
         let layout: ReaderLayoutSetting
         let alignment: TextAlignmentSetting
-        let strictLineBreaks: Bool
 
         static func current() -> SharedLook {
             SharedLook(preset: ThemePreset.applied(),
@@ -52,15 +51,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                        colors: ThemeColorsSetting.current,
                        font: DocumentFontSetting.current,
                        layout: ReaderLayoutSetting.current,
-                       alignment: TextAlignmentSetting.current,
-                       strictLineBreaks: StrictLineBreaksSetting.current)
+                       alignment: TextAlignmentSetting.current)
         }
     }
 
     private var settingsWindowController: SettingsWindowController?
-    /// Non-zero while `withCoalescedPreviewReloads` is holding reloads back.
-    private var coalescedReloadDepth = 0
-    private var needsCoalescedPreviewReload = false
+    /// Non-zero while `withCoalescedEditorAppearanceUpdates` is deferring updates.
+    private var coalescedAppearanceDepth = 0
+    private var needsCoalescedAppearanceUpdate = false
 
     private weak var hideSidebarMenuItem: NSMenuItem?
     private weak var outlineMenuItem: NSMenuItem?
@@ -96,17 +94,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let storedAppearance = AppearanceMode.current
         let appearanceMode = ThemePreset.applied().requiredAppearance ?? storedAppearance
         if appearanceMode != storedAppearance { AppearanceMode.current = appearanceMode }
-        applyAppearanceMode(appearanceMode, reloadPreviews: false)
+        applyAppearanceMode(appearanceMode, refreshEditorAppearance: false)
         launchLook = SharedLook.current()
         installAppearanceMenuItems()
         installContentWidthMenuItems()
         installSidebarViewMenuItems()
-        installEditModeMenuItem()
-        installCopyAsPlainTextMenuItem()
+        installEditorModeMenu()
+        installEditorHistoryMenuActions()
         installFormatMenu()
         installNewTabMenuItem()
         installSearchForDocumentMenuItem()
-        installFileExportMenuItems()
+        installShareMenuItem()
         installGoMenu()
         installSelectTabMenuItems()
         installSettingsMenuItem()
@@ -128,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             SettingsModel.shared.refreshFromExternalSources()
             if launchLook != SharedLook.current() {
                 applyAppearanceMode(ThemePreset.applied().requiredAppearance ?? AppearanceMode.current,
-                                    reloadPreviews: true)
+                                    refreshEditorAppearance: true)
             }
         }
         loadMenuItemSymbols()
@@ -143,7 +141,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             || model.documentFont != DocumentFontSetting.current
             || model.readerLayout != ReaderLayoutSetting.current
             || model.textAlignment != TextAlignmentSetting.current
-            || model.strictLineBreaks != StrictLineBreaksSetting.current
         let languageChanged = model.appLanguage != AppLanguageSetting.selection()
         guard changed || languageChanged else { return }
         model.refreshFromExternalSources()
@@ -152,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard changed else { return }
         // Repaint only when another instance changed the shared reading look.
         applyAppearanceMode(ThemePreset.applied().requiredAppearance ?? AppearanceMode.current,
-                            reloadPreviews: true)
+                            refreshEditorAppearance: true)
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
@@ -264,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let controllers = NSDocumentController.shared.documents
             .flatMap(\.windowControllers)
             .compactMap { $0 as? DocumentWindowController }
-            .filter(\.hasPendingEditorChanges)
+            .filter { $0.canChangeEditorMode || $0.hasPendingEditorChanges }
         guard !controllers.isEmpty else { return .terminateNow }
 
         isTerminationSaveInProgress = true
@@ -364,33 +361,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func applyAppearanceSetting(_ mode: AppearanceMode) {
         let resolved = ThemePreset.applied().requiredAppearance ?? mode
         AppearanceMode.current = resolved
-        applyAppearanceMode(resolved, reloadPreviews: true)
+        applyAppearanceMode(resolved, refreshEditorAppearance: true)
     }
 
     func applyTextAlignmentSetting(_ setting: TextAlignmentSetting) {
         guard setting != TextAlignmentSetting.current else { return }
         TextAlignmentSetting.current = setting
-        reloadDocumentPreviewsForSettingChange()
-    }
-
-    func applyStrictLineBreaksSetting(_ enabled: Bool) {
-        guard enabled != StrictLineBreaksSetting.current else { return }
-        StrictLineBreaksSetting.current = enabled
-        reloadDocumentPreviewsForSettingChange()
+        refreshDocumentEditorAppearance()
     }
 
     func applyContentWidthSetting(_ setting: ContentWidthSetting) {
         guard setting != ContentWidthSetting.current else { return }
         ContentWidthSetting.current = setting
         syncContentWidthMenuState()
-        reloadDocumentPreviewsForSettingChange()
+        refreshDocumentEditorAppearance()
     }
 
     /// Applies a font chosen in Settings to every open document.
     func applyDocumentFontSetting(_ setting: DocumentFontSetting) {
         guard setting != DocumentFontSetting.current else { return }
         DocumentFontSetting.current = setting
-        reloadDocumentPreviewsForSettingChange()
+        refreshDocumentEditorAppearance()
     }
 
     /// Applies reading layout chosen in Customize Theme (bold text and the
@@ -401,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func applyReaderLayoutSetting(_ setting: ReaderLayoutSetting) {
         guard setting != ReaderLayoutSetting.current else { return }
         ReaderLayoutSetting.current = setting
-        documentWindowControllers.forEach { $0.applyReaderLayoutSetting() }
+        documentWindowControllers.forEach { $0.applyEditorAppearance() }
     }
 
     /// Pushes a text size chosen in Settings into every open document. The
@@ -514,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
               mode != AppearanceMode.current else { return }
 
         AppearanceMode.current = mode
-        applyAppearanceMode(mode, reloadPreviews: true)
+        applyAppearanceMode(mode, refreshEditorAppearance: true)
         SettingsModel.shared.refreshFromExternalSources()
     }
 
@@ -525,7 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         ContentWidthSetting.current = setting
         syncContentWidthMenuState()
-        reloadDocumentPreviewsForSettingChange()
+        refreshDocumentEditorAppearance()
         SettingsModel.shared.refreshFromExternalSources()
     }
 
@@ -545,11 +536,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return ThemePreset.applied().requiredAppearance == nil
         case #selector(selectContentWidthSetting(_:)):
             return true
-        case #selector(toggleEditModeFromMenu(_:)):
-            return activeDocumentWindowController?.canToggleEditMode ?? false
+        case #selector(selectEditorModeFromMenu(_:)):
+            menuItem.state = (menuItem.representedObject as? String) == activeDocumentWindowController?.editorMode.rawValue ? .on : .off
+            return activeDocumentWindowController?.canChangeEditorMode == true
         case #selector(toggleEditorSourceModeFromMenu(_:)):
-            menuItem.state = EditorSourceModeSetting.current ? .on : .off
-            return activeDocumentWindowController?.canFormatMarkdown ?? false
+            return activeDocumentWindowController?.canChangeEditorMode == true
+        case #selector(editHistoryFromMenu(_:)):
+            if editorForHistory != nil { return true }
+            return NSApp.target(forAction: fallbackHistoryAction(for: menuItem), to: nil, from: menuItem) != nil
         case #selector(formatMarkdownFromMenu(_:)):
             return activeDocumentWindowController?.canFormatMarkdown ?? false
         case #selector(selectTabFromMenu(_:)):
@@ -656,21 +650,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         NSApp.windows.contains { $0 is NSOpenPanel && $0.isVisible }
     }
 
-    private func installCopyAsPlainTextMenuItem() {
-        let action = #selector(MarkdownWebView.copyAsPlainText(_:))
-        for editMenu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
-            guard let copyIndex = editMenu.items.firstIndex(where: { $0.action == #selector(NSText.copy(_:)) })
-            else { continue }
-            guard !editMenu.items.contains(where: { $0.action == action }) else { return }
-            // nil target: the reader handles it and enables it only while
-            // article text is selected.
-            let item = NSMenuItem(title: L("Copy as Plain Text"), action: action, keyEquivalent: "c")
-            item.keyEquivalentModifierMask = [.command, .option, .shift]
-            editMenu.insertItem(item, at: copyIndex + 1)
-            return
-        }
-    }
-
     private func installNewTabMenuItem() {
         guard let fileMenu = topLevelSubmenu(matching: Self.fileMenuTitles),
               fileMenu.items.first(where: {
@@ -737,46 +716,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         fileMenu.insertItem(item, at: openIndex.map { $0 + 1 } ?? 0)
     }
 
-    private func installFileExportMenuItems() {
-        guard let fileMenu = topLevelSubmenu(matching: Self.fileMenuTitles),
-              let pdfIndex = fileMenu.items.firstIndex(where: {
-                  $0.action == #selector(
-                      MainSplitViewController.exportMarkdownAsPDF(_:))
-              })
-        else { return }
-
-        let shareItem = NSDocumentController.shared.standardShareMenuItem()
-        fileMenu.insertItem(shareItem, at: pdfIndex + 1)
-
-        guard #available(macOS 26.0, *) else { return }
-        let icons: [(item: NSMenuItem?, symbol: String)] = [
-            (
-                fileMenu.items.first {
-                    $0.action == #selector(
-                        MainSplitViewController.exportMarkdownDocument(_:))
-                },
-                "square.and.arrow.up.on.square"
-            ),
-            (
-                fileMenu.items.first {
-                    $0.action == #selector(
-                        MainSplitViewController.exportMarkdownAsPDF(_:))
-                },
-                "arrow.up.document"
-            ),
-            (shareItem, "square.and.arrow.up"),
-            (
-                fileMenu.items.first {
-                    $0.action == #selector(
-                        MainSplitViewController.printMarkdown(_:))
-                },
-                "printer"
-            ),
-        ]
-        for (item, symbol) in icons {
-            guard let item else { continue }
-            setSymbolImage(symbol, on: item)
-        }
+    private func installShareMenuItem() {
+        guard let fileMenu = topLevelSubmenu(matching: Self.fileMenuTitles) else { return }
+        let item = NSDocumentController.shared.standardShareMenuItem()
+        fileMenu.addItem(item)
+        setSymbolImage("square.and.arrow.up", on: item)
     }
 
     private func installGoMenu() {
@@ -828,12 +772,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(.separator())
 
         menu.addItem(makeItem("Previous Item",
-                              action: #selector(MarkdownWebView.mdScrollPreviousHeading(_:)),
+                              action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),
                               keyEquivalent: arrow(NSUpArrowFunctionKey),
                               modifiers: .option,
                               symbol: "arrow.up.document"))
         menu.addItem(makeItem("Next Item",
-                              action: #selector(MarkdownWebView.mdScrollNextHeading(_:)),
+                              action: #selector(EditorViewController.mdScrollNextHeading(_:)),
                               keyEquivalent: arrow(NSDownArrowFunctionKey),
                               modifiers: .option,
                               symbol: "arrow.down.document"))
@@ -985,15 +929,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncContentWidthMenuState()
     }
 
-    private func applyAppearanceMode(_ mode: AppearanceMode, reloadPreviews: Bool) {
+    private func applyAppearanceMode(_ mode: AppearanceMode, refreshEditorAppearance: Bool) {
         let appearance = mode.appearance
         NSApp.appearance = appearance
         for window in NSApp.windows {
             window.appearance = appearance
         }
         syncAppearanceMenuState()
-        if reloadPreviews {
-            reloadDocumentPreviewsForSettingChange()
+        if refreshEditorAppearance {
+            refreshDocumentEditorAppearance()
         }
         // Themed chrome (titlebar treatment, sidebar accents) is resolved
         // per scheme; an appearance switch must re-apply it immediately.
@@ -1013,28 +957,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         fullContentWidthMenuItem?.state = setting == .fullWidth ? .on : .off
     }
 
-    private func reloadDocumentPreviewsForSettingChange() {
-        guard coalescedReloadDepth == 0 else {
-            needsCoalescedPreviewReload = true
+    private func refreshDocumentEditorAppearance() {
+        guard coalescedAppearanceDepth == 0 else {
+            needsCoalescedAppearanceUpdate = true
             return
         }
         NSDocumentController.shared.documents
             .flatMap(\.windowControllers)
             .compactMap { $0 as? DocumentWindowController }
-            .forEach { $0.reloadPreviewForSettingChange() }
+            .forEach { $0.applyEditorAppearance() }
     }
 
-    /// Runs `body` with preview reloads held back, then issues at most one.
-    /// Applying a theme preset changes colors, appearance, the reading face
-    /// and the body weight, and each of those would otherwise re-render
-    /// every open document on its own.
-    func withCoalescedPreviewReloads(_ body: () -> Void) {
-        coalescedReloadDepth += 1
+    /// Applies a preset's appearance changes together to the document canvas.
+    func withCoalescedEditorAppearanceUpdates(_ body: () -> Void) {
+        coalescedAppearanceDepth += 1
         body()
-        coalescedReloadDepth -= 1
-        guard coalescedReloadDepth == 0, needsCoalescedPreviewReload else { return }
-        needsCoalescedPreviewReload = false
-        reloadDocumentPreviewsForSettingChange()
+        coalescedAppearanceDepth -= 1
+        guard coalescedAppearanceDepth == 0, needsCoalescedAppearanceUpdate else { return }
+        needsCoalescedAppearanceUpdate = false
+        refreshDocumentEditorAppearance()
     }
 
     private func installSidebarViewMenuItems() {
@@ -1085,45 +1026,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         viewMenu.insertItem(.separator(), at: insertIndex + 4)
     }
 
-    private func installEditModeMenuItem() {
-        guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles),
-              viewMenu.items.first(where: {
-                  $0.action == #selector(toggleEditModeFromMenu(_:))
-              }) == nil else { return }
+    private func installEditorModeMenu() {
+        guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles) else { return }
+        let root = NSMenuItem(title: L("Editing Mode"), action: nil, keyEquivalent: "")
+        let modes = NSMenu()
+        for mode in EditorMode.allCases {
+            let item = NSMenuItem(title: mode.title, action: #selector(selectEditorModeFromMenu(_:)),
+                                  keyEquivalent: mode == .readonly ? "e" : "")
+            item.target = self
+            item.representedObject = mode.rawValue
+            modes.addItem(item)
+        }
+        root.submenu = modes
+        let index = viewMenu.items.firstIndex { Self.actualSizeMenuTitles.contains($0.title) } ?? viewMenu.numberOfItems
+        viewMenu.insertItem(root, at: index)
 
-        let item = NSMenuItem(title: L("Toggle Edit Mode"),
-                              action: #selector(toggleEditModeFromMenu(_:)),
-                              keyEquivalent: "e")
-        item.keyEquivalentModifierMask = [.command]
-        item.target = self
-
-        let insertIndex = viewMenu.items.firstIndex(where: {
-            Self.actualSizeMenuTitles.contains($0.title)
-        }) ?? viewMenu.numberOfItems
-        viewMenu.insertItem(item, at: insertIndex)
-
-        let source = NSMenuItem(title: L("Show Markdown Source"),
-                                action: #selector(toggleEditorSourceModeFromMenu(_:)),
-                                keyEquivalent: "e")
+        let source = NSMenuItem(title: L("Toggle Markdown Source"),
+                                action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "e")
         source.keyEquivalentModifierMask = [.command, .shift]
         source.target = self
-        viewMenu.insertItem(source, at: insertIndex + 1)
-        viewMenu.insertItem(.separator(), at: insertIndex + 2)
+        viewMenu.insertItem(source, at: index + 1)
+        viewMenu.insertItem(.separator(), at: index + 2)
     }
 
-    @objc private func toggleEditModeFromMenu(_ sender: Any?) {
-        activeDocumentWindowController?.toggleEditMode()
+    @objc private func selectEditorModeFromMenu(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = EditorMode(rawValue: raw) else { return }
+        let controller = activeDocumentWindowController
+        controller?.setEditorMode(mode == .readonly && controller?.editorMode == .readonly ? .wysiwyg : mode)
     }
 
-    /// One app-wide choice: every open editor switches, and edit mode opens
-    /// in the same style next time.
     @objc private func toggleEditorSourceModeFromMenu(_ sender: Any?) {
-        toggleEditorSourceMode()
+        activeDocumentWindowController?.toggleEditorSourceMode()
     }
 
-    func toggleEditorSourceMode() {
-        EditorSourceModeSetting.current.toggle()
-        documentWindowControllers.forEach { $0.applyEditorSourceModeSetting() }
+    private var editorForHistory: EditorViewController? {
+        guard let window = NSApp.keyWindow, window.attachedSheet == nil,
+              let controller = window.windowController as? DocumentWindowController,
+              controller.canFormatMarkdown, let editor = controller.mainSplit?.editorViewController,
+              editor.ownsFirstResponder else { return nil }
+        return editor
+    }
+
+    private func installEditorHistoryMenuActions() {
+        for (selector, command) in [("undo:", "undo"), ("redo:", "redo")] {
+            guard let item = NSApp.mainMenu?.firstItem(where: { $0.action == NSSelectorFromString(selector) }) else { continue }
+            item.action = #selector(editHistoryFromMenu(_:))
+            item.target = self
+            item.representedObject = command
+        }
+    }
+
+    private func fallbackHistoryAction(for item: NSMenuItem) -> Selector {
+        NSSelectorFromString((item.representedObject as? String ?? "undo") + ":")
+    }
+
+    @objc private func editHistoryFromMenu(_ sender: NSMenuItem) {
+        if let editor = editorForHistory, let command = sender.representedObject as? String {
+            editor.exec(command)
+        } else {
+            NSApp.sendAction(fallbackHistoryAction(for: sender), to: nil, from: sender)
+        }
     }
 
     private func installFormatMenu() {
@@ -1152,6 +1114,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(item("Heading 1", command: "h1", key: "1", modifiers: [.option, .command]))
         menu.addItem(item("Heading 2", command: "h2", key: "2", modifiers: [.option, .command]))
         menu.addItem(item("Heading 3", command: "h3", key: "3", modifiers: [.option, .command]))
+        menu.addItem(item("Heading 4", command: "h4", key: "4", modifiers: [.option, .command]))
+        menu.addItem(item("Heading 5", command: "h5", key: "5", modifiers: [.option, .command]))
+        menu.addItem(item("Heading 6", command: "h6", key: "6", modifiers: [.option, .command]))
         menu.addItem(.separator())
         menu.addItem(item("Bold", command: "bold", key: "b"))
         menu.addItem(item("Italic", command: "italic", key: "i"))
@@ -1164,50 +1129,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(item("Checklist", command: "taskList", key: "l", modifiers: [.shift, .command]))
         menu.addItem(item("Block Quote", command: "quote", key: "'"))
 
+        menu.addItem(item("Code Block", command: "codeBlock"))
+        menu.addItem(item("Horizontal Rule", command: "horizontalRule"))
+        menu.addItem(item("Insert Table", command: "insertTable"))
+
         let rootItem = NSMenuItem(title: formatTitle, action: nil, keyEquivalent: "")
         rootItem.submenu = menu
         let insertIndex = mainMenu.items.firstIndex(where: {
             Self.viewMenuTitles.contains($0.title)
         }) ?? mainMenu.items.count
         mainMenu.insertItem(rootItem, at: insertIndex)
-    }
-
-    /// A copy of a menu bar item for a context menu. The title, command,
-    /// and target stay those of the menu bar, so the copy runs and
-    /// validates as the original does. The shortcuts go: a context menu
-    /// shows none.
-    private func contextMenuCopy(of item: NSMenuItem?) -> NSMenuItem? {
-        guard let copy = item?.copy() as? NSMenuItem else { return nil }
-        copy.keyEquivalent = ""
-        copy.submenu?.items.forEach { $0.keyEquivalent = "" }
-        return copy
-    }
-
-    /// The Format menu, as a submenu.
-    func makeFormatContextMenuItem() -> NSMenuItem? {
-        contextMenuCopy(of: topLevelMenuItem(matching: Self.formatMenuTitles))
-    }
-
-    /// The named Format commands, each as its own item.
-    func makeFormatContextMenuItems(commands: [String]) -> [NSMenuItem] {
-        let items = topLevelSubmenu(matching: Self.formatMenuTitles)?.items ?? []
-        return commands.compactMap { command in
-            contextMenuCopy(of: items.first { $0.representedObject as? String == command })
-        }
-    }
-
-    /// Find… of Edit > Find, without an icon.
-    func makeFindContextMenuItem() -> NSMenuItem? {
-        let find = NSApp.mainMenu?.firstItem {
-            $0.action == #selector(performFindPanelAction(_:))
-                && $0.tag == NSTextFinder.Action.showFindInterface.rawValue
-        }
-        guard let item = contextMenuCopy(of: find) else { return nil }
-        item.image = nil
-        if #available(macOS 27.0, *) {
-            item.preferredImageVisibility = .hidden
-        }
-        return item
     }
 
     @objc private func formatMarkdownFromMenu(_ sender: NSMenuItem) {

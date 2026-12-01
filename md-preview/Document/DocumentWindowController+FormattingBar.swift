@@ -88,6 +88,7 @@ extension DocumentWindowController {
             formatButton("chevron.left.forwardslash.chevron.right", "code", NSLocalizedString("Inline Code", comment: "Formatting toolbar tooltip")),
             formatButton("link", "link", NSLocalizedString("Link", comment: "Formatting toolbar tooltip")),
             separatorView(),
+            moreFormattingButton(),
             sourceModeButton(formatButton(Self.sourceModeSymbol, Self.sourceModeButtonID, sourceModeTitle)),
         ]
         let stack = NSStackView(views: views)
@@ -286,14 +287,14 @@ extension DocumentWindowController {
     private static let sourceModeSymbol = "doc.plaintext"
 
     @objc private func toggleSourceModeFromBar(_ sender: NSButton) {
-        (NSApp.delegate as? AppDelegate)?.toggleEditorSourceMode()
+        toggleEditorSourceMode()
     }
 
     func updateSourceModeButton() {
         guard let editBar else { return }
         func update(_ view: NSView) {
             if let button = view as? NSButton, button.identifier?.rawValue == Self.sourceModeButtonID {
-                showActive(EditorSourceModeSetting.current, on: button, symbol: Self.sourceModeSymbol)
+                showActive(editorMode == .source, on: button, symbol: Self.sourceModeSymbol)
                 return
             }
             view.subviews.forEach(update)
@@ -404,7 +405,7 @@ extension DocumentWindowController {
         formattingPopover?.close()
         formattingPopover = nil
         guard editBar != nil else { return }
-        mainSplit?.removeFormattingBar()
+        editBar?.removeFromSuperview()
         editBar = nil
     }
 
@@ -417,14 +418,32 @@ extension DocumentWindowController {
 
     @objc private func formatCommand(_ sender: NSButton) {
         guard let command = sender.identifier?.rawValue else { return }
-        if #available(macOS 26.0, *), command == "link" {
+        if command == "link" {
             showLinkPopover(sender)
             return
         }
         formatMarkdown(command)
     }
 
-    @available(macOS 26.0, *)
+    func showLinkEditor() {
+        guard let editor = mainSplit?.editorViewController else { return }
+        editor.fetchLinkSelection { [weak self, weak editor] selection in
+            guard let self, let editor, let selection, self.documentWindow.attachedSheet == nil else { return }
+            let alert = NSAlert()
+            alert.messageText = NSLocalizedString("Insert Link", comment: "Link editing sheet title")
+            let address = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            address.placeholderString = "https://"
+            alert.accessoryView = address
+            alert.window.initialFirstResponder = address
+            alert.addButton(withTitle: NSLocalizedString("Insert", comment: "Insert Link button"))
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Cancel Link editing"))
+            alert.beginSheetModal(for: self.documentWindow) { response in
+                guard response == .alertFirstButtonReturn else { return }
+                editor.insertLink(text: selection.text, url: address.stringValue, at: selection)
+            }
+        }
+    }
+
     private func showLinkPopover(_ sender: NSButton) {
         formattingPopover?.close()
         guard let editor = mainSplit?.editorViewController else { return }
@@ -433,14 +452,14 @@ extension DocumentWindowController {
         formattingPopover = popover
         editor.fetchLinkSelection { [weak self, weak sender, weak editor] selection in
             guard let self, let sender, let editor, let selection, sender.window != nil,
-                  self.isEditing, self.formattingPopover === popover else { return }
+                  self.canFormatMarkdown, self.formattingPopover === popover else { return }
             let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, cancel: { [weak self] in
                 self?.formattingPopover?.close()
                 self?.formattingPopover = nil
             }, save: { [weak self, weak editor] text, url in
                 self?.formattingPopover?.close()
                 self?.formattingPopover = nil
-                editor?.insertLink(text: text, url: url, from: selection.from, to: selection.to)
+                editor?.insertLink(text: text, url: url, at: selection)
             }))
             host.sizingOptions = .preferredContentSize
             popover.contentViewController = host
@@ -461,7 +480,7 @@ extension DocumentWindowController {
         normalText.tag = 0
         menu.addItem(normalText)
         menu.addItem(.separator())
-        for level in 1...3 {
+        for level in 1...6 {
             let item = NSMenuItem(title: String(
                 format: NSLocalizedString("Heading %d", comment: "Formatting toolbar heading menu level"),
                 level
@@ -501,22 +520,19 @@ extension DocumentWindowController {
     @available(macOS 26.0, *)
     private func showListPopover(_ sender: NSButton) {
         formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
+        guard sender.window != nil, let editor = mainSplit?.editorViewController else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover
-        editor.fetchListStyle { [weak self, weak sender, weak editor] style in
-            guard let self, let sender, let editor, sender.window != nil,
-                  self.isEditing, self.formattingPopover === popover else { return }
-            let host = NSHostingController(rootView: ListFormatPopover(selectedStyle: style) { [weak self, weak editor] style in
-                self?.formattingPopover?.close()
-                self?.formattingPopover = nil
-                editor?.setListStyle(style)
-            })
-            host.sizingOptions = .preferredContentSize
-            popover.contentViewController = host
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
-        }
+        let selectedStyle = editor.formatting?.listStyle ?? .none
+        let host = NSHostingController(rootView: ListFormatPopover(selectedStyle: selectedStyle) { [weak self, weak editor] style in
+            self?.formattingPopover?.close()
+            self?.formattingPopover = nil
+            if style != selectedStyle { editor?.exec(style.rawValue) }
+        })
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
 
     @available(macOS 26.0, *)
@@ -530,9 +546,9 @@ extension DocumentWindowController {
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover
-        editor.fetchHeadingLevel { [weak self, weak sender] level in
-            guard let self, let sender, sender.window != nil,
-                  self.isEditing, self.formattingPopover === popover else { return }
+        let level = editor.formatting?.heading ?? 0
+        do {
+            guard sender.window != nil else { return }
             self.updateHeadingButton(sender, level: level)
             self.editBar?.layoutSubtreeIfNeeded()
             let selectedLevel = level
@@ -550,18 +566,15 @@ extension DocumentWindowController {
     }
 
     func updateFormattingSelection(heading: Int, commands: Set<String>) {
-        guard isEditing, let editBar else { return }
+        guard canFormatMarkdown, let editBar else { return }
         func update(_ view: NSView) {
             if let button = view as? NSButton, let id = button.identifier?.rawValue {
                 if id == "heading" {
                     updateHeadingButton(button, level: heading)
-                } else if ["bold", "italic", "strikethrough", "link"].contains(id) {
-                    let active = commands.contains(id)
-                    if id == "link" {
-                        button.state = active ? .on : .off
-                    } else {
-                        showActive(active, on: button, symbol: id)
-                    }
+                } else if ["bold", "italic", "strikethrough"].contains(id) {
+                    showActive(commands.contains(id), on: button, symbol: id)
+                } else if ["link", "code", "bulletList", "orderedList", "taskList", "quote"].contains(id) {
+                    button.state = commands.contains(id) ? .on : .off
                 }
             }
             view.subviews.forEach(update)
@@ -584,42 +597,26 @@ extension DocumentWindowController {
         }?.constant = max(70, ceil(button.intrinsicContentSize.width) + padding)
     }
 
-    @objc private func showMoreFormattingMenu(_ sender: NSButton) {
-        if #available(macOS 26.0, *) {
-            showStylingPopover(sender)
-            return
-        }
-        let menu = NSMenu()
-        addFormattingItem(to: menu,
-                          title: NSLocalizedString("Block Quote", comment: "Formatting toolbar tooltip"),
-                          symbol: "text.quote",
-                          command: "quote")
-        addFormattingItem(to: menu,
-                          title: NSLocalizedString("Inline Code", comment: "Formatting toolbar tooltip"),
-                          symbol: "chevron.left.forwardslash.chevron.right",
-                          command: "code")
-        popUp(menu, from: sender)
+    private func moreFormattingButton() -> NSButton {
+        let title = NSLocalizedString("More Formatting", comment: "Formatting toolbar button")
+        let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: title) ?? NSImage()
+        let button = NSButton(image: image, target: self, action: #selector(showMoreFormattingMenu(_:)))
+        button.bezelStyle = .accessoryBar
+        button.toolTip = title
+        return button
     }
 
-    @available(macOS 26.0, *)
-    private func showStylingPopover(_ sender: NSButton) {
-        formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        formattingPopover = popover
-        editor.fetchBlockStyle { [weak self, weak sender, weak editor] style in
-            guard let self, let sender, let editor, sender.window != nil,
-                  self.isEditing, self.formattingPopover === popover else { return }
-            let host = NSHostingController(rootView: StylingFormatPopover(selectedStyle: style) { [weak self, weak editor] style, language in
-                self?.formattingPopover?.close()
-                self?.formattingPopover = nil
-                editor?.setBlockStyle(style, language: language)
-            })
-            host.sizingOptions = .preferredContentSize
-            popover.contentViewController = host
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+    @objc private func showMoreFormattingMenu(_ sender: NSButton) {
+        let menu = NSMenu()
+        let commands = [
+            ("Block Quote", "text.quote", "quote"), ("Inline Code", "chevron.left.forwardslash.chevron.right", "code"),
+            ("Code Block", "curlybraces.square", "codeBlock"), ("Horizontal Rule", "minus", "horizontalRule"),
+            ("Insert Table", "tablecells", "insertTable"),
+        ]
+        for (title, symbol, command) in commands {
+            addFormattingItem(to: menu, title: NSLocalizedString(title, comment: "Formatting menu"), symbol: symbol, command: command)
         }
+        popUp(menu, from: sender)
     }
 
     private func addFormattingItem(to menu: NSMenu,
@@ -631,6 +628,7 @@ extension DocumentWindowController {
                               keyEquivalent: "")
         item.target = self
         item.representedObject = command
+        item.state = mainSplit?.editorViewController.formatting?.commands.contains(command) == true ? .on : .off
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         menu.addItem(item)
     }
@@ -654,180 +652,28 @@ extension DocumentWindowController {
     /// Intercepts the responder chain ahead of MarkdownDocument, whose
     /// NSDocument save machinery stays disabled.
     @IBAction func saveDocument(_ sender: Any?) {
-        guard isEditing || hasPendingEditorChanges else {
+        guard canChangeEditorMode || hasPendingEditorChanges else {
             NSSound.beep()
             return
         }
-        commitEdits(exitAfter: false)
-    }
-}
-
-private struct StylingFormatPopover: View {
-    let selectedStyle: String
-    let select: (String, String) -> Void
-    @State private var hoveredStyle: String?
-    @State private var showsLanguages = false
-    private let rows = [
-        ("none", "None", "paragraphsign"),
-        ("quote", "Blockquote", "text.quote"),
-        ("code", "Code", "curlybraces"),
-        ("plain", "Plain Text Block", "text.alignleft"),
-        ("fenced", "Code Block", "curlybraces.square"),
-        ("table", "Table", "tablecells"),
-    ]
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text("Styling").font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 4)
-            ForEach(rows, id: \.0) { row in
-                Group {
-                    if row.0 == "fenced" {
-                        Button { showsLanguages.toggle() } label: { rowLabel(row) }
-                        .buttonStyle(.plain)
-                        .popover(isPresented: $showsLanguages, arrowEdge: .leading) {
-                            CodeLanguagePopover { language in
-                                CodeLanguageCatalog.remember(language)
-                                select("fenced", language)
-                            }
-                        }
-                    } else {
-                        Button { select(row.0, "") } label: { rowLabel(row) }
-                            .buttonStyle(.plain)
-                    }
-                }
-                .accessibilityValue(selectedStyle == row.0 ? Text("Selected") : Text(""))
-                .onHover { hoveredStyle = $0 ? row.0 : nil }
-            }
-        }
-        .padding(8)
-        .frame(width: 200)
-    }
-
-    private func rowLabel(_ row: (String, String, String)) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark").font(.system(size: 12, weight: .medium))
-                .opacity(selectedStyle == row.0 ? 1 : 0).frame(width: 14)
-            Image(systemName: row.2).foregroundStyle(.secondary).frame(width: 16)
-            Text(LocalizedStringKey(row.1))
-            Spacer(minLength: 0)
-            if row.0 == "fenced" {
-                Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(.secondary)
-            }
-        }
-        .font(.system(size: 13))
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 8)
-        .frame(height: 26)
-        .contentShape(Rectangle())
-        .background(hoveredStyle == row.0 ? Color.primary.opacity(0.08) : .clear,
-                    in: RoundedRectangle(cornerRadius: 5))
-    }
-}
-
-private struct CodeLanguagePopover: View {
-    let select: (String) -> Void
-    @State private var query = ""
-    @State private var hoveredLanguage: String?
-    @FocusState private var filterFocused: Bool
-    private let recent = CodeLanguageCatalog.recent()
-
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 4) {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                    .foregroundStyle(.secondary)
-                TextField("Filter", text: $query)
-                    .textFieldStyle(.plain)
-                    .focused($filterFocused)
-                    .accessibilityLabel("Filter code languages")
-                    .onSubmit {
-                        let matches = CodeLanguageCatalog.matching(query)
-                        if !query.isEmpty, let first = matches.first { select(first.id) }
-                    }
-            }
-            .font(.system(size: 12))
-            .padding(.horizontal, 7)
-            .frame(height: 24)
-            .background(Color.primary.opacity(0.05), in: Capsule())
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        if !recent.isEmpty { section("Recent", languages: recent, key: "recent") }
-                        section("Common", languages: CodeLanguageCatalog.options(for: CodeLanguageCatalog.commonIDs), key: "common")
-                        section("All Languages", languages: CodeLanguageCatalog.all, key: "all")
-                    } else {
-                        let matches = CodeLanguageCatalog.matching(query)
-                        if matches.isEmpty {
-                            Text("No matching languages")
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                                .padding(8)
-                        } else {
-                            section("All Languages", languages: matches, key: "filter")
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(8)
-        .frame(width: 220, height: 358)
-        .onAppear { filterFocused = true }
-    }
-
-    private func section(_ title: LocalizedStringKey, languages: [CodeLanguageOption], key: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
-                .padding(.horizontal, 4).padding(.top, 3)
-            ForEach(languages) { language in
-                let rowID = "\(key)-\(language.id)"
-                Button { select(language.id) } label: {
-                    HStack(spacing: 7) {
-                        Group {
-                            if language.id == "swift" { Image(systemName: "swift") }
-                            else if language.id == "bash" { Image(systemName: "terminal") }
-                            else { Text(language.glyph).font(.system(size: 11, design: .monospaced)) }
-                        }
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18)
-                        Text(language.name).font(.system(size: 13))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(.primary)
-                    .padding(.leading, 18).padding(.trailing, 6)
-                    .frame(height: 22)
-                    .contentShape(Rectangle())
-                    .background(hoveredLanguage == rowID ? Color.primary.opacity(0.08) : .clear,
-                                in: RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(.plain)
-                .onHover { hoveredLanguage = $0 ? rowID : nil }
-            }
-        }
+        commitEdits()
     }
 }
 
 private struct ListFormatPopover: View {
-    let selectedStyle: String
-    let select: (String) -> Void
-    @State private var hoveredStyle: String?
-
-    private let rows: [(id: String, title: String, symbol: String)] = [
-        ("none", NSLocalizedString("None", comment: "List style"), "paragraphsign"),
-        ("bullet", NSLocalizedString("Bulleted List", comment: "List style"), "list.bullet"),
-        ("ordered", NSLocalizedString("Numbered List", comment: "List style"), "list.number"),
-        ("task", NSLocalizedString("Task List", comment: "List style"), "checklist"),
-    ]
+    let selectedStyle: EditorListStyle
+    let select: (EditorListStyle) -> Void
+    @State private var hoveredStyle: EditorListStyle?
 
     var body: some View {
         VStack(spacing: 2) {
             Text("List").font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 4)
-            ForEach(rows, id: \.id) { row in
-                Button { select(row.id) } label: {
+            ForEach(EditorListStyle.allCases, id: \.self) { row in
+                Button { select(row) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .medium))
-                            .opacity(selectedStyle == row.id ? 1 : 0)
+                            .opacity(selectedStyle == row ? 1 : 0)
                             .frame(width: 14)
                         Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: 16)
                         Text(row.title)
@@ -838,12 +684,12 @@ private struct ListFormatPopover: View {
                     .padding(.horizontal, 8)
                     .frame(height: 26)
                     .contentShape(Rectangle())
-                    .background(hoveredStyle == row.id ? Color.primary.opacity(0.08) : .clear,
+                    .background(hoveredStyle == row ? Color.primary.opacity(0.08) : .clear,
                                 in: RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(selectedStyle == row.id ? Text("Selected") : Text(""))
-                .onHover { hoveredStyle = $0 ? row.id : nil }
+                .accessibilityValue(selectedStyle == row ? Text("Selected") : Text(""))
+                .onHover { hoveredStyle = $0 ? row : nil }
             }
         }
         .padding(8)

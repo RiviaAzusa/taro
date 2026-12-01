@@ -168,7 +168,7 @@ extension DocumentWindowController {
         let indicatorRequestID = scheduleFileLoadIndicator(for: url)
         Task { @concurrent [weak self] in
             do {
-                let text = try String(contentsOf: url, encoding: .utf8)
+                let text = try MarkdownDocument.readMarkdown(from: url)
                 await self?.applyLoadedMarkdown(text, fileURL: url,
                                                 indicatorRequestID: indicatorRequestID)
             } catch {
@@ -234,34 +234,39 @@ extension DocumentWindowController {
         updateEditToolbarItem()
         markdownDocument?.replaceContents(markdown: text, fileURL: fileURL)
         renderCurrentDocument(text: text, fileURL: fileURL)
-        if pendingEditModeURL == fileURL.standardizedFileURL {
-            pendingEditModeURL = nil
-            enterEditMode()
-        }
     }
 
     /// Only the newest read may report a failure: an older read failing
     /// late — even of the same file — must not clear the newer read's
-    /// spinner, cancel its pending edit mode, or alert over the file now
+    /// spinner, or alert over the file now
     /// on screen.
     private func applyLoadFailure(error: NSError, fileURL: URL,
                                   indicatorRequestID: UUID, silentOnFailure: Bool) {
         guard indicatorRequestID == fileLoadIndicatorRequestID else { return }
         cancelFileLoadIndicator()
-        if pendingEditModeURL == fileURL.standardizedFileURL {
-            pendingEditModeURL = nil
-            dismissEditChrome()
-        }
         guard !silentOnFailure else { return }
         NSAlert(error: error).beginSheetModal(for: documentWindow)
     }
 
-    func renderCurrentDocument(text: String, fileURL: URL?, renderImmediately: Bool = false) {
-        (documentWindow.contentViewController as? MainSplitViewController)?
-            .display(markdown: text,
-                     fileName: MarkdownDocument.displayName(for: fileURL),
-                     url: fileURL,
-                     assetBaseURL: fileURL?.deletingLastPathComponent(),
-                     renderImmediately: renderImmediately)
+    func renderCurrentDocument(text: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
+        mainSplit?.display(markdown: text, fileName: MarkdownDocument.displayName(for: fileURL), url: fileURL, mode: mode)
+    }
+
+    func readExternalChange(at url: URL) {
+        guard let baseline = currentMarkdown else { return }
+        let requestID = UUID()
+        externalReadRequestID = requestID
+        Task { @concurrent [weak self] in
+            guard let markdown = try? MarkdownDocument.readMarkdown(from: url) else { return }
+            await self?.applyExternalChange(markdown, at: url, baseline: baseline, requestID: requestID)
+        }
+    }
+
+    private func applyExternalChange(_ markdown: String, at url: URL, baseline: String, requestID: UUID) {
+        guard externalReadRequestID == requestID, currentFileURL == url,
+              !hasPendingEditorChanges, !isResolvingDocumentExit,
+              currentMarkdown?.utf8.elementsEqual(baseline.utf8) == true,
+              !baseline.utf8.elementsEqual(markdown.utf8) else { return }
+        reloadCleanDocument(markdown)
     }
 }

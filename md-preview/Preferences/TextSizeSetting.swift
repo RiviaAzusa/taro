@@ -4,17 +4,6 @@
 //
 //  Preferred size for rendered Markdown.
 //
-//  This is not a separate preference from zoom — it is the *same* stored page
-//  zoom that ⌘+ / ⌘− , pinch, and the toolbar's A/A buttons write. Giving
-//  Settings its own font-size value would mean two knobs fighting over one
-//  rendered size; instead Settings offers three named stops on the scale the
-//  document window already uses, and reads back whatever the window last set.
-//
-//  Base *typography* (`MarkdownHTML.bodyFontSize`) is deliberately left alone:
-//  its derived spacing tokens are shared with the CodeMirror editor bundle, so
-//  scaling there would change editor layout too.
-//
-
 import CoreGraphics
 import Foundation
 
@@ -23,12 +12,20 @@ enum TextSizeSetting: CaseIterable {
     case medium
     case large
 
-    /// Shared with `ContentViewController`, which seeds each web view from it.
     static let defaultsKey = "MarkdownPreview.pageZoom"
 
-    /// Page zoom each stop maps to. All three are exact members of
-    /// `MarkdownWebView.zoomSteps`, so stepping with ⌘+ / ⌘− lands back on a
-    /// named stop rather than between two of them.
+    private static let zoomRange: ClosedRange<CGFloat> = 0.5...3
+    static let zoomSteps: [CGFloat] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    static func zoomStepIndex(for zoom: CGFloat) -> Int {
+        zoomSteps.indices.min { abs(zoomSteps[$0] - zoom) < abs(zoomSteps[$1] - zoom) } ?? 0
+    }
+
+    static func nextZoomStep(from zoom: CGFloat, increasing: Bool) -> CGFloat {
+        if increasing { return zoomSteps.first { $0 > zoom + 0.001 } ?? zoomRange.upperBound }
+        return zoomSteps.last { $0 < zoom - 0.001 } ?? zoomRange.lowerBound
+    }
+
     var zoom: CGFloat {
         switch self {
         case .small: return 0.9
@@ -54,13 +51,12 @@ enum TextSizeSetting: CaseIterable {
         }
     }
 
-    /// Stored zoom, or 1.0 when the key is absent — `MarkdownWebView.storeZoom` removes
-    /// it at the default rather than writing 1.0.
     static var currentZoom: CGFloat {
         guard let stored = UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber else {
             return 1.0
         }
-        return CGFloat(truncating: stored)
+        let value = CGFloat(truncating: stored)
+        return value.isFinite ? min(max(value, zoomRange.lowerBound), zoomRange.upperBound) : 1
     }
 
     /// The stop matching the stored zoom, or `nil` when the reader has zoomed
@@ -72,6 +68,13 @@ enum TextSizeSetting: CaseIterable {
     }
 
     static func store(_ setting: TextSizeSetting) {
-        MarkdownWebView.storeZoom(setting.zoom, forKey: defaultsKey)
+        storeZoom(setting.zoom)
+    }
+    static func storeZoom(_ zoom: CGFloat) {
+        if abs(zoom - 1) <= 0.001 {
+            UserDefaults.standard.removeObject(forKey: defaultsKey)
+        } else {
+            UserDefaults.standard.set(Double(zoom), forKey: defaultsKey)
+        }
     }
 }

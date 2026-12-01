@@ -20,9 +20,6 @@ extension NSToolbarItem.Identifier {
     /// and is kept so saved toolbar layouts still resolve.
     static let sidebarMenu = NSToolbarItem.Identifier("SidebarMenu")
     static let sidebarMode = NSToolbarItem.Identifier("SidebarMode")
-    static let printDocument = NSToolbarItem.Identifier("PrintDocument")
-    static let exportDocument = NSToolbarItem.Identifier("ExportDocument")
-    static let exportPDF = NSToolbarItem.Identifier("ExportPDF")
     static let copyMarkdown = NSToolbarItem.Identifier("CopyMarkdown")
     static let zoom = NSToolbarItem.Identifier("Zoom")
     static let themesAndSettings = NSToolbarItem.Identifier("ThemesAndSettings")
@@ -103,9 +100,6 @@ extension DocumentWindowController {
             .share,
             .search,
             .searchForDocument,
-            .printDocument,
-            .exportPDF,
-            .exportDocument,
             .copyMarkdown,
             .themesAndSettings,
             .zoom,
@@ -122,7 +116,8 @@ extension DocumentWindowController {
     func restoreToolbarItemOrder(_ toolbar: NSToolbar) {
         let key = "MainToolbar.expandedItemIdentifiers"
         if let saved = UserDefaults.standard.stringArray(forKey: key) {
-            toolbar.itemIdentifiers = saved.map { NSToolbarItem.Identifier($0) }
+            let allowed = Set(toolbarAllowedItemIdentifiers(toolbar))
+            toolbar.itemIdentifiers = saved.map { NSToolbarItem.Identifier($0) }.filter { allowed.contains($0) }
         }
     }
 
@@ -198,9 +193,6 @@ extension DocumentWindowController {
         case .share: return makeShareItem()
         case .search: return makeSearchItem()
         case .searchForDocument: return makeSearchForDocumentItem()
-        case .printDocument: return makePrintItem()
-        case .exportPDF: return makeExportPDFItem()
-        case .exportDocument: return makeExportItem()
         case .copyMarkdown: return makeCopyItem()
         case .zoom: return makeZoomItem()
         case .themesAndSettings: return makeThemesAndSettingsItem()
@@ -342,44 +334,6 @@ extension DocumentWindowController {
         return item
     }
 
-    private func makePrintItem() -> NSToolbarItem {
-        let item = NSToolbarItem(itemIdentifier: .printDocument)
-        item.label = DocumentAction.print.title
-        item.paletteLabel = DocumentAction.print.title
-        item.toolTip = NSLocalizedString("Print document", comment: "Print toolbar item tooltip")
-        item.image = DocumentAction.print.image
-        item.isBordered = true
-        item.action = DocumentAction.print.action
-        return item
-    }
-
-    private func makeExportPDFItem() -> NSToolbarItem {
-        let item = NSToolbarItem(itemIdentifier: .exportPDF)
-        let label = NSLocalizedString(
-            "Export PDF", comment: "Export as PDF toolbar item label")
-        item.label = label
-        item.paletteLabel = label
-        item.toolTip = NSLocalizedString(
-            "Export document as PDF", comment: "Export as PDF toolbar item tooltip")
-        item.image = NSImage(systemSymbolName: "arrow.up.document",
-                             accessibilityDescription: label)
-        item.isBordered = true
-        item.action = #selector(MainSplitViewController.exportMarkdownAsPDF(_:))
-        return item
-    }
-
-    private func makeExportItem() -> NSToolbarItem {
-        let item = NSToolbarItem(itemIdentifier: .exportDocument)
-        item.label = DocumentAction.export.title
-        item.paletteLabel = DocumentAction.export.title
-        item.toolTip = NSLocalizedString(
-            "Export document", comment: "Export toolbar item tooltip")
-        item.image = DocumentAction.export.image
-        item.isBordered = true
-        item.action = DocumentAction.export.action
-        return item
-    }
-
     private func makeCopyItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: .copyMarkdown)
         let copy = NSLocalizedString("Copy", comment: "Copy toolbar item label")
@@ -395,14 +349,17 @@ extension DocumentWindowController {
     }
 
     @objc private func copyMarkdownAction(_ sender: Any?) {
-        guard let markdown = currentMarkdown, !markdown.isEmpty else {
-            NSSound.beep()
-            return
+        guard let editor = mainSplit?.editorViewController else { return }
+        editor.fetchMarkdown { [weak self] markdown in
+            guard let markdown, !markdown.isEmpty else {
+                NSSound.beep()
+                return
+            }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(markdown, forType: .string)
+            self?.flashCopyFeedback()
         }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(markdown, forType: .string)
-        flashCopyFeedback()
     }
 
     private static let copyFeedbackDuration: TimeInterval = 1.2
@@ -598,22 +555,7 @@ extension DocumentWindowController {
         return [SharePreviewItem.make(markdown: currentMarkdown, title: title, fileURL: currentFileURL)]
     }
 
-    /// Export and Print sit in their own section above the system services,
-    /// the way Safari puts Open in Safari and Print above Copy. They send the
-    /// same actions as the toolbar buttons, down the same responder chain.
-    func sharingServicePicker(_ sharingServicePicker: NSSharingServicePicker,
-                              sharingServicesForItems items: [Any],
-                              proposedSharingServices proposedServices: [NSSharingService]) -> [NSSharingService] {
-        let services = [DocumentAction.export, .print].map { action in
-            NSSharingService(title: action.title, image: action.image ?? NSImage(),
-                             alternateImage: nil) { [weak self] in
-                NSApp.sendAction(action.action, to: nil, from: self)
-            }
-        }
-        // The share-link row ends the section, right above the system's Copy,
-        // which sits in its own section that apps cannot add rows to.
-        return services + proposedServices
-    }
+
 }
 
 /// The system's share item validates itself by asking its delegate for the
@@ -637,33 +579,5 @@ private final class ShareToolbarItem: NSSharingServicePickerToolbarItem {
 
     override func validate() {
         isEnabled = hasItems()
-    }
-}
-
-/// The label, symbol and action shared by a toolbar button and its row in the
-/// share popover.
-private enum DocumentAction {
-    case export, print
-
-    var title: String {
-        switch self {
-        case .export: NSLocalizedString("Export", comment: "Export toolbar item label")
-        case .print: NSLocalizedString("Print", comment: "Print toolbar item label")
-        }
-    }
-
-    var image: NSImage? {
-        let symbol = switch self {
-        case .export: "document.badge.arrow.up"
-        case .print: "printer"
-        }
-        return NSImage(systemSymbolName: symbol, accessibilityDescription: title)
-    }
-
-    var action: Selector {
-        switch self {
-        case .export: #selector(MainSplitViewController.exportMarkdownDocument(_:))
-        case .print: #selector(MainSplitViewController.printMarkdown(_:))
-        }
     }
 }

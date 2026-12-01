@@ -15,9 +15,17 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+
+      - name: Install editor dependencies
+        run: npm --prefix editor ci
+
       - name: Run local checks
         env:
-          MDP_LAYOUT_ARTIFACTS: ${{ runner.temp }}/taro-layout-failures
           MDP_TEST_TIMING: ${{ runner.temp }}/test-timing.tsv
         run: ./scripts/check.sh
 
@@ -34,18 +42,4 @@ jobs:
         with:
           name: test-timing
           path: ${{ runner.temp }}/test-timing.tsv
-          if-no-files-found: ignore
-
-      - name: Test editor transition callback ordering
-        run: python3 tests/test-mode-transitions.py
-
-      - name: Test checkbox saves and conflict responses
-        run: python3 tests/test-checkbox-saves.py
-
-      - name: Upload WebKit layout diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: webkit-layout-failures
-          path: ${{ runner.temp }}/taro-layout-failures
           if-no-files-found: ignore

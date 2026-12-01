@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct ReadingSettingsView: View {
-    @AppStorage("MarkdownPreview.outlineFollowsPointer") private var outlineFollowsPointer = false
     @Bindable private var model = SettingsModel.shared
 
     var body: some View {
@@ -29,18 +28,6 @@ struct ReadingSettingsView: View {
             SettingsCaption(L("Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings."))
                 .settingsGroupGap()
 
-            LabeledContent(columnLabel("Markdown")) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(L("Strict line breaks"), isOn: $model.strictLineBreaks)
-                    SettingsCaption(L("Turn this off to keep every line break as written."))
-                        .padding(.leading, 20)
-                }
-            }
-            .settingsGroupGap()
-
-            LabeledContent(columnLabel("Outline")) {
-                Toggle(L("Highlight outline section under the pointer"), isOn: $outlineFollowsPointer)
-            }
         }
         .formStyle(.columns)
         .onAppear {

@@ -198,14 +198,8 @@ extension DocumentWindowController {
         currentSidebarMenuState()
     }
 
-    func applyReaderLayoutSetting() {
-        (documentWindow.contentViewController as? MainSplitViewController)?
-            .applyReaderLayout()
-    }
-
-    func reloadPreviewForSettingChange() {
-        (documentWindow.contentViewController as? MainSplitViewController)?
-            .reloadPreviewForSettingChange()
+    func applyEditorAppearance() {
+        mainSplit?.editorViewController.applyAppearance()
     }
 
     func applyTextSizeSetting() {

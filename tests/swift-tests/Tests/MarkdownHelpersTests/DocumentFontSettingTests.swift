@@ -54,14 +54,6 @@ final class DocumentFontSettingTests: XCTestCase {
         }
     }
 
-    func testTheSystemAndMonospaceFacesReuseTheSharedStacks() {
-        XCTAssertEqual(DocumentFontSetting.system.fontFamily, MarkdownHTML.bodyFontFamily)
-        XCTAssertEqual(DocumentFontSetting.monospace.fontFamily, MarkdownHTML.codeFontFamily)
-    }
-
-    // 0.9em is tuned against the system face's x-height, so a face with a
-    // different one needs its own correction or code stops reading as smaller
-    // than the prose around it.
     func testCodeSizeIsCorrectedPerFace() {
         XCTAssertEqual(DocumentFontSetting.system.codeFontSize, "0.9em")
         XCTAssertEqual(DocumentFontSetting.rounded.codeFontSize, "0.9em")
@@ -71,22 +63,6 @@ final class DocumentFontSettingTests: XCTestCase {
                               DocumentFontSetting.system.codeFontSize,
                               "\(setting) reuses the sans correction")
         }
-    }
-
-    func testRenderedHTMLCarriesTheChosenFace() {
-        let html = MarkdownHTML.makeHTML(from: "# Title\n\nBody `code`.",
-                                         documentFont: .newYork)
-        XCTAssertTrue(html.contains("--mdp-doc-font: \(DocumentFontSetting.newYork.fontFamily);"),
-                      "the document font custom property is missing")
-        XCTAssertTrue(html.contains("--mdp-code-font-size: \(DocumentFontSetting.newYork.codeFontSize);"),
-                      "the code size correction is missing")
-    }
-
-    // The stylesheet keeps a literal fallback, so a page rendered before the
-    // override is applied still has a face rather than the browser default.
-    func testTheStylesheetFallsBackToTheSystemFace() {
-        let html = MarkdownHTML.makeHTML(from: "Body", documentFont: .system)
-        XCTAssertTrue(html.contains("var(--mdp-doc-font, \(MarkdownHTML.bodyFontFamily))"))
     }
 
     private func makeDefaults() throws -> (UserDefaults, String) {

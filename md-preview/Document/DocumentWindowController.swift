@@ -6,7 +6,6 @@
 //
 
 import Cocoa
-import os
 import UniformTypeIdentifiers
 
 
@@ -67,7 +66,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     weak var openInLLMItem: NSMenuToolbarItem?
     weak var inspectorButton: NSButton?
     weak var alwaysOnTopButton: NSButton?
-    weak var editButton: NSButton?
+    weak var editorModeItem: NSMenuToolbarItem?
+    var shouldFocusEditor = false
+    var lastKnownEditorMode: EditorMode = .wysiwyg
     var editorChangeRevision = 0
     // Coalesces keystrokes into periodic inspector updates.
     var pendingInspectorRefresh: DispatchWorkItem?
@@ -75,19 +76,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     // Serial execution avoids concurrent full-document parses of rapid edits.
     let inspectorComputationQueue = DispatchQueue(label: "MarkdownPreview.inspectorComputation",
                                                   qos: .userInitiated)
-    var inspectorRefreshSessionID = UUID()
     static let inspectorRefreshInterval: TimeInterval = 0.10
-    /// In-memory source shown by preview before the user saves it.
-    var editorDraftMarkdown: String?
-    /// Last known on-disk source, retained while preview displays a draft.
-    var editorBaselineMarkdown: String?
     var isEditorCommitInFlight = false
+    var isResolvingDocumentExit = false
     var pendingEditorCommitRequested = false
-    var pendingCommitShouldExit = false
     var pendingCommitCompletions: [(Bool) -> Void] = []
-    /// When sidebar navigation starts from edit mode, the newly loaded file
-    /// should return to edit mode instead of dropping the user into preview.
-    var pendingEditModeURL: URL?
     /// The file read that may show the sidebar's loading spinner, the
     /// newest read's request ID, and the delayed work that shows it. See
     /// `scheduleFileLoadIndicator(for:)`.
@@ -95,6 +88,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var fileLoadIndicatorRequestID: UUID?
     var fileLoadIndicatorWork: DispatchWorkItem?
     var searchOpenRequestID: UUID?
+    var externalReadRequestID: UUID?
     var autoSaveTimer: Timer?
     var autoSaveTimerID: UUID?
     var isPerformingAutomaticSave = false
@@ -112,6 +106,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             } else if !isEditorCommitInFlight {
                 stopAutoSaveTimer()
             }
+            documentWindow.isDocumentEdited = hasUnsavedEditorChanges
             updateWindowSubtitle()
         }
     }
@@ -156,6 +151,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// its action again when focus moves in or out of it, and a repeat of
     /// the same query would advance to the next match.
     var lastFindQuery = ""
+    var appliedFindQuery = ""
+    var appliedSearchMode: SearchMode = .contains
+    var findRequest = 0
     static let findDebounceDelay: TimeInterval = 0.10
 
     var documentWindow: NSWindow {
@@ -295,7 +293,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             return ThemeColorsSetting.current.color(
                 .windowBackground, isDark ? .dark : .light
-            ) ?? (isDark ? ThemeColorsSetting.defaultColor(.windowBackground, .dark) : .windowBackgroundColor)
+            ) ?? ThemeColorsSetting.defaultColor(.windowBackground, isDark ? .dark : .light)
         }
         // Preserve native titlebar backing so WebKit can supply the scroll
         // edge on macOS 26+. Earlier systems also use native window chrome.
@@ -382,7 +380,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard hasPendingEditorChanges else { return true }
+        guard canChangeEditorMode || hasPendingEditorChanges else { return true }
         requestEndEditing { [weak self] success in
             guard success else { return }
             // close() skips windowShouldClose, so no re-entry loop.
@@ -393,6 +391,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     func windowWillClose(_ notification: Notification) {
         searchOpenRequestID = nil
+        externalReadRequestID = nil
         fullscreenToolbarTheme.restore()
         fileWatcher?.cancel()
         fileWatcher = nil
@@ -400,12 +399,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         stopAutoSaveTimer()
         autoSaveFeedbackResetWork?.cancel()
         autoSaveFeedbackResetWork = nil
-        // The reader of this window is gone, and a spare one may have gone
-        // into it, so the next window, or a reopen from the Dock, would
-        // wait for WebKit to start.
-        DispatchQueue.main.async {
-            SpareReaderPool.shared.prepareSpareIfNeeded()
-        }
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {
@@ -424,14 +417,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         applyWindowBackgroundTheme()
     }
 
-    /// A saved image of the document, decoding while the window is built.
-    var pendingSnapshot: DocumentSnapshotCache.Prefetch?
-
-    /// First show of a window. Ordered for the first frame: the document's
-    /// HTML goes to WebKit first (so the web process starts while the
-    /// toolbar is built), the toolbar is attached, the window is ordered
-    /// front and its frame committed at once, and everything the frame does
-    /// not show waits for the next run-loop turn.
     func display(markdown: String, fileURL: URL?) {
         currentFileURL = fileURL
         currentMarkdown = markdown
@@ -441,18 +426,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
         documentWindow.title = MarkdownDocument.displayName(for: fileURL)
         updateWindowSubtitle()
-        if let fileURL {
-            LaunchSignposts.interval("renderBeforeShow") {
-                renderCurrentDocument(text: markdown, fileURL: fileURL, renderImmediately: true)
-            }
+        shouldFocusEditor = fileURL != nil
+        connectEditor()
+        LaunchSignposts.interval("loadEditorBeforeShow") {
+            renderCurrentDocument(text: markdown, fileURL: fileURL)
         }
         attachToolbarIfNeeded()
         attachToExistingTabGroupIfNeeded()
-        if let pendingSnapshot {
-            self.pendingSnapshot = nil
-            (documentWindow.contentViewController as? MainSplitViewController)?
-                .showSnapshot(pendingSnapshot)
-        }
         LaunchSignposts.interval("orderFront") {
             documentWindow.makeKeyAndOrderFront(nil)
         }
@@ -462,66 +442,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         LaunchSignposts.interval("commitFirstFrame") {
             CATransaction.flush()
         }
-        #if DEBUG
-        Logger.perf.debug(
-            "[mdp-perf-open] window-shown t=\(DispatchTime.now().uptimeNanoseconds, privacy: .public)"
-        )
-        #endif
         // Tab placement is settled once the window is shown; a window opened
         // via "Open in New Window" goes back to normal tabbing afterwards
         // (it can host or join tabs on explicit request, but plain opens no
         // longer recapture it).
         documentWindow.tabbingMode = .automatic
         NSApp.activate()
-        if let fileURL {
-            // Before the pump: a save that lands while the first window
-            // waits for WebKit must still reach the preview, and the watcher
-            // only reports changes made after it starts.
-            startWatching(fileURL)
-            LaunchSignposts.interval("pumpWebKit") { pumpRunLoopForWebKitStartup() }
-        }
+        if let fileURL { startWatching(fileURL) }
         DispatchQueue.main.async { [weak self] in
             self?.finishFirstShow(fileURL: fileURL)
-        }
-    }
-
-    private static var didPumpForFirstWindow = false
-
-    /// Runs the main run loop in place until the first page has painted or
-    /// 450 ms have passed. Deliberate, and a hack.
-    ///
-    /// The document's HTML went to WebKit before the toolbar was built, and
-    /// WebKit's helper processes are up ~55 ms later. But every step after
-    /// that — their ready messages, the RunningBoard assertions WebKit takes
-    /// for each of them, the navigation policy round trip — is delivered to
-    /// the main run loop, and the launch turn that created this window
-    /// still has 150–250 ms to go (the document controller's completion,
-    /// applicationDidFinishLaunching, the rest of AppKit's launch sequence).
-    /// Running the loop here lets WebKit use that time instead of waiting
-    /// for it. The frame is already committed, so nothing visible waits;
-    /// input is not read because AppKit pulls events itself, outside the
-    /// run loop sources. Only the first window of a launch does this.
-    ///
-    /// Only while the launch turn is still running, though. A window AppKit
-    /// restores is created after `applicationDidFinishLaunching`, while
-    /// restoration still holds every window off screen: WebKit cannot paint
-    /// an invisible page, so the wait ran to its 450 ms deadline on the main
-    /// thread and pushed the restored windows out by that much (about
-    /// 1.25 s to the first window instead of 0.9 s, measured on macOS 27).
-    private func pumpRunLoopForWebKitStartup() {
-        // Checked first, so a window created after launch never claims the
-        // one-time pump from one the launch itself is about to open.
-        guard (NSApp.delegate as? AppDelegate)?.hasFinishedLaunching == false,
-              !Self.didPumpForFirstWindow else { return }
-        Self.didPumpForFirstWindow = true
-        guard (NSApp.delegate as? AppDelegate)?.hasFinishedLaunching == false else { return }
-        guard let split = documentWindow.contentViewController as? MainSplitViewController else { return }
-        let deadline = CFAbsoluteTimeGetCurrent() + 0.45
-        while !split.hasPaintedFirstDocument {
-            let remaining = deadline - CFAbsoluteTimeGetCurrent()
-            guard remaining > 0 else { break }
-            let result = CFRunLoopRunInMode(.defaultMode, min(0.05, remaining), true)
-            if result == .stopped || result == .finished { break }
         }
     }
 
@@ -546,49 +475,35 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         searchOpenRequestID = nil
         let fragment = url.fragment?.removingPercentEncoding
         let url = Self.fileURLWithoutFragment(url)
-        let preserveEditMode = isEditing || pendingEditModeURL != nil
-        if isEditing || hasPendingEditorChanges {
-            requestEndEditing(keepAccessoryMounted: true) { [weak self] success in
-                guard success else { return }
-                self?.present(url: url, preservingEditMode: preserveEditMode,
-                              intent: intent, fragment: fragment)
-            }
-            return
-        }
-        present(url: url, preservingEditMode: preserveEditMode, intent: intent, fragment: fragment)
-    }
-
-    func present(url: URL, preservingEditMode: Bool,
-                         intent: NavigationIntent, fragment: String?, loadedMarkdown: String? = nil) {
         if url.isExistingDirectory {
-            pendingEditModeURL = nil
             openFolder(url)
             return
         }
-
-        let split = documentWindow.contentViewController as? MainSplitViewController
         guard currentFileURL?.standardizedFileURL != url.standardizedFileURL else {
-            // Link into the already-open document — just scroll.
-            if let fragment { split?.scrollToAnchor(fragment) }
+            if let fragment { mainSplit?.scrollToAnchorWhenReady(fragment) }
             return
         }
+        requestEndEditing { [weak self] success in
+            if success { self?.presentResolvedFile(url, intent: intent, fragment: fragment) }
+        }
+    }
+
+    func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?, loadedMarkdown: String? = nil) {
+        let split = mainSplit
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
 
         // Switching to a different file blanks the preview so the previous
         // doc doesn't linger on screen during sheet dismissal + load.
-        let isFileSwitch = currentFileURL != nil && currentFileURL != url
         currentFileURL = url
         currentMarkdown = nil
+        shouldFocusEditor = true
         // The new page has no highlights, so the same query searches again.
-        lastFindQuery = ""
-        pendingEditModeURL = preservingEditMode ? url.standardizedFileURL : nil
+        resetDocumentFind()
         markdownDocument?.replaceFileURL(url)
         documentWindow.title = MarkdownDocument.displayName(for: url)
         resetAutoSaveFeedback()
         updateWindowSubtitle()
-        if isFileSwitch {
-            split?.clearContent()
-        }
+        split?.clearContent()
         documentWindow.makeKeyAndOrderFront(nil)
         NSApp.activate()
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
@@ -661,15 +576,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func startWatching(_ url: URL) {
+        externalReadRequestID = nil
         fileWatcher?.cancel()
         let watcher = FileWatcher(url: url) { [weak self] in
-            // While editing, disk changes (including our own ⌘S writes)
-            // must not re-render or clobber the in-progress session. Every
-            // commit revalidates the disk contents before writing, so an
-            // external edit is either reloaded or resolved explicitly.
-            guard let self, self.currentFileURL == url,
-                  !self.isEditing, !self.hasPendingEditorChanges else { return }
-            self.loadFile(at: url, silentOnFailure: true)
+            guard let self, self.currentFileURL == url, !self.hasPendingEditorChanges, !self.isResolvingDocumentExit,
+                  self.mainSplit?.editorViewController.hasLoadedDocument == true else { return }
+            self.readExternalChange(at: url)
         }
         watcher.onRename = { [weak self] newURL in
             self?.handleRename(to: newURL)
@@ -691,16 +603,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         refreshOpenWithItem()
         refreshOpenActionsItem()
         startWatching(newURL)
-        if let markdown = currentMarkdown {
+        if currentMarkdown != nil {
             // No new read starts here, and a reload still in flight for the
             // old URL won't apply, so nothing else would clear its spinner.
             cancelFileLoadIndicator()
             (documentWindow.contentViewController as? MainSplitViewController)?
-                .openFileURLDidChange(newURL, markdown: markdown)
+                .openFileURLDidChange(newURL)
         } else {
             loadFile(at: newURL, silentOnFailure: true)
         }
-        if isEditing { refreshInspectorAfterRename() }
     }
 
     static let didOfferDefaultHandlerKey = "MarkdownPreview.didOfferAsDefaultHandler"
