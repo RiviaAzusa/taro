@@ -30,6 +30,69 @@ export const CommonMarkOrderedList = OrderedList.extend({
   },
 })
 
+function matchFenceMarker(line: string): { char: string; length: number; rest: string; indent: number } | null {
+  const stripped = line.replace(/^(?:[ \t]*>(?:[ \t]?)|[ \t]*(?:[-*+]|\d+[.)])[ \t]+)*/g, '')
+  const match = stripped.match(/^([ \t]*)(`{3,}|~{3,})(.*)$/)
+  const marker = match?.[2]
+  if (!marker) return null
+  const prefixLength = line.length - stripped.length + (match[1]?.length ?? 0)
+  return { char: marker.charAt(0), length: marker.length, rest: match[3] ?? '', indent: prefixLength }
+}
+
+function trimBlankLinesOutsideFences(text: string): string {
+  let fenceChar = ''
+  let fenceLength = 0
+  let fenceIndent = 0
+  return text
+    .split('\n')
+    .map(line => {
+      const fence = matchFenceMarker(line)
+      if (!fenceChar && fence) {
+        fenceChar = fence.char
+        fenceLength = fence.length
+        fenceIndent = fence.indent
+        return line
+      }
+      if (fenceChar) {
+        if (fence && fence.char === fenceChar && fence.length >= fenceLength && !fence.rest.trim()) {
+          fenceChar = ''
+          fenceLength = 0
+          fenceIndent = 0
+          return line
+        }
+        // Only strip list-indentation padding on truly empty code lines; preserve intentional code whitespace.
+        if (!line.trim() && line.length <= fenceIndent) return ''
+        return line
+      }
+      return line.trim() ? line : ''
+    })
+    .join('\n')
+}
+
+function hasUnsafeNestedLink(markdown: string): boolean {
+  let fenceChar = ''
+  let fenceLength = 0
+  for (const line of markdown.split('\n')) {
+    const fence = matchFenceMarker(line)
+    if (!fenceChar && fence) {
+      fenceChar = fence.char
+      fenceLength = fence.length
+      continue
+    }
+    if (fenceChar) {
+      if (fence && fence.char === fenceChar && fence.length >= fenceLength && !fence.rest.trim()) {
+        fenceChar = ''
+        fenceLength = 0
+      }
+      continue
+    }
+    // Strip inline code spans and backslash-escaped brackets before testing.
+    const plain = line.replace(/(`+)[^`]*?\1/g, '').replace(/\\[\[\]()]/g, '')
+    if (/\[\[[^\]\n]+\]\([^)\n]+\)\]\([^)\n]+\)/.test(plain)) return true
+  }
+  return false
+}
+
 // A code-only list item has an empty paragraph before its code block. Move the
 // opening fence onto the marker line so Markdown readers retain the list item.
 export const MarkdownListItem = ListItem.extend({
@@ -42,7 +105,7 @@ export const MarkdownListItem = ListItem.extend({
     } else if (!hasLeadingText && hasCodeBlock) {
       output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,})/, '$1 ')
     }
-    return output.split('\n').map(line => line.trim() ? line : '').join('\n')
+    return trimBlankLinesOutsideFences(output)
   },
 })
 
@@ -97,7 +160,7 @@ export function createEditor(
   element: HTMLElement | null = null,
   options: CreateEditorOptions = {},
 ) {
-  if (/\[\[[^\]\n]+\]\([^)\n]+\)\]\([^)\n]+\)/.test(markdown)) {
+  if (hasUnsafeNestedLink(markdown)) {
     throw new Error('Nested link markup requires source mode')
   }
   const content = markdown.trim() ? markdown : { type: 'doc', content: [{ type: 'paragraph' }] }

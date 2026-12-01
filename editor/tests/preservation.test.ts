@@ -233,4 +233,20 @@ describe('信封纯函数', () => {
     expect(hasUnsafeSourceEdges('> ```text\n> ```\n\n$$')).toBe(true)
     expect(hasUnsafeSourceEdges(parseMarkdownEnvelope(sampleMarkdown).body)).toBe(false)
   })
+
+  it('列表内围栏代码块中的仅空白行在编辑其他段落后原样保留', () => {
+    const markdown = '### 标题\n\n- item\n\n  ```python\n  s = """\n     \n  """\n  ```\n\n结尾'
+    const { controller } = controllerFixture(markdown)
+    appendToFirstTextblock(controller, '!')
+    expect(controller.getMarkdown()).toBe(
+      '### 标题!\n\n- item\n\n  ```python\n  s = """\n     \n  """\n  ```\n\n结尾',
+    )
+  })
+
+  it('行内代码与转义括号中的嵌套链接写法不会误触发源码降级', () => {
+    const markdown = '示例 `[[a](b)](c)` 以及转义 \\[\\[a](b)](c)。'
+    const { controller } = controllerFixture(markdown)
+    expect(controller.getState().mode).toBe('wysiwyg')
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
 })

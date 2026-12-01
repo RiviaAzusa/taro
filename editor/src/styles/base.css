@@ -1,19 +1,10 @@
 :root {
   color-scheme: light dark;
   --text: #000000;
-  --text: light-dark(#000000, #e6e6e6);
-  --text: light-dark(#000000, -apple-system-label);
   --secondary: rgba(0, 0, 0, 0.55);
-  --secondary: light-dark(rgba(0, 0, 0, 0.55), rgba(255, 255, 255, 0.6));
-  --secondary: light-dark(rgba(0, 0, 0, 0.55), -apple-system-secondary-label);
   --tertiary: rgba(0, 0, 0, 0.35);
-  --tertiary: light-dark(rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.38));
-  --grid: rgba(0, 0, 0, 0.10);
-  --grid: light-dark(rgba(0, 0, 0, 0.10), rgba(255, 255, 255, 0.12));
-  --grid: light-dark(rgba(0, 0, 0, 0.10), -apple-system-separator);
-  --quote-border: rgba(0, 0, 0, 0.18);
-  --quote-border: light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.22));
-  --quote-border: light-dark(rgba(0, 0, 0, 0.18), -apple-system-quaternary-label);
+  --grid: rgba(0, 0, 0, 0.12);
+  --quote-border: rgba(0, 0, 0, 0.20);
   --accent: var(--link);
   --link: #0068da;
   --code-bg: #f9f9f9;
@@ -45,14 +36,10 @@
 :root[data-mdp-color-scheme="dark"] {
   color-scheme: dark;
   --text: #e6e6e6;
-  --text: light-dark(#e6e6e6, -apple-system-label);
   --secondary: rgba(255, 255, 255, 0.6);
-  --secondary: -apple-system-secondary-label;
   --tertiary: rgba(255, 255, 255, 0.38);
-  --grid: rgba(255, 255, 255, 0.12);
-  --grid: -apple-system-separator;
-  --quote-border: rgba(255, 255, 255, 0.22);
-  --quote-border: -apple-system-quaternary-label;
+  --grid: rgba(255, 255, 255, 0.14);
+  --quote-border: rgba(255, 255, 255, 0.24);
   --link: #419cff;
   --code-bg: #262626;
   --code-border: #323232;
@@ -74,14 +61,10 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-mdp-color-scheme="light"]) {
     --text: #e6e6e6;
-    --text: light-dark(#e6e6e6, -apple-system-label);
     --secondary: rgba(255, 255, 255, 0.6);
-    --secondary: -apple-system-secondary-label;
     --tertiary: rgba(255, 255, 255, 0.38);
-    --grid: rgba(255, 255, 255, 0.12);
-    --grid: -apple-system-separator;
-    --quote-border: rgba(255, 255, 255, 0.22);
-    --quote-border: -apple-system-quaternary-label;
+    --grid: rgba(255, 255, 255, 0.14);
+    --quote-border: rgba(255, 255, 255, 0.24);
     --link: #419cff;
     --code-bg: #262626;
     --code-border: #323232;
@@ -98,6 +81,25 @@
     --hl-preprocessor: #fd8f3f;
     --hl-attribute: #bf8555;
     --hl-url: #5482ff;
+  }
+}
+
+/* Use Apple WebKit semantic colors only in engines that support them. */
+@supports (color: -apple-system-label) {
+  :root {
+    --text: light-dark(#000000, -apple-system-label);
+    --secondary: -apple-system-secondary-label;
+    --tertiary: -apple-system-tertiary-label;
+    --grid: -apple-system-separator;
+    --quote-border: -apple-system-quaternary-label;
+  }
+  :root[data-mdp-color-scheme="dark"] {
+    --text: -apple-system-label;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-mdp-color-scheme="light"]) {
+      --text: -apple-system-label;
+    }
   }
 }
 
@@ -179,12 +181,12 @@ body {
 .tiptap li > :is(ul, ol) { margin-top: 3px; }
 .tiptap li > p:first-child { margin-top: 0; }
 .tiptap li > pre { margin-inline-start: 0; }
-.tiptap li[data-checked] { display: flex; align-items: flex-start; gap: 0.25em; list-style: none; }
+.tiptap li[data-checked] { display: flex; align-items: flex-start; gap: 0.45em; list-style: none; }
 .tiptap li[data-checked] > div { flex: 1; min-width: 0; }
 .tiptap li[data-checked="true"] > div > :not(ul, ol) {
   color: color-mix(in srgb, var(--secondary), var(--text) 30%);
 }
-.tiptap li[data-checked] > label { flex: 0 0 auto; margin-top: 0.28em; }
+.tiptap li[data-checked] > label { flex: 0 0 auto; margin-top: 0.22em; }
 .tiptap li[data-checked] input[type="checkbox"] {
   width: 1.1em;
   height: 1.1em;
