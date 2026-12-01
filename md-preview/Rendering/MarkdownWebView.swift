@@ -136,8 +136,7 @@ struct SourceScrollAnchor {
     }
 }
 
-/// User-selectable article layout, persisted across launches. Quick Look
-/// always renders the centered column; this setting only drives the app.
+/// User-selectable article layout, persisted across launches.
 /// Lives here (not AppDelegate.swift) because this file is compiled into
 /// both targets and the setting is read at render time below.
 enum ContentWidthSetting: String, CaseIterable {
@@ -244,10 +243,8 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     private var accumulatedMagnification: CGFloat = 0
     private var didMagnifyDuringCurrentGesture = false
     private var isPointerOverMermaidFigure = false
-    #if !QUICK_LOOK_EXTENSION
     /// `BlockGlassHUD` on macOS 26; typed as NSView for older systems.
     private var blockHUD: NSView?
-    #endif
     private var currentMarkdown: String?
     private weak var webScrollView: NSScrollView?
     nonisolated(unsafe) private var scrollBoundsObserver: NSObjectProtocol?
@@ -256,20 +253,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     /// can take most documents without a full page load.
     private let isSpare: Bool
     private var discardsPendingWarmup = false
-
-    /// True while another renderer shows the document. Nothing then loads
-    /// or wakes the page: no warmup shell, no `display()`, and scripts fail
-    /// at once, because a script sent to a web view without a page starts
-    /// WebKit's helper processes just to run on an empty document. A page
-    /// that was loaded before stays in memory until the window closes, and
-    /// the next `display()` loads a fresh one.
-    var suppressesPageLoads = false {
-        didSet {
-            guard suppressesPageLoads != oldValue else { return }
-            (webView as? PreviewWKWebView)?.rejectsScripts = suppressesPageLoads
-            if suppressesPageLoads { discardLoadedPage() }
-        }
-    }
 
     convenience init(spare: Bool) {
         self.init(frame: .zero, spare: spare)
@@ -305,16 +288,13 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             webView.leadingAnchor.constraint(equalTo: leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
-        #if !QUICK_LOOK_EXTENSION
         if #available(macOS 26.0, *), Self.usesBlockGlassHUD { installBlockGlassHUD(in: config) }
-        #endif
         DispatchQueue.main.async { [weak self] in
             self?.configureWebKitScrollView()
             self?.warmupVendors()
         }
     }
 
-    #if !QUICK_LOOK_EXTENSION
     #if DEBUG
     /// Debug builds launched with `-MarkdownPreview.htmlBlockControls YES`
     /// show the HTML pills macOS 15 gets, to check them on a newer system.
@@ -379,7 +359,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
                  scale: zoom,
                  visibleTop: top)
     }
-    #endif
 
     deinit {
         if let scrollBoundsObserver {
@@ -437,7 +416,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         // Markdown render on cold open.
         guard renderGeneration == 0,
               !isPageReady,
-              !suppressesPageLoads,
               loadedFingerprint == nil else { return }
         let baseHref = MarkdownAssetResolution.rootBaseHref
         let markdown = Self.warmupMarkdown
@@ -462,7 +440,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         // Another display() may have arrived during the off-main render and
         // taken priority over the speculative shell.
         guard renderGeneration == 0,
-              !suppressesPageLoads,
               !isPageReady,
               !discardsPendingWarmup,
               loadedFingerprint == nil else { return }
@@ -592,11 +569,8 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         currentMarkdown = markdown
         // Also covers the reloads that end here: a setting change, and a
         // WebContent process that went away.
-        guard !suppressesPageLoads else { return }
         isPointerOverMermaidFigure = false
-        #if !QUICK_LOOK_EXTENSION
         if #available(macOS 26.0, *) { (blockHUD as? BlockGlassHUD)?.hide() }
-        #endif
         assetScheme.setBaseURL(assetBaseURL)
         currentAssetBase = assetBaseURL
         let baseHref = currentBaseHref
@@ -689,7 +663,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         // off-main — drop the stale result so the latest article wins. The
         // same for a render that was on its way when page loads were
         // turned off: the hidden web view must not load it.
-        guard generation == renderGeneration, !suppressesPageLoads else { return }
+        guard generation == renderGeneration else { return }
         let fingerprint = RendererFingerprint(
             math: rendered.containsMath,
             mermaid: rendered.containsMermaid,
@@ -721,14 +695,12 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
                 in: nil,
                 in: .page
             ) { [weak self] _ in
-                #if !QUICK_LOOK_EXTENSION
                 self?.applyThemeColors()
                 // display() hid the glass pill; a block that survived the
                 // update under the pointer gets it back.
                 if self?.blockHUD != nil {
                     self?.webView.evaluateJavaScript("window.mdpRefreshNativeHUD?.()") { _, _ in }
                 }
-                #endif
                 self?.contentDidReplace?()
             }
             return
@@ -749,9 +721,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         #else
         webView.loadHTMLString(rendered.html, baseURL: nil)
         #endif
-        #if !QUICK_LOOK_EXTENSION
         LaunchSignposts.event("loadHTMLString")
-        #endif
         loadedFingerprint = fingerprint
         isPageReady = false
     }
@@ -779,18 +749,10 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         discardsPendingWarmup = true
     }
 
-    /// User theme colors read at render time. The Quick Look extension
-    /// compiles this file but not `ThemeColorsSetting` and keeps the default
-    /// palette for now.
     private static func currentThemeOverrides() -> MarkdownHTML.ThemeOverrides? {
-        #if QUICK_LOOK_EXTENSION
-        return nil
-        #else
         return ThemeColorsSetting.current.markdownThemeOverrides
-        #endif
     }
 
-    #if !QUICK_LOOK_EXTENSION
     /// Rewrites the theme override `<style>` in the loaded page so a color
     /// edited in Settings restyles the preview live, without a reload. Fresh
     /// renders embed the same CSS via `currentThemeOverrides`.
@@ -808,7 +770,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             ThemeColorsSetting.styleUpdateScript(css: css)
         ) { _, _ in }
     }
-    #endif
 
     #if DEBUG
     private nonisolated static func debugMilliseconds(from start: UInt64,
@@ -854,7 +815,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         case "mermaidHover":
             guard let value = dict["value"] as? NSNumber else { return }
             isPointerOverMermaidFigure = value.boolValue
-        #if !QUICK_LOOK_EXTENSION
         case "diagramHUD":
             if #available(macOS 26.0, *) { updateBlockGlassHUD(.diagram, dict) }
         case "codeHUD":
@@ -867,7 +827,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
                                               assetBaseURL: currentAssetBase, pageZoom: pageZoom,
                                               remoteContentBlocker: remoteContentBlocker,
                                               relativeTo: window)
-        #endif
         case "copyCode":
             guard let text = dict["value"] as? String else { return }
             let pasteboard = NSPasteboard.general
@@ -892,7 +851,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         }
     }
 
-    #if !QUICK_LOOK_EXTENSION
     private func presentMermaidPopup(_ payload: [String: Any]) {
         guard let svg = payload["svg"] as? String, !svg.isEmpty else { return }
         let sectionTitle = payload["sectionTitle"] as? String
@@ -901,7 +859,6 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             relativeTo: window
         )
     }
-    #endif
 
     func find(_ query: String,
               backwards: Bool = false,
@@ -955,8 +912,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     }
 
     /// The stop after `current`, up or down the scale: the step of ⌘+ and
-    /// ⌘−, also for a window that shows its document in the native renderer
-    /// and has no web view.
+    /// ⌘−.
     static func nextZoomStep(from current: CGFloat, increasing: Bool) -> CGFloat {
         if increasing {
             return zoomSteps.first(where: { $0 > current + 0.001 }) ?? zoomSteps.last!
@@ -1774,11 +1730,9 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
             menu.addItem(item)
         }
         add("Open Link", #selector(openContextLink(_:)), url: source)
-        #if !QUICK_LOOK_EXTENSION
         if target.isFileURL && MarkdownLinkTarget.isMarkdownDocument(target) && MarkdownLinkTarget.sameDocumentFragment(of: source, assetBase: currentAssetBase) == nil {
             add("Open Link in New Window", #selector(openContextLinkInNewWindow(_:)), url: target)
         }
-        #endif
         add("Copy Link", #selector(copyContextLink(_:)), url: target)
         guard let window else { return }
         menu.popUp(positioning: nil, at: convert(window.mouseLocationOutsideOfEventStream, from: nil), in: self)
@@ -1789,12 +1743,10 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         activateLink(url)
     }
 
-    #if !QUICK_LOOK_EXTENSION
     @objc private func openContextLinkInNewWindow(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         (window?.windowController as? DocumentWindowController)?.openInNewWindow(url)
     }
-    #endif
 
     @objc private func copyContextLink(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
@@ -1831,12 +1783,10 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         configureWebKitScrollView()
         isPageReady = true
         updateChromeZoom()
-        #if !QUICK_LOOK_EXTENSION
         // A render snapshots the theme before its concurrent pass; if the
         // colors changed mid-flight, the navigation just installed stale
         // CSS. Re-assert the current theme on the fresh page.
         applyThemeColors()
-        #endif
         contentDidReplace?()
     }
 
@@ -1877,21 +1827,6 @@ extension MarkdownWebView: NSMenuItemValidation {
 
 private final class PreviewWKWebView: WKWebView {
     var didAddSubviewHandler: (() -> Void)?
-    /// See `MarkdownWebView.suppressesPageLoads`.
-    var rejectsScripts = false
-
-    override func evaluateJavaScript(
-        _ javaScriptString: String,
-        completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil
-    ) {
-        guard !rejectsScripts else {
-            // Callers that wait for a result get an answer.
-            completionHandler?(nil, CocoaError(.featureUnsupported))
-            return
-        }
-        super.evaluateJavaScript(javaScriptString, completionHandler: completionHandler)
-    }
-
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         didAddSubviewHandler?()

@@ -184,7 +184,7 @@ nonisolated extension MarkdownHTML {
     /// a literal `id` first (footnotes carry real ids), then a GitHub-style
     /// heading slug, since headings only get synthetic `md-heading-N` ids.
     /// An empty fragment or `top` with no match is the top of the page, as
-    /// in a browser. Shared by the app and Quick Look so both resolve links the same way.
+    /// in a browser.
     static func fragmentTargetScript(id: String) -> String {
         """
         (() => {

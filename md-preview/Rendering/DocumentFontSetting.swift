@@ -13,11 +13,6 @@
 //  faces, display faces and variable weight axes at 15px stay out. A short
 //  list is also a list every option of which has actually been looked at.
 //
-//  Stored in the app group rather than `UserDefaults.standard`, so Quick Look
-//  renders in the chosen face too — it is a reading surface as much as the
-//  document window is, and a preference that reaches one but not the other is
-//  worse than either extreme.
-//
 
 import Foundation
 
@@ -106,8 +101,8 @@ nonisolated enum DocumentFontSetting: String, CaseIterable, Codable, Sendable {
     }
 
     static var current: Self {
-        get { read(from: AppearanceMode.sharedDefaults()) }
-        set { write(newValue, to: AppearanceMode.sharedDefaults()) }
+        get { read(from: AppearanceMode.defaults) }
+        set { write(newValue, to: AppearanceMode.defaults) }
     }
 
     static func read(from defaults: UserDefaults?) -> Self {

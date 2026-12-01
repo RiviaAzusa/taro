@@ -36,11 +36,10 @@ struct ThemeSettingsView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("Appearance"))
-                    SettingsCaption(model.isAppearanceLocked
-                        ? L("This theme uses a fixed appearance. Choose Original to change it.")
-                        : L("Appearance also applies to Quick Look previews."))
-                        .lineLimit(3, reservesSpace: true)
-                        .frame(maxWidth: 200, alignment: .leading)
+                    if model.isAppearanceLocked {
+                        SettingsCaption(L("This theme uses a fixed appearance. Choose Original to change it."))
+                            .frame(maxWidth: 200, alignment: .leading)
+                    }
                 }
                 Spacer(minLength: 16)
                 appearancePicker

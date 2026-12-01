@@ -1,4 +1,4 @@
-# Quick Look relative-asset fixture
+# Relative-asset fixture
 
 This file exercises the four cases the QL preview must handle:
 

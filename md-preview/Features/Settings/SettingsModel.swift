@@ -6,8 +6,7 @@
 //  only gives the existing preferences a home outside the menus and panels.
 //
 //  State goes through `SettingsModel` rather than `@AppStorage` because these
-//  preferences aren't plain defaults: appearance lives in the app group shared
-//  with the Quick Look extension, fixed themes lock their appearance, content
+//  preferences have side effects: fixed themes lock their appearance, content
 //  width clears its default key, crash reporting starts and stops the Sentry SDK, and
 //  anonymous usage analytics has its own capture lifecycle. Routing through
 //  the existing types keeps one source of truth.
@@ -83,13 +82,6 @@ final class SettingsModel {
         didSet {
             guard !isRestoringExternalValues, contentWidth != oldValue else { return }
             appDelegate?.applyContentWidthSetting(contentWidth)
-        }
-    }
-
-    var usesNativeRenderer: Bool {
-        didSet {
-            guard !isRestoringExternalValues, usesNativeRenderer != oldValue else { return }
-            appDelegate?.applyRendererSetting(usesNativeRenderer ? .native : .web)
         }
     }
 
@@ -310,7 +302,6 @@ final class SettingsModel {
         appearance = AppearanceMode.current
         contentWidth = ContentWidthSetting.current
         autoSaveIntervalMinutes = AutoSaveSetting.currentMinutes
-        usesNativeRenderer = RendererSetting.current == .native
         textSize = TextSizeSetting.current
         documentFont = DocumentFontSetting.current
         readerLayout = ReaderLayoutSetting.current
@@ -373,7 +364,6 @@ final class SettingsModel {
         appearance = AppearanceMode.current
         contentWidth = ContentWidthSetting.current
         autoSaveIntervalMinutes = AutoSaveSetting.currentMinutes
-        usesNativeRenderer = RendererSetting.current == .native
         textSize = TextSizeSetting.current
         documentFont = DocumentFontSetting.current
         readerLayout = ReaderLayoutSetting.current

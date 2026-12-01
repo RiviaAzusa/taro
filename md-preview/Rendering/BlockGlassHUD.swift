@@ -8,7 +8,7 @@
 //  The page reports that block (`diagramHUD` messages from the Mermaid
 //  wiring, `codeHUD` from the code block script) and runs each action as its
 //  HTML buttons do (`mdpDiagramHUDAction`, `mdpCodeHUDAction`), so the
-//  logic stays in the page. Quick Look, macOS 15 and the share viewer keep
+//  logic stays in the page. macOS 15 and the share viewer keep
 //  the HTML pills.
 //
 

@@ -64,7 +64,6 @@ final class TextAlignmentTests: XCTestCase {
         <p align="center" id="authored-style">Authored centered alignment</p>
         """
         for setting in TextAlignmentSetting.allCases {
-            // App and Quick Look use the same renderer with different scrolling modes.
             for scrolling in [false, true] {
                 let web = WKWebView(frame: CGRect(x: 0, y: 0, width: scrolling ? 640 : 1000, height: 700))
                 let html = scrolling

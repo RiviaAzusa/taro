@@ -76,7 +76,7 @@ final class MermaidBlockArrowTests: XCTestCase {
         XCTAssertEqual(Set(ids).count, 2, "Title IDs must differ: \(ids)")
     }
 
-    /// Loads the production HTML with the offline bundle Quick Look uses, then
+    /// Loads the production HTML with the bundled offline renderer, then
     /// evaluates `script` until `done` accepts its result or 20 s pass.
     @MainActor
     private func poll<T>(_ markdown: String, script: String, until done: (T) -> Bool) async throws -> T? {

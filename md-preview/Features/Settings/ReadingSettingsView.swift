@@ -26,7 +26,7 @@ struct ReadingSettingsView: View {
                 }
             }
             .fixedSize()
-            SettingsCaption(L("Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings."))
+            SettingsCaption(L("Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings."))
                 .settingsGroupGap()
 
             LabeledContent(columnLabel("Markdown")) {

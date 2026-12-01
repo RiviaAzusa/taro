@@ -46,7 +46,6 @@ final class StrictLineBreaksTests: XCTestCase {
     func testIssue446FlowsOnlyInStrictModeAtBothWidths() async throws {
         for strict in [false, true] {
             for width in [640.0, 1200.0] {
-                // The same entry point and scrolling configuration used by Quick Look.
                 let html = MarkdownHTML.makeHTML(from: sample, allowsScroll: true,
                                                  strictLineBreaks: strict)
                 let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: 500))

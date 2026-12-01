@@ -125,8 +125,8 @@ Mixed-file opening keeps normal viewport virtualization.
 
 Peak RSS is the **Swift renderer process**, including its in-process highlighter,
 before WKWebView is created. It excludes WebContent and total application memory.
-Cold WebContent/native app launch, idle CPU, memory leaks, file I/O/autosave, Quick Look host
-startup, and interactive scrolling still need the manual app/Quick Look harness
+Cold app and WebContent launch, idle CPU, memory leaks, file I/O/autosave,
+and interactive scrolling still need the manual app harness
 in [`scripts/bench/README.md`](../../scripts/bench/README.md) or Instruments.
 
 ## References

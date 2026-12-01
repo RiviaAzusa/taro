@@ -6,9 +6,8 @@
 //  text, and — behind an explicit Customize switch, the way Apple Books
 //  gates them — line spacing, character spacing, word spacing and margins.
 //
-//  Stored in the app group next to DocumentFontSetting so Quick Look reads
-//  with the same layout the document windows do. Values at their defaults
-//  are removed from storage; a fresh install stores nothing.
+//  Stored alongside DocumentFontSetting. Default values are removed from
+//  storage.
 //
 
 import Foundation
@@ -118,8 +117,8 @@ nonisolated struct ReaderLayoutSetting: Equatable, Codable, Sendable {
     }
 
     static var current: Self {
-        get { read(from: AppearanceMode.sharedDefaults()) }
-        set { write(newValue, to: AppearanceMode.sharedDefaults()) }
+        get { read(from: AppearanceMode.defaults) }
+        set { write(newValue, to: AppearanceMode.defaults) }
     }
 
     /// The numeric settings, each with the key it persists under, its

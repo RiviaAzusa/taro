@@ -1,15 +1,14 @@
 import Foundation
 
 /// A global reading preference, independent of each theme's saved look.
-/// Shared app-group defaults also make it available to Quick Look.
 nonisolated enum TextAlignmentSetting: String, CaseIterable {
     case automatic, left, center, right, justified
 
     static let defaultsKey = "MarkdownPreview.textAlignment"
 
     static var current: Self {
-        get { read(from: AppearanceMode.sharedDefaults()) }
-        set { write(newValue, to: AppearanceMode.sharedDefaults()) }
+        get { read(from: AppearanceMode.defaults) }
+        set { write(newValue, to: AppearanceMode.defaults) }
     }
 
     static func read(from defaults: UserDefaults?) -> Self {

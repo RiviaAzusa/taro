@@ -6,7 +6,6 @@
 "General" = "通用";
 "Privacy" = "隐私";
 "About" = "关于";
-"Appearance also applies to Quick Look previews." = "外观设置也会应用于“快速查看”预览。";
 "Layout" = "布局";
 "Text size" = "文本大小";
 "Small" = "小";
@@ -314,7 +313,6 @@
 "Serif" = "衬线";
 "Rounded" = "圆体";
 "Monospace" = "等宽";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "字体设置也会应用于“快速查看”预览。使用 ⌘+ 和 ⌘− 缩放文稿窗口会改变文本大小。";
 
 /* Settings — Windows */
 "Windows" = "窗口";
@@ -347,22 +345,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "重置应用链接授权";
 "App links" = "应用链接";
-"Renderer" = "渲染器";
-"Use the experimental native renderer" = "使用实验性原生渲染器";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "打开文档速度更快，占用内存更少。目前尚不支持图片、数学公式、图表、代码着色或导出功能，其编辑模式也仅提供基本功能。";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "打开自定义应用链接前重新询问。授权按 URL 协议保存，并与快速查看共享。";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "打开自定义应用链接前重新询问。授权按 URL 协议保存。";
 "No application can open this link" = "没有可打开此链接的应用";
 "OK" = "好";
 "Allow this document to open “%@”?" = "允许此文稿打开“%@”吗？";
 "Allow" = "允许";
 "Always Allow" = "始终允许";
-"Allow all %@: links in documents and Quick Look." = "允许文稿和快速查看中的所有 %@: 链接。";
+"Allow all %@: links in documents." = "允许文稿中的所有 %@: 链接。";
 
 /* App language */
 "Language" = "语言";
 "System Default" = "跟随系统";
 "Restart Markdown Preview to change the language?" = "重新启动 Markdown Preview 以更改语言？";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "应用重新启动后，新语言将应用于菜单、设置和文稿控件。快速查看预览保持使用系统语言。";
+"The new language applies to menus, settings, and document controls after the app restarts." = "应用重新启动后，新语言将应用于菜单、设置和文稿控件。";
 "Restart Now" = "立即重新启动";
 "Later" = "稍后";
 
@@ -371,7 +366,7 @@
 "Outline" = "大纲";
 "Highlight outline section under the pointer" = "高亮显示指针下的大纲章节";
 "Open Markdown links in new windows" = "在新窗口中打开 Markdown 链接";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "文本大小也适用于快速查看预览。使用 ⌘+ 和 ⌘− 缩放文稿窗口也会更改文本大小。字体和阅读布局可在“外观”设置中调整。";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口可更改文本大小。字体和阅读布局可在“外观”设置中调整。";
 "Themes" = "主题";
 "This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
 

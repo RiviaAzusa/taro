@@ -6,7 +6,6 @@
 "General" = "General";
 "Privacy" = "Privacy";
 "About" = "About";
-"Appearance also applies to Quick Look previews." = "Appearance also applies to Quick Look previews.";
 "Layout" = "Layout";
 "Text size" = "Text size";
 "Small" = "Small";
@@ -314,7 +313,6 @@
 "Serif" = "Serif";
 "Rounded" = "Rounded";
 "Monospace" = "Monospace";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size.";
 
 /* Settings — Windows */
 "Windows" = "Windows";
@@ -347,22 +345,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "Reset App Link Approvals";
 "App links" = "App links";
-"Renderer" = "Renderer";
-"Use the experimental native renderer" = "Use the experimental native renderer";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics.";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look.";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "Ask again before opening custom app links. Approvals are saved per URL scheme.";
 "No application can open this link" = "No application can open this link";
 "OK" = "OK";
 "Allow this document to open “%@”?" = "Allow this document to open “%@”?";
 "Allow" = "Allow";
 "Always Allow" = "Always Allow";
-"Allow all %@: links in documents and Quick Look." = "Allow all %@: links in documents and Quick Look.";
+"Allow all %@: links in documents." = "Allow all %@: links in documents.";
 
 /* App language */
 "Language" = "Language";
 "System Default" = "System Default";
 "Restart Markdown Preview to change the language?" = "Restart Markdown Preview to change the language?";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language.";
+"The new language applies to menus, settings, and document controls after the app restarts." = "The new language applies to menus, settings, and document controls after the app restarts.";
 "Restart Now" = "Restart Now";
 "Later" = "Later";
 
@@ -371,7 +366,7 @@
 "Outline" = "Outline";
 "Highlight outline section under the pointer" = "Highlight outline section under the pointer";
 "Open Markdown links in new windows" = "Open Markdown links in new windows";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings.";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings.";
 "Themes" = "Themes";
 "This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
 

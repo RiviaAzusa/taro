@@ -90,7 +90,7 @@ The default suite covers the system font/default reader layout at 100% zoom and
 unfocused live-preview blocks. The corpus covers supported syntax categories,
 not every possible nesting/permutation. It does not establish parity for custom
 font/reader-spacing preferences, caret-active syntax, long-document scrolling or
-virtualization, native toolbar/sidebar offsets, or Quick Look.
+virtualization or native toolbar/sidebar offsets.
 
 Run the same geometry checks at another zoom with `MDP_LAYOUT_ZOOM=1.25` in the
 environment. A follow-up check at 125% confirms wrapped paragraphs now match,

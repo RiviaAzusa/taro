@@ -6,7 +6,6 @@
 "General" = "عمومی";
 "Privacy" = "حریم خصوصی";
 "About" = "درباره";
-"Appearance also applies to Quick Look previews." = "ظاهر بر پیش‌نمایش‌های Quick Look نیز اعمال می‌شود.";
 "Layout" = "طرح‌بندی";
 "Text size" = "اندازهٔ متن";
 "Small" = "کوچک";
@@ -314,7 +313,6 @@
 "Serif" = "سریف";
 "Rounded" = "گرد";
 "Monospace" = "تک‌فاصله";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "این قلم برای پیش‌نمایش‌های Quick Look نیز اعمال می‌شود. بزرگ‌نمایی پنجرهٔ سند با ⌘+ و ⌘− اندازهٔ متن را تغییر می‌دهد.";
 
 /* Settings — Windows */
 "Windows" = "پنجره‌ها";
@@ -347,22 +345,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "بازنشانی مجوزهای پیوند برنامه";
 "App links" = "پیوندهای برنامه";
-"Renderer" = "رندرگر";
-"Use the experimental native renderer" = "استفاده از رندرگر بومی آزمایشی";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "سندها را سریع‌تر باز می‌کند و حافظهٔ کمتری مصرف می‌کند. هنوز از تصاویر، فرمول‌ها، نمودارها، رنگ‌های کد یا خروجی گرفتن پشتیبانی نمی‌کند و حالت ویرایش آن فقط امکانات پایه را دارد.";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "پیش از باز کردن پیوندهای سفارشی برنامه دوباره سؤال شود. مجوزها برای هر URL scheme ذخیره می‌شوند و با Quick Look به اشتراک گذاشته می‌شوند.";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "پیش از باز کردن پیوندهای سفارشی برنامه دوباره سؤال شود. مجوزها برای هر طرح URL ذخیره می‌شوند.";
 "No application can open this link" = "هیچ برنامه‌ای نمی‌تواند این پیوند را باز کند";
 "OK" = "تأیید";
 "Allow this document to open “%@”?" = "به این سند اجازه داده شود \U2068«%@»\U2069 را باز کند؟";
 "Allow" = "اجازه دادن";
 "Always Allow" = "همیشه اجازه داده شود";
-"Allow all %@: links in documents and Quick Look." = "اجازه دادن به همهٔ پیوندهای \U2068%@:\U2069 در اسناد و Quick Look.";
+"Allow all %@: links in documents." = "اجازه دادن به همهٔ پیوندهای \U2068%@:\U2069 در اسناد.";
 
 /* App language */
 "Language" = "زبان";
 "System Default" = "پیش‌فرض سیستم";
 "Restart Markdown Preview to change the language?" = "برای تغییر زبان، Markdown Preview دوباره راه‌اندازی شود؟";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "زبان جدید پس از راه‌اندازی دوبارهٔ برنامه روی منوها، تنظیمات و کنترل‌های سند اعمال می‌شود. پیش‌نمایش‌های Quick Look به زبان سیستم می‌مانند.";
+"The new language applies to menus, settings, and document controls after the app restarts." = "زبان جدید پس از راه‌اندازی دوبارهٔ برنامه روی منوها، تنظیمات و کنترل‌های سند اعمال می‌شود.";
 "Restart Now" = "اکنون راه‌اندازی دوباره";
 "Later" = "بعداً";
 
@@ -371,7 +366,7 @@
 "Outline" = "طرح کلی";
 "Highlight outline section under the pointer" = "برجسته‌سازی بخش طرح کلی در زیر نشانگر";
 "Open Markdown links in new windows" = "باز کردن پیوندهای Markdown در پنجره‌های جدید";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "اندازهٔ متن برای پیش‌نمایش‌های Quick Look نیز اعمال می‌شود. بزرگ‌نمایی پنجرهٔ سند با ⌘+ و ⌘− نیز آن را تغییر می‌دهد. قلم‌ها و چیدمان خواندن در تنظیمات «ظاهر» قرار دارند.";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "بزرگ‌نمایی پنجرهٔ سند با ⌘+ و ⌘− اندازهٔ متن را تغییر می‌دهد. قلم‌ها و چیدمان خواندن در تنظیمات «ظاهر» قرار دارند.";
 "Themes" = "پوسته‌ها";
 "This theme uses a fixed appearance. Choose Original to change it." = "این پوسته از یک ظاهر ثابت استفاده می‌کند. برای تغییر آن، Original را انتخاب کنید.";
 

@@ -6,7 +6,6 @@
 "General" = "Général";
 "Privacy" = "Confidentialité";
 "About" = "À propos";
-"Appearance also applies to Quick Look previews." = "L’apparence s’applique aussi aux aperçus dans Coup d’œil.";
 "Layout" = "Mise en page";
 "Text size" = "Taille du texte";
 "Small" = "Petite";
@@ -314,7 +313,6 @@
 "Serif" = "Avec empattements";
 "Rounded" = "Arrondie";
 "Monospace" = "À chasse fixe";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "La police s’applique aussi aux aperçus dans Coup d’œil. Le zoom dans une fenêtre de document avec ⌘+ et ⌘− modifie la taille du texte.";
 
 /* Settings — Windows */
 "Windows" = "Fenêtres";
@@ -347,22 +345,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "Réinitialiser les autorisations des liens";
 "App links" = "Liens vers des apps";
-"Renderer" = "Moteur de rendu";
-"Use the experimental native renderer" = "Utiliser le moteur de rendu natif expérimental";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "Ouvre les documents plus rapidement et utilise moins de mémoire. Il ne prend pas encore en charge les images, les formules mathématiques, les diagrammes, la coloration du code ou l’exportation, et son mode Édition n’offre que les fonctionnalités de base.";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Redemander une confirmation avant d’ouvrir les liens personnalisés vers des apps. Les autorisations sont mémorisées par schéma d’URL et partagées avec Coup d’œil.";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "Redemander une confirmation avant d’ouvrir les liens personnalisés vers des apps. Les autorisations sont mémorisées par schéma d’URL.";
 "No application can open this link" = "Aucune app ne peut ouvrir ce lien";
 "OK" = "OK";
 "Allow this document to open “%@”?" = "Autoriser ce document à ouvrir « %@ » ?";
 "Allow" = "Autoriser";
 "Always Allow" = "Toujours autoriser";
-"Allow all %@: links in documents and Quick Look." = "Autoriser tous les liens %@: dans les documents et Coup d’œil.";
+"Allow all %@: links in documents." = "Autoriser tous les liens %@: dans les documents.";
 
 /* App language */
 "Language" = "Langue";
 "System Default" = "Langue du système";
 "Restart Markdown Preview to change the language?" = "Relancer Markdown Preview pour changer de langue ?";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "La nouvelle langue s’appliquera aux menus, aux réglages et aux commandes des documents après la relance de l’app. Coup d’œil continuera d’utiliser la langue du système.";
+"The new language applies to menus, settings, and document controls after the app restarts." = "La nouvelle langue s’appliquera aux menus, aux réglages et aux commandes des documents après la relance de l’app.";
 "Restart Now" = "Relancer maintenant";
 "Later" = "Plus tard";
 
@@ -371,7 +366,7 @@
 "Outline" = "Plan";
 "Highlight outline section under the pointer" = "Mettre en surbrillance la section du plan sous le pointeur";
 "Open Markdown links in new windows" = "Ouvrir les liens Markdown dans de nouvelles fenêtres";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "La taille du texte s’applique aussi aux aperçus dans Coup d’œil. Le zoom avec ⌘+ et ⌘− dans une fenêtre de document la modifie également. Les polices et la mise en page de lecture se règlent dans Apparence.";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Le zoom avec ⌘+ et ⌘− dans une fenêtre de document modifie la taille du texte. Les polices et la mise en page de lecture se règlent dans Apparence.";
 "Themes" = "Thèmes";
 "This theme uses a fixed appearance. Choose Original to change it." = "Ce thème utilise une apparence fixe. Sélectionnez le thème « Original » pour la modifier.";
 

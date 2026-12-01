@@ -2,8 +2,7 @@
 //  MarkdownWebView+PDFExport.swift
 //  md-preview
 //
-//  Printing and document export. App-only: the Quick Look extension compiles
-//  MarkdownWebView.swift but not this file.
+//  Printing and document export.
 //
 
 import Cocoa

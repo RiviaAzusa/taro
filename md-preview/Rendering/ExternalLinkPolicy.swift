@@ -1,6 +1,5 @@
 import AppKit
 
-/// Shared by the renderer, document windows, and Quick Look.
 nonisolated enum ExternalLinkPolicy {
     static let blockedSchemes = ["javascript", "vbscript", "data", "file", "about", "blob", "filesystem", "md-asset"]
     static let defaultsKey = "MarkdownPreview.approvedLinkSchemes"
@@ -27,7 +26,7 @@ nonisolated enum ExternalLinkPolicy {
         defaults?.set(true, forKey: approvalKey(for: scheme, defaults: defaults))
     }
 
-    /// Separate keys avoid read-modify-write races between the app and Quick Look.
+    /// Separate keys allow independent approvals for each scheme.
     /// Reset rotates the namespace: a writer holding an old key cannot restore it.
     static func approvalKey(for scheme: String, defaults: UserDefaults?) -> String {
         let generation = defaults?.string(forKey: generationKey) ?? "initial"
@@ -43,7 +42,7 @@ nonisolated enum ExternalLinkPolicy {
 enum ExternalLinkOpener {
     /// Called only for an explicit link activation or the Open Link menu action.
     static func open(_ url: URL, window: NSWindow?) {
-        let defaults = AppearanceMode.sharedDefaults()
+        let defaults = AppearanceMode.defaults
         let decision = ExternalLinkPolicy.decision(for: url, defaults: defaults)
         guard decision != .blocked else { return }
         if decision == .open {
@@ -65,7 +64,7 @@ enum ExternalLinkOpener {
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "External link"))
         alert.addButton(withTitle: NSLocalizedString("Allow", comment: "External link"))
         let alwaysAllow = alert.addButton(withTitle: NSLocalizedString("Always Allow", comment: "External link"))
-        alwaysAllow.toolTip = String(format: NSLocalizedString("Allow all %@: links in documents and Quick Look.", comment: "External link"), url.scheme!.lowercased())
+        alwaysAllow.toolTip = String(format: NSLocalizedString("Allow all %@: links in documents.", comment: "External link"), url.scheme!.lowercased())
         alert.buttons[0].keyEquivalent = "\r"
         alert.buttons[1].keyEquivalent = ""
         let finish: (NSApplication.ModalResponse) -> Void = { response in

@@ -45,17 +45,10 @@ nonisolated extension MarkdownHTML {
         let resetZoom = htmlEscape(NSLocalizedString("Reset zoom", comment: "Mermaid diagram control"))
         let zoomIn = htmlEscape(NSLocalizedString("Zoom In", comment: "Mermaid diagram control"))
         let copy = htmlEscape(NSLocalizedString("Copy", comment: "Mermaid diagram copy button"))
-        // The popup is app-only — `MarkdownWebView` compiles its `mermaidPopup`
-        // handler out of the Quick Look extension, so emitting the button there
-        // would leave a control that does nothing when clicked.
-        #if QUICK_LOOK_EXTENSION
-        let popupButton = ""
-        #else
         let openWindow = htmlEscape(NSLocalizedString("Open in Window", comment: "Mermaid diagram control"))
         let popupButton = """
         <button type="button" class="mermaid-hud-btn mermaid-hud-popup" data-mm-act="popup" tabindex="-1" aria-label="\(openWindow)" title="\(openWindow)"></button>
         """
-        #endif
         for match in matches {
             rendered += nsHTML.substring(with: NSRange(
                 location: cursor,

@@ -27,8 +27,7 @@
     <true/>
     <!-- Read-only access to the entire filesystem so the project navigator
          can enumerate sibling folders and resolve relative assets without
-         per-folder Powerbox prompts. Same pattern the Quick Look extension
-         uses. Writes still go through the sandbox + NSSavePanel. -->
+         per-folder Powerbox prompts. Writes go through the sandbox and NSSavePanel. -->
     <key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
     <array>
         <string>/</string>

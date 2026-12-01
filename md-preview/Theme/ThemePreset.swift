@@ -102,12 +102,11 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
 
     // Identity and saved looks must have the same owner as the active colors,
     // font, layout, and appearance, including across release/debug builds.
-    static var defaults: UserDefaults { AppearanceMode.sharedDefaults() ?? .standard }
+    static var defaults: UserDefaults { AppearanceMode.defaults }
 
     static var migrationLockURL: URL? {
         let manager = FileManager.default
-        if let group = Bundle.main.object(forInfoDictionaryKey: AppearanceMode.appGroupInfoKey) as? String,
-           !group.isEmpty {
+        if let group = AppearanceMode.settingsGroupIdentifier {
             // Never fall back to a process-local lock when preferences are shared.
             return manager.containerURL(forSecurityApplicationGroupIdentifier: group)?
                 .appendingPathComponent("theme-migration.lock")

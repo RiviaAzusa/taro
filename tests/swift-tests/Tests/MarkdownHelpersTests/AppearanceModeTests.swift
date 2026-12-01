@@ -95,25 +95,6 @@ final class AppearanceModeTests: XCTestCase {
         XCTAssertEqual(AppearanceMode.read(from: shared), .dark)
     }
 
-    func testModesResolveExpectedColorScheme() {
-        XCTAssertEqual(
-            AppearanceMode.light.resolvedColorScheme(systemIsDark: true),
-            .light
-        )
-        XCTAssertEqual(
-            AppearanceMode.dark.resolvedColorScheme(systemIsDark: false),
-            .dark
-        )
-        XCTAssertEqual(
-            AppearanceMode.automatic.resolvedColorScheme(systemIsDark: false),
-            .light
-        )
-        XCTAssertEqual(
-            AppearanceMode.automatic.resolvedColorScheme(systemIsDark: true),
-            .dark
-        )
-    }
-
     private func makeDefaults() throws -> (UserDefaults, String) {
         let suiteName = "doc.md-preview.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

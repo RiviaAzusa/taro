@@ -4,15 +4,12 @@ import XCTest
 
 final class MarkdownFrontmatterTests: XCTestCase {
 
-    /// The cases that the native renderer's core is tested with too
-    /// (`markdown-core/src/document/frontmatter_cases.json`): the panel of
-    /// the native page has the keys, the values, and the items of this
-    /// parser.
-    func testSharedFrontmatterCases() throws {
+    /// Compare the parsed frontmatter with the fixture.
+    func testFrontmatterFixture() throws {
         struct Entry: Decodable { let key: String; let value: String; let items: [String]? }
         struct Case: Decodable { let source: String; let entries: [Entry] }
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../../markdown-core/src/document/frontmatter_cases.json")
+            .appendingPathComponent("../../../fixtures/rendering/frontmatter_cases.json")
         let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
         XCTAssertFalse(cases.isEmpty)
         for test in cases {

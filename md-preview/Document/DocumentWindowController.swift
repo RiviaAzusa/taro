@@ -245,13 +245,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                 self?.present(url: url)
             }
         }
-        split.onOpenMarkdownLinkInNewTab = { [weak self] url in
-            if ReleaseNotes.isHistoryFile(url) {
-                appDelegate?.openReleaseNotes()
-                return
-            }
-            self?.openInNewTab(url, inBackground: true)
-        }
         documentWindow.contentViewController = split
         if let updates = appDelegate?.updaterController.model, updates.phase != .idle {
             split.installUpdatePill(updates)
@@ -349,8 +342,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// `NSDocument.showWindows()` calls this after `display(markdown:fileURL:)`
     /// has already ordered the window front. AppKit's implementation would
     /// still run its tab-placement search (a window-server query, ~30 ms on
-    /// the launch turn) and the Quick Look seamless-open check for a window
-    /// that is already on screen.
+    /// the launch turn) for a window that is already on screen.
     override func showWindow(_ sender: Any?) {
         if let window, window.isVisible {
             window.makeKeyAndOrderFront(sender)
@@ -483,13 +475,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         // otherwise hold the frame back by 150–250 ms.
         LaunchSignposts.interval("commitFirstFrame") {
             CATransaction.flush()
-        }
-        // The native renderer draws now, in the turn that showed the window,
-        // and its frame is committed at once: the window does not wait for
-        // the document, and the document does not wait for the launch turn.
-        if (documentWindow.contentViewController as? MainSplitViewController)?.showDeferredNativeRenderer() == true {
-            CATransaction.flush()
-            LaunchSignposts.emitCommittedEvents()
         }
         #if DEBUG
         Logger.perf.debug(
@@ -797,23 +782,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             installLegacyBackdropIfNeeded()
         }
 
-        /// True while the page under the row is the native one. Its scroll
-        /// view has the system's edge under all of the header, also in
-        /// full screen, so the row paints nothing: with the fill, the row
-        /// was a darker color than the toolbar above it.
-        var isOverNativePage = false {
-            didSet { if isOverNativePage != oldValue { updateFullscreenBackground() } }
-        }
-
         /// Full screen on macOS 26 and later draws the toolbar on an opaque
         /// native strip instead of frosting the page, so the rows below it
         /// use the same solid theme color as the toolbar workaround. Without a
-        /// custom background, retain the native titlebar material. Over the
-        /// web page only (`isOverNativePage`).
+        /// custom background, retain the native titlebar material.
         func updateFullscreenBackground() {
             guard #available(macOS 26.0, *) else { return }
             guard !usesFloatingGlass else { return }
-            if window?.styleMask.contains(.fullScreen) == true, !isOverNativePage {
+            if window?.styleMask.contains(.fullScreen) == true {
                 let scheme: ThemeColorScheme = effectiveAppearance
                     .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
                 if let color = ThemeColorsSetting.current.color(.windowBackground, scheme) {

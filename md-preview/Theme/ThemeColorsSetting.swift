@@ -48,10 +48,8 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         "MarkdownPreview.themeColor.\(scheme.rawValue).\(slot.rawValue)"
     }
 
-    /// Shared with the Quick Look extension's suite so previews can adopt the
-    /// same colors later; falls back to standard defaults outside the group.
     private static var defaults: UserDefaults? {
-        AppearanceMode.sharedDefaults() ?? .standard
+        AppearanceMode.defaults
     }
 
     static var current: Self {
