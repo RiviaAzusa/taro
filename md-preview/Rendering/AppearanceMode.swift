@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
     case automatic
@@ -6,28 +7,33 @@ nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
     case dark
 
     static let defaultsKey = "MarkdownPreview.appearance"
-    static let appGroupInfoKey = "MarkdownPreviewAppGroupIdentifier"
     static let defaultMode: Self = .automatic
 
     static var current: Self {
-        get { read(from: sharedDefaults()) }
-        set { write(newValue, to: sharedDefaults()) }
+        get { read(from: defaults) }
+        set { write(newValue, to: defaults) }
     }
 
-    /// The settings that the app shares with its Quick Look extension. One
-    /// object for the process: each caller made a new `UserDefaults`, and
-    /// the window's background color asks each time AppKit resolves it
-    /// (about 4 ms of a launch).
-    static func sharedDefaults() -> UserDefaults? { cachedSharedDefaults }
-
-    // `UserDefaults` is thread-safe; it is not marked Sendable.
-    nonisolated(unsafe) private static let cachedSharedDefaults: UserDefaults? = {
+    // Signed builds share settings across Debug and Release. Unsigned builds
+    // use their own defaults domain, since they have no App Group entitlement.
+    static let settingsGroupIdentifier: String? = {
         guard let identifier = Bundle.main.object(
-            forInfoDictionaryKey: appGroupInfoKey
+            forInfoDictionaryKey: "MarkdownPreviewAppGroupIdentifier"
         ) as? String,
-              !identifier.isEmpty else { return nil }
-        return UserDefaults(suiteName: identifier)
+              let task = SecTaskCreateFromSelf(nil),
+              let groups = SecTaskCopyValueForEntitlement(
+                task, "com.apple.security.application-groups" as CFString, nil
+              ) as? [String],
+              groups.contains(identifier) else { return nil }
+        return identifier
     }()
+
+    // UserDefaults is thread-safe but does not conform to Sendable.
+    nonisolated(unsafe) private static let groupDefaults = settingsGroupIdentifier.flatMap {
+        UserDefaults(suiteName: $0)
+    }
+
+    static var defaults: UserDefaults { groupDefaults ?? .standard }
 
     static func read(from defaults: UserDefaults?) -> Self {
         guard let rawValue = defaults?.string(forKey: defaultsKey),
@@ -44,7 +50,7 @@ nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
     @discardableResult
     static func migrateLegacyValue(
         from legacyDefaults: UserDefaults = .standard,
-        to sharedDefaults: UserDefaults? = sharedDefaults()
+        to sharedDefaults: UserDefaults? = groupDefaults
     ) -> Self {
         if let rawValue = sharedDefaults?.string(forKey: defaultsKey),
            let sharedMode = Self(rawValue: rawValue) {
@@ -54,16 +60,5 @@ nonisolated enum AppearanceMode: String, CaseIterable, Codable, Sendable {
         let legacyMode = read(from: legacyDefaults)
         write(legacyMode, to: sharedDefaults)
         return legacyMode
-    }
-
-    func resolvedColorScheme(systemIsDark: Bool) -> MarkdownHTML.ColorScheme {
-        switch self {
-        case .automatic:
-            return systemIsDark ? .dark : .light
-        case .light:
-            return .light
-        case .dark:
-            return .dark
-        }
     }
 }

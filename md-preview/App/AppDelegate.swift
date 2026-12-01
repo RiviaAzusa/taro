@@ -153,7 +153,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
-        NativeRendererWarmUp.start()
         ReleaseNotes.noteLaunch()
     }
 
@@ -164,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let signpost = LaunchSignposts.begin("didFinishLaunching")
         defer { LaunchSignposts.end(signpost) }
         let storedAppearance = AppearanceMode.migrateLegacyValue()
-        ThemePreset.migrateLegacyValues()
+        if AppearanceMode.settingsGroupIdentifier != nil { ThemePreset.migrateLegacyValues() }
         let appearanceMode = ThemePreset.applied().requiredAppearance ?? storedAppearance
         if appearanceMode != storedAppearance { AppearanceMode.current = appearanceMode }
         applyAppearanceMode(appearanceMode, reloadPreviews: false)
@@ -232,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// Once, after the move to the new bundle id: the installed `md-preview`
     /// command starts the app by the old id and now finds nothing.
     private func offerCommandLineToolUpdateIfNeeded() {
+        guard canInstallCommandLineTools else { return }
         let key = BundleIdentifierMigration.commandLineToolCheckKey
         guard UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.removeObject(forKey: key)
@@ -634,7 +634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func presentLanguageRelaunchAlert() {
         let alert = NSAlert()
         alert.messageText = L("Restart Markdown Preview to change the language?")
-        alert.informativeText = L("The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language.")
+        alert.informativeText = L("The new language applies to menus, settings, and document controls after the app restarts.")
         alert.addButton(withTitle: L("Restart Now"))
         alert.addButton(withTitle: L("Later"))
 
@@ -669,13 +669,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         reloadDocumentPreviewsForSettingChange()
     }
 
-    /// Open documents show again with the chosen renderer.
-    func applyRendererSetting(_ setting: RendererSetting) {
-        guard setting != RendererSetting.current else { return }
-        RendererSetting.current = setting
-        reloadDocumentPreviewsForSettingChange()
-    }
-
     func applyContentWidthSetting(_ setting: ContentWidthSetting) {
         guard setting != ContentWidthSetting.current else { return }
         ContentWidthSetting.current = setting
@@ -683,9 +676,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         reloadDocumentPreviewsForSettingChange()
     }
 
-    /// Applies a font chosen in Settings. Open documents re-render rather than
-    /// waiting to be reopened; Quick Look picks the value up on its next
-    /// preview, since the setting lives in the app group.
+    /// Applies a font chosen in Settings to every open document.
     func applyDocumentFontSetting(_ setting: DocumentFontSetting) {
         guard setting != DocumentFontSetting.current else { return }
         DocumentFontSetting.current = setting
@@ -696,7 +687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// spacing sliders). The values are CSS custom properties, so open pages
     /// are restyled in place rather than re-rendered — cheap enough to run on
     /// every slider tick, which is what makes the document itself the
-    /// preview. Quick Look reads the stored value on its next preview.
+    /// preview.
     func applyReaderLayoutSetting(_ setting: ReaderLayoutSetting) {
         guard setting != ReaderLayoutSetting.current else { return }
         ReaderLayoutSetting.current = setting
@@ -745,6 +736,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .flatMap(\.windowControllers)
             .compactMap { $0 as? DocumentWindowController }
             .forEach { $0.applyThemeColorsSetting() }
+    }
+
+    var canInstallCommandLineTools: Bool {
+        (try? bundledCommandLineToolURL()) != nil
     }
 
     func installCommandLineToolsFromSettings() {
@@ -1616,7 +1611,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         checkForUpdatesMenuItem?.target = self
         checkForUpdatesMenuItem?.action = #selector(checkForUpdates(_:))
 
-        guard let appMenu = checkForUpdatesMenuItem?.menu,
+        guard canInstallCommandLineTools,
+              let appMenu = checkForUpdatesMenuItem?.menu,
               let settingsIndex = appMenu.items.firstIndex(where: {
                   $0.action == #selector(showSettingsWindow(_:))
               })

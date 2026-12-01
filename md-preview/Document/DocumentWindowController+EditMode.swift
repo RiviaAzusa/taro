@@ -47,8 +47,6 @@ extension DocumentWindowController {
         syncSidebarToolbarState()
     }
 
-    /// The format commands are of the web editor: the native renderer's
-    /// Edit mode does not have them yet.
     var canFormatMarkdown: Bool { isEditing && mainSplit?.editorViewController != nil }
 
     func formatMarkdown(_ command: String) {
@@ -120,9 +118,8 @@ extension DocumentWindowController {
         if isEditing {
             previewPendingEdits()
         } else {
-            // Enter without selecting the toolbar search field. The web
-            // editor gets no caret: clicking the document focuses it. The
-            // native view starts with a caret at the top of what shows.
+            // Enter without focusing the toolbar search field. Clicking
+            // the document focuses the editor.
             window?.makeFirstResponder(nil)
             enterEditMode()
         }

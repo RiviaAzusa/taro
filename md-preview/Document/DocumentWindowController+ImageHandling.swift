@@ -4,7 +4,6 @@
 //
 
 import AppKit
-import UniformTypeIdentifiers
 
 extension DocumentWindowController {
     func pasteImage(at from: Int, replacing to: Int) {
@@ -177,62 +176,6 @@ extension DocumentWindowController {
                 return
             }
             granted()
-        }
-    }
-
-    /// The reader chooses an image file for an image of the document
-    /// (the native page's image popover). A copy goes to the pictures
-    /// folder beside the Markdown file, as a pasted image does, and
-    /// `completion` gets its address for the Markdown; `nil` when the
-    /// reader chose none or the copy could not be made.
-    func chooseReplacementImage(_ completion: @escaping (String?) -> Void) {
-        guard let markdownURL = currentFileURL else {
-            completion(nil)
-            return
-        }
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.image]
-        panel.message = NSLocalizedString(
-            "Choose an image to show in place of this one.",
-            comment: "Message of the file chooser that replaces an image of the document"
-        )
-        panel.beginSheetModal(for: documentWindow) { [weak self] response in
-            guard let self, response == .OK, let chosen = panel.url else {
-                completion(nil)
-                return
-            }
-            self.copyReplacementImage(chosen, markdownURL: markdownURL, asksForFolder: true, completion)
-        }
-    }
-
-    private func copyReplacementImage(_ chosen: URL, markdownURL: URL, asksForFolder: Bool,
-                                      _ completion: @escaping (String?) -> Void) {
-        do {
-            let imageURL = try MarkdownAssetResolution.saveImageFile(copyOf: chosen, forMarkdownFile: markdownURL)
-            completion(MarkdownAssetResolution.markdownPath(for: imageURL, from: markdownURL))
-        } catch {
-            // Only a copy that the sandbox refused is helped by the folder
-            // of the document; a full disk or a file that cannot be read
-            // is an error to show.
-            let refused = (error as? CocoaError).map {
-                [.fileWriteNoPermission, .fileReadNoPermission].contains($0.code)
-            } ?? false
-            guard asksForFolder, refused else {
-                presentImageError(error)
-                completion(nil)
-                return
-            }
-            // The sandbox refused the copy: the reader gives the folder
-            // of the document, as for a pasted image.
-            askForFolder(of: markdownURL, message: NSLocalizedString(
-                "Choose the folder containing this Markdown file to save the image.",
-                comment: "Message of the folder chooser when a replaced image cannot be saved"
-            ), refused: { completion(nil) }) { [weak self] in
-                self?.copyReplacementImage(chosen, markdownURL: markdownURL, asksForFolder: false, completion)
-            }
         }
     }
 

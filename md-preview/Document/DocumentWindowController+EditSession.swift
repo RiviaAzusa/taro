@@ -21,22 +21,12 @@ extension DocumentWindowController {
         releaseDownloadPlaceholder()
         split.updateInspectorSelection(nil)
 
-        // With the native renderer, its view is the editor: it has the
-        // document already. The web editor comes in for the web renderer.
-        let native = split.enterNativeEditMode()
-        let editor: any DocumentEditor
-        if let native {
-            editor = native
-        } else {
-            // Edit the complete source. Frontmatter is stripped only by
-            // the read-only renderer; the editor must expose and
-            // preserve it.
-            editor = split.enterEditMode(
-                markdown: markdown,
-                assetBaseURL: currentFileURL?.deletingLastPathComponent(),
-                autofocus: autofocus
-            )
-        }
+        // The editor preserves the complete source, including frontmatter.
+        let editor = split.enterEditMode(
+            markdown: markdown,
+            assetBaseURL: currentFileURL?.deletingLastPathComponent(),
+            autofocus: autofocus
+        )
         invalidateInspectorRefresh()
         split.onLiveMetadataNeedsRefresh = { [weak self, weak editor] in
             guard let self, let editor else { return }
@@ -50,24 +40,14 @@ extension DocumentWindowController {
             self.editorContentDidChange(in: editor)
         }
         beginEditorBaseline()
-        guard let web = editor as? EditorViewController else {
-            // The view takes the keys, so Escape leaves Edit mode also
-            // before a click, and it has a caret at the top of what
-            // shows, so the reader types with no click first. No
-            // formatting bar: its commands are of the web editor.
-            documentWindow.makeFirstResponder(native)
-            native?.placeCaretInView()
-            updateEditToolbarItem()
-            return
-        }
-        web.formattingDidChange = { [weak self] heading, commands, selection in
+        editor.formattingDidChange = { [weak self] heading, commands, selection in
             self?.updateFormattingSelection(heading: heading, commands: commands)
             self?.mainSplit?.updateInspectorSelection(selection)
         }
-        web.pasteImageRequested = { [weak self] from, to in
+        editor.pasteImageRequested = { [weak self] from, to in
             self?.pasteImage(at: from, replacing: to)
         }
-        web.imageClicked = { [weak self] url in
+        editor.imageClicked = { [weak self] url in
             self?.renameImage(at: url)
         }
         showEditAccessory()
@@ -84,7 +64,7 @@ extension DocumentWindowController {
     }
 
     /// The reader changed the text in an editor.
-    private func editorContentDidChange(in editor: any DocumentEditor) {
+    private func editorContentDidChange(in editor: EditorViewController) {
         editorChangeRevision += 1
         pendingInspectorComputation?.cancel()
         hasUnsavedEditorChanges = true
@@ -94,7 +74,7 @@ extension DocumentWindowController {
     }
 
     /// Throttle editor snapshots and refresh only the currently visible panes.
-    private func scheduleInspectorRefresh(from editor: any DocumentEditor) {
+    private func scheduleInspectorRefresh(from editor: EditorViewController) {
         guard pendingInspectorRefresh == nil,
               let split = mainSplit,
               split.isInspectorVisible || split.showsOutline else { return }
@@ -104,26 +84,18 @@ extension DocumentWindowController {
             self.pendingInspectorRefresh = nil
             guard let editor,
                   self.inspectorRefreshSessionID == sessionID,
-                  self.mainSplit?.documentEditor === editor else { return }
+                  self.mainSplit?.editorViewController === editor else { return }
 
             let revision = self.editorChangeRevision
             let fileURL = self.currentFileURL
-            // An editor that has the outline with no parse (the native
-            // one): with only the outline open, no text is fetched.
-            let outline = self.mainSplit?.showsOutline == true ? editor.currentOutline() : nil
-            if let outline, self.mainSplit?.isInspectorVisible != true {
-                self.mainSplit?.applyLiveSidebarUpdates(outline: outline, metadata: nil, fileURL: fileURL)
-                return
-            }
             editor.fetchMarkdown { [weak self, weak editor] markdown in
                 guard let self, let editor, let markdown,
                       self.inspectorRefreshSessionID == sessionID,
                       self.editorChangeRevision == revision,
                       self.currentFileURL == fileURL,
-                      self.mainSplit?.documentEditor === editor else { return }
+                      self.mainSplit?.editorViewController === editor else { return }
                 self.computeVisibleSidebars(markdown: markdown, fileURL: fileURL,
-                                            revision: revision, sessionID: sessionID,
-                                            outline: outline)
+                                            revision: revision, sessionID: sessionID)
             }
         }
         pendingInspectorRefresh = work
@@ -132,10 +104,8 @@ extension DocumentWindowController {
 
     /// Parse immutable editor text off the main thread; touch UI only when the
     /// result still belongs to the active revision, file, and editing session.
-    /// `outline`: the editor's own, which takes the place of a parse.
     private func computeVisibleSidebars(markdown: String, fileURL: URL?,
-                                        revision: Int, sessionID: UUID,
-                                        outline known: [TOCItem]?) {
+                                        revision: Int, sessionID: UUID) {
         guard let split = mainSplit else { return }
         let needsOutline = split.showsOutline
         let needsMetadata = split.isInspectorVisible
@@ -143,14 +113,14 @@ extension DocumentWindowController {
 
         pendingInspectorComputation?.cancel()
         let work = DispatchWorkItem { @Sendable [weak self] in
-            let outline = needsOutline ? known ?? MarkdownTOC.parse(markdown) : nil
+            let outline = needsOutline ? MarkdownTOC.parse(markdown) : nil
             let metadata = needsMetadata ? DocumentMetadata.make(url: fileURL, markdown: markdown) : nil
             DispatchQueue.main.async {
                 guard let self,
                       self.inspectorRefreshSessionID == sessionID,
                       self.editorChangeRevision == revision,
                       self.currentFileURL == fileURL,
-                      self.mainSplit?.documentEditor != nil else { return }
+                      self.mainSplit?.editorViewController != nil else { return }
                 self.mainSplit?.applyLiveSidebarUpdates(
                     outline: outline, metadata: metadata, fileURL: fileURL
                 )
@@ -162,7 +132,7 @@ extension DocumentWindowController {
 
     /// The file URL changed while editing; invalidate old-URL work and read the live editor again.
     func refreshInspectorAfterRename() {
-        guard let editor = mainSplit?.documentEditor else { return }
+        guard let editor = mainSplit?.editorViewController else { return }
         invalidateInspectorRefresh()
         scheduleInspectorRefresh(from: editor)
     }
@@ -180,7 +150,7 @@ extension DocumentWindowController {
     /// renders the in-memory source, while the disk baseline is kept for a
     /// later Save or close decision.
     func previewPendingEdits() {
-        guard let split = mainSplit, let editor = split.documentEditor else { return }
+        guard let split = mainSplit, let editor = split.editorViewController else { return }
         editor.fetchMarkdown { [weak self] markdown in
             guard let self, let markdown else {
                 NSSound.beep()
@@ -377,7 +347,7 @@ extension DocumentWindowController {
             performPendingEditorCommit(body: body, editor: nil, exitAfter: exitAfter)
             return
         }
-        guard let editor = split.documentEditor else {
+        guard let editor = split.editorViewController else {
             // No editor and no draft to take the text from: with edits
             // that are not saved, that is no save.
             finishEditorCommit(success: !hasUnsavedEditorChanges)
@@ -400,7 +370,7 @@ extension DocumentWindowController {
     }
 
     private func performPendingEditorCommit(body: String,
-                                            editor: (any DocumentEditor)?,
+                                            editor: EditorViewController?,
                                             revision: Int? = nil,
                                             exitAfter: Bool) {
         isEditorCommitInFlight = true
@@ -462,7 +432,7 @@ extension DocumentWindowController {
 
     private func handleEditedMarkdownSaveResult(_ result: EditedMarkdownSaveResult,
                                                 body: String,
-                                                editor: (any DocumentEditor)?,
+                                                editor: EditorViewController?,
                                                 revision: Int?,
                                                 exitAfter: Bool) {
         switch result {
@@ -479,12 +449,9 @@ extension DocumentWindowController {
             // Refresh on successful writes as well, so on-disk size and
             // modification time advance even when edit mode stays open.
             if revision == nil || revision == editorChangeRevision {
-                // The editor's own outline, as after each key (the native
-                // one has the texts of its page); none for the web editor.
                 computeVisibleSidebars(markdown: body, fileURL: currentFileURL,
                                        revision: editorChangeRevision,
-                                       sessionID: inspectorRefreshSessionID,
-                                       outline: mainSplit?.showsOutline == true ? mainSplit?.documentEditor?.currentOutline() : nil)
+                                       sessionID: inspectorRefreshSessionID)
             }
             completeSuccessfulEditorCommit(exitAfter: exitAfter, rerender: true)
         case let .reloaded(externalMarkdown):
@@ -497,7 +464,7 @@ extension DocumentWindowController {
     }
 
     func adoptExternalMarkdown(_ markdown: String,
-                              editor: (any DocumentEditor)?,
+                              editor: EditorViewController?,
                               exitAfter: Bool) {
         invalidateInspectorRefresh()
         currentMarkdown = markdown
@@ -577,8 +544,8 @@ extension DocumentWindowController {
             return
         }
         split.updateInspectorSelection(nil)
-        split.documentEditor?.contentDidChange = nil
-        split.documentEditor?.cancelRequested = nil
+        split.editorViewController?.contentDidChange = nil
+        split.editorViewController?.cancelRequested = nil
         split.editorViewController?.formattingDidChange = nil
         split.editorViewController?.pasteImageRequested = nil
         split.editorViewController?.imageClicked = nil

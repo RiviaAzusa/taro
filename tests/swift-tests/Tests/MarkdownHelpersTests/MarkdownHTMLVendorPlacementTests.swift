@@ -3,9 +3,9 @@ import XCTest
 @testable import MarkdownHelpers
 
 /// Placement of the vendor bundles in the rendered document. `.inline`
-/// (Quick Look) moves the heavy `<script>` blocks to body-end behind an
+/// (self-contained pages) moves the heavy `<script>` blocks to body-end behind an
 /// early populate call so text paints before the bundles parse; `.lazy`
-/// (app) keeps its head-only stub layout.
+/// (reader) keeps its head-only stub layout.
 ///
 /// These tests load the real vendor resources and cover the assembly contract
 /// `render()` owns: where early population lands, whether `.lazy` bodies stay

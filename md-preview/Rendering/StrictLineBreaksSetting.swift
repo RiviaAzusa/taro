@@ -1,13 +1,13 @@
 import Foundation
 
-/// Shared by document previews and Quick Look. Preserve source newlines by
-/// default; strict mode lets ordinary source wraps flow into one paragraph.
+/// Preserve source newlines by default. Strict mode lets ordinary source
+/// wraps flow into one paragraph.
 nonisolated enum StrictLineBreaksSetting {
     static let defaultsKey = "MarkdownPreview.strictLineBreaks"
 
     static var current: Bool {
-        get { read(from: AppearanceMode.sharedDefaults()) }
-        set { write(newValue, to: AppearanceMode.sharedDefaults()) }
+        get { read(from: AppearanceMode.defaults) }
+        set { write(newValue, to: AppearanceMode.defaults) }
     }
 
     static func read(from defaults: UserDefaults?) -> Bool {

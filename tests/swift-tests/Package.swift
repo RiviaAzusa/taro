@@ -1,9 +1,8 @@
 // swift-tools-version:6.0
 //
-// Test scaffold for rendering, WebKit layout, and helpers from the app and the
-// Quick Look extension. The Xcode project is the source of truth — source
-// files live under `quick-look/` and `md-preview/` and are symlinked into
-// `Sources/<Target>/` so SPM can compile them without duplication.
+// Test scaffold for rendering, WebKit layout, and helpers from the app.
+// App sources are symlinked into `Sources/MarkdownHelpers/` so SwiftPM can
+// compile them without duplication.
 //
 // Run: `swift test --package-path tests/swift-tests`. To see how long each
 // test takes, set MDP_TEST_TIMING to a new file path and pass that file to
@@ -21,13 +20,8 @@ let package = Package(
         ),
     ],
     targets: [
-        .target(name: "QuickLookHelpers"),
         // Logs each test's start and end when MDP_TEST_TIMING is set.
         .target(name: "TestTiming", publicHeadersPath: "."),
-        .testTarget(
-            name: "QuickLookHelperTests",
-            dependencies: ["QuickLookHelpers", "TestTiming"]
-        ),
         .target(
             name: "MarkdownHelpers",
             dependencies: [

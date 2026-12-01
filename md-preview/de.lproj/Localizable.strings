@@ -6,7 +6,6 @@
 "General" = "Allgemein";
 "Privacy" = "Datenschutz";
 "About" = "Über";
-"Appearance also applies to Quick Look previews." = "Das Erscheinungsbild gilt auch für Quick-Look-Vorschauen.";
 "Layout" = "Layout";
 "Text size" = "Textgröße";
 "Small" = "Klein";
@@ -314,7 +313,6 @@
 "Serif" = "Serifenschrift";
 "Rounded" = "Abgerundet";
 "Monospace" = "Monospace";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "Die Schriftart wird auch für Quick-Look-Vorschauen verwendet. Durch Zoomen eines Dokumentfensters mit ⌘+ und ⌘− wird die Textgröße geändert.";
 
 /* Settings — Windows */
 "Windows" = "Fenster";
@@ -347,22 +345,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "Freigaben für App-Links zurücksetzen";
 "App links" = "App-Links";
-"Renderer" = "Renderer";
-"Use the experimental native renderer" = "Experimentellen nativen Renderer verwenden";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "Öffnet Dokumente schneller und benötigt weniger Arbeitsspeicher. Bilder, mathematische Formeln, Diagramme, Codefarben und Export werden noch nicht unterstützt, und der Bearbeitungsmodus bietet nur die Grundlagen.";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Vor dem Öffnen benutzerdefinierter App-Links erneut fragen. Freigaben werden pro URL-Schema gespeichert und mit Quick Look geteilt.";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "Vor dem Öffnen benutzerdefinierter App-Links erneut fragen. Freigaben werden pro URL-Schema gespeichert.";
 "No application can open this link" = "Keine App kann diesen Link öffnen";
 "OK" = "OK";
 "Allow this document to open “%@”?" = "Diesem Dokument erlauben, „%@“ zu öffnen?";
 "Allow" = "Erlauben";
 "Always Allow" = "Immer erlauben";
-"Allow all %@: links in documents and Quick Look." = "Alle %@:-Links in Dokumenten und Quick Look erlauben.";
+"Allow all %@: links in documents." = "Alle %@:-Links in Dokumenten erlauben.";
 
 /* App language */
 "Language" = "Sprache";
 "System Default" = "Systemstandard";
 "Restart Markdown Preview to change the language?" = "Markdown Preview neu starten, um die Sprache zu ändern?";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "Die neue Sprache wird nach dem Neustart der App auf Menüs, Einstellungen und Dokumentsteuerungen angewendet. Quick-Look-Vorschauen behalten ihre Systemsprache bei.";
+"The new language applies to menus, settings, and document controls after the app restarts." = "Die neue Sprache wird nach dem Neustart der App auf Menüs, Einstellungen und Dokumentsteuerungen angewendet.";
 "Restart Now" = "Jetzt neu starten";
 "Later" = "Später";
 
@@ -371,7 +366,7 @@
 "Outline" = "Gliederung";
 "Highlight outline section under the pointer" = "Gliederungsabschnitt unter dem Zeiger hervorheben";
 "Open Markdown links in new windows" = "Markdown-Links in neuen Fenstern öffnen";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "Die Textgröße gilt auch für Quick-Look-Vorschauen. Durch Zoomen eines Dokumentfensters mit ⌘+ und ⌘− wird sie ebenfalls geändert. Schriftarten und Leselayout befinden sich in den Einstellungen für Erscheinungsbild.";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Mit ⌘+ und ⌘− lässt sich die Textgröße im Dokumentfenster ändern. Schriftarten und Leselayout befinden sich in den Einstellungen für Erscheinungsbild.";
 "Themes" = "Themes";
 "This theme uses a fixed appearance. Choose Original to change it." = "Dieses Theme verwendet ein festes Erscheinungsbild. Wähle „Original“, um es zu ändern.";
 

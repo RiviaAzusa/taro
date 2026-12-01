@@ -1,6 +1,6 @@
 # Markdown Preview — agent guide
 
-A macOS app for previewing Markdown files. AppKit, sandboxed, ships with a Quick Look extension. Updates via Sparkle, distributed via Amore.
+A macOS app for previewing Markdown files. AppKit, sandboxed. Updates via Sparkle, distributed via Amore.
 
 ## Project facts
 
@@ -9,13 +9,12 @@ A macOS app for previewing Markdown files. AppKit, sandboxed, ships with a Quick
 | Bundle id         | `sh.pluk.md-preview`                                        |
 | Product name      | `Markdown Preview`                                          |
 | Scheme            | `md-preview`                                                |
-| Quick Look target | `quick-look` (embedded extension)                           |
 | Min macOS         | 15.0                                                        |
 | Sandboxed         | yes — uses Sparkle XPC services for updates                 |
 | Auto-updater      | Sparkle 2.x (Swift package)                                 |
 | Distribution      | Amore (managed); appcast at `release.md-preview.app` |
 
-Version is managed centrally in `Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`). Both the app and the quick-look extension inherit from it.
+Version is managed centrally in `Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`). The app inherits both values.
 
 ## Codex development workflow
 
@@ -71,12 +70,6 @@ produces two specific failures:
 - A real regression gets waved through as a known limitation, because the
   documentation says it never worked.
 
-The second one is not hypothetical here. `README.md` said Mermaid diagrams
-render in both the app and Quick Look previews. They had stopped rendering in
-Quick Look, and the mismatch was read as documentation drift rather than as the
-bug it was — which is part of why it survived several releases before anyone
-chased it (#338, fixed in #343).
-
 So when you change what the reader sees, grep for what says otherwise:
 
 ```bash
@@ -103,7 +96,7 @@ strings are not in Lokalise yet.
 
 ## Signing & secrets — do not touch without asking
 
-- `DEVELOPMENT_TEAM = 5P3TSMNV42` (`project.pbxproj`, both targets) is the
+- `DEVELOPMENT_TEAM = 5P3TSMNV42` (`project.pbxproj`) is the
   maintainer's Apple Developer Team ID, hardcoded in the shared Xcode project.
   Never change it, regenerate signing, or let Xcode "fix" it automatically —
   building locally without the team's certificates can make Xcode silently
@@ -119,7 +112,7 @@ strings are not in Lokalise yet.
   `Info.plist` or the entitlements' `mach-lookup` names without reading that
   skill first — they're paired with private material outside the repo (login
   Keychain / Amore), so an unmatched change breaks Sparkle updates silently.
-- `md-preview.entitlements` / `quick-look.entitlements` — the sandbox
+- `md-preview.entitlements` — the sandbox
   `temporary-exception` entries (Sparkle XPC mach-lookup names, the read-only
   filesystem exception) are narrowly scoped, notarization-review-sensitive
   capabilities. Don't broaden or "clean up" them without understanding why
@@ -144,21 +137,13 @@ See the `release-process` skill for branch/PR naming, exactly what `scripts/rele
 
 - `Info.plist` currently sets `SUFeedURL` to `https://release.md-preview.app/v1/apps/sh.pluk.md-preview/appcast.xml`. Check the current plist and Amore configuration before releasing; do not assume an old hostname or mismatch still applies.
 - The bundle id was `doc.md-preview` up to 0.0.74. Copies from before the move read the old feed path, `/v1/apps/doc.md-preview/appcast.xml`, and a Workers Route on `release.md-preview.app` answers it with the feed at the path above (`server/share-worker/src/update-feed.ts`): without that route those copies never update. The first launch under the new id copies the old container's settings and files (`BundleIdentifierMigration`). The app group, the exported type ids (`doc.md-preview.mdown` …), and the share-link Keychain service keep the old name on purpose; do not rename them.
-- The Quick Look extension builds as `MarkdownPreviewQuickLook.appex` (the target and the source folder are still `quick-look`). Up to 0.0.75 the file was `quick-look.appex`. 0.0.75 changed the extension id at the same path, and readers then saw "Extension … not found" in Quick Look (#688, #723). The cause was found with a test preview host, not with Finder itself: a process that showed a preview before the update keeps the extension's `Info.plist` in memory by file path, asks for the old id's service, and fails until it restarts. A file name that the process has never read does not have this problem. If the extension id changes again, change `PRODUCT_NAME` of the `quick-look` target in the same release.
 - The canonical GitHub repository is `pluk-inc/markdown-preview`. Older remotes may redirect from `pluk-inc/md-preview.app`; check `git remote -v` and `gh repo view` before publishing.
 
 ## Common Xcode tasks
 ```bash
-xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
+xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
 xcodebuild -resolvePackageDependencies -project md-preview.xcodeproj
 ```
-The app build compiles `markdown-core/` (the experimental native renderer,
-written in Odin) in its "Build Markdown Core" phase, so it needs the Odin
-compiler: `brew install odin`. See `markdown-core/README.md`.
-After a change in `markdown-core/`, run its unit tests: `markdown-core/test.sh`.
-Its main numbers over time (first frame, CPU, memory) and the programs that
-measure them are in `markdown-core/BENCHMARKS.md`.
-The state, the decisions, and the open work of the native renderer are in
-`markdown-core/AGENTS.md`. Read it first and keep it current.
 Sparkle helper tools (sign_update / generate_keys / generate_appcast) live at:
 `~/Library/Developer/Xcode/DerivedData/md-preview-*/SourcePackages/artifacts/sparkle/Sparkle/bin/`

@@ -13,8 +13,7 @@ import Markdown
 nonisolated enum MarkdownHTML {
     /// How the KaTeX and Pele (diagram) bundles are delivered.
     /// - inline: bundles are embedded as `<script>…</script>` blocks in the
-    ///   HTML. Self-contained, used by Quick Look (which delivers HTML as a
-    ///   single QLPreviewReply payload). The heavy scripts sit at body-end
+    ///   HTML for self-contained pages such as exports. The heavy scripts sit at body-end
     ///   behind an early populate call (see `VendorEmission`) so document
     ///   text paints before the bundles parse.
     /// - lazy: only small init stubs are inline; the heavy vendor JS is
@@ -40,9 +39,7 @@ nonisolated enum MarkdownHTML {
 
     /// Layout of the rendered article column.
     /// - centered: capped at `contentColumnWidth` and centered by CSS auto
-    ///   margins, so wide windows read like a paged document. Quick Look,
-    ///   whose full-bleed panel minus the body gutters is exactly one
-    ///   column.
+    ///   margins, so wide pages read like a paged document.
     /// - hostCentered: capped at `contentColumnWidth` but anchored to the
     ///   leading gutter; the app centers the column by *positioning* the
     ///   web view (see ContentViewController.loadView). Anchoring keeps the
@@ -56,8 +53,7 @@ nonisolated enum MarkdownHTML {
         case full
     }
 
-    /// Native appearance supplied by hosts whose WebKit media-query result
-    /// can disagree with the surface they render into (notably Quick Look).
+    /// An explicit appearance override for rendered pages.
     enum ColorScheme: String {
         case light
         case dark
@@ -101,8 +97,8 @@ nonisolated enum MarkdownHTML {
         }
 
         /// Override rules mirroring the stylesheet's three palette buckets:
-        /// bare `:root` (light), the host color-scheme attribute (Quick
-        /// Look), and the media query (app windows following the system).
+        /// bare `:root` (light), the explicit color-scheme attribute, and
+        /// the media query (app windows following the system).
         var css: String {
             var rules: [String] = []
             if let light = Self.sanitizedHexColor(lightCodeBackground) {
@@ -157,11 +153,10 @@ nonisolated enum MarkdownHTML {
         }
     }
 
-    /// Width the Quick Look panel requests for its preview window.
+    /// Preferred page width, including both body gutters.
     static let preferredPageWidth: CGFloat = 900
     /// The centered article measure: `preferredPageWidth` minus the 40px
-    /// body gutter on either side, so the app's centered column and the
-    /// Quick Look panel wrap lines identically.
+    /// body gutter on either side.
     static let contentColumnWidth = Int(preferredPageWidth) - 80
 
     // Shared reading/editing design tokens. The two surfaces intentionally
@@ -496,8 +491,7 @@ nonisolated enum MarkdownHTML {
         )
         // The Markdown source rides along for copy-as-source. Every `<` is
         // escaped inside the string literal, so a fence containing
-        // `</script>` cannot end the element, and Quick Look's HTML rewrites
-        // cannot mistake raw `<img>` or `<a>` in the source for page markup.
+        // `</script>` cannot end the element.
         let sourceBlock = warmup ? "" : """
         <script>window.MdPreview = window.MdPreview || {}; window.MdPreview.source = \(javaScriptStringLiteral(markdown).replacingOccurrences(of: "<", with: "\\u003C"));</script>
         """

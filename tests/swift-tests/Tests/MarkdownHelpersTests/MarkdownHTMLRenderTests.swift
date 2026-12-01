@@ -271,7 +271,7 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertEqual(hostCentered.x, 40, accuracy: 1)
         XCTAssertEqual(hostCentered.width, 820, accuracy: 1)
 
-        // Quick Look centers the same measure with CSS auto margins.
+        // The centered layout uses CSS auto margins for the same measure.
         let centered = try await articleRect(contentWidth: .centered)
         XCTAssertEqual(centered.x, (1700 - 820) / 2, accuracy: 1)
         XCTAssertEqual(centered.width, 820, accuracy: 1)
@@ -705,15 +705,6 @@ final class MarkdownHTMLRenderTests: XCTestCase {
                 "\(font.rawValue): \(metrics)"
             )
         }
-    }
-
-    func testCodeCopyButtonFallsBackToQuickLookPasteboardHandler() {
-        // Quick Look has no `mdPreviewHost` bridge and its sandbox rejects
-        // `navigator.clipboard`, so the copy button must reach the extension's
-        // dedicated pasteboard handler before giving up.
-        let html = MarkdownHTML.render(markdown: "```sh\nls\n```", vendorLoading: .lazy)
-        XCTAssertTrue(html.html.contains("messageHandlers?.mdPreviewCopyCode"))
-        XCTAssertTrue(html.html.contains("document.execCommand('copy')"))
     }
 
     func testBlockquoteUsesItsContentDirectionForLogicalBorder() {
@@ -2930,17 +2921,13 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertEqual(errorCount, 0)
     }
 
-    /// The cases that the native renderer's core is tested with too
-    /// (`markdown-core/src/document/footnote_cases.json`): the footnotes
-    /// that show, with their numbers and labels, and the number and the
-    /// place in the count of each reference. A case with `web` false is a
-    /// kind of footnote that only the core reads.
-    func testSharedFootnoteCases() throws {
+    /// Check rendered footnote labels, counts and reference numbering.
+    func testFootnoteFixture() throws {
         struct Note: Decodable { let number: Int; let label: String; let inline: Bool }
         struct Reference: Decodable { let text: String; let number: Int; let ordinal: Int }
         struct Case: Decodable { let source: String; let notes: [Note]; let references: [Reference]; let web: Bool }
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../../markdown-core/src/document/footnote_cases.json")
+            .appendingPathComponent("../../../fixtures/rendering/footnote_cases.json")
         let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
         XCTAssertFalse(cases.isEmpty)
         for test in cases where test.web {

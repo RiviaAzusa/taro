@@ -6,7 +6,6 @@
 "General" = "Ogólne";
 "Privacy" = "Prywatność";
 "About" = "Informacje";
-"Appearance also applies to Quick Look previews." = "Wygląd jest stosowany także w Szybkim przeglądzie.";
 "Layout" = "Układ";
 "Text size" = "Wielkość tekstu";
 "Small" = "Mała";
@@ -315,7 +314,6 @@
 "Serif" = "Szeryfowa";
 "Rounded" = "Zaokrąglona";
 "Monospace" = "O stałej szerokości";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "Czcionka jest stosowana także w Szybkim przeglądzie. Przybliżanie i oddalanie widoku w oknie dokumentu za pomocą ⌘+ i ⌘− zmienia wielkość tekstu.";
 
 /* Settings — Windows */
 "Windows" = "Okna";
@@ -348,22 +346,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "Wyzeruj zgody na otwieranie łączy aplikacji";
 "App links" = "Łącza aplikacji";
-"Renderer" = "Silnik renderowania";
-"Use the experimental native renderer" = "Używaj eksperymentalnego natywnego silnika renderowania";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "Otwiera dokumenty szybciej i zużywa mniej pamięci. Nie obsługuje jeszcze obrazów, matematyki, diagramów, kolorowania kodu ani eksportu, a jego tryb edycji oferuje tylko podstawowe funkcje.";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "Pytaj ponownie przed otwarciem niestandardowych łączy aplikacji. Zgody są zachowywane osobno dla każdego schematu URL i współdzielone z funkcją Szybki przegląd.";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "Pytaj ponownie przed otwarciem niestandardowych łączy aplikacji. Zgody są zapisywane osobno dla każdego schematu URL.";
 "No application can open this link" = "Żadna aplikacja nie może otworzyć tego łącza";
 "OK" = "OK";
 "Allow this document to open “%@”?" = "Czy pozwolić temu dokumentowi otworzyć „%@”?";
 "Allow" = "Pozwól";
 "Always Allow" = "Zawsze pozwalaj";
-"Allow all %@: links in documents and Quick Look." = "Pozwalaj na otwieranie wszystkich łączy %@: w dokumentach i Szybkim przeglądzie.";
+"Allow all %@: links in documents." = "Pozwalaj na otwieranie wszystkich łączy %@: w dokumentach.";
 
 /* App language */
 "Language" = "Język";
 "System Default" = "Domyślny systemowy";
 "Restart Markdown Preview to change the language?" = "Czy uruchomić ponownie Markdown Preview, aby zmienić język?";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "Nowy język zostanie zastosowany w menu, ustawieniach i elementach sterujących dokumentów po ponownym uruchomieniu aplikacji. Szybki przegląd nadal będzie używać języka systemowego.";
+"The new language applies to menus, settings, and document controls after the app restarts." = "Nowy język zostanie zastosowany w menu, ustawieniach i elementach sterujących dokumentów po ponownym uruchomieniu aplikacji.";
 "Restart Now" = "Uruchom ponownie teraz";
 "Later" = "Później";
 
@@ -372,7 +367,7 @@
 "Outline" = "Konspekt";
 "Highlight outline section under the pointer" = "Wyróżniaj sekcję konspektu pod wskaźnikiem";
 "Open Markdown links in new windows" = "Otwieraj łącza do plików Markdown w nowych oknach";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "Wielkość tekstu jest stosowana także w Szybkim przeglądzie. Zmienia ją również przybliżanie i oddalanie widoku w oknie dokumentu za pomocą ⌘+ i ⌘−. Czcionki i układ czytania znajdziesz w ustawieniach wyglądu.";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Przybliżanie i oddalanie widoku w oknie dokumentu za pomocą ⌘+ i ⌘− zmienia wielkość tekstu. Czcionki i układ czytania znajdziesz w ustawieniach wyglądu.";
 "Themes" = "Motywy";
 "This theme uses a fixed appearance. Choose Original to change it." = "Ten motyw ma stały wygląd. Wybierz motyw Oryginalny, aby móc zmieniać wygląd.";
 

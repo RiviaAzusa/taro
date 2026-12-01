@@ -6,7 +6,6 @@
 "General" = "一般";
 "Privacy" = "プライバシー";
 "About" = "アプリについて";
-"Appearance also applies to Quick Look previews." = "外観は Quick Look プレビューにも適用されます。";
 "Layout" = "レイアウト";
 "Text size" = "テキストサイズ";
 "Small" = "小";
@@ -314,7 +313,6 @@
 "Serif" = "明朝（セリフ）";
 "Rounded" = "丸ゴシック";
 "Monospace" = "等幅";
-"The font also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes the text size." = "フォントは Quick Look プレビューにも適用されます。⌘+ や ⌘− で書類ウインドウを拡大／縮小すると、テキストサイズが変更されます。";
 
 /* Settings — Windows */
 "Windows" = "ウインドウ";
@@ -347,22 +345,19 @@
 /* App link approvals */
 "Reset App Link Approvals" = "リンクの許可をリセット";
 "App links" = "外部アプリへのリンク";
-"Renderer" = "レンダラ";
-"Use the experimental native renderer" = "実験的なネイティブレンダラを使用";
-"Opens documents faster and uses less memory. It does not have images, math, diagrams, code colors, or export yet, and its Edit Mode has only the basics." = "ドキュメントをより速く開き、使用メモリも少なくなります。画像、数式、図、コードの色分け、エクスポートにはまだ対応しておらず、編集モードも基本機能のみです。";
-"Ask again before opening custom app links. Approvals are saved per URL scheme and shared with Quick Look." = "リンクから外部アプリを開く前に、確認ダイアログが表示されます。許可は URL スキームごとに保存され、Quick Look でも適用されます。";
+"Ask again before opening custom app links. Approvals are saved per URL scheme." = "リンクから外部アプリを開く前に、確認ダイアログを再び表示します。許可は URL スキームごとに保存されます。";
 "No application can open this link" = "このリンクを開けるアプリがありません";
 "OK" = "OK";
 "Allow this document to open “%@”?" = "この書類が「%@」を開くことを許可しますか？";
 "Allow" = "許可";
 "Always Allow" = "常に許可";
-"Allow all %@: links in documents and Quick Look." = "書類と Quick Look 内のすべての %@: リンクを常に許可します。";
+"Allow all %@: links in documents." = "書類内のすべての %@: リンクを常に許可します。";
 
 /* App language */
 "Language" = "言語";
 "System Default" = "システムのデフォルト";
 "Restart Markdown Preview to change the language?" = "言語を変更するために Markdown Preview を再起動しますか？";
-"The new language applies to menus, settings, and document controls after the app restarts. Quick Look previews keep their system language." = "新しい言語は、アプリの再起動後にメニュー、設定、書類のコントロールに適用されます。Quick Look プレビューはシステムの言語のままです。";
+"The new language applies to menus, settings, and document controls after the app restarts." = "新しい言語は、アプリの再起動後にメニュー、設定、書類のコントロールに適用されます。";
 "Restart Now" = "今すぐ再起動";
 "Later" = "あとで";
 
@@ -371,7 +366,7 @@
 "Outline" = "見出し";
 "Highlight outline section under the pointer" = "ポインタの下にある見出しセクションを強調表示";
 "Open Markdown links in new windows" = "Markdown へのリンクを新規ウインドウで開く";
-"Text size also applies to Quick Look previews. Zooming a document window with ⌘+ and ⌘− changes it too. Fonts and reading layout live in Appearance settings." = "テキストサイズは Quick Look プレビューにも適用され、⌘+ や ⌘− で書類を拡大／縮小しても変更されます。フォントと閲覧時のレイアウトは「外観」で設定できます。";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "⌘+ や ⌘− で書類を拡大／縮小すると、テキストサイズが変わります。フォントと閲覧時のレイアウトは「外観」で設定できます。";
 "Themes" = "テーマ";
 "This theme uses a fixed appearance. Choose Original to change it." = "このテーマの外観は変更できません。外観を変更するには「Original」を選択してください。";
 

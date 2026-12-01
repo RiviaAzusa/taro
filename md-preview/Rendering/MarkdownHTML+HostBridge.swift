@@ -58,15 +58,11 @@ nonisolated extension MarkdownHTML {
 
     // Always-on host bridge: pushes the document height to the AppKit host via
     // a WKScriptMessageHandler instead of having the host poll. Quietly no-ops
-    // when the bridge isn't installed (e.g. Quick Look render).
+    // in standalone pages without a host.
     // Internal so the WebKit regression tests can exercise the exact
     // `MdPreview.update` pipeline shipped by the app with the bundled
     // DOMPurify and morphdom runtimes.
-    #if QUICK_LOOK_EXTENSION
-    private static let tablePopupEnabled = false
-    #else
     private static let tablePopupEnabled = true
-    #endif
 
     /// The code block header's icons, as the shapes of a 24-unit, 1.6-stroke
     /// line icon; the page draws them as SVG and `BlockGlassHUD` as template
@@ -1017,24 +1013,12 @@ nonisolated extension MarkdownHTML {
             return div.innerHTML;
         }
 
-        // The app's ways to the pasteboard, in order: its bridge, Quick
-        // Look's handler, then the web's.
+        // Prefer the app bridge and fall back to the web clipboard.
         async function copyCodeText(text, code) {
             let copied = false;
             try {
                 copied = post({ kind: 'copyCode', value: text });
             } catch (e) {}
-            // Quick Look has no host bridge; it registers a dedicated
-            // pasteboard handler instead (see quick-look/PreviewViewController).
-            if (!copied) {
-                try {
-                    const handler = window.webkit?.messageHandlers?.mdPreviewCopyCode;
-                    if (handler) {
-                        handler.postMessage(text);
-                        copied = true;
-                    }
-                } catch (e) {}
-            }
             if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
                 try {
                     await navigator.clipboard.writeText(text);

@@ -18,15 +18,11 @@ final class ContentViewController: NSViewController {
 
     private static let pageZoomDefaultsKey = TextSizeSetting.defaultsKey
 
-    /// The web view, once something needs it. A window that shows its
-    /// document in the native renderer never makes one: a WKWebView starts
-    /// WebKit and its helper processes, which made a cold launch about
-    /// 0.1 s slower for a page that nobody sees.
     private var installedWebView: MarkdownWebView?
-    /// The web view, made and installed the first time it is used: for
-    /// the paths of the web renderer only. A path that the native page
-    /// can reach reads `installedWebView`.
-    private var webView: MarkdownWebView { installedWebView ?? installWebView() }
+    private var webView: MarkdownWebView {
+        loadViewIfNeeded()
+        return installedWebView!
+    }
     private let toolbarPocketSpan = ToolbarPocketSpan()
     private var webViewTopConstraint: NSLayoutConstraint?
     private var webViewChromeTopConstraint: NSLayoutConstraint?
@@ -84,9 +80,6 @@ final class ContentViewController: NSViewController {
     var selectedTextDidChange: ((String?) -> Void)?
     var zoomDidChange: ((CGFloat) -> Void)?
     var localMarkdownLinkActivated: ((URL) -> Void)?
-    /// A link of the native page to another Markdown document, opened in
-    /// a new tab behind this one.
-    var localMarkdownLinkOpenedInNewTab: ((URL) -> Void)?
     /// Fires once after a pending source scroll anchor (prepared via
     /// `prepareToRestoreSourceScrollAnchor`) has been applied to a fresh
     /// render. The edit-mode overlay uses it to hold its visibility swap until
@@ -102,27 +95,13 @@ final class ContentViewController: NSViewController {
         container.appearanceDidChange = { [weak self] in
             self?.updateUnderPageBackgroundColor()
         }
-        if RendererSetting.current == .web {
-            installWebView()
-        }
+        installWebView(in: container)
     }
 
-    /// Makes the web view and puts it in the page, with the zoom, the
-    /// width, and the insets that it would have had from the start.
-    @discardableResult
-    private func installWebView() -> MarkdownWebView {
-        // First: loading the view can install the web view (`loadView`).
-        let container = view as! DocumentBackgroundView
-        if let installedWebView { return installedWebView }
-        // The text size of the window, which the native page had until now.
-        let zoom = pageZoom
+    private func installWebView(in container: DocumentBackgroundView) {
         let webView = SpareReaderPool.shared.takeReader()
         installedWebView = webView
         webView.translatesAutoresizingMaskIntoConstraints = false
-        webView.suppressesPageLoads = RendererSetting.current == .native
-        // Not visible under a native page: a visible WKWebView keeps
-        // WebKit's GPU process busy for nothing.
-        webView.isHidden = isShowingNativeRenderer
         webView.heightDidChange = { [weak self] _ in
             guard let self else { return }
             // Image load / font reflow shifted layout — re-measure offsets.
@@ -175,7 +154,7 @@ final class ContentViewController: NSViewController {
                 webViewCenteredLeadingConstraint?.constant =
                     -MarkdownHTML.preferredPageWidth * self.webView.pageZoom / 2
             }
-            self?.zoomChanged(to: zoom)
+            self?.zoomDidChange?(zoom)
         }
         webView.scrollDidChange = { [weak self] in
             self?.evaluateActiveHeading()
@@ -184,10 +163,8 @@ final class ContentViewController: NSViewController {
             self?.spanToolbarPocket()
         }
         webView.enablePersistentZoom(defaultsKey: Self.pageZoomDefaultsKey)
-        webView.applyPageZoom(zoom)
 
-        // Under the native renderer's view, when that view is there.
-        container.addSubview(webView, positioned: .below, relativeTo: nil)
+        container.addSubview(webView)
         // In normal-width mode the web view starts at the centered article's
         // leading edge, leaving a native gutter between it and the split-view
         // divider. Keep that gutter part of the page's scrolling surface.
@@ -245,7 +222,6 @@ final class ContentViewController: NSViewController {
         if view.window != nil {
             updateObscuredContentInsets()
         }
-        return webView
     }
 
     func display(
@@ -254,15 +230,13 @@ final class ContentViewController: NSViewController {
         assetBaseURL: URL? = nil,
         renderImmediately: Bool = false
     ) {
-        displayedInNativeRenderer = false
         // A received share renders only once its remote content is blocked;
         // the rules compile asynchronously the first time.
         pendingShareDisplay?.cancel()
         pendingShareDisplay = nil
         if !ShareLinkOpener.isReceivedCopy(sourceURL) {
             installedWebView?.remoteContentBlocker = nil
-        } else if RendererSetting.current == .web, webView.remoteContentBlocker == nil {
-            // The rules are for the web page; the native page has none.
+        } else if webView.remoteContentBlocker == nil {
             pendingShareDisplay = Task { @MainActor [weak self] in
                 guard let blocker = await ShareLinkOpener.remoteContentBlocker(),
                       !Task.isCancelled, let self else { return }
@@ -275,9 +249,6 @@ final class ContentViewController: NSViewController {
         if installedWebView?.hasRequestedDocument != true, let sourceURL {
             snapshotSource = (sourceURL, DocumentSnapshotCache.hash(markdown))
         }
-        // The same file again (a task was checked, another app saved it):
-        // the native reader stays at its place.
-        let isSameFile = sourceURL != nil && exportSource?.sourceURL == sourceURL
         exportSource = ExportSource(
             markdown: markdown,
             sourceURL: sourceURL,
@@ -293,178 +264,17 @@ final class ContentViewController: NSViewController {
             scheduleNavigationTargetAttempt()
         }
         resetScrollspy()
-        if RendererSetting.current == .native {
-            // The saved picture of the web page is not this renderer's page.
-            removeSnapshotOverlay()
-            showNativeRenderer(markdown: markdown, keepsScroll: isSameFile)
-            // Nothing waits for the web page: the launch pump can stop.
-            hasPaintedFirstDocument = true
-            return
-        }
-        removeNativeRenderer()
         webView.display(markdown: markdown, assetBaseURL: assetBaseURL,
                         renderImmediately: renderImmediately)
         scheduleHeadingOffsetsRefresh()
     }
 
-    /// A click on a task's check box, in either renderer.
     private func toggleTaskCheckbox(onLine line: Int, checked: Bool) {
         (view.window?.windowController as? DocumentWindowController)?
             .toggleTaskCheckbox(onLine: line, checked: checked)
     }
 
-    // MARK: - Experimental native renderer
-
-    /// The native renderer's view while it shows the document. In Edit
-    /// mode it is the editor too (`MainSplitViewController`).
-    private(set) var nativeRenderer: NativeRendererView?
-    /// The document the native renderer draws right after the window's
-    /// first frame. Its parse, layout and Metal setup would otherwise hold
-    /// that frame back.
-    private var deferredNativeMarkdown: (markdown: String, keepsScroll: Bool)?
-
-    private func showNativeRenderer(markdown: String, keepsScroll: Bool) {
-        displayedInNativeRenderer = true
-        installedWebView?.suppressesPageLoads = true
-        // A visible WKWebView keeps WebKit's GPU process busy for nothing.
-        installedWebView?.isHidden = true
-        guard view.window?.isVisible == true else {
-            deferredNativeMarkdown = (markdown, keepsScroll)
-            // The window controller draws it right after its first frame.
-            // This is for a window that comes on screen another way.
-            DispatchQueue.main.async { [weak self] in self?.showDeferredNativeRenderer() }
-            return
-        }
-        drawNativeRenderer(markdown: markdown, keepsScroll: keepsScroll)
-    }
-
-    /// Draws the document that waited for the window's first frame.
-    /// Returns false when nothing waited.
-    @discardableResult
-    func showDeferredNativeRenderer() -> Bool {
-        guard let deferred = deferredNativeMarkdown else { return false }
-        deferredNativeMarkdown = nil
-        drawNativeRenderer(markdown: deferred.markdown, keepsScroll: deferred.keepsScroll)
-        return true
-    }
-
-    private func drawNativeRenderer(markdown: String, keepsScroll: Bool) {
-        if nativeRenderer == nil {
-            let renderer = NativeRendererView(frame: view.bounds)
-            renderer.textZoom = pageZoom
-            renderer.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(renderer)
-            // Under the toolbar on macOS 26, where the page shows through
-            // it; the view gets the height of that strip, as the web view
-            // does (`updateObscuredContentInsets`). Below the toolbar before
-            // that: it is opaque there.
-            let top: NSLayoutYAxisAnchor
-            if #available(macOS 26.0, *) {
-                top = view.topAnchor
-                renderer.topInset = fullChromeTopInset
-            } else {
-                top = view.safeAreaLayoutGuide.topAnchor
-            }
-            NSLayoutConstraint.activate([
-                renderer.topAnchor.constraint(equalTo: top),
-                renderer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                renderer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                renderer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-            ])
-            nativeRenderer = renderer
-            renderer.taskCheckboxToggled = { [weak self] line, checked in
-                self?.toggleTaskCheckbox(onLine: line, checked: checked)
-            }
-            // A large document opens in two steps (`StagedOpen`): its
-            // outline after the first one is of its first part.
-            renderer.documentDidLoadRest = { [weak self] in
-                self?.nativeDocumentDidOpen?()
-                // A link to a heading after the first part waited for it.
-                self?.applyPendingNavigationTargetToNativePage()
-            }
-            renderer.linkActivated = { [weak self] href, inNewTab in
-                self?.activateNativeLink(href, inNewTab: inNewTab)
-            }
-            renderer.linkMenu = { [weak self] href in
-                self?.nativeLinkMenu(for: href)
-            }
-            renderer.scrollDidChange = { [weak self] in
-                self?.evaluateActiveHeading()
-            }
-            renderer.linkDestination = { [weak self] href in
-                self?.nativeLinkDestination(href)
-            }
-            renderer.imageFileChooser = { [weak self] completion in
-                guard let controller = self?.view.window?.windowController as? DocumentWindowController else {
-                    completion(nil)
-                    return
-                }
-                controller.chooseReplacementImage(completion)
-            }
-            // The scroll keys must work without a click first, as they do
-            // in the web view. Leave a sidebar or field selection alone.
-            let responderIsInWebView = installedWebView.flatMap {
-                (view.window?.firstResponder as? NSView)?.isDescendant(of: $0)
-            } ?? false
-            if let window = view.window, window.firstResponder === window || responderIsInWebView {
-                window.makeFirstResponder(renderer)
-            }
-        }
-        nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
-        nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
-        // The frame is drawn, and goes to the screen with the other changes
-        // of this turn of the run loop: "nativePaint" is their commit.
-        // `markdown-core/bench/app.py` reads the two.
-        LaunchSignposts.event("nativeDraw")
-        LaunchSignposts.eventAfterCommit("nativePaint")
-        nativeDocumentDidOpen?()
-        applyPendingNavigationTargetToNativePage()
-        // The outline shows where the reader is in the new document.
-        sticky = nil
-        evaluateActiveHeading()
-    }
-
-    /// The native renderer has the document that `display` gave it: the
-    /// core parsed it, so it has its headings (`currentOutline`). For a
-    /// large document two times: with its first part, and with all of it
-    /// (`StagedOpen`).
-    var nativeDocumentDidOpen: (() -> Void)?
-
-    /// True when the last `display` gave its document to the native
-    /// renderer. False for the web renderer, and for a document that
-    /// waits before it is shown (a received share, which comes with a
-    /// later `display`): a native renderer that is there then has the
-    /// document before.
-    private(set) var displayedInNativeRenderer = false
-
-    /// The document is shown again with the other renderer, after a change
-    /// of that setting: with its text and its file.
-    var documentRendererDidChange: ((_ markdown: String, _ url: URL?) -> Void)?
-
-    /// The native renderer with the document open in it. Nil for the web
-    /// renderer, and while the document waits for the window's first
-    /// frame (`nativeDocumentDidOpen` comes then).
-    var openNativeRenderer: NativeRendererView? {
-        deferredNativeMarkdown == nil ? nativeRenderer : nil
-    }
-
-    private func removeNativeRenderer() {
-        deferredNativeMarkdown = nil
-        webView.suppressesPageLoads = false
-        webView.isHidden = false
-        nativeRenderer?.removeFromSuperview()
-        nativeRenderer = nil
-    }
-
-    /// True while the native renderer shows, or is about to show, the document.
-    private var isShowingNativeRenderer: Bool {
-        nativeRenderer != nil || deferredNativeMarkdown != nil
-    }
-
-    /// True once the first document's frame has been presented: for the
-    /// web view two animation frames after it reached the DOM, for the
-    /// native renderer when its first frame is drawn. The launch pump in
-    /// DocumentWindowController stops on it.
+    /// True once the first document has painted in the web view.
     private(set) var hasPaintedFirstDocument = false
 
     func clearContent() {
@@ -473,9 +283,6 @@ final class ContentViewController: NSViewController {
         exportSource = nil
         resetScrollspy()
         installedWebView?.clearContent()
-        deferredNativeMarkdown = nil
-        nativeRenderer?.assetBaseURL = nil
-        nativeRenderer?.open("", keepsScroll: false)
     }
 
     private var loadingOverlay: DocumentLoadingOverlayView?
@@ -511,9 +318,6 @@ final class ContentViewController: NSViewController {
             sourceURL: sourceURL,
             assetBaseURL: sourceURL.deletingLastPathComponent()
         )
-        // The pictures of the native page are files of the new folder.
-        nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
-        nativeRenderer?.reloadImagesOfAnotherFolder()
     }
 
     /// Drops scrollspy state before a doc swap so the previous doc's
@@ -536,17 +340,6 @@ final class ContentViewController: NSViewController {
         notifyActiveHeading(nil)
     }
 
-    /// The outline has new rows (another document, or a heading that the
-    /// reader typed): the row of the heading that the reader is in is
-    /// said again, also when it has the number that it had, and the pin
-    /// of a click is of the rows before.
-    func refreshActiveHeadingOfNativePage() {
-        guard openNativeRenderer != nil else { return }
-        sticky = nil
-        lastActiveHeadingID = Int.min
-        evaluateActiveHeading()
-    }
-
     private func notifyActiveHeading(_ headingID: Int?) {
         guard headingID != lastActiveHeadingID else { return }
         lastActiveHeadingID = headingID
@@ -561,22 +354,6 @@ final class ContentViewController: NSViewController {
         pasteboard.declareTypes([.string], owner: nil)
         pasteboard.setString(query, forType: .string)
         pendingFlashWork?.cancel()
-        // The native page has no web page to search: the core finds the
-        // matches, and its view scrolls to the one the reader is at.
-        if let native = openNativeRenderer {
-            // The find bar shows the count again after a change of the text.
-            native.findCountDidChange = completion
-            // Not as the argument of the call: with no completion, the
-            // search would not run.
-            let result = native.find(query, backwards: backwards, mode: mode)
-            completion?(result)
-            return
-        }
-        // A native page that waits for the window's first frame.
-        guard !isShowingNativeRenderer else {
-            completion?(.none)
-            return
-        }
         webView.find(query, backwards: backwards, mode: mode) { [weak self] result in
             guard let self else {
                 completion?(result)
@@ -607,17 +384,15 @@ final class ContentViewController: NSViewController {
 
     func printDocument(completion: ((Bool) -> Void)? = nil) {
         // Finder's Print and `open -p` come here without the menu's check.
-        guard !isShowingNativeRenderer, let window = view.window, let source = exportSource else {
+        guard let window = view.window, let source = exportSource else {
             completion?(false)
             return
         }
         webView.printDocument(assetBaseURL: source.assetBaseURL, from: window, completion: completion)
     }
 
-    /// Print and export read the web page, which the native renderer
-    /// does not load.
     var hasExportableDocument: Bool {
-        exportSource != nil && !isShowingNativeRenderer
+        exportSource != nil
     }
 
     func exportDocument() {
@@ -640,43 +415,12 @@ final class ContentViewController: NSViewController {
         )
     }
 
-    func zoomIn() { stepZoom(increasing: true) }
-    func zoomOut() { stepZoom(increasing: false) }
+    func zoomIn() { webView.zoomIn() }
+    func zoomOut() { webView.zoomOut() }
+    func resetZoom() { webView.resetZoom() }
 
-    func resetZoom() {
-        guard let installedWebView else { return setZoomWithoutWebView(1.0) }
-        installedWebView.resetZoom()
-    }
-
-    /// The text size of the window. The web view has it when there is one,
-    /// and the native page when there is none.
     var pageZoom: CGFloat {
-        installedWebView?.pageZoom ?? nativeRenderer?.textZoom ?? TextSizeSetting.currentZoom
-    }
-
-    private func stepZoom(increasing: Bool) {
-        guard let installedWebView else {
-            return setZoomWithoutWebView(MarkdownWebView.nextZoomStep(from: pageZoom, increasing: increasing))
-        }
-        if increasing { installedWebView.zoomIn() } else { installedWebView.zoomOut() }
-    }
-
-    /// A zoom step of a window with no web view, with the rules of the web
-    /// view's (`MarkdownWebView.setPageZoom`).
-    private func setZoomWithoutWebView(_ value: CGFloat, persist: Bool = true) {
-        let zoom = MarkdownWebView.clampedZoom(value)
-        guard abs(zoom - pageZoom) > 0.001 else { return }
-        if persist {
-            MarkdownWebView.storeZoom(zoom, forKey: Self.pageZoomDefaultsKey)
-        }
-        zoomChanged(to: zoom)
-    }
-
-    /// The window has a new text size: the native page takes it, and the
-    /// toolbar shows it.
-    private func zoomChanged(to zoom: CGFloat) {
-        nativeRenderer?.textZoom = zoom
-        zoomDidChange?(zoom)
+        installedWebView?.pageZoom ?? TextSizeSetting.currentZoom
     }
 
     /// Normalized top-of-viewport position used when handing the document to
@@ -744,8 +488,7 @@ final class ContentViewController: NSViewController {
     /// Covers the reader with the saved image of this document, if it
     /// matches what the page will look like. Call before the window shows.
     func showSnapshot(_ prefetch: DocumentSnapshotCache.Prefetch) {
-        guard RendererSetting.current == .web,
-              snapshotOverlay == nil,
+        guard snapshotOverlay == nil,
               let expected = snapshotMetadata(contentHash: prefetch.contentHash),
               let image = DocumentSnapshotCache.shared.image(for: prefetch, expected: expected),
               let container = webView.superview else { return }
@@ -812,9 +555,6 @@ final class ContentViewController: NSViewController {
                 "[mdp-perf-open] painted t=\(DispatchTime.now().uptimeNanoseconds, privacy: .public) wall=\(Date().timeIntervalSince1970, privacy: .public) snapshot=\(self?.snapshotOverlay != nil, privacy: .public)"
             )
             #endif
-            // The page says that it painted; "webPaint" is the commit of
-            // a frame of it in this process, as "nativePaint" is.
-            // `markdown-core/bench/app.py` reads the two.
             LaunchSignposts.event("webDraw")
             self?.webView.afterNextPagePaint { LaunchSignposts.event("webPaint") }
             self?.hasPaintedFirstDocument = true
@@ -850,21 +590,10 @@ final class ContentViewController: NSViewController {
 
     func reloadPreviewForSettingChange() {
         applyContentWidthMode()
-        // The renderer itself changed: show the document again with it.
-        if (RendererSetting.current == .native) != isShowingNativeRenderer, let source = exportSource {
-            display(markdown: source.markdown, sourceURL: source.sourceURL, assetBaseURL: source.assetBaseURL)
-            documentRendererDidChange?(source.markdown, source.sourceURL)
-            return
-        }
-        nativeRenderer?.applyStyle()
         installedWebView?.reloadPreviewForSettingChange()
     }
 
-    /// Repaints the native page background and restyles the loaded preview
-    /// page after a theme color change in Settings.
-
     func applyReaderLayout() {
-        nativeRenderer?.applyStyle()
         installedWebView?.applyReaderLayout()
     }
 
@@ -872,7 +601,6 @@ final class ContentViewController: NSViewController {
         view.needsDisplay = true
         updateUnderPageBackgroundColor()
         updateObscuredContentInsets()
-        nativeRenderer?.applyStyle()
         installedWebView?.applyThemeColors()
     }
 
@@ -988,14 +716,6 @@ final class ContentViewController: NSViewController {
         // to the chrome strip matches the automatic behavior exactly.
         let inset = fullChromeTopInset
         guard view.window != nil else { return }
-        // Zero too (full screen): the native view has no inset of its own
-        // to fall back on, as the web view has.
-        nativeRenderer?.topInset = inset
-        (findOverlay as? DocumentWindowController.EditAccessoryContainerView)?.isOverNativePage = nativeRenderer != nil
-        // The find bar is closed by a line, as it is over the web page.
-        if #available(macOS 27.0, *) {
-            nativeRenderer?.showsTopEdgeLine = findOverlay?.isHidden == false && findOverlay?.window === view.window
-        }
         guard inset > 0, let webView = installedWebView else { return }
         if webView.webView.obscuredContentInsets.top != inset {
             webView.webView.obscuredContentInsets = NSEdgeInsets(
@@ -1033,10 +753,7 @@ final class ContentViewController: NSViewController {
     }
 
     func applyTextSizeSetting() {
-        guard let installedWebView else {
-            return setZoomWithoutWebView(TextSizeSetting.currentZoom, persist: false)
-        }
-        installedWebView.applyPersistedZoom()
+        installedWebView?.applyPersistedZoom()
     }
 
     /// Swaps the web view between the AppKit-centered page column and a
@@ -1054,19 +771,6 @@ final class ContentViewController: NSViewController {
     }
 
     func scrollToHeading(index: Int) {
-        // The native page has its headings in the core, in the order of
-        // the outline.
-        if let native = openNativeRenderer {
-            guard native.scroll(toHeading: index) else { return }
-            // The pin of the click (`markHeadingActiveFromClick`, which
-            // comes before this) is at the place that the page went to,
-            // with no time to wait: the native page is there at once.
-            if sticky?.headingID == index {
-                sticky = StickyPin(headingID: index, holdUntil: .now(), anchor: native.scrollMetrics.position)
-            }
-            return
-        }
-        guard !isShowingNativeRenderer else { return }
         webView.headingOffset(index: index) { [weak self] offset in
             guard let self, let offset else { return }
             self.webView.scrollDocument(to: offset)
@@ -1112,21 +816,12 @@ final class ContentViewController: NSViewController {
     /// Arm the target immediately and retry until the new page has geometry.
     func scrollToAnchorWhenReady(_ fragment: String) {
         prepareToScrollAfterNavigation(to: .anchor(fragment))
-        // The native page that has the document goes there now.
-        if openNativeRenderer != nil, displayedInNativeRenderer {
-            applyPendingNavigationTargetToNativePage()
-            return
-        }
         shouldApplyNavigationTargetOnHeight = true
         scheduleNavigationTargetAttempt()
     }
 
     /// Immediate fragment scroll within the already-rendered document.
     func scrollToAnchor(_ fragment: String) {
-        if openNativeRenderer != nil {
-            scrollNativePage(toFragment: fragment)
-            return
-        }
         scrollToElement(id: fragment)
     }
 
@@ -1135,13 +830,6 @@ final class ContentViewController: NSViewController {
     }
 
     private func attemptNavigationScrollTarget(_ target: NavigationScrollTarget) {
-        // The document is the native page's: the target waits for that
-        // page (it can come later, with the window) and not for the web
-        // view, which has no page then.
-        if displayedInNativeRenderer {
-            applyPendingNavigationTargetToNativePage()
-            return
-        }
         guard webView.isScrollGeometrySynced else {
             retryNavigationTarget()
             return
@@ -1190,142 +878,7 @@ final class ContentViewController: NSViewController {
         }
     }
 
-    /// Where a link of the native page goes, as text for the reader: the
-    /// address that a click opens, with a relative path as the file that
-    /// it names. The target as it is for one that goes nowhere.
-    private func nativeLinkDestination(_ href: String) -> String? {
-        // The home folder of the reader, not the app's container.
-        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory()
-        return nativeLinkTarget(href)?.displayText(home: home) ?? href
-    }
-
-    /// Where a link of the native page goes, from its target as the
-    /// document has it: resolved against the folder of the document.
-    private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
-        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)
-    }
-
-    /// The menu of a link of the native page: the items of the web page's
-    /// link menu, and one for a new tab. `nil` for a link that goes
-    /// nowhere.
-    private func nativeLinkMenu(for href: String) -> NSMenu? {
-        guard let target = nativeLinkTarget(href) else { return nil }
-        // No menu for an address that a click does not open, as the web
-        // page has none for it (`MarkdownWebView.showLinkContextMenu`).
-        if case .external(let address) = target,
-           !["https", "http", "mailto", "file"].contains(address.scheme?.lowercased() ?? ""),
-           !ExternalLinkPolicy.isExternal(address) { return nil }
-        let menu = NSMenu()
-        func add(_ title: String, _ action: Selector, _ object: Any) {
-            let item = NSMenuItem(title: NSLocalizedString(title, comment: "Link context menu"),
-                                  action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = object
-            menu.addItem(item)
-        }
-        add("Open Link", #selector(openNativeMenuLink(_:)), href)
-        let copied: String
-        switch target {
-        case .markdownFile(let file):
-            add("Open Link in New Tab", #selector(openNativeMenuLinkInNewTab(_:)), file)
-            add("Open Link in New Window", #selector(openNativeMenuLinkInNewWindow(_:)), file)
-            copied = file.absoluteString
-        case .file(let file): copied = file.absoluteString
-        case .external(let address): copied = address.absoluteString
-        case .fragment(let fragment): copied = "#" + fragment
-        }
-        add("Copy Link", #selector(copyNativeMenuLink(_:)), copied)
-        return menu
-    }
-
-    @objc private func openNativeMenuLink(_ sender: NSMenuItem) {
-        guard let href = sender.representedObject as? String else { return }
-        activateNativeLink(href)
-    }
-
-    @objc private func openNativeMenuLinkInNewTab(_ sender: NSMenuItem) {
-        guard let file = sender.representedObject as? URL else { return }
-        localMarkdownLinkOpenedInNewTab?(file)
-    }
-
-    @objc private func openNativeMenuLinkInNewWindow(_ sender: NSMenuItem) {
-        guard let file = sender.representedObject as? URL else { return }
-        // "Previous releases" at the end of a version's notes: the
-        // history is downloaded before it opens, as for a click.
-        if ReleaseNotes.isHistoryFile(file) {
-            (NSApp.delegate as? AppDelegate)?.openReleaseNotes()
-            return
-        }
-        (view.window?.windowController as? DocumentWindowController)?.openInNewWindow(file)
-    }
-
-    @objc private func copyNativeMenuLink(_ sender: NSMenuItem) {
-        guard let text = sender.representedObject as? String else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
-    /// Goes to the place of the native page that a fragment names: a
-    /// heading, by its text as an address has it, or the top of the
-    /// page. False for a fragment of no place, and with no native page.
-    @discardableResult
-    private func scrollNativePage(toFragment fragment: String) -> Bool {
-        guard let renderer = openNativeRenderer else { return false }
-        // The empty fragment is the top of the page, also when a heading
-        // has no letter and no digit, so that its name is empty too.
-        if fragment.isEmpty {
-            renderer.scrollToTop()
-            return true
-        }
-        let titles = renderer.outlineHeadings().map(\.title)
-        if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
-            return renderer.scroll(toHeading: heading)
-        }
-        guard MarkdownLinkTarget.isTopFragment(fragment) else { return false }
-        renderer.scrollToTop()
-        return true
-    }
-
-    /// The place that a navigation asked for, in the native page that has
-    /// the document now (a link to a place of another document). The web
-    /// page waits for its layout; the native page has its headings as
-    /// soon as it has the document.
-    private func applyPendingNavigationTargetToNativePage() {
-        guard let renderer = openNativeRenderer, displayedInNativeRenderer,
-              let target = pendingNavigationScrollTarget else { return }
-        // A heading can be in the rest of a large document, which the
-        // core does not have yet (`StagedOpen`): the target waits for it
-        // (`documentDidLoadRest`).
-        if case .anchor = target, renderer.isLoadingRest { return }
-        pendingNavigationScrollTarget = nil
-        shouldApplyNavigationTargetOnHeight = false
-        navigationTargetRetriesLeft = 0
-        // An offset of the web page (the way back to a place) is no
-        // offset of this page: it goes, so that it is not there for a
-        // later document.
-        if case .anchor(let fragment) = target { scrollNativePage(toFragment: fragment) }
-    }
-
-    /// A click on a link of the native page: the same places as a click
-    /// on that link of the web page (`MarkdownWebView.activateLink`).
-    /// `inNewTab`: another Markdown document opens in a tab behind this
-    /// one; each other kind of link goes where it goes with a click.
-    private func activateNativeLink(_ href: String, inNewTab: Bool = false) {
-        switch nativeLinkTarget(href) {
-        case .fragment(let fragment): scrollNativePage(toFragment: fragment)
-        case .markdownFile(let file):
-            if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
-        case .file(let file): NSWorkspace.shared.open(file)
-        case .external(let address): ExternalLinkOpener.open(address, window: view.window)
-        case nil: break
-        }
-    }
-
     private func scrollToElement(id: String) {
-        // Not for a native page that waits for the window's first frame.
-        guard !isShowingNativeRenderer else { return }
         webView.elementOffset(id: id) { [weak self] offset in
             guard let self, let offset else { return }
             self.webView.scrollDocument(to: offset)
@@ -1361,9 +914,7 @@ final class ContentViewController: NSViewController {
     }
 
     private func evaluateActiveHeading() {
-        // The pointer's heading comes from the web page only.
-        if openNativeRenderer == nil,
-           UserDefaults.standard.bool(forKey: "MarkdownPreview.outlineFollowsPointer"),
+        if UserDefaults.standard.bool(forKey: "MarkdownPreview.outlineFollowsPointer"),
            let pointerHeadingID, sticky == nil {
             notifyActiveHeading(pointerHeadingID)
             return
@@ -1373,37 +924,12 @@ final class ContentViewController: NSViewController {
             if !hasMovedFar(from: pin.anchor) { return }
             sticky = nil
         }
-        if let native = openNativeRenderer {
-            switch native.activeHeading() {
-            case .heading(let index): notifyActiveHeading(index)
-            case .none: notifyActiveHeading(nil)
-            case .busy where !activeHeadingRetryScheduled:
-                // No answer while the core works on a frame: the outline
-                // keeps its row, and one later call asks again, so the
-                // last step of a scroll is not lost.
-                activeHeadingRetryScheduled = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                    self?.activeHeadingRetryScheduled = false
-                    self?.evaluateActiveHeading()
-                }
-            case .busy: break
-            }
-            return
-        }
         notifyActiveHeading(computeActiveHeadingID())
     }
 
-    private var activeHeadingRetryScheduled = false
-
     private func hasMovedFar(from anchor: CGFloat) -> Bool {
-        let position, viewportHeight: CGFloat
-        if let native = openNativeRenderer {
-            (position, viewportHeight) = native.scrollMetrics
-        } else {
-            guard let metrics = installedWebView?.scrollMetrics else { return false }
-            (position, viewportHeight) = (metrics.position, metrics.viewportHeight)
-        }
-        return abs(position - anchor) >= viewportHeight * Self.stickyReleaseFraction
+        guard let metrics = installedWebView?.scrollMetrics else { return false }
+        return abs(metrics.position - anchor) >= metrics.viewportHeight * Self.stickyReleaseFraction
     }
 
     /// Last heading whose top has scrolled above the activation line.

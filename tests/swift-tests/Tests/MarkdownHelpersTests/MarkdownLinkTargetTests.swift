@@ -48,41 +48,4 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertNil(target("/__vendor/script.js"))
         XCTAssertNil(target("   "))
     }
-
-    func testTheTextOfWhereALinkGoes() {
-        let home = "/Users/reader"
-        XCTAssertEqual(target("https://example.com/a?b=1#c")?.displayText(home: home), "https://example.com/a?b=1#c")
-        XCTAssertEqual(target("#the-part")?.displayText(home: home), "#the-part")
-        XCTAssertEqual(target("../Guide/setup.md#install")?.displayText(home: home), "~/Notes/Guide/setup.md#install")
-        XCTAssertEqual(target("images/plan.pdf")?.displayText(home: home), "~/Notes/Project/images/plan.pdf")
-        // A file outside the home folder, and a folder with the same start.
-        XCTAssertEqual(target("/tmp/a.md")?.displayText(home: home), "/tmp/a.md")
-        XCTAssertEqual(target("/Users/reader2/a.md")?.displayText(home: home), "/Users/reader2/a.md")
-    }
-
-    func testTheHeadingOfAFragment() {
-        let titles = ["Intro", "Set up: the app!", "Intro", "Intro-1", "Übersicht & Ziele", "C++ notes"]
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro", titles: titles), 0)
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "Set-up-the-app", titles: titles), 1)
-        // The second one of a text has "-1", and a text that is that
-        // already has the next free number.
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro-1", titles: titles), 2)
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "intro-1-1", titles: titles), 3)
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "übersicht--ziele", titles: titles), 4)
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "c-notes", titles: titles), 5)
-        XCTAssertNil(MarkdownLinkTarget.headingIndex(forFragment: "missing", titles: titles))
-        // As the script of the web page has them: a mark at the start
-        // goes and the space after it stays, the two small sigmas are one
-        // letter, and the spaces of the script are not all the system's.
-        XCTAssertEqual(MarkdownLinkTarget.slug("! a  b "), "-a--b")
-        XCTAssertEqual(MarkdownLinkTarget.slug("a\u{FEFF}b"), "a-b")
-        XCTAssertEqual(MarkdownLinkTarget.slug("a\u{0085}b"), "ab")
-        XCTAssertEqual(MarkdownLinkTarget.slug("a\u{00A0}b\tc"), "a-b-c")
-        XCTAssertEqual(MarkdownLinkTarget.slug("cafe\u{0301}"), "cafe")
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "οδος", titles: ["ΟΔΟΣ"]), 0)
-        XCTAssertEqual(MarkdownLinkTarget.headingIndex(forFragment: "οδοσ", titles: ["ΟΔΟΣ"]), 0)
-        XCTAssertTrue(MarkdownLinkTarget.isTopFragment("top"))
-        XCTAssertTrue(MarkdownLinkTarget.isTopFragment(""))
-        XCTAssertFalse(MarkdownLinkTarget.isTopFragment("intro"))
-    }
 }

@@ -40,9 +40,6 @@ final class MainSplitViewController: NSSplitViewController {
 
     var onSelectFile: ((URL) -> Void)?
     var onOpenMarkdownLink: ((URL) -> Void)?
-    /// A link to another Markdown document that the reader opens in a new
-    /// tab behind this one (Command-click, a middle click, the menu).
-    var onOpenMarkdownLinkInNewTab: ((URL) -> Void)?
     private var sidebarCollapseObservation: NSKeyValueObservation?
     private var inspectorCollapseObservation: NSKeyValueObservation?
     var onLiveMetadataNeedsRefresh: (() -> Void)?
@@ -53,7 +50,7 @@ final class MainSplitViewController: NSSplitViewController {
         let sidebarVC = SidebarViewController()
         sidebarVC.onSelectHeading = { [weak self] index, sourceLine in
             guard let self else { return }
-            if self.isEditingDocument, !self.isNativeEditing {
+            if self.isEditingDocument {
                 // The preview behind the editor can contain older headings.
                 guard self.isEditorVisible else { return }
                 self.cachedEditorViewController?.scrollToSourceLine(sourceLine)
@@ -120,36 +117,10 @@ final class MainSplitViewController: NSSplitViewController {
         contentViewController?.localMarkdownLinkActivated = { [weak self] url in
             self?.onOpenMarkdownLink?(url)
         }
-        contentViewController?.localMarkdownLinkOpenedInNewTab = { [weak self] url in
-            self?.onOpenMarkdownLinkInNewTab?(url)
-        }
-        contentViewController?.nativeDocumentDidOpen = { [weak self] in
-            // Not while the web editor has the document: the sidebar is
-            // of the editor's text then. In the native view's Edit mode
-            // the editor is the renderer, and its outline is this one:
-            // the rest of a large document can come in while it is
-            // edited (`StagedOpen`).
-            guard let self, !self.isEditingDocument || self.isNativeEditing else { return }
-            self.showOutlineOfNativeRenderer()
-        }
-        contentViewController?.documentRendererDidChange = { [weak self] markdown, url in
-            // The outline of the other renderer: the two give other titles
-            // for some headings, and the rows are positions in one of them.
-            // Not while the document is edited: the sidebar is of the
-            // editor's text then, which this text of the page is not.
-            guard let self, !self.isEditingDocument, let fileName = self.outlineFileName else { return }
-            self.showOutlineAndMetadata(markdown: markdown, fileName: fileName, url: url)
-        }
     }
 
     var hasPaintedFirstDocument: Bool {
         contentViewController?.hasPaintedFirstDocument ?? true
-    }
-
-    /// Draws a native-renderer document that waited for the window's first
-    /// frame. Returns false when nothing waited.
-    func showDeferredNativeRenderer() -> Bool {
-        contentViewController?.showDeferredNativeRenderer() ?? false
     }
 
     func showSnapshot(_ prefetch: DocumentSnapshotCache.Prefetch) {
@@ -158,9 +129,6 @@ final class MainSplitViewController: NSSplitViewController {
 
     func display(markdown: String, fileName: String, url: URL?, assetBaseURL: URL?,
                  renderImmediately: Bool = false) {
-        // No outline of this document under the name of the one before,
-        // when the native renderer opens it in this call.
-        outlineFileName = nil
         contentViewController?.display(
             markdown: markdown,
             sourceURL: url,
@@ -171,27 +139,10 @@ final class MainSplitViewController: NSSplitViewController {
         showOutlineAndMetadata(markdown: markdown, fileName: fileName, url: url)
     }
 
-    /// Sets the sidebar's outline and the inspector's numbers for a
-    /// document: at once for a small one, off the main thread for a large
-    /// one. With the native renderer the outline comes from its core,
-    /// which has the headings from its own parse of the document: no
-    /// second parse here, and the titles are the ones that the page shows
-    /// and that an edit gives (`DocumentEditor.currentOutline`).
+    /// Sets the outline and the inspector's numbers, off the main thread
+    /// for large documents.
     private func showOutlineAndMetadata(markdown: String, fileName: String, url: URL?) {
         cancelOutlineWork()
-        outlineFileName = fileName
-        if contentViewController?.displayedInNativeRenderer == true {
-            sidebarViewController?.prepare(for: url)
-            // At once for a window that shows; a document that waits for
-            // the window's first frame gives it when it is drawn.
-            showOutlineOfNativeRenderer()
-            if markdown.utf8.count > Self.syncSidebarLimit {
-                makeOutlineAndMetadata(markdown: markdown, fileName: fileName, url: url, makesOutline: false)
-            } else {
-                inspectorViewController?.display(metadata: DocumentMetadata.make(url: url, markdown: markdown))
-            }
-            return
-        }
         guard markdown.utf8.count > Self.syncSidebarLimit else {
             sidebarViewController?.display(markdown: markdown, fileName: fileName, fileURL: url)
             inspectorViewController?.display(metadata: DocumentMetadata.make(url: url, markdown: markdown))
@@ -201,46 +152,20 @@ final class MainSplitViewController: NSSplitViewController {
         makeOutlineAndMetadata(markdown: markdown, fileName: fileName, url: url)
     }
 
-    /// Sets the outline of the document that the native renderer has open,
-    /// under the name of the document that shows. Each time that renderer
-    /// opens a document (`ContentViewController.nativeDocumentDidOpen`):
-    /// also one that waited for the window's first frame, or for the rules
-    /// of a received share. Nothing while no document has a name here, and
-    /// while the document waits.
-    private func showOutlineOfNativeRenderer() {
-        guard let fileName = outlineFileName,
-              let renderer = contentViewController?.openNativeRenderer else { return }
-        sidebarViewController?.refreshOutline(outline: renderer.currentOutline() ?? [], fileName: fileName)
-        // The new rows have no active one yet.
-        contentViewController?.refreshActiveHeadingOfNativePage()
-    }
-
-    /// The name of the document that shows, as the outline has it. Nil
-    /// from the start of a `display` to its outline.
-    private var outlineFileName: String?
-
-    /// The off-main part: makes the outline and the numbers of a large
-    /// document and sets them when they are ready. `makesOutline`: false
-    /// when the outline comes from the native renderer.
-    private func makeOutlineAndMetadata(markdown: String, fileName: String, url: URL?, makesOutline: Bool = true) {
+    private func makeOutlineAndMetadata(markdown: String, fileName: String, url: URL?) {
         cancelOutlineWork()
         let request = outlineRequest
         numbersAreLive = false
         // `@Sendable`: without it the block counts as main-thread code, and
         // the system stops the app when it runs on the queue.
         let work = DispatchWorkItem { @Sendable [weak self] in
-            let outline = makesOutline ? MarkdownTOC.parse(markdown) : nil
+            let outline = MarkdownTOC.parse(markdown)
             let metadata = DocumentMetadata.make(url: url, markdown: markdown)
             DispatchQueue.main.async {
                 // Not for a document that was replaced or edited meanwhile.
                 guard let self, self.outlineRequest == request else { return }
                 self.outlineWork = nil
-                // Not when the native renderer opened the document
-                // meanwhile (a received share that waited): its outline is
-                // there, from the core.
-                if let outline, self.contentViewController?.displayedInNativeRenderer != true {
-                    self.sidebarViewController?.refreshOutline(outline: outline, fileName: fileName)
-                }
+                self.sidebarViewController?.refreshOutline(outline: outline, fileName: fileName)
                 // Live numbers of an edit can be there already.
                 if !self.numbersAreLive {
                     self.inspectorViewController?.display(metadata: metadata)
@@ -295,9 +220,6 @@ final class MainSplitViewController: NSSplitViewController {
                 outline: outline,
                 fileName: ReleaseNotes.displayName(for: fileURL)
             )
-            // The new rows have no active one yet (the native page; the
-            // web page says its own after its render).
-            contentViewController?.refreshActiveHeadingOfNativePage()
         }
         if let metadata, isInspectorVisible {
             inspectorViewController?.display(metadata: metadata)
@@ -311,21 +233,8 @@ final class MainSplitViewController: NSSplitViewController {
         contentViewController?.sourceFileURLDidChange(newURL)
         sidebarViewController?.openFileURLDidChange(newURL)
         let fileName = ReleaseNotes.displayName(for: newURL)
-        let fromCore = contentViewController?.displayedInNativeRenderer == true
-        // An outline that comes later (a document that waits to be drawn)
-        // has the new name. One of the native renderer that is there gets
-        // it at its top, and its rows stay as they are.
-        if outlineFileName != nil {
-            outlineFileName = fileName
-        }
-        if fromCore {
-            sidebarViewController?.renameOutlineTitle(fileName)
-        }
         if outlineWork != nil {
-            // The outline and the numbers of this text are still on their
-            // way, with the old name. Make them again for the new one; with
-            // the native renderer the numbers only.
-            makeOutlineAndMetadata(markdown: markdown, fileName: fileName, url: newURL, makesOutline: !fromCore)
+            makeOutlineAndMetadata(markdown: markdown, fileName: fileName, url: newURL)
             return
         }
         if isEditingDocument {
@@ -606,36 +515,12 @@ final class MainSplitViewController: NSSplitViewController {
     private var pendingPreviewScrollProgress: CGFloat = 0
     private var shouldAutofocusEditor = false
 
-    /// Edit mode in the native renderer's view (`enterNativeEditMode`):
-    /// the view takes the keys.
-    var isNativeEditing: Bool {
-        contentViewController?.nativeRenderer?.isEditable ?? false
-    }
-
     var isEditingDocument: Bool {
-        isNativeEditing || isEditorPreparing || isEditorVisible || isEditorExiting
-    }
-
-    /// The view that the reader types in now: the web editor, or the
-    /// native renderer's view in its Edit mode.
-    var documentEditor: (any DocumentEditor)? {
-        isNativeEditing ? contentViewController?.nativeRenderer : editorViewController
-    }
-
-    /// Edit mode with the native renderer: the view that shows the
-    /// document takes the keys. No second view comes in, so nothing is
-    /// swapped and the reader stays at their place. Nil when the native
-    /// renderer does not show the document.
-    func enterNativeEditMode() -> NativeRendererView? {
-        guard let view = contentViewController?.nativeRenderer else { return nil }
-        view.isEditable = true
-        return view
+        isEditorPreparing || isEditorVisible || isEditorExiting
     }
 
     var editorViewController: EditorViewController? {
-        // Not in the native renderer's Edit mode: a web editor from a
-        // session before can still be there, hidden.
-        isEditingDocument && !isNativeEditing ? cachedEditorViewController : nil
+        isEditingDocument ? cachedEditorViewController : nil
     }
 
     @discardableResult
@@ -867,14 +752,6 @@ final class MainSplitViewController: NSSplitViewController {
                       renderPreview: (() -> Void)? = nil,
                       overlayHidden: (@MainActor () -> Void)? = nil,
                       completion: @escaping () -> Void) {
-        if isNativeEditing {
-            // The view stays; it only stops taking keys.
-            contentViewController?.nativeRenderer?.isEditable = false
-            renderPreview?()
-            overlayHidden?()
-            completion()
-            return
-        }
         if isEditorExiting {
             pendingExitCompletions.append {
                 renderPreview?()
