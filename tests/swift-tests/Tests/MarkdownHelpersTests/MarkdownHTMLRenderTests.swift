@@ -421,7 +421,7 @@ final class MarkdownHTMLRenderTests: XCTestCase {
     /// scroller, so that must not become scrollable overflow.
     @MainActor
     func testWrappedInlineCodeDoesNotMakeTheArticleScrollSideways() async throws {
-        let sentence = "Update checks use `amore release` and `md-asset://` paths, then `> #` and `swift build` run. "
+        let sentence = "Render checks use `taro://file/` and `md-asset://` paths, then `> #` and `swift build` run. "
         let rendered = MarkdownHTML.render(
             markdown: "# Title with `inline code` that wraps `in a heading` too\n\n"
                 + String(repeating: sentence, count: 12),

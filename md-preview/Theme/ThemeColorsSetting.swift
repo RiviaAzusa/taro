@@ -3,7 +3,7 @@
 //  md-preview
 //
 //  User-chosen theme color overrides. Each color is stored per appearance
-//  (light/dark) as a "#RRGGBB" hex string in the shared app-group defaults —
+//  (light/dark) as a "#RRGGBB" hex string in the app defaults —
 //  the same suite AppearanceMode uses — and the key is removed at the default
 //  value, so "not customized" and "default" stay one state. The slots are a
 //  deliberately small first set; presets and more slots build on top of the
@@ -48,13 +48,9 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         "MarkdownPreview.themeColor.\(scheme.rawValue).\(slot.rawValue)"
     }
 
-    private static var defaults: UserDefaults? {
-        AppearanceMode.defaults
-    }
-
     static var current: Self {
-        get { read(from: defaults) }
-        set { write(newValue, to: defaults) }
+        get { read(from: .standard) }
+        set { write(newValue, to: .standard) }
     }
 
     static func read(from defaults: UserDefaults?) -> Self {

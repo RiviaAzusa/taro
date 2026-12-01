@@ -1,6 +1,6 @@
 //
 //  DocumentWindowController+ImageHandling.swift
-//  Markdown Preview
+//  Taro
 //
 
 import AppKit

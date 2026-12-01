@@ -67,7 +67,7 @@ private struct PerformanceProbe {
         let prose = """
         ## A representative section
 
-        Markdown Preview renders ordinary prose with **emphasis**, *italics*, and `inline code`.
+        Taro renders ordinary prose with **emphasis**, *italics*, and `inline code`.
         Another source line supplies text that wraps at a normal window width.
 
         - A first list item
@@ -226,7 +226,7 @@ private final class BenchmarkPage {
     private static let window: NSWindow = {
         let window = NSWindow(contentRect: CGRect(x: 40, y: 40, width: 900, height: 600),
                               styleMask: [.titled], backing: .buffered, defer: false)
-        window.title = "Markdown Preview performance probe"
+        window.title = "Taro performance probe"
         window.isReleasedWhenClosed = false
         return window
     }()

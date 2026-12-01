@@ -1,10 +1,8 @@
 /* App menu */
-"Install CLI" = "Install CLI";
 "Settings…" = "Settings…";
 
 /* Settings */
 "General" = "General";
-"Privacy" = "Privacy";
 "About" = "About";
 "Layout" = "Layout";
 "Text size" = "Text size";
@@ -22,16 +20,8 @@
 "Hand-off" = "Hand-off";
 "Open documents in" = "Open documents in";
 "AI apps" = "AI apps";
-"Command line tools" = "Command line tools";
-"Install…" = "Install…";
-"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands.";
-"Markdown Preview" = "Markdown Preview";
-"Check for Updates" = "Check for Updates";
-"Automatically check for updates" = "Automatically check for updates";
-"Automatically download updates" = "Automatically download updates";
-"Last checked" = "Last checked";
+"Taro" = "Taro";
 "Never" = "Never";
-"Downloaded updates install the next time you quit Markdown Preview." = "Downloaded updates install the next time you quit Markdown Preview.";
 "Colors" = "Colors";
 "Window background" = "Window background";
 "Editor background" = "Editor background";
@@ -51,10 +41,6 @@
 "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override.";
 "Reset Colors" = "Reset Colors";
 "Restores the default Normal theme." = "Restores the default Normal theme.";
-"Send anonymous crash reports" = "Send anonymous crash reports";
-"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information.";
-"Share anonymous usage analytics" = "Share anonymous usage analytics";
-"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers.";
 
 /* View menu */
 "Appearance" = "Appearance";
@@ -136,7 +122,7 @@
 "Inspector" = "Inspector";
 "Get Info" = "Get Info";
 "Always on Top" = "Always on Top";
-"Keep Markdown Preview windows in front of other apps" = "Keep Markdown Preview windows in front of other apps";
+"Keep Taro windows in front of other apps" = "Keep Taro windows in front of other apps";
 "Show the inspector" = "Show the inspector";
 "Share" = "Share";
 "Share document" = "Share document";
@@ -218,7 +204,7 @@
 "Reload from Disk" = "Reload from Disk";
 "Unable to verify the document on disk" = "Unable to verify the document on disk";
 "%@ Cancel keeps your changes unsaved." = "%@ Cancel keeps your changes unsaved.";
-"Markdown Preview needs your permission to save this file." = "Markdown Preview needs your permission to save this file.";
+"Taro needs your permission to save this file." = "Taro needs your permission to save this file.";
 "The clipboard does not contain an image." = "The clipboard does not contain an image.";
 "The pasted image could not be placed next to the Markdown file." = "The pasted image could not be placed next to the Markdown file.";
 "Choose the folder containing this Markdown file to save the pasted image." = "Choose the folder containing this Markdown file to save the pasted image.";
@@ -298,13 +284,7 @@
 
 /* URL scheme errors */
 "Cannot open link" = "Cannot open link";
-"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md.";
-
-/* CLI installer errors */
-"Terminal automation failed: %@" = "Terminal automation failed: %@";
-"Terminal automation failed." = "Terminal automation failed.";
-"Failed to write CLI installer script: %@" = "Failed to write CLI installer script: %@";
-"The bundled Markdown Preview CLI could not be found." = "The bundled Markdown Preview CLI could not be found.";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md.";
 
 /* Settings — Reading */
 "Reading" = "Reading";
@@ -329,16 +309,6 @@
 "Search for Document" = "Search for Document";
 "Search for a file by name" = "Search for a file by name";
 
-/* Release notes */
-"Release Notes" = "Release Notes";
-"Release notes are read-only" = "Release notes are read-only";
-"Updated to %@" = "Updated to %@";
-"What’s New" = "What’s New";
-"What’s New in Markdown Preview %@" = "What’s New in Markdown Preview %@";
-"Previous releases" = "Previous releases";
-"Shipped by" = "Shipped by";
-"Thanks to %@." = "Thanks to %@.";
-
 /* Reading preferences */
 "Strict line breaks" = "Strict line breaks";
 
@@ -356,7 +326,7 @@
 /* App language */
 "Language" = "Language";
 "System Default" = "System Default";
-"Restart Markdown Preview to change the language?" = "Restart Markdown Preview to change the language?";
+"Restart Taro to change the language?" = "Restart Taro to change the language?";
 "The new language applies to menus, settings, and document controls after the app restarts." = "The new language applies to menus, settings, and document controls after the app restarts.";
 "Restart Now" = "Restart Now";
 "Later" = "Later";
@@ -386,25 +356,14 @@
 "Math formula. Click to edit source." = "Math formula. Click to edit source.";
 
 /* Additional settings, navigation, formatting, and export strings. */
-"GitHub Project" = "GitHub Project";
 "Version" = "Version";
 "Spacing" = "Spacing";
-"Updates" = "Updates";
 "%@:" = "%@:";
 "Advanced" = "Advanced";
 "Opening files" = "Opening files";
-"Takes effect after you reopen Markdown Preview." = "Takes effect after you reopen Markdown Preview.";
+"Takes effect after you reopen Taro." = "Takes effect after you reopen Taro.";
 "Turn this off to keep every line break as written." = "Turn this off to keep every line break as written.";
-"Crash reports" = "Crash reports";
-"Analytics" = "Analytics";
-"Contains technical details, not document contents." = "Contains technical details, not document contents.";
-"At most one event a day, to count active installations." = "At most one event a day, to count active installations.";
-"Details" = "Details";
-"Discord Community" = "Discord Community";
-"Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "Close";
-"Support Markdown Preview" = "Support Markdown Preview";
-"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview is free and open source. A coffee helps keep it that way.";
 "Bold Text" = "Bold Text";
 "Accessibility & Layout Options" = "Accessibility & Layout Options";
 "Customize" = "Customize";
@@ -477,73 +436,13 @@
 "Add Files to “%@”…" = "Add Files to “%@”…";
 "New File in “%@”" = "New File in “%@”";
 "New Folder in “%@”" = "New Folder in “%@”";
-"Allow Markdown Preview to make files in “%@”." = "Allow Markdown Preview to make files in “%@”.";
+"Allow Taro to make files in “%@”." = "Allow Taro to make files in “%@”.";
 
-/* Share links */
-"Share as Link" = "Share as Link";
 "Favorite Folders" = "Favorite Folders";
 "Add folders you use often, and switch between them here." = "Add folders you use often, and switch between them here.";
-"Share as Link…" = "Share as Link…";
-"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it.";
-"Uploading Document…" = "Uploading Document…";
-"Could Not Create Link" = "Could Not Create Link";
-"Manage Shared Document…" = "Manage Shared Document…";
-"Shared" = "Shared";
-"Shared · Link expires %@" = "Shared · Link expires %@";
-"Permissions" = "Permissions";
-"Anyone with the link" = "Anyone with the link";
-"People you choose" = "People you choose";
-"can view only" = "can view only";
-"can edit" = "can edit";
-"Stop Sharing" = "Stop Sharing";
-"Stop sharing this document?" = "Stop sharing this document?";
-"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server.";
-"This document is too large to share as a link." = "This document is too large to share as a link.";
-"Too many links in a short time. Wait a minute, then try again." = "Too many links in a short time. Wait a minute, then try again.";
-"Sharing reached its daily limit. Try again after %@." = "Sharing reached its daily limit. Try again after %@.";
-"You are offline. Connect to the internet, then try again." = "You are offline. Connect to the internet, then try again.";
-"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview could not reach the sharing server. Try again later.";
-"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview could not use the Keychain. Try again.";
-
-/* Share links */
-"Keep Document Private" = "Keep Document Private";
-
-/* Share links */
-"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link.";
-"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@.";
-
-/* Opening share links */
-"Enter Password" = "Enter Password";
-"Incorrect Password" = "Incorrect Password";
-"The sender protected this shared document with a password." = "The sender protected this shared document with a password.";
-"Shared Document" = "Shared Document";
-"The shared document can’t be opened." = "The shared document can’t be opened.";
-"This link has expired, or sharing was stopped." = "This link has expired, or sharing was stopped.";
-"This link is damaged, or it does not match the shared document." = "This link is damaged, or it does not match the shared document.";
-"Shared documents are read-only" = "Shared documents are read-only";
-"Continue" = "Continue";
-"Read only" = "Read only";
-
-/* Update capsule */
-"Version %@" = "Version %@";
-"Checking for updates" = "Checking for updates";
-"An update is available" = "An update is available";
-"Downloading update" = "Downloading update";
-"Preparing update" = "Preparing update";
-"Update installed." = "Update installed.";
-"Installing update…" = "Installing update…";
-"Markdown Preview is up to date" = "Markdown Preview is up to date";
-"Update failed" = "Update failed";
-"Download" = "Download";
-"Relaunch Now" = "Relaunch Now";
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "Copy as Plain Text";
-
-/* Alert after the move to a new bundle identifier */
-"Update the md-preview command?" = "Update the md-preview command?";
-"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again.";
-"Update" = "Update";
 
 /* Editor context menu in Markdown source: submenu with the places that show the open file */
 "Navigate" = "Navigate";

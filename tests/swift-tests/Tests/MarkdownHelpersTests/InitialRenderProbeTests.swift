@@ -58,7 +58,7 @@ final class InitialRenderProbeTests: XCTestCase {
         """
         ## A representative section
 
-        Markdown Preview should show useful text quickly, even when a document contains
+        Taro should show useful text quickly, even when a document contains
         many paragraphs, **emphasis**, [links](https://example.com), and ordinary lists.
 
         - First item with enough prose to wrap across a normal preview column.

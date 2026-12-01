@@ -3,7 +3,7 @@ import WebKit
 @testable import MarkdownHelpers
 
 /// A completed task is muted, not struck through, and only by its own
-/// checkbox (pluk-inc/markdown-preview#465): a checked sub-item must not mark
+/// checkbox: a checked sub-item must not mark
 /// its parent done, and a checked parent must not mute unchecked sub-items.
 @MainActor
 final class TaskListCompletionTests: XCTestCase {

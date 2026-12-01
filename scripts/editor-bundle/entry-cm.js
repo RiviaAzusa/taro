@@ -1,4 +1,4 @@
-// Typora-style live-preview markdown editor for Markdown Preview.app.
+// Typora-style live-preview markdown editor for Taro.app.
 // Bundled with esbuild into a single self-contained IIFE exposing
 // window.MDEditor. The document buffer IS the markdown source — saving
 // is byte-faithful. Formatting syntax is styled live and marks hide

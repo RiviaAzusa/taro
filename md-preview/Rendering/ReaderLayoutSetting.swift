@@ -117,8 +117,8 @@ nonisolated struct ReaderLayoutSetting: Equatable, Codable, Sendable {
     }
 
     static var current: Self {
-        get { read(from: AppearanceMode.defaults) }
-        set { write(newValue, to: AppearanceMode.defaults) }
+        get { read(from: UserDefaults.standard) }
+        set { write(newValue, to: UserDefaults.standard) }
     }
 
     /// The numeric settings, each with the key it persists under, its

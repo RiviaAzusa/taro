@@ -1,8 +1,7 @@
 import Foundation
 
 /// Uses macOS's per-app language preference so nibs, menus, and Foundation
-/// resolve the same localization on the next launch. Never writes global defaults
-/// or the shared app-group suite.
+/// resolve the same localization on the next launch.
 enum AppLanguageSetting {
     static let systemDefault = ""
     static let defaultsKey = "AppleLanguages"

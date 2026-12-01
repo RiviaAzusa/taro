@@ -4,7 +4,7 @@ import WebKit
 @testable import MarkdownHelpers
 
 /// Ordered-list markers of three or more digits must stay on one line beside
-/// their item in both surfaces (pluk-inc/markdown-preview#522): the preview
+/// their item in both surfaces: the preview
 /// widens the list gutter and the editor widens the marker's hanging box.
 @MainActor
 final class OrderedListMarkerTests: XCTestCase {
@@ -71,7 +71,7 @@ final class OrderedListMarkerTests: XCTestCase {
 
     /// Footnotes render their own `<ol>`, which had a narrower one-digit
     /// gutter, so "10." hung past it and lost its first digit at the page
-    /// edge (pluk-inc/markdown-preview#617). They now share the ordered-list
+    /// edge. They now share the ordered-list
     /// gutter that the test above measures, so this checks only that the
     /// widest marker fits and that the list carries its digit count.
     func testFootnoteGutterFitsEveryMarker() async throws {

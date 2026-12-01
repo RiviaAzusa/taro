@@ -5,7 +5,7 @@
 	<key>1UK-8n-QPP.title</key>
 	<string>Personnaliser la barre d’outils…</string>
 	<key>1Xt-HY-uBw.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>1b7-l0-nxx.title</key>
 	<string>Rechercher</string>
 	<key>2oI-Rn-ZJC.title</key>
@@ -19,11 +19,11 @@
 	<key>4J7-dP-txa.title</key>
 	<string>Activer le mode plein écran</string>
 	<key>4sb-4s-VLi.title</key>
-	<string>Quitter Markdown Preview</string>
+	<string>Quitter Taro</string>
 	<key>5QF-Oa-p0T.title</key>
 	<string>Édition</string>
 	<key>5kV-Vb-QxS.title</key>
-	<string>À propos de Markdown Preview</string>
+	<string>À propos de Taro</string>
 	<key>6dh-zS-Vam.title</key>
 	<string>Rétablir</string>
 	<key>78Y-hA-62v.title</key>
@@ -47,7 +47,7 @@
 	<key>F2S-fz-NVQ.title</key>
 	<string>Aide</string>
 	<key>FKE-Sm-Kum.title</key>
-	<string>Aide Markdown Preview</string>
+	<string>Aide Taro</string>
 	<key>FeM-D8-WVr.title</key>
 	<string>Substitutions</string>
 	<key>H8h-7b-M4v.title</key>
@@ -71,7 +71,7 @@
 	<key>OY7-WF-poV.title</key>
 	<string>Réduire</string>
 	<key>Olw-nP-bQN.title</key>
-	<string>Masquer Markdown Preview</string>
+	<string>Masquer Taro</string>
 	<key>OwM-mh-QMV.title</key>
 	<string>Rechercher le précédent</string>
 	<key>Oyz-dy-DGm.title</key>
@@ -152,8 +152,6 @@
 	<string>Tirets intelligents</string>
 	<key>snW-S8-Cw5.title</key>
 	<string>Afficher la barre d’outils</string>
-	<key>spk-cu-itm.title</key>
-	<string>Rechercher les mises à jour…</string>
 	<key>tRr-pd-1PS.title</key>
 	<string>Détecteurs de données</string>
 	<key>mdp-sbr-add.title</key>
@@ -161,7 +159,7 @@
 	<key>tXI-mr-wws.title</key>
 	<string>Ouvrir les éléments récents</string>
 	<key>uQy-DD-JDr.title</key>
-	<string>Markdown Preview</string>
+	<string>Taro</string>
 	<key>uRl-iY-unG.title</key>
 	<string>Couper</string>
 	<key>vNY-rz-j42.title</key>

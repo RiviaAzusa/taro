@@ -268,7 +268,7 @@ private final class PrintNumberRowView: NSView {
     }
 }
 
-/// Adds a "Markdown Preview" pane to the system print panel holding the font
+/// Adds a "Taro" pane to the system print panel holding the font
 /// size and scale controls, so the panel's own page thumbnails act as the preview.
 private final class PrintSizeAccessoryController: NSViewController, NSPrintPanelAccessorizing {
     var preparePaper: ((NSPrintInfo, Int) async throws -> Void)?
@@ -349,7 +349,7 @@ private final class PrintSizeAccessoryController: NSViewController, NSPrintPanel
         self.exportFormat = exportFormat
         showsPrintSize = exportFormat == nil
         super.init(nibName: nil, bundle: nil)
-        title = NSLocalizedString("Markdown Preview",
+        title = NSLocalizedString("Taro",
                                   comment: "Print panel accessory pane title")
     }
 
@@ -901,15 +901,11 @@ extension MarkdownWebView {
         let assets = MarkdownAssetScheme()
         assets.setBaseURL(assetBaseURL)
         configuration.setURLSchemeHandler(assets, forURLScheme: MarkdownAssetScheme.scheme)
-        // A received share's export must not reach the network either.
-        if let remoteContentBlocker {
-            configuration.userContentController.add(remoteContentBlocker)
-        }
         return try await DocumentExportSession.capture(from: webView, configuration: configuration)
     }
 
     /// File ▸ Export… — the same native preview used by PDF export, with a
-    /// format selector in the Markdown Preview accessory pane.
+    /// format selector in the Taro accessory pane.
     func exportDocument(
         markdown: String,
         sourceURL: URL?,
@@ -1004,7 +1000,7 @@ extension MarkdownWebView {
     }
 
     /// File ▸ Print… — the system print panel, with the font size in a
-    /// "Markdown Preview" accessory pane so the panel's own live page
+    /// "Taro" accessory pane so the panel's own live page
     /// thumbnails preview the choice.
     /// `completion` gets false when the print is cancelled or fails.
     func printDocument(assetBaseURL: URL?, from window: NSWindow, completion: ((Bool) -> Void)? = nil) {

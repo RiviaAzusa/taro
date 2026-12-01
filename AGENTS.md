@@ -1,149 +1,38 @@
-# Markdown Preview — agent guide
+# Taro 开发指南
 
-A macOS app for previewing Markdown files. AppKit, sandboxed. Updates via Sparkle, distributed via Amore.
+Taro 是 `RiviaAzusa/taro` 中的 macOS Markdown 阅读和编辑应用。`main` 是受保护主干，开发使用短生命周期任务分支，由人评审并合并 PR。分支、提交和 PR 约定见 [贡献指南](CONTRIBUTING.md)。
 
-## Project facts
+## 工程目录
 
-| Thing             | Value                                                       |
-| ----------------- | ----------------------------------------------------------- |
-| Bundle id         | `sh.pluk.md-preview`                                        |
-| Product name      | `Markdown Preview`                                          |
-| Scheme            | `md-preview`                                                |
-| Min macOS         | 15.0                                                        |
-| Sandboxed         | yes — uses Sparkle XPC services for updates                 |
-| Auto-updater      | Sparkle 2.x (Swift package)                                 |
-| Distribution      | Amore (managed); appcast at `release.md-preview.app` |
+- `md-preview.xcodeproj/` 声明 `Taro` target 和共享 scheme。Debug 应用标识为 `dev.azusa.taro.dev`，Release 为 `dev.azusa.taro`。
+- `md-preview/` 存放 AppKit 应用、SwiftUI 设置和 WKWebView 阅读器与编辑器。`App/` 负责启动和文档入口，`Document/` 负责窗口与文件读写，`Rendering/` 负责 Markdown 渲染，`Features/` 按功能组织。`Vendor/` 存放随应用打包的前端依赖。
+- `scripts/editor-bundle/` 构建当前编辑器使用的前端资源。独立的 `editor/` 工程接入后，由根目录脚本调用它的 npm 命令。
+- `tests/swift-tests/` 是 SwiftPM 测试包，`tests/fixtures/` 和 `samples/` 提供测试和验收文档。
+- `scripts/` 存放构建、检查和截图上传脚本。`Version.xcconfig` 管理版本号和构建号。
 
-Version is managed centrally in `Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`). The app inherits both values.
+## 构建与门禁
 
-## Codex development workflow
-
-- `.codex/config.toml` pins `gpt-6-astra` with `medium` reasoning for trusted project sessions. Explicit session overrides can take precedence. This config controls the coding agent; the app's Open in LLM action delegates to external apps.
-- Open PRs ready for review, never as drafts. Never use a `codex/` branch prefix.
-- The maintainer uses Nushell and has `gh` authentication available. Match shell syntax to the actual execution shell.
-- Complete work authorized by the user's request, making reasonable routine implementation choices. A request for a plan authorizes planning only.
-- Apply skills within their stated scope. If an instruction blocks authorized work, identify the exact file and instruction rather than inferring an extra approval requirement.
-- Keep verification proportional: config and documentation changes need validation and diff review; Swift changes need an app build; visible behavior changes need runtime verification. Tests run only before opening a PR; review fixes are pushed after an app build, and CI runs the tests on the push (`pull-requests` skill).
-
-## While iterating: build and run, no tests
-
-For a small fix, a UI tweak, or a design round, build the app and launch it to
-check the change on screen. Do not run the test suites at this stage — they are
-slow and the change will move again. Run them only when the user asks, or
-before opening a PR. Push fixes for review findings after an app build, without
-running the suites first: CI runs them on the push, and a red check gets fixed
-in the next push.
-
-When you do run tests before the PR step, run only the test classes that cover
-the code you changed, in parallel:
+使用 macOS 15 或更高版本及支持本工程 Swift 设置的 Xcode。在仓库根目录执行：
 
 ```bash
-swift test --package-path tests/swift-tests --parallel --filter 'EditorFormattingTests|EditorScrollAnchorTests'
+./scripts/build.sh
+./scripts/check.sh
 ```
 
-`--filter` takes a regular expression over `Class/testName`. Find the classes
-with `grep -rl <changed type or function> tests/swift-tests/Tests`. The full
-suite runs once, before opening the PR.
+`build.sh` 生成本地无签名应用 `build/DerivedData/Build/Products/Debug/Taro.app`。`check.sh` 依次执行前端类型检查、测试和生产构建（存在 `editor/package.json` 时）、Swift 测试以及无签名 Debug 构建。门禁逐项排除 10 个已在基线上复现的旧编辑器表格焦点用例。Issue #4 替换编辑器时同步删除这些过滤项。提交 PR 前运行完整门禁。
 
-To check the app on screen without taking over the user's screen, mouse, or
-focus, run it on a hidden virtual display: load the `headless-ui-test` skill.
+## Worktree 隔离
 
-## Pull requests
+并行任务和子智能体使用各自的 `git worktree`。在任务 worktree 中构建和验证，构建输出归该 worktree 的 `build/`。存在 `editor/package.json` 时，在当前 worktree 执行 `npm --prefix editor ci`，禁止软链接其他 worktree 的 `node_modules`。构建产物和临时文件留在 Git 之外。
 
-Branch naming, PR titles and descriptions, what to run before opening a PR
-(`/simplify`, then the CI checks), and how to wait for and handle the
-CodeRabbit and Greptile reviews are in the `pull-requests` skill. Load it
-before creating a branch or a PR.
+## UI 验收与截图
 
-## Documentation that describes behaviour is part of the behaviour
+- 交互或排版改动在同一个场景下分别验证基线和候选版本，记录两侧提交 SHA 与预期。编辑器提供 Playwright 用例时，用真实浏览器跑用例并留图。涉及窗口、菜单、工具栏或 WKWebView 宿主时，另启动 macOS 应用验收并截图。优先在独立显示器或虚拟显示器上验证。
+- 截图保存在本地 `build/` 或临时目录。使用 `./scripts/pr-image [-l 说明] <截图.png> [更多截图.png ...]` 上传至 `pr-assets` 分支，并把脚本输出的 URL 填入 PR 模板。上传需要登录 `gh` 并安装 `uv`。
+- 禁止将验收截图提交到功能分支或 `main`，禁止将设计参考图提交到仓库。PR 使用脚本返回的链接。
 
-**If a change makes a documented claim false, updating that claim is part of the
-change — same commit, not a follow-up.** This applies to `README.md`, sample and
-fixture files, and any comment that tells a reader what to expect on screen.
+## 项目红线
 
-The reason is not tidiness. A stale claim asserts the *opposite* of what the
-code does, and people trust it, so it is worse than saying nothing at all. It
-produces two specific failures:
-
-- A correct result gets reported as a bug, because the documentation says
-  something else should happen.
-- A real regression gets waved through as a known limitation, because the
-  documentation says it never worked.
-
-So when you change what the reader sees, grep for what says otherwise:
-
-```bash
-grep -rn "<the behaviour you changed>" README.md samples/ tests/fixtures/ docs/
-```
-
-## Translations go through Lokalise
-
-The app's languages (`md-preview/*.lproj`) are managed in the Lokalise project
-`Markdown Preview`. When a change adds or rewords a user-facing string, use the
-Lokalise MCP server (`lokalise_sd`, or `lokalise_pm`) rather than writing the
-translations yourself:
-
-1. Add the string to `en.lproj` and add the key to Lokalise. A key is named
-   after its English text (or the object id, such as `tXI-mr-wws.title`, for
-   `MainMenu.strings`), with platform `ios`, the `.strings` file as its `ios`
-   filename, and a description that says where the string shows.
-2. Start an AI translation task for the other languages and wait for it.
-3. Copy the results into the other `.lproj` files.
-
-If the session has no Lokalise MCP server, or it cannot sign in, skip this:
-write the translations by hand, and say in the PR description that the new
-strings are not in Lokalise yet.
-
-## Signing & secrets — do not touch without asking
-
-- `DEVELOPMENT_TEAM = 5P3TSMNV42` (`project.pbxproj`) is the
-  maintainer's Apple Developer Team ID, hardcoded in the shared Xcode project.
-  Never change it, regenerate signing, or let Xcode "fix" it automatically —
-  building locally without the team's certificates can make Xcode silently
-  rewrite `DEVELOPMENT_TEAM` to your own personal team on save. Check
-  `git diff` on `project.pbxproj` before committing anything and revert that
-  hunk if it shows up.
-- `CODE_SIGN_IDENTITY` / `CODE_SIGN_STYLE = Automatic` — same story, leave as-is.
-- Secrets (currently `POSTHOG_PROJECT_TOKEN`) live in `Secrets.xcconfig`,
-  gitignored — copy `Secrets.xcconfig.example` to `Secrets.xcconfig` locally.
-  Never hardcode a real token into a tracked file, Info.plist, or a commit.
-- The Sparkle/Amore signing material (EdDSA key, notary keychain profile) is
-  documented in the `release-process` skill. Don't touch `SUPublicEDKey` in
-  `Info.plist` or the entitlements' `mach-lookup` names without reading that
-  skill first — they're paired with private material outside the repo (login
-  Keychain / Amore), so an unmatched change breaks Sparkle updates silently.
-- `md-preview.entitlements` — the sandbox
-  `temporary-exception` entries (Sparkle XPC mach-lookup names, the read-only
-  filesystem exception) are narrowly scoped, notarization-review-sensitive
-  capabilities. Don't broaden or "clean up" them without understanding why
-  they're there (see the inline comments in each file).
-- A release PR must update **both** `MARKETING_VERSION` and
-  `CURRENT_PROJECT_VERSION` in `Version.xcconfig`, together with the matching
-  `CHANGELOG.md` entry. Edit the version file directly during PR preparation.
-  `scripts/release.sh` builds and publishes; run it only when release execution
-  is requested, not merely to create the PR.
-
-## Releasing
-
-Every release PR must have the `release` GitHub label. Apply it when creating
-the PR (`gh pr create --label release`), or add it to an existing release PR
-with `gh pr edit <PR> --add-label release`. If the label does not exist in the
-repository, create it first. Verify the label is present before handing off
-the release PR.
-
-See the `release-process` skill for branch/PR naming, exactly what `scripts/release.sh` and `scripts/rollback-release.sh` do, and the Amore config already wired for this project.
-
-## Release references
-
-- `Info.plist` currently sets `SUFeedURL` to `https://release.md-preview.app/v1/apps/sh.pluk.md-preview/appcast.xml`. Check the current plist and Amore configuration before releasing; do not assume an old hostname or mismatch still applies.
-- The bundle id was `doc.md-preview` up to 0.0.74. Copies from before the move read the old feed path, `/v1/apps/doc.md-preview/appcast.xml`, and a Workers Route on `release.md-preview.app` answers it with the feed at the path above (`server/share-worker/src/update-feed.ts`): without that route those copies never update. The first launch under the new id copies the old container's settings and files (`BundleIdentifierMigration`). The app group, the exported type ids (`doc.md-preview.mdown` …), and the share-link Keychain service keep the old name on purpose; do not rename them.
-- The canonical GitHub repository is `pluk-inc/markdown-preview`. Older remotes may redirect from `pluk-inc/md-preview.app`; check `git remote -v` and `gh repo view` before publishing.
-
-## Common Xcode tasks
-```bash
-xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
-xcodebuild -resolvePackageDependencies -project md-preview.xcodeproj
-```
-Sparkle helper tools (sign_update / generate_keys / generate_appcast) live at:
-`~/Library/Developer/Xcode/DerivedData/md-preview-*/SourcePackages/artifacts/sparkle/Sparkle/bin/`
+1. Markdown 是正文的唯一磁盘真相。正文使用 CommonMark/GFM `.md` 文件，禁止使用私有格式或数据库作为正文主存储。
+2. 编辑必须满足三条数据保真底线。零编辑往返保持字节一致，局部编辑保留未改动内容与特殊语法，外部编辑器或 Agent 并发修改时保全双方数据。
+3. 保持原生克制。应用沿用 AppKit 和系统控件，禁止引入 Electron、遥测和重型第三方框架。新增依赖前在 Issue 中说明需求和代价。

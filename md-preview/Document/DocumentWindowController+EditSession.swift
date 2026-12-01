@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 
 extension DocumentWindowController {
     func enterEditMode(autofocus: Bool = false) {
-        guard let split = mainSplit, !split.isEditingDocument, !isReadOnlyDocument,
+        guard let split = mainSplit, !split.isEditingDocument,
               let markdown = editorDraftMarkdown ?? currentMarkdown else {
             NSSound.beep()
             return
@@ -18,7 +18,6 @@ extension DocumentWindowController {
 
         // Typing in a blank loading window makes it the reader's; its
         // download opens elsewhere.
-        releaseDownloadPlaceholder()
         split.updateInspectorSelection(nil)
 
         // The editor preserves the complete source, including frontmatter.
@@ -588,7 +587,7 @@ extension DocumentWindowController {
     func saveEditedMarkdown(_ text: String,
                             diskState: DiskFileState,
                             completion: @escaping (EditedMarkdownSaveResult) -> Void) {
-        guard let url = currentFileURL, !isReadOnlyDocument else {
+        guard let url = currentFileURL else {
             completion(.cancelled)
             return
         }
@@ -781,7 +780,7 @@ extension DocumentWindowController {
         panel.directoryURL = url.deletingLastPathComponent()
         panel.nameFieldStringValue = url.lastPathComponent
         panel.message = NSLocalizedString(
-            "Markdown Preview needs your permission to save this file.",
+            "Taro needs your permission to save this file.",
             comment: "Save panel permission message"
         )
         panel.beginSheetModal(for: documentWindow) { [weak self] response in

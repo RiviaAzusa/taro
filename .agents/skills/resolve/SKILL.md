@@ -36,7 +36,7 @@ and the id you need to resolve them:
 
 ```bash
 gh api graphql -F pr=<N> -f query='query($pr:Int!) {
-  repository(owner:"pluk-inc", name:"markdown-preview") {
+  repository(owner:"RiviaAzusa", name:"taro") {
     pullRequest(number:$pr) {
       reviewThreads(first:100) { nodes {
         id isResolved isOutdated
@@ -70,7 +70,7 @@ signing, or entitlements — note it in the report instead.
 **Reply and resolve.** Reply to the root comment, then resolve the thread:
 
 ```bash
-gh api repos/pluk-inc/markdown-preview/pulls/<N>/comments/<databaseId>/replies -f body='Fixed in <sha>: …'
+gh api repos/RiviaAzusa/taro/pulls/<N>/comments/<databaseId>/replies -f body='Fixed in <sha>: …'
 gh api graphql -f query='mutation { resolveReviewThread(input:{threadId:"<id>"}) { thread { isResolved } } }'
 ```
 

@@ -6,13 +6,9 @@
 //  only gives the existing preferences a home outside the menus and panels.
 //
 //  State goes through `SettingsModel` rather than `@AppStorage` because these
-//  preferences have side effects: fixed themes lock their appearance, content
-//  width clears its default key, crash reporting starts and stops the Sentry SDK, and
-//  anonymous usage analytics has its own capture lifecycle. Routing through
-//  the existing types keeps one source of truth.
-//
+//  preferences have side effects, including updating the appearance and
+//  reloading open previews.
 
-import Sparkle
 import SwiftUI
 
 // MARK: - Model
@@ -131,21 +127,6 @@ final class SettingsModel {
         }
     }
 
-    var sendsCrashReports: Bool {
-        didSet {
-            guard !isRestoringExternalValues, sendsCrashReports != oldValue else { return }
-            CrashReporter.isEnabled = sendsCrashReports
-        }
-    }
-
-    var sharesAnonymousUsageAnalytics: Bool {
-        didSet {
-            guard !isRestoringExternalValues,
-                  sharesAnonymousUsageAnalytics != oldValue else { return }
-            UsageAnalyticsReporter.isEnabled = sharesAnonymousUsageAnalytics
-        }
-    }
-
     var themeColors: ThemeColorsSetting {
         didSet {
             guard !isRestoringExternalValues, themeColors != oldValue else { return }
@@ -233,8 +214,7 @@ final class SettingsModel {
     }
 
     private func applyPresetValues(_ preset: ThemePreset) {
-        // Another app sharing the suite may have changed the active look
-        // since this model was last refreshed. Save under its current owner.
+        // Store the current look under its active preset before switching.
         ThemePreset.applied().save(.init(colors: ThemeColorsSetting.current,
                                         font: DocumentFontSetting.current,
                                         layout: ReaderLayoutSetting.current,
@@ -247,24 +227,6 @@ final class SettingsModel {
         documentFont = look.font
         readerLayout = look.layout
     }
-
-    var checksForUpdatesAutomatically: Bool {
-        didSet {
-            guard !isRestoringExternalValues,
-                  checksForUpdatesAutomatically != oldValue else { return }
-            updater?.automaticallyChecksForUpdates = checksForUpdatesAutomatically
-        }
-    }
-
-    var downloadsUpdatesAutomatically: Bool {
-        didSet {
-            guard !isRestoringExternalValues,
-                  downloadsUpdatesAutomatically != oldValue else { return }
-            updater?.automaticallyDownloadsUpdates = downloadsUpdatesAutomatically
-        }
-    }
-
-    private(set) var lastUpdateCheckDate: Date?
 
     /// Selected entry in the "Open documents in" picker, as an `OpenTargetChoice.id`.
     var openTargetID: String {
@@ -288,16 +250,12 @@ final class SettingsModel {
     /// differently once a kind is persisted.
     private var isRestoringOpenTarget = false
     private var isRestoringExternalValues = false
-    private var updateObservations: [NSKeyValueObservation] = []
-
-    private var updater: SPUUpdater? { appDelegate?.updaterController.updater }
 
     /// True once `shared` exists. Launch code consults it so a comparison
     /// against the model never forces its creation.
     nonisolated(unsafe) private(set) static var hasLoadedShared = false
 
     private init() {
-        let updater = (NSApp.delegate as? AppDelegate)?.updaterController.updater
         appLanguage = AppLanguageSetting.selection()
         appearance = AppearanceMode.current
         contentWidth = ContentWidthSetting.current
@@ -310,51 +268,15 @@ final class SettingsModel {
         isAlwaysOnTop = AlwaysOnTopPolicy.isEnabled
         opensDocumentsInTabs = TabOpeningPolicy.isEnabled
         opensMarkdownLinksInNewWindows = UserDefaults.standard.bool(forKey: "MarkdownPreview.opensMarkdownLinksInNewWindows")
-        sendsCrashReports = CrashReporter.isEnabled
         themeColors = ThemeColorsSetting.current
-        sharesAnonymousUsageAnalytics = UsageAnalyticsReporter.isEnabled
-        checksForUpdatesAutomatically = updater?.automaticallyChecksForUpdates ?? true
-        downloadsUpdatesAutomatically = updater?.automaticallyDownloadsUpdates ?? false
-        lastUpdateCheckDate = updater?.lastUpdateCheckDate
         openTargetID = ""
         Self.hasLoadedShared = true
         // The picker's app list is loaded when General Settings appears
         // (and by showSettingsWindow); discovering every editor and reading
         // its Info.plist here would put ~70 ms on the launch path.
-
-        if let updater {
-            // Changing automatic checks can make Sparkle recalculate whether
-            // automatic downloads are effective. Observe all three values so
-            // the controls stay in sync with Sparkle's persisted settings.
-            updateObservations = [
-                updater.observe(\.automaticallyChecksForUpdates, options: [.new]) {
-                    [weak self] updater, _ in
-                    MainActor.assumeIsolated { self?.refreshUpdateSettings(from: updater) }
-                },
-                updater.observe(\.automaticallyDownloadsUpdates, options: [.new]) {
-                    [weak self] updater, _ in
-                    MainActor.assumeIsolated { self?.refreshUpdateSettings(from: updater) }
-                },
-                updater.observe(\.lastUpdateCheckDate, options: [.new]) {
-                    [weak self] updater, _ in
-                    MainActor.assumeIsolated { self?.refreshUpdateSettings(from: updater) }
-                }
-            ]
-        }
     }
 
-    private func refreshUpdateSettings(from updater: SPUUpdater) {
-        let wasRestoringExternalValues = isRestoringExternalValues
-        isRestoringExternalValues = true
-        checksForUpdatesAutomatically = updater.automaticallyChecksForUpdates
-        downloadsUpdatesAutomatically = updater.automaticallyDownloadsUpdates
-        lastUpdateCheckDate = updater.lastUpdateCheckDate
-        isRestoringExternalValues = wasRestoringExternalValues
-    }
-
-    /// Re-reads values that menus, document zoom, a window's own toolbar,
-    /// Sparkle, the crash reporter, or usage analytics can change while the
-    /// shared Settings model remains alive.
+    /// Re-reads preferences changed through other app controls.
     func refreshFromExternalSources() {
         isRestoringExternalValues = true
         defer { isRestoringExternalValues = false }
@@ -372,10 +294,7 @@ final class SettingsModel {
         isAlwaysOnTop = AlwaysOnTopPolicy.isEnabled
         opensDocumentsInTabs = TabOpeningPolicy.isEnabled
         opensMarkdownLinksInNewWindows = UserDefaults.standard.bool(forKey: "MarkdownPreview.opensMarkdownLinksInNewWindows")
-        sendsCrashReports = CrashReporter.isEnabled
         themeColors = ThemeColorsSetting.current
-        sharesAnonymousUsageAnalytics = UsageAnalyticsReporter.isEnabled
-        if let updater { refreshUpdateSettings(from: updater) }
     }
 
     /// Re-reads installed apps and the persisted default. Called when the

@@ -2,7 +2,7 @@
 //  ExternalOpenScheme.swift
 //  md-preview
 //
-//  Resolves md-preview:// URLs — the custom scheme browsers and other apps
+//  Resolves taro:// URLs — the custom scheme browsers and other apps
 //  use to hand the app a file or folder to open, mirroring the shape of
 //  cursor://file/<absolute path>. Kept free of AppKit so the SPM helper
 //  tests can exercise it without a GUI host.
@@ -12,18 +12,18 @@ import Foundation
 
 nonisolated enum ExternalOpenScheme {
 
-    static let scheme = "md-preview"
+    static let scheme = "taro"
 
     /// Translates an incoming open request into the URL to actually open.
     /// URLs of other schemes (file URLs, mostly) pass through untouched.
     /// The app's own scheme accepts
     ///
-    ///     md-preview://file/Users/me/README.md
-    ///     md-preview:///Users/me/README.md
+    ///     taro://file/Users/me/README.md
+    ///     taro:///Users/me/README.md
     ///
     /// and resolves to the file the percent-decoded path names
     /// (`My%20Notes` → `My Notes`). Returns nil only for a malformed
-    /// md-preview:// link — another host, an empty path — so the caller
+    /// taro:// link — another host, an empty path — so the caller
     /// can tell one apart from a URL it can open.
     static func resolvedURL(opening url: URL) -> URL? {
         guard url.scheme?.caseInsensitiveCompare(scheme) == .orderedSame else {

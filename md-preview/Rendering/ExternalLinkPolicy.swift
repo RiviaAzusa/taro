@@ -14,7 +14,7 @@ nonisolated enum ExternalLinkPolicy {
 
     static func decision(for url: URL, defaults: UserDefaults?) -> Decision {
         guard isExternal(url), let scheme = url.scheme?.lowercased() else { return .blocked }
-        if ["http", "https", "mailto", "md-preview"].contains(scheme)
+        if ["http", "https", "mailto", ExternalOpenScheme.scheme].contains(scheme)
             || (defaults?.bool(forKey: approvalKey(for: scheme, defaults: defaults)) ?? false) {
             return .open
         }
@@ -42,7 +42,7 @@ nonisolated enum ExternalLinkPolicy {
 enum ExternalLinkOpener {
     /// Called only for an explicit link activation or the Open Link menu action.
     static func open(_ url: URL, window: NSWindow?) {
-        let defaults = AppearanceMode.defaults
+        let defaults = UserDefaults.standard
         let decision = ExternalLinkPolicy.decision(for: url, defaults: defaults)
         guard decision != .blocked else { return }
         if decision == .open {

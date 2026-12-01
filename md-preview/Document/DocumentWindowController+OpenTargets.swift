@@ -271,7 +271,7 @@ extension DocumentWindowController {
             icon.size = NSSize(width: 20, height: 20)
             return icon
         }
-        return NSImage(systemSymbolName: "sparkles",
+        return NSImage(systemSymbolName: "bubble.left",
                        accessibilityDescription: NSLocalizedString("Open in LLM", comment: "Open in LLM toolbar image")) ?? NSImage()
     }
 

@@ -30,8 +30,8 @@ for (const button of buttons) {
 
 ```json
 {
-  "bundleId": "doc.md-preview",
-  "productName": "Markdown Preview",
+  "bundleId": "dev.azusa.taro",
+  "productName": "Taro",
   "features": ["math", "mermaid", "shiki"]
 }
 ```

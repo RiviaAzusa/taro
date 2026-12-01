@@ -1,10 +1,8 @@
 /* App menu */
-"Install CLI" = "CLI をインストール";
 "Settings…" = "設定…";
 
 /* Settings */
 "General" = "一般";
-"Privacy" = "プライバシー";
 "About" = "アプリについて";
 "Layout" = "レイアウト";
 "Text size" = "テキストサイズ";
@@ -22,16 +20,8 @@
 "Hand-off" = "外部アプリで開く";
 "Open documents in" = "書類を開くアプリ";
 "AI apps" = "AI アプリ";
-"Command line tools" = "コマンドラインツール";
-"Install…" = "インストール…";
-"Adds mdp, md-preview, and markdown-preview to your PATH. Run it again after updating the app to refresh the commands." = "mdp, md-preview, markdown-preview を PATH に追加します。アプリをアップデートした後に再実行するとコマンドが更新されます。";
-"Markdown Preview" = "Markdown Preview";
-"Check for Updates" = "アップデートを確認";
-"Automatically check for updates" = "アップデートを自動的に確認";
-"Automatically download updates" = "アップデートを自動的にダウンロード";
-"Last checked" = "前回の確認";
+"Taro" = "Taro";
 "Never" = "なし";
-"Downloaded updates install the next time you quit Markdown Preview." = "ダウンロードされたアップデートは、次回 Markdown Preview を終了したときにインストールされます。";
 "Colors" = "色の設定";
 "Window background" = "ウインドウの背景";
 "Editor background" = "エディタの背景";
@@ -51,10 +41,6 @@
 "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "色は外観（ライト/ダーク）ごとに設定されます。デフォルトの色を選択すると上書きが解除されます。";
 "Reset Colors" = "色をリセット";
 "Restores the default Normal theme." = "デフォルトの「標準」テーマに戻します。";
-"Send anonymous crash reports" = "匿名のクラッシュレポートを送信";
-"Crash reports contain diagnostic details such as stack traces and OS and app versions. They may include technical file paths; Markdown Preview does not deliberately attach document contents or personal information." = "クラッシュレポートには、スタックトレース、OSおよびアプリのバージョンなどの診断情報が含まれます。技術的なファイルのパスが含まれる場合がありますが、Markdown Preview が意図的に書類の内容や個人情報を送信することはありません。";
-"Share anonymous usage analytics" = "匿名で使用状況の統計を共有";
-"When enabled, Markdown Preview sends at most one event per day when the app becomes active, linked to a random installation identifier. It also sends the app version, macOS version, processor architecture, locale country or region, and system language. This is used only to count daily and monthly active installations, understand basic platform compatibility, and choose which languages to translate the app into. It does not send document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers." = "有効にすると、Markdown Previewはアプリがアクティブになった際に、ランダムなインストール識別子に紐付けられたイベントを1日あたり最大1件送信します。また、アプリのバージョン、macOSのバージョン、プロセッサアーキテクチャ、ロケールの国または地域、システム言語も送信します。これは、日次および月次のアクティブなインストール数の集計、基本的なプラットフォーム互換性の把握、アプリをどの言語に翻訳するかの決定にのみ使用されます。ドキュメントの内容、ファイル名やパス、操作、画面、正確な位置情報、個人情報、広告識別子は送信しません。";
 
 /* View menu */
 "Appearance" = "外観";
@@ -136,7 +122,7 @@
 "Inspector" = "インスペクタ";
 "Get Info" = "情報を見る";
 "Always on Top" = "常に最前面に表示";
-"Keep Markdown Preview windows in front of other apps" = "Markdown Preview のウインドウを常に他のアプリの手前に表示します";
+"Keep Taro windows in front of other apps" = "Taro のウインドウを常に他のアプリの手前に表示します";
 "Show the inspector" = "インスペクタを表示";
 "Share" = "共有";
 "Share document" = "書類を共有";
@@ -218,7 +204,7 @@
 "Reload from Disk" = "ディスクから再読み込み";
 "Unable to verify the document on disk" = "ディスク上の書類を確認できません";
 "%@ Cancel keeps your changes unsaved." = "%@「キャンセル」を選択すると未保存の変更が保持されます。";
-"Markdown Preview needs your permission to save this file." = "このファイルを保存するには、Markdown Preview にアクセス権を付与する必要があります。";
+"Taro needs your permission to save this file." = "このファイルを保存するには、Taro にアクセス権を付与する必要があります。";
 "The clipboard does not contain an image." = "クリップボードに画像がありません。";
 "The pasted image could not be placed next to the Markdown file." = "貼り付けた画像を Markdown ファイルと同じ場所に保存できませんでした。";
 "Choose the folder containing this Markdown file to save the pasted image." = "貼り付けた画像を保存するために、この Markdown ファイルが含まれるフォルダを選択してください。";
@@ -298,13 +284,7 @@
 
 /* URL scheme errors */
 "Cannot open link" = "リンクを開けません";
-"“%@” is not a link Markdown Preview understands. Use md-preview://file/ followed by the absolute path of the file, for example md-preview://file/Users/me/notes/README.md." = "「%@」は Markdown Preview が認識できるリンクではありません。md-preview://file/ に続けてファイルの絶対パスを指定してください（例: md-preview://file/Users/me/notes/README.md）。";
-
-/* CLI installer errors */
-"Terminal automation failed: %@" = "ターミナルの自動操作に失敗しました: %@";
-"Terminal automation failed." = "ターミナルの自動操作に失敗しました。";
-"Failed to write CLI installer script: %@" = "CLI インストールスクリプトの書き込みに失敗しました: %@";
-"The bundled Markdown Preview CLI could not be found." = "バンドルされた Markdown Preview CLI が見つかりませんでした。";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "「%@」は Taro が認識できるリンクではありません。taro://file/ に続けてファイルの絶対パスを指定してください（例: taro://file/Users/me/notes/README.md）。";
 
 /* Settings — Reading */
 "Reading" = "書類の表示";
@@ -329,16 +309,6 @@
 "Search for Document" = "書類を検索";
 "Search for a file by name" = "ファイル名で書類を検索";
 
-/* Release notes */
-"Release Notes" = "リリースノート";
-"Release notes are read-only" = "リリースノートは読み出し専用です";
-"Updated to %@" = "%@ にアップデートしました";
-"What’s New" = "新機能";
-"What’s New in Markdown Preview %@" = "Markdown Preview %@ の新機能";
-"Previous releases" = "以前のリリース";
-"Shipped by" = "担当";
-"Thanks to %@." = "%@ に感謝します。";
-
 /* Reading preferences */
 "Strict line breaks" = "厳密な改行";
 
@@ -356,7 +326,7 @@
 /* App language */
 "Language" = "言語";
 "System Default" = "システムのデフォルト";
-"Restart Markdown Preview to change the language?" = "言語を変更するために Markdown Preview を再起動しますか？";
+"Restart Taro to change the language?" = "言語を変更するために Taro を再起動しますか？";
 "The new language applies to menus, settings, and document controls after the app restarts." = "新しい言語は、アプリの再起動後にメニュー、設定、書類のコントロールに適用されます。";
 "Restart Now" = "今すぐ再起動";
 "Later" = "あとで";
@@ -386,25 +356,14 @@
 "Math formula. Click to edit source." = "数式。クリックしてソースを編集します。";
 
 /* Additional settings, navigation, formatting, and export strings. */
-"GitHub Project" = "GitHub プロジェクト";
 "Version" = "バージョン";
 "Spacing" = "間隔";
-"Updates" = "アップデート";
 "%@:" = "%@：";
 "Advanced" = "詳細";
 "Opening files" = "ファイルを開くとき";
-"Takes effect after you reopen Markdown Preview." = "Markdown Previewを再度開くと反映されます。";
+"Takes effect after you reopen Taro." = "Taroを再度開くと反映されます。";
 "Turn this off to keep every line break as written." = "オフにすると、すべての改行を書いたとおりに残します。";
-"Crash reports" = "クラッシュレポート";
-"Analytics" = "解析";
-"Contains technical details, not document contents." = "技術的な情報のみを含み、書類の内容は含みません。";
-"At most one event a day, to count active installations." = "アクティブなインストール数を数えるため、送信は1日に最大1回です。";
-"Details" = "詳細情報";
-"Discord Community" = "Discord コミュニティ";
-"Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "閉じる";
-"Support Markdown Preview" = "Markdown Previewを応援する";
-"Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Previewは無料のオープンソースです。コーヒー1杯の支援が、この状態を続ける力になります。";
 "Bold Text" = "太字";
 "Accessibility & Layout Options" = "アクセシビリティとレイアウトのオプション";
 "Customize" = "カスタマイズ";
@@ -477,73 +436,13 @@
 "Add Files to “%@”…" = "“%@”にファイルを追加…";
 "New File in “%@”" = "“%@”に新規ファイル";
 "New Folder in “%@”" = "“%@”に新規フォルダ";
-"Allow Markdown Preview to make files in “%@”." = "Markdown Preview が“%@”にファイルを作成することを許可します。";
+"Allow Taro to make files in “%@”." = "Taro が“%@”にファイルを作成することを許可します。";
 
-/* Share links */
-"Share as Link" = "リンクとして共有";
 "Favorite Folders" = "よく使うフォルダ";
 "Add folders you use often, and switch between them here." = "よく使うフォルダを追加して、ここで切り替えられます。";
-"Share as Link…" = "リンクとして共有…";
-"Anyone with the link can read this document, until you stop sharing or the link expires in 7 days. The document is encrypted, and only the link can open it." = "リンクを知っている人は誰でも、共有を停止するか7日後にリンクの有効期限が切れるまで、この書類を読むことができます。書類は暗号化されており、このリンクでのみ開けます。";
-"Uploading Document…" = "書類をアップロード中…";
-"Could Not Create Link" = "リンクを作成できませんでした";
-"Manage Shared Document…" = "共有書類を管理…";
-"Shared" = "共有中";
-"Shared · Link expires %@" = "共有中 · リンクの有効期限: %@";
-"Permissions" = "アクセス権";
-"Anyone with the link" = "リンクを知っている全員";
-"People you choose" = "選択した人";
-"can view only" = "閲覧のみ";
-"can edit" = "編集可能";
-"Stop Sharing" = "共有を停止";
-"Stop sharing this document?" = "この書類の共有を停止しますか?";
-"If you stop sharing, people with the link can no longer open this document, and its copy is deleted from the server." = "共有を停止すると、リンクを知っている人はこの書類を開けなくなり、サーバ上のコピーは削除されます。";
-"This document is too large to share as a link." = "この書類は大きすぎるため、リンクで共有できません。";
-"Too many links in a short time. Wait a minute, then try again." = "短時間に作成されたリンクが多すぎます。1分ほど待ってから、もう一度お試しください。";
-"Sharing reached its daily limit. Try again after %@." = "共有は1日の上限に達しました。%@ 以降にもう一度お試しください。";
-"You are offline. Connect to the internet, then try again." = "オフラインです。インターネットに接続してから、もう一度お試しください。";
-"Markdown Preview could not reach the sharing server. Try again later." = "Markdown Preview は共有サーバに接続できませんでした。しばらくしてからもう一度お試しください。";
-"Markdown Preview could not use the Keychain. Try again." = "Markdown Preview はキーチェーンを使用できませんでした。もう一度お試しください。";
-
-/* Share links */
-"Keep Document Private" = "書類を非公開のままにする";
-
-/* Share links */
-"Markdown Preview lost the key for this link, so it cannot change or stop it. The link works until %@. Copy Link makes a new link." = "Markdown Preview はこのリンクのキーを失ったため、リンクを変更または停止できません。リンクは %@ まで有効です。「リンクをコピー」で新しいリンクを作成します。";
-"Markdown Preview lost the key for this link, so it cannot delete the copy on the server. People with the link can open this document until %@." = "Markdown Preview はこのリンクのキーを失ったため、サーバ上のコピーを削除できません。リンクを知っている人は %@ までこの書類を開けます。";
-
-/* Opening share links */
-"Enter Password" = "パスワードを入力";
-"Incorrect Password" = "パスワードが正しくありません";
-"The sender protected this shared document with a password." = "送信者はこの共有書類をパスワードで保護しています。";
-"Shared Document" = "共有書類";
-"The shared document can’t be opened." = "共有書類を開けません。";
-"This link has expired, or sharing was stopped." = "このリンクは有効期限が切れたか、共有が停止されました。";
-"This link is damaged, or it does not match the shared document." = "このリンクは壊れているか、共有された書類と一致しません。";
-"Shared documents are read-only" = "共有書類は読み出し専用です";
-"Continue" = "続ける";
-"Read only" = "読み出し専用";
-
-/* Update capsule */
-"Version %@" = "バージョン %@";
-"Checking for updates" = "アップデートを確認中";
-"An update is available" = "アップデートがあります";
-"Downloading update" = "アップデートをダウンロード中";
-"Preparing update" = "アップデートを準備中";
-"Update installed." = "アップデートをインストールしました。";
-"Installing update…" = "アップデートをインストール中…";
-"Markdown Preview is up to date" = "Markdown Preview は最新の状態です";
-"Update failed" = "アップデートに失敗しました";
-"Download" = "ダウンロード";
-"Relaunch Now" = "今すぐ再起動";
 
 /* Edit menu and reader context menu */
 "Copy as Plain Text" = "プレーンテキストとしてコピー";
-
-/* Alert after the move to a new bundle identifier */
-"Update the md-preview command?" = "md-preview コマンドをアップデートしますか？";
-"After this update, the md-preview command in Terminal can no longer open Markdown Preview. Terminal opens to install the command again." = "このアップデート後、ターミナルの md-preview コマンドでは Markdown Preview を開けなくなります。ターミナルが開き、コマンドを再インストールします。";
-"Update" = "アップデート";
 
 /* Editor context menu in Markdown source: submenu with the places that show the open file */
 "Navigate" = "移動";
