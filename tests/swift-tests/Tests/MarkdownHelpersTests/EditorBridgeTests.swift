@@ -1,0 +1,82 @@
+import Foundation
+import XCTest
+@testable import MarkdownHelpers
+
+final class EditorBridgeTests: XCTestCase {
+    func testLoadPayloadUsesDocumentFolderAndRetainsMarkdownBytes() throws {
+        let file = URL(fileURLWithPath: "/tmp/A Folder/文档.md")
+        let markdown = "\u{FEFF}# Heading\r\n\r\n![A](images/photo.png)\r\n"
+        let request = EditorBridgeDocument(markdown: markdown, fileURL: file, mode: .wysiwyg, docVersion: 7)
+        let arguments = request.arguments
+        XCTAssertEqual(arguments["docVersion"] as? Int, 7)
+        XCTAssertEqual(arguments["mode"] as? String, "wysiwyg")
+        XCTAssertEqual(Array(try XCTUnwrap(arguments["markdown"] as? String).utf8), Array(markdown.utf8))
+        let base = try XCTUnwrap(URL(string: XCTUnwrap(arguments["baseUrl"] as? String)))
+        XCTAssertTrue(base.absoluteString.contains("A%20Folder/"))
+        let asset = try XCTUnwrap(URL(string: "images/photo.png", relativeTo: base)?.absoluteURL)
+        XCTAssertEqual(MarkdownAssetResolution.fileURL(for: asset)?.path, "/tmp/A Folder/images/photo.png")
+    }
+
+    func testReadyAndModeEventsAreVersioned() throws {
+        let ready = try decode(["type": "ready", "payload": ["version": 1]])
+        XCTAssertTrue(ready.applies(to: 22))
+        XCTAssertFalse(try decode(["type": "ready", "payload": ["version": 2]]).applies(to: 22))
+        for mode in EditorMode.allCases {
+            let message = try decode(["type": "modeChanged", "payload": ["docVersion": 22, "mode": mode.rawValue]])
+            XCTAssertEqual(message.payload.mode, mode)
+            XCTAssertTrue(message.applies(to: 22))
+            XCTAssertFalse(message.applies(to: 21))
+        }
+        XCTAssertNil(EditorBridgeEvent.decode(["type": "modeChanged", "payload": ["mode": "preview"]], as: EditorBridgeEvent.self))
+    }
+
+    func testOutlineRoundsTripIntoNativeTreeInDocumentOrder() throws {
+        let headings: [[String: Any]] = [
+            ["id": "heading-child", "level": 2, "text": "Child", "index": 1],
+            ["id": "heading-parent", "level": 1, "text": "Parent", "index": 0],
+        ]
+        let event = try decode(["type": "outlineChanged", "payload": ["docVersion": 22, "items": headings]])
+        let outline = EditorOutline(docVersion: 22, items: try XCTUnwrap(event.payload.items))
+        let root = try XCTUnwrap(outline.tree.first)
+        XCTAssertEqual(root.title, "Parent")
+        XCTAssertEqual(root.children.first?.id, 1)
+        XCTAssertEqual(root.children.first?.title, "Child")
+    }
+
+    func testLinkRoutingUsesRelativeMarkdownOrHTTPDestinations() throws {
+        let base = URL(fileURLWithPath: "/tmp/project", isDirectory: true)
+        func target(_ href: String, resolved: String? = nil) -> MarkdownLinkTarget? {
+            EditorBridgeEvent.linkTarget(href: href, resolvedHref: resolved ?? href, assetBase: base)
+        }
+        let relative = try XCTUnwrap(URL(string: "file:///tmp/notes/one.md#first"))
+        XCTAssertEqual(target("../notes/one.md#first"), .markdownFile(relative))
+        XCTAssertEqual(target("#first"), .fragment("first"))
+        XCTAssertEqual(target("https://example.test"), .external(try XCTUnwrap(URL(string: "https://example.test"))))
+        XCTAssertNil(target("file:///tmp/notes/one.md"))
+        XCTAssertNil(target("md-asset:///tmp/notes/one.md"))
+        XCTAssertNil(target("javascript:alert(1)"))
+        XCTAssertNil(target("https://example.test", resolved: "file:///tmp/notes/one.md"))
+    }
+
+    func testSearchIndexUsesNativeOneBasedDisplay() throws {
+        let results = try XCTUnwrap(EditorBridgeEvent.decode(["activeIndex": 2, "total": 5], as: FindResult.self))
+        XCTAssertEqual(results.index, 3)
+        XCTAssertEqual(results.total, 5)
+        XCTAssertEqual(FindResult.none.index, 0)
+    }
+
+    func testThemeOverridesUseTheHostSelectedScheme() {
+        var colors = ThemeColorsSetting()
+        colors.setHex("#FAFAFA", .windowBackground, .light)
+        colors.setHex("#171717", .windowBackground, .dark)
+        colors.setHex("#A1B2C3", .textColor, .dark)
+        colors.setHex("#FFF; } body { display:none", .linkColor, .dark)
+        XCTAssertTrue(colors.editorOverrideCSS.contains(":root[data-mdp-color-scheme=\"light\"] { --mdp-page-bg: #FAFAFA; }"))
+        XCTAssertTrue(colors.editorOverrideCSS.contains(":root[data-mdp-color-scheme=\"dark\"] { --text: #A1B2C3; --mdp-page-bg: #171717; }"))
+        XCTAssertFalse(colors.editorOverrideCSS.contains("display"))
+    }
+
+    private func decode(_ object: [String: Any]) throws -> EditorBridgeEvent {
+        try XCTUnwrap(EditorBridgeEvent.decode(object, as: EditorBridgeEvent.self))
+    }
+}

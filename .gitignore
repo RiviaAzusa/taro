@@ -72,9 +72,9 @@ fastlane/test_output
 # macOS
 .DS_Store
 
-# Editor bundle build (scripts/editor-bundle)
+# Editor bundle build
 node_modules/
 editor/dist/
 
-# Python bytecode of the benchmark scripts
+# Python bytecode
 __pycache__/

@@ -466,3 +466,17 @@
 "Choose an image to show in place of this one." = "选择一张图片以替换当前图片。";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "选择包含此 Markdown 文件的文件夹以保存图片。";
+
+/* TipTap editor modes and commands */
+"Rich Text" = "所见即所得";
+"Read Mode" = "纯阅读";
+"Markdown Source" = "Markdown 源码";
+"Editing Mode" = "编辑模式";
+"Toggle Markdown Source" = "切换 Markdown 源码";
+"Insert Link" = "插入链接";
+"Insert" = "插入";
+"Heading 4" = "标题 4";
+"Heading 5" = "标题 5";
+"Heading 6" = "标题 6";
+"Horizontal Rule" = "分割线";
+"The Markdown editor could not load." = "无法载入 Markdown 编辑器。";

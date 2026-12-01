@@ -33,26 +33,24 @@ nonisolated enum TextAlignmentSetting: String, CaseIterable {
         }
     }
 
-    var styleBlock: String {
+    var editorCSS: String {
         guard self != .automatic else { return "" }
         let alignment = self == .justified ? "justify" : rawValue
         // Only prose blocks participate. Exclude authored alignment on the
         // block or its ancestors, and rich content that owns its own layout.
         return """
-        <style>
-        article.markdown-body :is(p, li, dt, dd, h1, h2, h3, h4, h5, h6):not(
+        .tiptap :is(p, li, dt, dd, h1, h2, h3, h4, h5, h6):not(
             center *, [align], [align] *, [style*="text-align" i], [style*="text-align" i] *,
-            table *, pre *, .mermaid *, .katex *
+            table *, pre *
         ) {
             text-align: \(alignment);
             text-align-last: auto;
         }
         /* A fenced block nested inside an aligned list must not inherit it. */
-        article.markdown-body :is(pre, .md-code-wrap):not(center *, [align], [align] *, [style*="text-align" i], [style*="text-align" i] *) {
+        .tiptap pre:not(center *, [align], [align] *, [style*="text-align" i], [style*="text-align" i] *) {
             text-align: start;
             text-align-last: auto;
         }
-        </style>
         """
     }
 }

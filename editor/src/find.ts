@@ -49,13 +49,26 @@ function makeDecorations(doc: ProseMirrorNode, ranges: FindRange[], activeIndex:
   )))
 }
 
+function findMatcher(query: string, options: FindOptions): RegExp {
+  const start = options.wholeWord || options.beginsWith ? '(?<![\\p{L}\\p{N}_])' : ''
+  const end = options.wholeWord ? '(?![\\p{L}\\p{N}_])' : ''
+  return new RegExp(`${start}${escapeRegExp(query)}${end}`, options.caseSensitive ? 'gu' : 'giu')
+}
+
+export function findTextRanges(text: string, query: string, options: FindOptions): FindRange[] {
+  if (!query) return []
+  const ranges: FindRange[] = []
+  for (const match of text.matchAll(findMatcher(query, options))) {
+    ranges.push({ from: match.index, to: match.index + match[0].length })
+    if (ranges.length === 5000) break
+  }
+  return ranges
+}
+
 function calculateRanges(doc: ProseMirrorNode, query: string, options: FindOptions): FindRange[] {
   if (!query) return []
   const ranges: FindRange[] = []
-  const expression = options.wholeWord
-    ? `(?<![\\p{L}\\p{N}_])${escapeRegExp(query)}(?![\\p{L}\\p{N}_])`
-    : escapeRegExp(query)
-  const matcher = new RegExp(expression, options.caseSensitive ? 'gu' : 'giu')
+  const matcher = findMatcher(query, options)
 
   doc.descendants((node, position) => {
     if (!node.isTextblock) return true
@@ -163,6 +176,8 @@ export const Find = Extension.create({
 
 export function setFind(editor: Editor, query: string, options: FindOptions = {}): FindResult {
   editor.view.dispatch(editor.state.tr.setMeta(findPluginKey, { type: 'set', query, options }))
+  const active = editor.view.dom.querySelector('.taro-find-active') as HTMLElement | null
+  active?.scrollIntoView?.({ block: 'center' })
   return result(findPluginKey.getState(editor.state))
 }
 

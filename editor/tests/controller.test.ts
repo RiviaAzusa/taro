@@ -212,4 +212,47 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.getMarkdown()).toBe('**hello**')
     expect(controller.execCommand('heading', { level: 0 })).toBe(false)
   })
+
+  it('确认保存保留撤销历史，后续输入和撤销按保存版本标脏', () => {
+    const { controller, events } = controllerFixture('hello')
+    const eventsBeforeEditing = events.length
+    controller.editor.commands.setTextSelection({ from: 1, to: 6 })
+    controller.execCommand('bold')
+    const saved = controller.getMarkdown()
+    controller.markSaved(saved)
+    expect(controller.getState().dirty).toBe(false)
+    controller.execCommand('undo')
+    expect(controller.getMarkdown()).toBe('hello')
+    expect(controller.getState().dirty).toBe(true)
+    controller.execCommand('redo')
+    expect(controller.getMarkdown()).toBe(saved)
+    expect(controller.getState().dirty).toBe(false)
+    expect(events.slice(eventsBeforeEditing).filter(event => event.type === 'contentChanged').map(event => event.payload.dirty))
+      .toEqual([true, false, true, false])
+  })
+
+  it('退出源码模式保留只改过的 frontmatter 和原始正文', () => {
+    const { controller, source } = controllerFixture('---\ntitle: Before\n---\n\n# A\n\n* item\n')
+    controller.setMode('source')
+    source.value = source.value.replace('Before', 'After')
+    source.dispatchEvent(new Event('input'))
+    const edited = controller.getMarkdown()
+    controller.setMode('readonly')
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.getMarkdown()).toBe(edited)
+    expect(edited).toContain('* item')
+  })
+
+  it('源码模式查找和大纲跟随同一份文本', () => {
+    const { controller, source } = controllerFixture('# One\n\nOne two\n')
+    controller.setMode('source')
+    source.value += '\n## Two\n'
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getOutline().items.map(item => item.text)).toEqual(['One', 'Two'])
+    expect(controller.scrollToHeading(1)).toBe(true)
+    expect(source.selectionStart).toBe(source.value.indexOf('## Two'))
+    expect(controller.find('one', { beginsWith: true })).toEqual({ activeIndex: 0, total: 2 })
+    expect(controller.findPrev()).toEqual({ activeIndex: 1, total: 2 })
+    expect(controller.clearFind()).toEqual({ activeIndex: -1, total: 0 })
+  })
 })

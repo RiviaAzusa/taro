@@ -1,98 +1,90 @@
-//
-//  DocumentWindowController+EditMode.swift
-//  md-preview
-//
-//  Entering and leaving edit mode from the toolbar.
-//
-
 import Cocoa
 
 extension DocumentWindowController {
-    // MARK: - Edit mode
-
     var mainSplit: MainSplitViewController? {
         documentWindow.contentViewController as? MainSplitViewController
     }
 
-    var isEditing: Bool {
-        mainSplit?.isEditingDocument ?? false
-    }
-
-    var canToggleEditMode: Bool {
-        isEditing || currentMarkdown != nil
-    }
-
-    var canFormatMarkdown: Bool { isEditing && mainSplit?.editorViewController != nil }
+    var editorMode: EditorMode { mainSplit?.editorViewController.mode ?? .wysiwyg }
+    var canChangeEditorMode: Bool { mainSplit?.editorViewController.hasLoadedDocument == true }
+    var canFormatMarkdown: Bool { canChangeEditorMode && editorMode == .wysiwyg }
+    var hasPendingEditorChanges: Bool { hasUnsavedEditorChanges || isEditorCommitInFlight }
 
     func formatMarkdown(_ command: String) {
-        guard isEditing else { return }
-        mainSplit?.editorViewController?.exec(command)
-    }
-
-    var hasPendingEditorChanges: Bool {
-        hasUnsavedEditorChanges || isEditorCommitInFlight
+        guard canFormatMarkdown else { return }
+        if command == "link" {
+            showLinkEditor()
+        } else {
+            mainSplit?.editorViewController.exec(command)
+        }
     }
 
     func commitPendingEditsForTermination(completion: @escaping (Bool) -> Void) {
-        guard isEditing || hasPendingEditorChanges else {
-            completion(true)
-            return
-        }
         requestEndEditing(completion: completion)
     }
 
     func makeEditItem(willBeInsertedIntoToolbar: Bool) -> NSToolbarItem {
-        let edit = NSLocalizedString("Edit", comment: "Edit toolbar item label")
-        let image = NSImage(systemSymbolName: "highlighter",
-                            accessibilityDescription: edit) ?? NSImage()
-        image.isTemplate = true
-
-        let (item, button) = makeToggleButtonItem(identifier: .editDocument,
-                                                  image: image,
-                                                  label: edit,
-                                                  action: #selector(toggleEditAction(_:)))
+        let label = NSLocalizedString("Editing Mode", comment: "Document mode toolbar item")
+        let item = NSMenuToolbarItem(itemIdentifier: .editDocument)
+        item.label = label
+        item.paletteLabel = label
+        item.toolTip = label
+        item.isBordered = true
         item.autovalidates = false
-
-        if willBeInsertedIntoToolbar {
-            editButton = button
+        let menu = NSMenu()
+        for mode in EditorMode.allCases {
+            let choice = NSMenuItem(title: mode.title, action: #selector(selectEditorMode(_:)), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = mode.rawValue
+            menu.addItem(choice)
         }
-        applyEditToolbarState(to: button)
+        item.menu = menu
+        if willBeInsertedIntoToolbar { editorModeItem = item }
+        item.image = NSImage(systemSymbolName: editorMode.symbol, accessibilityDescription: label)
+        item.isEnabled = canChangeEditorMode
         return item
     }
 
     func updateEditToolbarItem() {
-        guard let editButton else { return }
-        applyEditToolbarState(to: editButton)
+        editorModeItem?.image = NSImage(systemSymbolName: editorMode.symbol, accessibilityDescription: editorMode.title)
+        editorModeItem?.isEnabled = canChangeEditorMode
     }
 
-    private func applyEditToolbarState(to button: NSButton) {
-        let editing = isEditing
-        button.state = editing ? .on : .off
-        if editing {
-            button.toolTip = NSLocalizedString("Stop editing and return to preview", comment: "Edit toolbar item tooltip while editing")
+    func updateEditorModeUI() {
+        updateEditToolbarItem()
+        if canFormatMarkdown {
+            showEditAccessory()
+            if let state = mainSplit?.editorViewController.formatting {
+                updateFormattingSelection(heading: state.heading ?? 0, commands: state.commands)
+            }
         } else {
-            button.toolTip = NSLocalizedString("Edit document", comment: "Edit toolbar item tooltip")
+            dismissEditChrome()
         }
-        button.isEnabled = canToggleEditMode
-    }
-
-    @objc private func toggleEditAction(_ sender: Any?) {
-        toggleEditMode()
-    }
-
-    func applyEditorSourceModeSetting() {
-        mainSplit?.editorViewController?.applySourceMode()
-        updateSourceModeButton()
-    }
-
-    func toggleEditMode() {
-        if isEditing {
-            previewPendingEdits()
-        } else {
-            // Enter without focusing the toolbar search field. Clicking
-            // the document focuses the editor.
-            window?.makeFirstResponder(nil)
-            enterEditMode()
+        if shouldFocusEditor, canChangeEditorMode {
+            shouldFocusEditor = false
+            mainSplit?.editorViewController.focusEditor()
         }
+        if lastKnownEditorMode != editorMode {
+            lastKnownEditorMode = editorMode
+            refreshDocumentFind()
+        }
+    }
+
+    @objc func selectEditorMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = EditorMode(rawValue: raw) else { return }
+        setEditorMode(mode)
+    }
+
+    func setEditorMode(_ mode: EditorMode) {
+        mainSplit?.editorViewController.setMode(mode)
+    }
+
+    func toggleEditorSourceMode() {
+        setEditorMode(editorMode == .source ? .wysiwyg : .source)
+    }
+
+    func focusEditorWhenReady() {
+        if canChangeEditorMode { mainSplit?.editorViewController.focusEditor() }
+        else { shouldFocusEditor = true }
     }
 }

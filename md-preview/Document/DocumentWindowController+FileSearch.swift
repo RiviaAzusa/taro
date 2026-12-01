@@ -81,14 +81,9 @@ extension DocumentWindowController {
                 != FileSearchResults.resolvedIdentity(url) else { return }
             let requestID = UUID()
             searchOpenRequestID = requestID
-            let preserveEditMode = isEditing || pendingEditModeURL != nil
-            if isEditing || hasPendingEditorChanges {
-                requestEndEditing(keepAccessoryMounted: true) { [weak self] success in
-                    guard let self, success, self.searchOpenRequestID == requestID else { return }
-                    self.readSearchResult(url, requestID: requestID, preserveEditMode: preserveEditMode)
-                }
-            } else {
-                readSearchResult(url, requestID: requestID, preserveEditMode: preserveEditMode)
+            requestEndEditing { [weak self] success in
+                guard let self, success, self.searchOpenRequestID == requestID else { return }
+                self.readSearchResult(url, requestID: requestID)
             }
         case .newTab:
             openInNewTab(url)
@@ -97,36 +92,34 @@ extension DocumentWindowController {
         }
     }
 
-    private func readSearchResult(_ url: URL, requestID: UUID, preserveEditMode: Bool) {
+    private func readSearchResult(_ url: URL, requestID: UUID) {
         let originalURL = currentFileURL
         // Read after the save decision, but before replacing the current tab.
         // Navigation uses this content directly, with no second fallible read.
         Task { @concurrent [weak self] in
-            let result = Result { try String(contentsOf: url, encoding: .utf8) }
+            let result = Result { try MarkdownDocument.readMarkdown(from: url) }
             await self?.finishSearchOpen(result, url: url, originalURL: originalURL,
-                                        requestID: requestID, preserveEditMode: preserveEditMode)
+                                        requestID: requestID)
         }
     }
 
     private func finishSearchOpen(_ result: Result<String, Error>, url: URL,
-                                  originalURL: URL?, requestID: UUID, preserveEditMode: Bool) {
+                                  originalURL: URL?, requestID: UUID) {
         // windowWillClose invalidates the request. A background tab may be
         // hidden after opening another tab, but its pending read is still valid.
         guard searchOpenRequestID == requestID, currentFileURL == originalURL,
               documentWindow.attachedSheet == nil else { return }
         // Editing may have resumed during a slow read. Resolve it and read
         // again afterward rather than applying content from before that decision.
-        if isEditing || hasPendingEditorChanges {
+        if hasPendingEditorChanges {
             openSearchResult(url, in: .currentTab)
             return
         }
         searchOpenRequestID = nil
         switch result {
         case .success(let markdown):
-            present(url: url, preservingEditMode: preserveEditMode,
-                    intent: .normal, fragment: nil, loadedMarkdown: markdown)
+            presentResolvedFile(url, intent: .normal, fragment: nil, loadedMarkdown: markdown)
         case .failure(let error):
-            if preserveEditMode { enterEditMode() }
             NSAlert(error: error).beginSheetModal(for: documentWindow)
         }
     }

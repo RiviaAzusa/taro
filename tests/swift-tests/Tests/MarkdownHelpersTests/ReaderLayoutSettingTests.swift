@@ -103,40 +103,6 @@ final class ReaderLayoutSettingTests: XCTestCase {
         XCTAssertFalse(setting.cssVariables.contains(","))
     }
 
-    // The rewritable element is what makes a slider drag restyle the loaded
-    // page instead of re-rendering it, so it is always emitted — empty at the
-    // defaults — and the update script has to target that same id.
-    func testTheLayoutStyleElementIsAlwaysEmittedAndScriptable() {
-        let plain = MarkdownHTML.makeHTML(from: "Body.", readerLayout: ReaderLayoutSetting())
-        XCTAssertTrue(plain.contains("<style id=\"\(MarkdownHTML.readerLayoutStyleElementID)\"></style>"),
-                      "the element must exist even with nothing to override")
-        XCTAssertEqual(ReaderLayoutSetting().pageCSS, "")
-
-        var setting = ReaderLayoutSetting()
-        setting.isCustomized = true
-        setting.lineSpacing = 1.7
-        XCTAssertTrue(setting.pageCSS.contains(":root {"))
-        XCTAssertTrue(setting.pageCSS.contains("--mdp-line-height: 1.700;"))
-
-        let script = ReaderLayoutSetting.styleUpdateScript(css: setting.pageCSS)
-        XCTAssertTrue(script.contains(MarkdownHTML.readerLayoutStyleElementID))
-        XCTAssertTrue(script.contains("--mdp-line-height: 1.700;"))
-    }
-
-    // The element sits after the font block, so a live rewrite of it wins the
-    // cascade against the values rendered into the page.
-    func testTheLayoutElementComesAfterTheFontBlock() {
-        let html = MarkdownHTML.makeHTML(from: "Body.", documentFont: .georgia)
-        let fontRange = try? XCTUnwrap(html.range(of: "--mdp-doc-font"))
-        let layoutRange = try? XCTUnwrap(
-            html.range(of: "id=\"\(MarkdownHTML.readerLayoutStyleElementID)\"")
-        )
-        guard let fontRange = fontRange ?? nil, let layoutRange = layoutRange ?? nil else {
-            return XCTFail("expected both blocks in the rendered head")
-        }
-        XCTAssertLessThan(fontRange.lowerBound, layoutRange.lowerBound)
-    }
-
     func testTighterMarginsReduceOuterPaddingWithoutNegativeArticlePadding() {
         var setting = ReaderLayoutSetting()
         setting.isCustomized = true
@@ -149,19 +115,16 @@ final class ReaderLayoutSettingTests: XCTestCase {
         XCTAssertEqual(setting.cssVariables, "")
     }
 
-    func testRenderedHTMLCarriesTheLayoutVariables() {
-        var setting = ReaderLayoutSetting()
-        setting.boldText = true
-        setting.isCustomized = true
-        setting.lineSpacing = 1.9
-        let html = MarkdownHTML.makeHTML(from: "Body text.", readerLayout: setting)
-
-        XCTAssertTrue(html.contains("--mdp-body-weight: 600;"))
-        XCTAssertTrue(html.contains("--mdp-line-height: 1.900;"))
-        // The stylesheet keeps literal fallbacks, so a page rendered with the
-        // defaults still has a weight, leading and column width.
-        XCTAssertTrue(html.contains("font-weight: var(--mdp-body-weight, 400);"))
-        XCTAssertTrue(html.contains("line-height: var(--mdp-line-height,"))
-        XCTAssertTrue(html.contains("padding-left: calc(var(--mdp-page-inset,"))
+    func testEditorLayoutCSSCombinesFontWidthAndSpacing() {
+        var layout = ReaderLayoutSetting()
+        layout.boldText = true
+        layout.isCustomized = true
+        layout.lineSpacing = 1.7
+        let css = layout.editorCSS(font: .georgia, alignment: .center, fullWidth: true)
+        XCTAssertTrue(css.contains("--mdp-doc-font: Georgia, ui-serif, serif;"))
+        XCTAssertTrue(css.contains("--mdp-line-height: 1.700;"))
+        XCTAssertTrue(css.contains("--mdp-body-weight: 600;"))
+        XCTAssertTrue(css.contains(".workspace { max-width: none; }"))
+        XCTAssertTrue(css.contains("text-align: center;"))
     }
 }

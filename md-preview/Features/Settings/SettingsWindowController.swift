@@ -16,7 +16,6 @@ enum SettingsPane: String, CaseIterable {
     case general = "General"
     case reading = "Reading"
     case theme = "Appearance"
-    case advanced = "Advanced"
     case about = "About"
 
     var title: String { NSLocalizedString(rawValue, comment: "Settings pane") }
@@ -26,7 +25,6 @@ enum SettingsPane: String, CaseIterable {
         case .general: "gearshape"
         case .reading: "book"
         case .theme: "paintpalette"
-        case .advanced: "gearshape.2"
         case .about: "info.circle"
         }
     }
@@ -37,7 +35,6 @@ enum SettingsPane: String, CaseIterable {
         case .general: GeneralSettingsView()
         case .reading: ReadingSettingsView()
         case .theme: ThemeSettingsView()
-        case .advanced: AdvancedSettingsView()
         case .about: AboutSettingsView()
         }
     }

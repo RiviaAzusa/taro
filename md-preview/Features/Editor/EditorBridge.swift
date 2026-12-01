@@ -1,0 +1,143 @@
+import Foundation
+
+nonisolated enum EditorMode: String, CaseIterable, Decodable {
+    case wysiwyg, readonly, source
+
+    var title: String {
+        switch self {
+        case .wysiwyg: NSLocalizedString("Rich Text", comment: "Markdown editing mode")
+        case .readonly: NSLocalizedString("Read Mode", comment: "Markdown editing mode")
+        case .source: NSLocalizedString("Markdown Source", comment: "Markdown editing mode")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .wysiwyg: "highlighter"
+        case .readonly: "book"
+        case .source: "doc.plaintext"
+        }
+    }
+}
+
+nonisolated struct EditorBridgeDocument {
+    let markdown: String
+    let baseUrl: String?
+    let mode: EditorMode.RawValue
+    let docVersion: Int
+
+    init(markdown: String, fileURL: URL?, mode: EditorMode, docVersion: Int) {
+        self.markdown = markdown
+        baseUrl = fileURL.map { MarkdownAssetResolution.baseHref(forFolder: $0.deletingLastPathComponent()) }
+        self.mode = mode.rawValue
+        self.docVersion = docVersion
+    }
+
+    var arguments: [String: Any] {
+        var values: [String: Any] = ["markdown": markdown, "mode": mode, "docVersion": docVersion]
+        values["baseUrl"] = baseUrl
+        return values
+    }
+}
+
+nonisolated struct EditorFormattingState: Decodable {
+    let heading: Int?
+    let bold: Bool
+    let italic: Bool
+    let strike: Bool
+    let inlineCode: Bool
+    let bulletList: Bool
+    let orderedList: Bool
+    let taskList: Bool
+    let blockquote: Bool
+    let codeBlock: Bool
+    let link: Bool
+
+    var commands: Set<String> {
+        let states = ["bold": bold, "italic": italic, "strikethrough": strike, "code": inlineCode,
+                      "bulletList": bulletList, "orderedList": orderedList, "taskList": taskList,
+                      "quote": blockquote, "codeBlock": codeBlock, "link": link]
+        return Set(states.filter(\.value).keys)
+    }
+}
+
+nonisolated struct EditorOutline: Decodable {
+    struct Heading: Decodable {
+        let id: String
+        let level: Int
+        let text: String
+        let index: Int
+    }
+
+    let docVersion: Int
+    let items: [Heading]
+
+    var tree: [TOCItem] {
+        let headings = items.sorted { $0.index < $1.index }.map {
+            MarkdownTOC.RawHeading(level: $0.level, title: $0.text, sourceLine: 0)
+        }
+        return MarkdownTOC.buildTree(headings)
+    }
+}
+
+nonisolated struct EditorBridgeEvent: Decodable {
+    enum Kind: String, Decodable {
+        case ready, dirtyChanged, contentChanged, selectionChanged, outlineChanged, modeChanged, linkClicked, contentError
+    }
+
+    struct Payload: Decodable {
+        let version: Int?
+        let docVersion: Int?
+        let dirty: Bool?
+        let mode: EditorMode?
+        let selectionText: String?
+        let formattingState: EditorFormattingState?
+        let items: [EditorOutline.Heading]?
+        let href: String?
+        let resolvedHref: String?
+        let message: String?
+    }
+
+    let type: Kind
+    let payload: Payload
+
+    func applies(to docVersion: Int) -> Bool {
+        type == .ready ? payload.version == 1 : payload.docVersion == docVersion
+    }
+
+    static func linkTarget(href: String, resolvedHref: String?, assetBase: URL?) -> MarkdownLinkTarget? {
+        guard let authored = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase),
+              let target = MarkdownLinkTarget.resolve(authored, assetBase: assetBase) else { return nil }
+        switch target {
+        case .fragment:
+            return target
+        case .markdownFile:
+            return URL(string: href)?.scheme == nil ? target : nil
+        case .external(let url):
+            guard let resolvedHref, let resolved = URL(string: resolvedHref),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  resolved.scheme?.lowercased() == scheme, resolved.host != nil else { return nil }
+            return .external(resolved)
+        case .file:
+            return nil
+        }
+    }
+
+    static func decode<Value: Decodable>(_ value: Any?, as type: Value.Type) -> Value? {
+        guard let value, JSONSerialization.isValidJSONObject(value),
+              let data = try? JSONSerialization.data(withJSONObject: value) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+}
+
+nonisolated struct FindResult: Decodable {
+    let activeIndex: Int
+    let total: Int
+
+    var index: Int { activeIndex + 1 }
+    static let none = FindResult(activeIndex: -1, total: 0)
+}
+
+nonisolated enum SearchMode {
+    case contains, beginsWith
+}

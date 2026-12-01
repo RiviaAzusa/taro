@@ -37,7 +37,7 @@ nonisolated enum DocumentFontSetting: String, CaseIterable, Codable, Sendable {
     /// cascade can still pick a face for CJK text the named fonts don't cover.
     var fontFamily: String {
         switch self {
-        case .system: return MarkdownHTML.bodyFontFamily
+        case .system: return "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
         case .athelas: return "Athelas, ui-serif, Georgia, serif"
         case .avenirNext: return "\"Avenir Next\", Avenir, -apple-system, system-ui, sans-serif"
         case .charter: return "Charter, ui-serif, Georgia, serif"
@@ -48,7 +48,7 @@ nonisolated enum DocumentFontSetting: String, CaseIterable, Codable, Sendable {
         case .rounded: return "ui-rounded, \"SF Pro Rounded\", -apple-system, system-ui, sans-serif"
         case .seravek: return "Seravek, -apple-system, system-ui, sans-serif"
         case .timesNewRoman: return "\"Times New Roman\", Times, serif"
-        case .monospace: return MarkdownHTML.codeFontFamily
+        case .monospace: return "ui-monospace, \"SF Mono\", Menlo, monospace"
         }
     }
 

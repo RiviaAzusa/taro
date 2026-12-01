@@ -60,13 +60,6 @@ final class SettingsModel {
         }
     }
 
-    var strictLineBreaks: Bool {
-        didSet {
-            guard !isRestoringExternalValues, strictLineBreaks != oldValue else { return }
-            appDelegate?.applyStrictLineBreaksSetting(strictLineBreaks)
-        }
-    }
-
     var readerLayout: ReaderLayoutSetting {
         didSet {
             guard !isRestoringExternalValues, readerLayout != oldValue else { return }
@@ -198,7 +191,7 @@ final class SettingsModel {
             if let newAppearance { self.appearance = newAppearance }
         }
         guard let appDelegate else { return apply() }
-        appDelegate.withCoalescedPreviewReloads(apply)
+        appDelegate.withCoalescedEditorAppearanceUpdates(apply)
     }
 
     /// Customizing a theme retains its identity, even if its colors match another.
@@ -210,7 +203,7 @@ final class SettingsModel {
     func applyPreset(_ preset: ThemePreset) {
         guard let appDelegate else { return applyPresetValues(preset) }
         // One re-render for the whole look rather than one per dimension.
-        appDelegate.withCoalescedPreviewReloads { applyPresetValues(preset) }
+        appDelegate.withCoalescedEditorAppearanceUpdates { applyPresetValues(preset) }
     }
 
     private func applyPresetValues(_ preset: ThemePreset) {
@@ -264,7 +257,6 @@ final class SettingsModel {
         documentFont = DocumentFontSetting.current
         readerLayout = ReaderLayoutSetting.current
         textAlignment = TextAlignmentSetting.current
-        strictLineBreaks = StrictLineBreaksSetting.current
         isAlwaysOnTop = AlwaysOnTopPolicy.isEnabled
         opensDocumentsInTabs = TabOpeningPolicy.isEnabled
         opensMarkdownLinksInNewWindows = UserDefaults.standard.bool(forKey: "MarkdownPreview.opensMarkdownLinksInNewWindows")
@@ -290,7 +282,6 @@ final class SettingsModel {
         documentFont = DocumentFontSetting.current
         readerLayout = ReaderLayoutSetting.current
         textAlignment = TextAlignmentSetting.current
-        strictLineBreaks = StrictLineBreaksSetting.current
         isAlwaysOnTop = AlwaysOnTopPolicy.isEnabled
         opensDocumentsInTabs = TabOpeningPolicy.isEnabled
         opensMarkdownLinksInNewWindows = UserDefaults.standard.bool(forKey: "MarkdownPreview.opensMarkdownLinksInNewWindows")

@@ -67,6 +67,7 @@ export interface Outline {
 
 export interface FindOptions {
   caseSensitive?: boolean
+  beginsWith?: boolean
   wholeWord?: boolean
 }
 
@@ -115,6 +116,8 @@ export interface TaroEditorBridge {
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot
   applyExternalReload(request: ExternalReloadRequest): ExternalReloadResult
   getMarkdown(): string
+  markSaved(markdown: string): void
+  setAssetBaseUrl(baseUrl: string): void
   getState(): EditorStateSnapshot
   setMode(mode: EditorMode): EditorStateSnapshot
   setTheme(theme: EditorTheme): void
@@ -140,6 +143,7 @@ export type NativeEvent = {
 export interface NativeEventPayloads {
   ready: { version: 1 }
   dirtyChanged: { docVersion: number; dirty: boolean }
+  contentChanged: { docVersion: number; dirty: boolean }
   selectionChanged: {
     docVersion: number
     selectionText: string

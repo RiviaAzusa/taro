@@ -40,12 +40,7 @@ final class MarkdownDocument: NSDocument {
     override func makeWindowControllers() {
         let signpost = LaunchSignposts.begin("makeWindowController")
         defer { LaunchSignposts.end(signpost) }
-        // Start decoding the saved image before the window is built.
-        let snapshot = folderURL == nil
-            ? DocumentSnapshotCache.shared.prefetch(fileURL: fileURL, markdown: markdown)
-            : nil
         let controller = DocumentWindowController()
-        controller.pendingSnapshot = snapshot
         addWindowController(controller)
         if let folderURL {
             controller.display(markdown: "", fileURL: nil)
@@ -69,10 +64,20 @@ final class MarkdownDocument: NSDocument {
         try read(from: data, ofType: typeName)
     }
 
-    override nonisolated func read(from data: Data, ofType typeName: String) throws {
-        guard let text = String(data: data, encoding: .utf8) else {
+    nonisolated static func readMarkdown(from url: URL) throws -> String {
+        try decodeMarkdown(Data(contentsOf: url))
+    }
+
+    private nonisolated static func decodeMarkdown(_ data: Data) throws -> String {
+        // The UTF-8 BOM belongs to the document bytes.
+        guard let text = String(validating: data, as: UTF8.self) else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        return text
+    }
+
+    override nonisolated func read(from data: Data, ofType typeName: String) throws {
+        let text = try Self.decodeMarkdown(data)
         folderStorage.withLock { $0 = nil }
         markdownStorage.withLock { $0 = text }
     }
@@ -91,38 +96,6 @@ final class MarkdownDocument: NSDocument {
         default:
             return super.validateUserInterfaceItem(item)
         }
-    }
-
-    /// Finder ▸ Print, `open -p`, and a scripted print reach the document
-    /// here, not through the Print menu item. AppKit's version asks for a
-    /// synchronous print operation, which a web view cannot give (its
-    /// pagination is asynchronous), and throws without one. The print panel
-    /// shows even when the sender asked for none: a job should not go to a
-    /// printer with a font size and paper the user never saw. For the same
-    /// reason the sender's print settings are not applied.
-    override func print(
-        withSettings printSettings: [NSPrintInfo.AttributeKey: Any],
-        showPrintPanel: Bool,
-        delegate: Any?,
-        didPrint didPrintSelector: Selector?,
-        contextInfo: UnsafeMutableRawPointer?
-    ) {
-        let finish: (Bool) -> Void = { didPrint in
-            guard let delegate = delegate as? NSObject, let didPrintSelector,
-                  let implementation = delegate.method(for: didPrintSelector) else { return }
-            typealias DidPrint = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
-            unsafeBitCast(implementation, to: DidPrint.self)(delegate, didPrintSelector, self, didPrint, contextInfo)
-        }
-        // A file opened only to print has no window yet.
-        if windowControllers.isEmpty {
-            makeWindowControllers()
-            showWindows()
-        }
-        guard let split = (windowControllers.first as? DocumentWindowController)?.mainSplit else {
-            finish(false)
-            return
-        }
-        split.printDocumentWhenPainted(completion: finish)
     }
 
     func replaceContents(markdown: String, fileURL: URL) {

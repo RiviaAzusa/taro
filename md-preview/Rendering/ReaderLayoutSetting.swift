@@ -25,7 +25,7 @@ nonisolated struct ReaderLayoutSetting: Equatable, Codable, Sendable {
     var marginsPercent = 0.0
 
     /// The stylesheet's own tuned value; the slider starts here.
-    static let defaultLineSpacing = Double(MarkdownHTML.bodyLineHeight)
+    static let defaultLineSpacing = 1.6
     static let lineSpacingRange = 1.0...2.0
     static let characterSpacingRange = -5.0...12.0
     static let wordSpacingRange = -10.0...25.0
@@ -69,7 +69,7 @@ nonisolated struct ReaderLayoutSetting: Equatable, Codable, Sendable {
         }
         if applied.marginsPercent != 0 {
             lines.append("--mdp-page-inset: \(pageInset)px;")
-            let padding = MarkdownHTML.pagePaddingHorizontal * (1 + min(0, applied.marginsPercent) / 100)
+            let padding = 40.0 * (1 + min(0, applied.marginsPercent) / 100)
             lines.append("--mdp-page-padding: \(Int(padding))px;")
         }
         return lines.joined(separator: "\n    ")
@@ -83,22 +83,11 @@ nonisolated struct ReaderLayoutSetting: Equatable, Codable, Sendable {
         return ":root {\n    \(variables)\n}"
     }
 
-    /// Rewrites the page's reader-layout element in place. Cheap enough to
-    /// run on every slider tick, which is what makes the document itself the
-    /// preview rather than the sheet's approximation of it.
-    static func styleUpdateScript(css: String) -> String {
-        let literal = MarkdownHTML.javaScriptStringLiteral(css)
-        return """
-        (function () {
-            var el = document.getElementById('\(MarkdownHTML.readerLayoutStyleElementID)');
-            if (!el) {
-                el = document.createElement('style');
-                el.id = '\(MarkdownHTML.readerLayoutStyleElementID)';
-                document.head.appendChild(el);
-            }
-            el.textContent = \(literal);
-        })();
-        """
+    func editorCSS(font: DocumentFontSetting, alignment: TextAlignmentSetting, fullWidth: Bool) -> String {
+        var rules = [pageCSS, ":root { --mdp-doc-font: \(font.fontFamily); --mdp-code-font-size: \(font.codeFontSize); }"]
+        if fullWidth { rules.append(".workspace { max-width: none; }") }
+        rules.append(alignment.editorCSS)
+        return rules.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     private static func format(_ value: Double) -> String {

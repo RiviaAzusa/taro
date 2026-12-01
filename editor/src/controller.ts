@@ -20,7 +20,7 @@ import type {
 } from './bridge/protocol.ts'
 import { postToNative } from './bridge/protocol.ts'
 import { createEditor, validateRoundtrip } from './editor.ts'
-import { clearFind, moveFind, setFind } from './find.ts'
+import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
 import { markdownImageDestination } from './raw-nodes.ts'
 import {
   hasUnsafeSourceEdges,
@@ -59,11 +59,21 @@ function headingSlug(text: string): string {
   return slug || 'section'
 }
 
+function headingID(text: string, identifiers: Map<string, number>): string {
+  const base = `heading-${headingSlug(text)}`
+  const occurrence = (identifiers.get(base) ?? 0) + 1
+  identifiers.set(base, occurrence)
+  return occurrence === 1 ? base : `${base}-${occurrence}`
+}
+
 export class TaroEditorController implements TaroEditorBridge {
   private currentEditor: Editor
   private diskEnvelope: MarkdownEnvelope = parseMarkdownEnvelope('')
   private envelope: MarkdownEnvelope = this.diskEnvelope
   private cleanModelSnapshot = ''
+  private cleanModelMarkdown = ''
+  private savedMarkdown = ''
+  private savedModelSnapshot: string | null = null
   private mode: EditorMode = 'wysiwyg'
   private docVersion = 0
   private dirty = false
@@ -71,6 +81,8 @@ export class TaroEditorController implements TaroEditorBridge {
   private roundtripSafe = true
   private baseUrl = ''
   private sourceEntryMarkdown = ''
+  private sourceEntryRaw = ''
+  private sourceFind: { query: string; options: FindOptions; index: number } | null = null
   private lastOutlineJSON = ''
   private readonly abortController = new AbortController()
 
@@ -123,8 +135,8 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.source.addEventListener('input', () => {
       if (this.mode !== 'source') return
       this.envelope = this.sourceEnvelope()
-      const output = serializeMarkdownEnvelope(this.envelope, this.envelope.body)
-      this.setDirty(output !== this.diskEnvelope.rawDiskMarkdown)
+      this.publishContentChange()
+      this.publishOutline()
       this.renderFrontmatter()
     }, { signal })
     for (const eventName of ['select', 'keyup', 'click']) {
@@ -140,7 +152,7 @@ export class TaroEditorController implements TaroEditorBridge {
       editable,
       onUpdate: () => {
         if (!ready) return
-        this.setDirty(!this.isModelClean())
+        this.publishContentChange()
         this.publishSelection()
         this.publishOutline()
       },
@@ -162,8 +174,18 @@ export class TaroEditorController implements TaroEditorBridge {
     ready = true
   }
 
-  private isModelClean(): boolean {
-    return JSON.stringify(this.currentEditor.getJSON()) === this.cleanModelSnapshot
+  private publishContentChange(): void {
+    const dirty = this.mode === 'source'
+      ? this.getMarkdown() !== this.savedMarkdown
+      : this.savedModelSnapshot === null
+        ? this.getMarkdown() !== this.savedMarkdown
+        : this.modelSnapshot() !== this.savedModelSnapshot
+    this.setDirty(dirty)
+    this.sendEvent({ type: 'contentChanged', payload: { docVersion: this.docVersion, dirty } })
+  }
+
+  private modelSnapshot(): string {
+    return JSON.stringify(this.currentEditor.getJSON())
   }
 
   private setDirty(dirty: boolean): void {
@@ -185,6 +207,13 @@ export class TaroEditorController implements TaroEditorBridge {
     }
     if (baseUrl) base.setAttribute('href', baseUrl)
     else base.removeAttribute('href')
+  }
+
+  setAssetBaseUrl(baseUrl: string): void {
+    this.setBaseUrl(baseUrl)
+    this.elements.editor.querySelectorAll('img[src]').forEach(image => {
+      image.setAttribute('src', image.getAttribute('src')!)
+    })
   }
 
   private sourceEnvelope(): MarkdownEnvelope {
@@ -209,6 +238,10 @@ export class TaroEditorController implements TaroEditorBridge {
     this.setBaseUrl(request.baseUrl)
     this.diskEnvelope = parseMarkdownEnvelope(request.markdown)
     this.envelope = this.diskEnvelope
+    this.cleanModelMarkdown = request.markdown
+    this.savedMarkdown = request.markdown
+    this.sourceEntryRaw = request.markdown
+    this.sourceFind = null
     this.mode = request.mode ?? 'wysiwyg'
     this.composing = false
     try {
@@ -216,7 +249,8 @@ export class TaroEditorController implements TaroEditorBridge {
     } catch (error) {
       this.mode = 'source'
       this.recreateEditor('', false)
-      this.cleanModelSnapshot = JSON.stringify(this.currentEditor.getJSON())
+      this.cleanModelSnapshot = this.modelSnapshot()
+      this.savedModelSnapshot = null
       this.roundtripSafe = false
       this.elements.source.value = request.markdown
       this.sourceEntryMarkdown = this.elements.source.value
@@ -232,7 +266,8 @@ export class TaroEditorController implements TaroEditorBridge {
       this.notifyContentError(error)
       return this.getState()
     }
-    this.cleanModelSnapshot = JSON.stringify(this.currentEditor.getJSON())
+    this.cleanModelSnapshot = this.modelSnapshot()
+    this.savedModelSnapshot = this.cleanModelSnapshot
     this.setDirty(false)
     this.roundtripSafe = !this.envelope.hasUnclosedFrontmatter
       && !hasUnsafeSourceEdges(this.envelope.body)
@@ -274,12 +309,22 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   getMarkdown(): string {
-    if (!this.dirty) return this.diskEnvelope.rawDiskMarkdown
     if (this.mode === 'source') {
+      if (this.elements.source.value === this.sourceEntryMarkdown) return this.sourceEntryRaw
       const envelope = this.sourceEnvelope()
       return serializeMarkdownEnvelope(envelope, envelope.body)
     }
+    const model = this.modelSnapshot()
+    if (model === this.savedModelSnapshot) return this.savedMarkdown
+    if (model === this.cleanModelSnapshot) return this.cleanModelMarkdown
     return serializeMarkdownEnvelope(this.envelope, this.currentEditor.getMarkdown())
+  }
+
+  markSaved(markdown: string): void {
+    const latest = this.getMarkdown()
+    this.savedMarkdown = markdown
+    this.savedModelSnapshot = this.mode !== 'source' && latest === markdown ? this.modelSnapshot() : null
+    this.publishContentChange()
   }
 
   getState(): EditorStateSnapshot {
@@ -397,12 +442,14 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   setMode(mode: EditorMode): EditorStateSnapshot {
-    if (mode === this.mode) return this.getState()
+    if (mode === this.mode || this.composing) return this.getState()
     const previousMode = this.mode
+    this.sourceFind = null
 
     if (mode === 'source') {
       clearFind(this.currentEditor)
-      this.elements.source.value = this.getMarkdown()
+      this.sourceEntryRaw = this.getMarkdown()
+      this.elements.source.value = this.sourceEntryRaw
       this.sourceEntryMarkdown = this.elements.source.value
       this.mode = 'source'
       this.applyModeVisibility()
@@ -410,6 +457,7 @@ export class TaroEditorController implements TaroEditorBridge {
     } else if (previousMode === 'source') {
       if (this.elements.source.value !== this.sourceEntryMarkdown) {
         const nextEnvelope = this.sourceEnvelope()
+        const nextMarkdown = this.getMarkdown()
         try {
           this.recreateEditor(nextEnvelope.body, mode === 'wysiwyg')
         } catch (error) {
@@ -427,7 +475,9 @@ export class TaroEditorController implements TaroEditorBridge {
         this.roundtripSafe = !nextEnvelope.hasUnclosedFrontmatter
           && !hasUnsafeSourceEdges(nextEnvelope.body)
           && validateRoundtrip(this.currentEditor)
-        this.setDirty(!this.isModelClean())
+        this.cleanModelSnapshot = this.modelSnapshot()
+        this.cleanModelMarkdown = nextMarkdown
+        this.savedModelSnapshot = nextMarkdown === this.savedMarkdown ? this.cleanModelSnapshot : null
         this.lastOutlineJSON = ''
       }
       this.mode = mode
@@ -438,6 +488,7 @@ export class TaroEditorController implements TaroEditorBridge {
       this.applyModeVisibility()
     }
 
+    this.publishOutline()
     this.sendEvent({ type: 'modeChanged', payload: { docVersion: this.docVersion, mode } })
     this.publishSelection()
     return this.getState()
@@ -460,10 +511,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.currentEditor.state.doc.descendants((node, position) => {
       if (node.type.name !== 'heading') return
       const text = node.textContent
-      const base = `heading-${headingSlug(text)}`
-      const occurrence = (identifiers.get(base) ?? 0) + 1
-      identifiers.set(base, occurrence)
-      const id = occurrence === 1 ? base : `${base}-${occurrence}`
+      const id = headingID(text, identifiers)
       const index = entries.length
       entries.push({ id, level: Number(node.attrs.level), text, index, position })
       const dom = this.currentEditor.view.nodeDOM(position)
@@ -475,14 +523,47 @@ export class TaroEditorController implements TaroEditorBridge {
     return entries
   }
 
+  private sourceHeadings() {
+    const source = this.elements.source.value
+    const body = parseMarkdownEnvelope(source).body
+    const marked = this.currentEditor.markdown?.instance
+    const entries: Array<{ id: string; level: number; text: string; index: number; position: number }> = []
+    if (!marked) return entries
+    const identifiers = new Map<string, number>()
+    let blockStart = source.length - body.length
+    for (const block of marked.lexer(body)) {
+      const blockEnd = blockStart + block.raw.length
+      let cursor = blockStart
+      marked.walkTokens([block], token => {
+        if (token.type !== 'heading') return
+        const level = Number(token.depth)
+        const text = (token.tokens ?? []).map((inline: { text?: string; raw: string }) => inline.text ?? inline.raw).join('')
+        const firstLine = token.raw.split('\n')[0] ?? ''
+        const position = source.indexOf(firstLine, cursor)
+        const start = position >= cursor && position < blockEnd ? position : cursor
+        entries.push({ id: headingID(text, identifiers), level, text, index: entries.length, position: start })
+        cursor = Math.min(start + firstLine.length, blockEnd)
+      })
+      blockStart = blockEnd
+    }
+    return entries
+  }
+
   getOutline(): Outline {
+    const entries = this.mode === 'source' ? this.sourceHeadings() : this.headingEntries()
     return {
       docVersion: this.docVersion,
-      items: this.headingEntries().map(({ id, level, text, index }) => ({ id, level, text, index })),
+      items: entries.map(({ id, level, text, index }) => ({ id, level, text, index })),
     }
   }
 
   scrollToHeading(index: number): boolean {
+    if (this.mode === 'source') {
+      const entry = this.sourceHeadings()[index]
+      if (!entry) return false
+      this.revealSourceRange(entry.position, entry.position)
+      return true
+    }
     const entry = this.headingEntries()[index]
     if (!entry) return false
     const dom = this.currentEditor.view.nodeDOM(entry.position)
@@ -491,23 +572,49 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   find(query: string, options: FindOptions = {}): FindResult {
-    if (this.mode === 'source') return { activeIndex: -1, total: 0 }
-    if (!query) return clearFind(this.currentEditor)
+    if (!query) return this.clearFind()
+    if (this.mode === 'source') {
+      this.sourceFind = { query, options, index: -1 }
+      return this.findInSource(1)
+    }
     return setFind(this.currentEditor, query, options)
   }
 
   findNext(): FindResult {
-    if (this.mode === 'source') return { activeIndex: -1, total: 0 }
-    return moveFind(this.currentEditor, 1)
+    return this.mode === 'source' ? this.findInSource(1) : moveFind(this.currentEditor, 1)
   }
 
   findPrev(): FindResult {
-    if (this.mode === 'source') return { activeIndex: -1, total: 0 }
-    return moveFind(this.currentEditor, -1)
+    return this.mode === 'source' ? this.findInSource(-1) : moveFind(this.currentEditor, -1)
   }
 
   clearFind(): FindResult {
+    if (this.sourceFind) {
+      const source = this.elements.source
+      source.setSelectionRange(source.selectionEnd, source.selectionEnd)
+      this.sourceFind = null
+    }
     return clearFind(this.currentEditor)
+  }
+
+  private findInSource(direction: 1 | -1): FindResult {
+    const source = this.elements.source
+    const search = this.sourceFind
+    if (!search) return { activeIndex: -1, total: 0 }
+    const matches = findTextRanges(source.value, search.query, search.options)
+    if (!matches.length) return { activeIndex: -1, total: 0 }
+    search.index = (Math.max(-1, Math.min(search.index, matches.length - 1)) + direction + matches.length) % matches.length
+    const match = matches[search.index]!
+    this.revealSourceRange(match.from, match.to)
+    return { activeIndex: search.index, total: matches.length }
+  }
+
+  private revealSourceRange(from: number, to: number): void {
+    const source = this.elements.source
+    source.setSelectionRange(from, to)
+    const precedingLines = source.value.slice(0, from).split('\n').length - 1
+    const lineHeight = Number.parseFloat(getComputedStyle(source).lineHeight) || 24
+    source.scrollTop = Math.max(0, precedingLines * lineHeight - source.clientHeight / 3)
   }
 
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {
@@ -558,7 +665,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean {
-    if (bookmark.docVersion !== this.docVersion || bookmark.mode !== this.mode) return false
+    if (this.mode === 'readonly' || bookmark.docVersion !== this.docVersion || bookmark.mode !== this.mode) return false
     if (this.mode === 'source') {
       const source = this.elements.source
       const selected = source.value.slice(bookmark.from, bookmark.to)

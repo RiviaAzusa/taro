@@ -3,10 +3,8 @@ set -euo pipefail
 
 cd -- "$(dirname -- "$0")/.."
 
-if [[ -f editor/package.json ]]; then
-    npm --prefix editor run build
-fi
+npm --prefix editor run build
 
 xcodebuild -project md-preview.xcodeproj -scheme Taro -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath build/DerivedData \
-    CODE_SIGNING_ALLOWED=NO build
+    TARO_EDITOR_PREBUILT=YES CODE_SIGNING_ALLOWED=NO build

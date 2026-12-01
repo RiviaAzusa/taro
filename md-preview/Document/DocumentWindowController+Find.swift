@@ -49,16 +49,36 @@ extension DocumentWindowController {
         )
     }
 
-    private func runFind(query: String, backwards: Bool = false) {
-        // Explicit nav (Enter / prev / next / mode change) flushes any pending
-        // debounce so the user navigates the freshest results.
+    func refreshDocumentFind() {
+        if !lastFindQuery.isEmpty { runFind(query: lastFindQuery) }
+    }
+
+    func resetDocumentFind() {
+        searchField?.stringValue = ""
+        runFind(query: "")
+    }
+
+    private func runFind(query: String, step: Bool = false, backwards: Bool = false) {
         pendingFindWork?.cancel()
         pendingFindWork = nil
         lastFindQuery = query
-        (documentWindow.contentViewController as? MainSplitViewController)?
-            .find(query, backwards: backwards, mode: searchMode) { [weak self] result in
-                self?.applyFindResult(result, query: query)
-            }
+        guard let editor = mainSplit?.editorViewController else { return }
+        findRequest += 1
+        let request = findRequest
+        let completion: (FindResult) -> Void = { [weak self] result in
+            guard let self, self.findRequest == request else { return }
+            self.applyFindResult(result, query: query)
+        }
+        if step && query == appliedFindQuery && appliedSearchMode == searchMode {
+            editor.moveFind(backwards: backwards, completion: completion)
+        } else {
+            appliedFindQuery = query
+            appliedSearchMode = searchMode
+            let pasteboard = NSPasteboard(name: .find)
+            pasteboard.clearContents()
+            pasteboard.setString(query, forType: .string)
+            editor.find(query, beginsWith: searchMode == .beginsWith, completion: completion)
+        }
     }
 
     func control(_ control: NSControl,
@@ -87,7 +107,6 @@ extension DocumentWindowController {
         guard let overlay = findBarOverlay, overlay.isHidden == visible else { return }
         overlay.isHidden = !visible
         // The editor pads its page below every visible overlay.
-        mainSplit?.findOverlayVisibilityChanged()
     }
 
     /// A content overlay like the formatting bar, not a titlebar accessory:
@@ -174,7 +193,7 @@ extension DocumentWindowController {
             focusToolbarSearch()
             return
         }
-        runFind(query: query, backwards: backwards)
+        runFind(query: query, step: true, backwards: backwards)
     }
 
     private func searchModeDidChange(_ mode: SearchMode) {

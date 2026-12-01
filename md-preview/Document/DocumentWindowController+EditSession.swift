@@ -1,182 +1,211 @@
-//
-//  DocumentWindowController+EditSession.swift
-//  md-preview
-//
-//  The edit session engine: commit, conflicts, table edits, persistence.
-//
-
 import Cocoa
 import UniformTypeIdentifiers
 
 extension DocumentWindowController {
-    func enterEditMode(autofocus: Bool = false) {
-        guard let split = mainSplit, !split.isEditingDocument,
-              let markdown = editorDraftMarkdown ?? currentMarkdown else {
-            NSSound.beep()
-            return
+    func connectEditor() {
+        guard let split = mainSplit else { return }
+        let editor = split.editorViewController
+        editor.onContentChange = { [weak self] dirty in
+            guard let self else { return }
+            self.editorChangeRevision += 1
+            self.hasUnsavedEditorChanges = dirty
+            if dirty {
+                self.stopAutoSaveTimer()
+                self.startAutoSaveTimerIfNeeded()
+            }
+            self.scheduleInspectorRefresh()
         }
-
-        // Typing in a blank loading window makes it the reader's; its
-        // download opens elsewhere.
-        split.updateInspectorSelection(nil)
-
-        // The editor preserves the complete source, including frontmatter.
-        let editor = split.enterEditMode(
-            markdown: markdown,
-            assetBaseURL: currentFileURL?.deletingLastPathComponent(),
-            autofocus: autofocus
-        )
-        invalidateInspectorRefresh()
-        split.onLiveMetadataNeedsRefresh = { [weak self, weak editor] in
-            guard let self, let editor else { return }
-            self.scheduleInspectorRefresh(from: editor)
-        }
-        editor.cancelRequested = { [weak self] in
-            self?.previewPendingEdits()
-        }
-        editor.contentDidChange = { [weak self, weak editor] in
-            guard let self, let editor else { return }
-            self.editorContentDidChange(in: editor)
-        }
-        beginEditorBaseline()
-        editor.formattingDidChange = { [weak self] heading, commands, selection in
-            self?.updateFormattingSelection(heading: heading, commands: commands)
+        editor.onModeChange = { [weak self] in self?.updateEditorModeUI() }
+        editor.onSelectionChange = { [weak self] formatting, selection in
+            self?.updateFormattingSelection(heading: formatting.heading ?? 0, commands: formatting.commands)
             self?.mainSplit?.updateInspectorSelection(selection)
         }
-        editor.pasteImageRequested = { [weak self] from, to in
-            self?.pasteImage(at: from, replacing: to)
-        }
-        editor.imageClicked = { [weak self] url in
-            self?.renameImage(at: url)
-        }
-        showEditAccessory()
-        updateEditToolbarItem()
+        split.onLiveMetadataNeedsRefresh = { [weak self] in self?.scheduleInspectorRefresh() }
     }
 
-    /// The text on disk that the edits of this session are compared with.
-    private func beginEditorBaseline() {
-        if editorBaselineMarkdown == nil {
-            editorBaselineMarkdown = currentMarkdown
-            editorChangeRevision = 0
-            hasUnsavedEditorChanges = false
-        }
-    }
-
-    /// The reader changed the text in an editor.
-    private func editorContentDidChange(in editor: EditorViewController) {
-        editorChangeRevision += 1
-        pendingInspectorComputation?.cancel()
-        hasUnsavedEditorChanges = true
-        stopAutoSaveTimer()
-        startAutoSaveTimerIfNeeded()
-        scheduleInspectorRefresh(from: editor)
-    }
-
-    /// Throttle editor snapshots and refresh only the currently visible panes.
-    private func scheduleInspectorRefresh(from editor: EditorViewController) {
-        guard pendingInspectorRefresh == nil,
-              let split = mainSplit,
-              split.isInspectorVisible || split.showsOutline else { return }
-        let sessionID = inspectorRefreshSessionID
-        let work = DispatchWorkItem { [weak self, weak editor] in
-            guard let self else { return }
+    func scheduleInspectorRefresh() {
+        guard pendingInspectorRefresh == nil, let split = mainSplit, split.isInspectorVisible else { return }
+        let work = DispatchWorkItem { [weak self, weak split] in
+            guard let self, let split else { return }
             self.pendingInspectorRefresh = nil
-            guard let editor,
-                  self.inspectorRefreshSessionID == sessionID,
-                  self.mainSplit?.editorViewController === editor else { return }
-
+            let version = split.editorViewController.docVersion
             let revision = self.editorChangeRevision
             let fileURL = self.currentFileURL
-            editor.fetchMarkdown { [weak self, weak editor] markdown in
-                guard let self, let editor, let markdown,
-                      self.inspectorRefreshSessionID == sessionID,
-                      self.editorChangeRevision == revision,
-                      self.currentFileURL == fileURL,
-                      self.mainSplit?.editorViewController === editor else { return }
-                self.computeVisibleSidebars(markdown: markdown, fileURL: fileURL,
-                                            revision: revision, sessionID: sessionID)
+            split.editorViewController.fetchMarkdown { [weak self] markdown in
+                guard let self, let markdown else { return }
+                self.pendingInspectorComputation?.cancel()
+                let work = DispatchWorkItem { @Sendable [weak self] in
+                    let metadata = DocumentMetadata.make(url: fileURL, markdown: markdown)
+                    DispatchQueue.main.async {
+                        guard let self, self.editorChangeRevision == revision, self.currentFileURL == fileURL,
+                              self.mainSplit?.editorViewController.docVersion == version else { return }
+                        self.mainSplit?.applyLiveInspectorUpdate(metadata)
+                    }
+                }
+                self.pendingInspectorComputation = work
+                self.inspectorComputationQueue.async(execute: work)
             }
         }
         pendingInspectorRefresh = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.inspectorRefreshInterval, execute: work)
     }
 
-    /// Parse immutable editor text off the main thread; touch UI only when the
-    /// result still belongs to the active revision, file, and editing session.
-    private func computeVisibleSidebars(markdown: String, fileURL: URL?,
-                                        revision: Int, sessionID: UUID) {
-        guard let split = mainSplit else { return }
-        let needsOutline = split.showsOutline
-        let needsMetadata = split.isInspectorVisible
-        guard needsOutline || needsMetadata else { return }
-
-        pendingInspectorComputation?.cancel()
-        let work = DispatchWorkItem { @Sendable [weak self] in
-            let outline = needsOutline ? MarkdownTOC.parse(markdown) : nil
-            let metadata = needsMetadata ? DocumentMetadata.make(url: fileURL, markdown: markdown) : nil
-            DispatchQueue.main.async {
-                guard let self,
-                      self.inspectorRefreshSessionID == sessionID,
-                      self.editorChangeRevision == revision,
-                      self.currentFileURL == fileURL,
-                      self.mainSplit?.editorViewController != nil else { return }
-                self.mainSplit?.applyLiveSidebarUpdates(
-                    outline: outline, metadata: metadata, fileURL: fileURL
-                )
+    func requestEndEditing(completion: @escaping (Bool) -> Void) {
+        guard !isResolvingDocumentExit else { completion(false); return }
+        if isEditorCommitInFlight {
+            pendingCommitCompletions.append { [weak self] success in
+                guard let self, success else { completion(false); return }
+                self.requestEndEditing(completion: completion)
             }
+            return
         }
-        pendingInspectorComputation = work
-        inspectorComputationQueue.async(execute: work)
-    }
-
-    /// The file URL changed while editing; invalidate old-URL work and read the live editor again.
-    func refreshInspectorAfterRename() {
-        guard let editor = mainSplit?.editorViewController else { return }
-        invalidateInspectorRefresh()
-        scheduleInspectorRefresh(from: editor)
-    }
-
-    private func invalidateInspectorRefresh() {
-        pendingInspectorRefresh?.cancel()
-        pendingInspectorRefresh = nil
-        pendingInspectorComputation?.cancel()
-        pendingInspectorComputation = nil
-        // Also invalidates any WKWebView fetch or background calculation in flight.
-        inspectorRefreshSessionID = UUID()
-    }
-
-    /// Switches to preview without resolving the editing session. The preview
-    /// renders the in-memory source, while the disk baseline is kept for a
-    /// later Save or close decision.
-    func previewPendingEdits() {
-        guard let split = mainSplit, let editor = split.editorViewController else { return }
-        editor.fetchMarkdown { [weak self] markdown in
-            guard let self, let markdown else {
-                NSSound.beep()
+        guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
+            if hasUnsavedEditorChanges {
+                isResolvingDocumentExit = true
+                resolveDocumentExit(completion: completion)
+            } else {
+                completion(true)
+            }
+            return
+        }
+        isResolvingDocumentExit = true
+        stopAutoSaveTimer()
+        editor.fetchMarkdown { [weak self] text in
+            guard let self else { completion(false); return }
+            guard let text, let baseline = self.currentMarkdown else {
+                self.finishDocumentExit(false, completion: completion)
                 return
             }
-            self.editorDraftMarkdown = markdown
-            self.currentMarkdown = markdown
-            self.hasUnsavedEditorChanges = markdown != self.editorBaselineMarkdown
-            if !self.hasUnsavedEditorChanges {
-                self.editorDraftMarkdown = nil
-                self.editorBaselineMarkdown = nil
+            self.hasUnsavedEditorChanges = !text.utf8.elementsEqual(baseline.utf8)
+            self.resolveDocumentExit(completion: completion)
+        }
+    }
+
+    private func finishDocumentExit(_ success: Bool, completion: (Bool) -> Void) {
+        isResolvingDocumentExit = false
+        if hasUnsavedEditorChanges { startAutoSaveTimerIfNeeded() }
+        completion(success)
+    }
+
+    private func resolveDocumentExit(completion: @escaping (Bool) -> Void) {
+        let hadChanges = hasUnsavedEditorChanges
+        resolveUnsavedEdits { [weak self] resolution in
+            guard let self else { completion(false); return }
+            switch resolution {
+            case .save:
+                self.commitEdits { [weak self] success in
+                    guard let self else { completion(false); return }
+                    if success, self.hasUnsavedEditorChanges {
+                        self.resolveDocumentExit(completion: completion)
+                    } else {
+                        self.finishDocumentExit(success, completion: completion)
+                    }
+                }
+            case .discard:
+                if hadChanges, let baseline = self.currentMarkdown {
+                    let latest: String
+                    switch self.diskFileState(for: self.currentFileURL, expectedMarkdown: baseline) {
+                    case .modified(let markdown): latest = markdown
+                    default: latest = baseline
+                    }
+                    self.adoptExternalMarkdown(latest)
+                }
+                self.finishDocumentExit(true, completion: completion)
+            case .cancel:
+                self.finishDocumentExit(false, completion: completion)
             }
-            if let url = self.currentFileURL {
-                self.markdownDocument?.replaceContents(markdown: markdown, fileURL: url)
+        }
+    }
+
+    func commitEdits(completion: ((Bool) -> Void)? = nil) {
+        if let completion { pendingCommitCompletions.append(completion) }
+        guard !isEditorCommitInFlight else {
+            pendingEditorCommitRequested = true
+            return
+        }
+        guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
+            finishEditorCommit(success: !hasUnsavedEditorChanges)
+            return
+        }
+        isEditorCommitInFlight = true
+        let version = editor.docVersion
+        editor.fetchMarkdown { [weak self, weak editor] body in
+            guard let self, let editor else { return }
+            guard let body, version == editor.docVersion else {
+                self.finishEditorCommit(success: false)
+                return
+            }
+            let baseline = self.currentMarkdown
+            if let baseline, body.utf8.elementsEqual(baseline.utf8), self.currentFileURL != nil {
+                if case .modified(let external) = self.diskFileState(for: self.currentFileURL, expectedMarkdown: baseline) {
+                    self.reloadCleanDocument(external) { self.finishEditorCommit(success: $0) }
+                } else {
+                    self.finishEditorCommit(success: true)
+                }
+                return
+            }
+            let didSave: (EditedMarkdownSaveResult) -> Void = { [weak self, weak editor] result in
+                guard let self, let editor else { return }
+                switch result {
+                case .saved:
+                    self.updateDiskBaseline(body)
+                    editor.markSaved(body) { [weak self] in
+                        self?.scheduleInspectorRefresh()
+                        self?.finishEditorCommit(success: true)
+                    }
+                case .reloaded(let markdown):
+                    self.adoptExternalMarkdown(markdown)
+                    self.finishEditorCommit(success: true)
+                case .cancelled:
+                    self.finishEditorCommit(success: false)
+                }
+            }
+            if self.currentFileURL == nil {
+                self.saveUntitledMarkdown(body, completion: didSave)
             } else {
-                self.markdownDocument?.replaceContents(markdown: markdown)
+                self.saveEditedMarkdown(body, diskState: self.diskFileState(for: self.currentFileURL,
+                                                                         expectedMarkdown: baseline), completion: didSave)
             }
-            // exitEditMode(rerender: true) renders the pending markdown once
-            // the editor's scroll anchor has been captured; rendering here as
-            // well raced the anchor hand-off and re-laid the preview out
-            // twice, which showed as jitter during the mode switch. The
-            // formatting accessory likewise stays mounted until the overlay
-            // is hidden — removing it earlier reflows the content area in
-            // the middle of the visibility swap.
-            self.exitEditMode(rerender: true,
-                              preserveUnsavedChanges: true,
-                              hidesAccessoryAfterSwap: true) {}
+        }
+    }
+
+    private func finishEditorCommit(success: Bool) {
+        isEditorCommitInFlight = false
+        if pendingEditorCommitRequested, success {
+            pendingEditorCommitRequested = false
+            isPerformingAutomaticSave = false
+            commitEdits()
+            return
+        }
+        pendingEditorCommitRequested = false
+        if hasUnsavedEditorChanges { startAutoSaveTimerIfNeeded() }
+        else { stopAutoSaveTimer() }
+        let completions = pendingCommitCompletions
+        pendingCommitCompletions.removeAll()
+        completions.forEach { $0(success) }
+    }
+
+    private func updateDiskBaseline(_ markdown: String) {
+        currentMarkdown = markdown
+        if let url = currentFileURL { markdownDocument?.replaceContents(markdown: markdown, fileURL: url) }
+        else { markdownDocument?.replaceContents(markdown: markdown) }
+    }
+
+    private func adoptExternalMarkdown(_ markdown: String) {
+        updateDiskBaseline(markdown)
+        hasUnsavedEditorChanges = false
+        renderCurrentDocument(text: markdown, fileURL: currentFileURL, mode: editorMode)
+    }
+
+    func reloadCleanDocument(_ markdown: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        guard let url = currentFileURL, !hasUnsavedEditorChanges,
+              let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else { completion(false); return }
+        editor.reloadDocument(markdown: markdown, fileURL: url) { [weak self] applied in
+            guard let self, applied, self.currentFileURL == url else { completion(false); return }
+            self.updateDiskBaseline(markdown)
+            self.scheduleInspectorRefresh()
+            self.refreshDocumentFind()
+            completion(true)
         }
     }
 
@@ -207,7 +236,7 @@ extension DocumentWindowController {
             self.currentFileURL = url
             self.documentWindow.title = url.lastPathComponent
             self.markdownDocument?.replaceContents(markdown: text, fileURL: url)
-            self.mainSplit?.openFileURLDidChange(url, markdown: text)
+            self.mainSplit?.openFileURLDidChange(url)
             self.resetAutoSaveFeedback()
             self.refreshOpenWithItem()
             self.refreshOpenInLLMItem()
@@ -219,48 +248,11 @@ extension DocumentWindowController {
         }
     }
 
-    func requestEndEditing(
-        keepAccessoryMounted: Bool = false,
-        completion: ((Bool) -> Void)? = nil
-    ) {
-        let finish: (Bool) -> Void = { [weak self] success in
-            if success, !keepAccessoryMounted {
-                self?.dismissEditChrome()
-            }
-            completion?(success)
-        }
-        resolveUnsavedEdits { [weak self] resolution in
-            guard let self else {
-                finish(false)
-                return
-            }
-            switch resolution {
-            case .save:
-                self.commitEdits(exitAfter: true, completion: finish)
-            case .discard:
-                self.exitEditModeWithoutSaving {
-                    finish(true)
-                }
-            case .cancel:
-                finish(false)
-            }
-        }
-    }
-
     private func resolveUnsavedEdits(
         completion: @escaping (UnsavedEditResolution) -> Void
     ) {
         guard hasUnsavedEditorChanges || isEditorCommitInFlight else {
             completion(.discard)
-            return
-        }
-
-        // If an explicit ⌘S is already running, let that request finish
-        // instead of presenting a second decision on top of it.
-        if isEditorCommitInFlight {
-            commitEdits(exitAfter: false) { success in
-                completion(success ? .discard : .cancel)
-            }
             return
         }
 
@@ -294,291 +286,11 @@ extension DocumentWindowController {
         }
     }
 
-    private func exitEditModeWithoutSaving(completion: @escaping () -> Void) {
-        var shouldRerender = false
-        if let baseline = editorBaselineMarkdown {
-            currentMarkdown = baseline
-            if let url = currentFileURL {
-                markdownDocument?.replaceContents(markdown: baseline, fileURL: url)
-            }
-            shouldRerender = true
-        }
-        if case let .modified(externalMarkdown) = diskFileState(
-            for: currentFileURL,
-            expectedMarkdown: editorBaselineMarkdown ?? currentMarkdown
-        ) {
-            currentMarkdown = externalMarkdown
-            if let url = currentFileURL {
-                markdownDocument?.replaceContents(markdown: externalMarkdown, fileURL: url)
-            }
-            shouldRerender = true
-        }
-        editorDraftMarkdown = nil
-        editorBaselineMarkdown = nil
-        hasUnsavedEditorChanges = false
-        exitEditMode(rerender: shouldRerender, completion: completion)
-    }
-
-    /// Serializes the editor, writes the file if the content changed, and
-    /// optionally returns to the preview. Stays in edit mode when the save
-    /// fails so no edits are lost. `completion(false)` means the commit
-    /// did not go through.
-    func commitEdits(exitAfter: Bool, completion: ((Bool) -> Void)? = nil) {
-        pendingCommitShouldExit = pendingCommitShouldExit || exitAfter
-        if let completion {
-            pendingCommitCompletions.append(completion)
-        }
-        guard !isEditorCommitInFlight else {
-            pendingEditorCommitRequested = true
-            return
-        }
-        performPendingEditorCommit()
-    }
-
-    private func performPendingEditorCommit() {
-        let exitAfter = pendingCommitShouldExit
-        pendingCommitShouldExit = false
-        guard let split = mainSplit else {
-            finishEditorCommit(success: false)
-            return
-        }
-        if !isEditing, let body = editorDraftMarkdown {
-            performPendingEditorCommit(body: body, editor: nil, exitAfter: exitAfter)
-            return
-        }
-        guard let editor = split.editorViewController else {
-            // No editor and no draft to take the text from: with edits
-            // that are not saved, that is no save.
-            finishEditorCommit(success: !hasUnsavedEditorChanges)
-            return
-        }
-        let revision = editorChangeRevision
-        isEditorCommitInFlight = true
-        editor.fetchMarkdown { [weak self] body in
-            guard let self else {
-                return
-            }
-            guard let body else {
-                NSSound.beep()
-                self.finishEditorCommit(success: false)
-                return
-            }
-            self.performPendingEditorCommit(body: body, editor: editor,
-                                            revision: revision, exitAfter: exitAfter)
-        }
-    }
-
-    private func performPendingEditorCommit(body: String,
-                                            editor: EditorViewController?,
-                                            revision: Int? = nil,
-                                            exitAfter: Bool) {
-        isEditorCommitInFlight = true
-        if currentFileURL == nil {
-            saveUntitledMarkdown(body) { result in
-                self.handleEditedMarkdownSaveResult(result,
-                                                    body: body,
-                                                    editor: editor,
-                                                    revision: revision,
-                                                    exitAfter: exitAfter)
-            }
-            return
-        }
-
-        let baseline = editorBaselineMarkdown ?? currentMarkdown
-        let diskState = diskFileState(for: currentFileURL,
-                                      expectedMarkdown: baseline)
-        let hasLocalChanges = body != baseline
-
-        if !hasLocalChanges, case let .modified(externalMarkdown) = diskState {
-            // Nothing local needs preserving, so adopt the newer disk
-            // version without presenting a needless conflict dialog.
-            adoptExternalMarkdown(externalMarkdown,
-                                  editor: editor,
-                                  exitAfter: exitAfter)
-            return
-        }
-
-        guard hasUnsavedEditorChanges, hasLocalChanges else {
-            if revision == nil || revision == editorChangeRevision {
-                hasUnsavedEditorChanges = false
-            }
-            switch diskState {
-            case .unchanged:
-                completeSuccessfulEditorCommit(exitAfter: exitAfter,
-                                               rerender: false)
-            case .modified:
-                // Handled above.
-                break
-            case .missing, .unreadable:
-                saveEditedMarkdown(body, diskState: diskState) { result in
-                    self.handleEditedMarkdownSaveResult(result,
-                                                        body: body,
-                                                        editor: editor,
-                                                        revision: revision,
-                                                        exitAfter: exitAfter)
-                }
-            }
-            return
-        }
-        saveEditedMarkdown(body, diskState: diskState) { result in
-            self.handleEditedMarkdownSaveResult(result,
-                                                body: body,
-                                                editor: editor,
-                                                revision: revision,
-                                                exitAfter: exitAfter)
-        }
-    }
-
-    private func handleEditedMarkdownSaveResult(_ result: EditedMarkdownSaveResult,
-                                                body: String,
-                                                editor: EditorViewController?,
-                                                revision: Int?,
-                                                exitAfter: Bool) {
-        switch result {
-        case .saved:
-            currentMarkdown = body
-            if let url = currentFileURL {
-                markdownDocument?.replaceContents(markdown: body, fileURL: url)
-            }
-            editorDraftMarkdown = nil
-            editorBaselineMarkdown = isEditing && !exitAfter ? body : nil
-            if revision == nil || revision == editorChangeRevision {
-                hasUnsavedEditorChanges = false
-            }
-            // Refresh on successful writes as well, so on-disk size and
-            // modification time advance even when edit mode stays open.
-            if revision == nil || revision == editorChangeRevision {
-                computeVisibleSidebars(markdown: body, fileURL: currentFileURL,
-                                       revision: editorChangeRevision,
-                                       sessionID: inspectorRefreshSessionID)
-            }
-            completeSuccessfulEditorCommit(exitAfter: exitAfter, rerender: true)
-        case let .reloaded(externalMarkdown):
-            adoptExternalMarkdown(externalMarkdown,
-                                  editor: editor,
-                                  exitAfter: exitAfter)
-        case .cancelled:
-            finishEditorCommit(success: false)
-        }
-    }
-
-    func adoptExternalMarkdown(_ markdown: String,
-                              editor: EditorViewController?,
-                              exitAfter: Bool) {
-        invalidateInspectorRefresh()
-        currentMarkdown = markdown
-        editorDraftMarkdown = nil
-        editorBaselineMarkdown = isEditing && !exitAfter ? markdown : nil
-        editorChangeRevision = 0
-        hasUnsavedEditorChanges = false
-        if let url = currentFileURL {
-            markdownDocument?.replaceContents(markdown: markdown, fileURL: url)
-            if !exitAfter {
-                renderCurrentDocument(text: markdown, fileURL: url)
-            }
-        }
-        if !exitAfter {
-            editor?.load(
-                markdown: markdown,
-                assetBaseURL: currentFileURL?.deletingLastPathComponent()
-            )
-        }
-        completeSuccessfulEditorCommit(exitAfter: exitAfter, rerender: true)
-    }
-
-    private func completeSuccessfulEditorCommit(exitAfter: Bool, rerender: Bool) {
-        if hasUnsavedEditorChanges {
-            if exitAfter {
-                pendingCommitShouldExit = true
-            }
-            finishEditorCommit(success: true)
-            return
-        }
-        guard exitAfter else {
-            finishEditorCommit(success: true)
-            return
-        }
-        exitEditMode(rerender: rerender) { [weak self] in
-            self?.finishEditorCommit(success: true)
-        }
-    }
-
-    private func finishEditorCommit(success: Bool) {
-        isEditorCommitInFlight = false
-        if pendingEditorCommitRequested {
-            pendingEditorCommitRequested = false
-            isPerformingAutomaticSave = false
-            performPendingEditorCommit()
-            return
-        }
-        if success,
-           pendingCommitShouldExit
-            || (hasUnsavedEditorChanges && !isPerformingAutomaticSave) {
-            startAutoSaveTimerIfNeeded()
-            performPendingEditorCommit()
-            return
-        }
-
-        if hasUnsavedEditorChanges {
-            startAutoSaveTimerIfNeeded()
-        } else {
-            stopAutoSaveTimer()
-        }
-
-        pendingEditorCommitRequested = false
-        pendingCommitShouldExit = false
-        let completions = pendingCommitCompletions
-        pendingCommitCompletions.removeAll()
-        for completion in completions {
-            completion(success)
-        }
-    }
-
-    private func exitEditMode(rerender: Bool,
-                              preserveUnsavedChanges: Bool = false,
-                              hidesAccessoryAfterSwap: Bool = false,
-                              completion: @escaping () -> Void) {
-        guard let split = mainSplit else {
-            completion()
-            return
-        }
-        split.updateInspectorSelection(nil)
-        split.editorViewController?.contentDidChange = nil
-        split.editorViewController?.cancelRequested = nil
-        split.editorViewController?.formattingDidChange = nil
-        split.editorViewController?.pasteImageRequested = nil
-        split.editorViewController?.imageClicked = nil
-        invalidateInspectorRefresh()
-        split.onLiveMetadataNeedsRefresh = nil
-        documentWindow.makeFirstResponder(nil)
-        let overlayHidden: @MainActor () -> Void = { [weak self] in
-            if hidesAccessoryAfterSwap { self?.dismissEditChrome() }
-            else { self?.updateEditToolbarItem() }
-        }
-        split.exitEditMode(waitForPreviewRender: rerender,
-                           renderPreview: { [weak self] in
-            guard rerender, let self, let markdown = self.currentMarkdown else { return }
-            self.renderCurrentDocument(text: markdown, fileURL: self.currentFileURL)
-        }, overlayHidden: overlayHidden) { [weak self] in
-            guard let self else {
-                completion()
-                return
-            }
-            if !preserveUnsavedChanges {
-                self.hasUnsavedEditorChanges = false
-            }
-            if self.editBar == nil {
-                self.updateEditToolbarItem()
-            }
-            completion()
-        }
-    }
-
     func diskFileState(for url: URL?, expectedMarkdown: String?) -> DiskFileState {
         guard let url, let expectedMarkdown else { return .unreadable }
         do {
-            let diskMarkdown = try String(contentsOf: url, encoding: .utf8)
-            return diskMarkdown == expectedMarkdown ? .unchanged : .modified(diskMarkdown)
+            let diskMarkdown = try MarkdownDocument.readMarkdown(from: url)
+            return diskMarkdown.utf8.elementsEqual(expectedMarkdown.utf8) ? .unchanged : .modified(diskMarkdown)
         } catch {
             return FileManager.default.fileExists(atPath: url.path) ? .unreadable : .missing
         }
@@ -632,49 +344,6 @@ extension DocumentWindowController {
         }
     }
 
-    func toggleTaskCheckbox(onLine sourceLine: Int, checked: Bool) {
-        guard !isEditing,
-              let baseline = currentMarkdown,
-              let updated = TaskCheckboxSource.settingChecked(
-                checked, onLine: sourceLine, in: baseline
-              ),
-              updated != baseline else {
-            rerenderCurrentPreview()
-            return
-        }
-
-        let diskState = diskFileState(for: currentFileURL, expectedMarkdown: baseline)
-        saveEditedMarkdown(updated, diskState: diskState) { [weak self] result in
-            guard let self else { return }
-            let markdown: String
-            switch result {
-            case .saved:
-                markdown = updated
-            case let .reloaded(externalMarkdown):
-                markdown = externalMarkdown
-            case .cancelled:
-                self.rerenderCurrentPreview()
-                return
-            }
-            // Read Mode can be previewing an unsaved editor draft. A saved or
-            // reloaded result replaces that session, including its disk baseline.
-            self.editorDraftMarkdown = nil
-            self.editorBaselineMarkdown = nil
-            self.editorChangeRevision = 0
-            self.hasUnsavedEditorChanges = false
-            self.currentMarkdown = markdown
-            if let url = self.currentFileURL {
-                self.markdownDocument?.replaceContents(markdown: markdown, fileURL: url)
-                self.renderCurrentDocument(text: markdown, fileURL: url)
-            }
-        }
-    }
-
-    func rerenderCurrentPreview() {
-        guard let url = currentFileURL, let markdown = currentMarkdown else { return }
-        renderCurrentDocument(text: markdown, fileURL: url)
-    }
-
     private func presentExternalEditConflict(
         localMarkdown: String,
         externalMarkdown: String,
@@ -710,7 +379,7 @@ extension DocumentWindowController {
                 // The sheet may remain open while another editor writes
                 // again. Reload the latest bytes instead of the snapshot
                 // captured when the conflict was first detected.
-                if let latestMarkdown = try? String(contentsOf: fileURL, encoding: .utf8) {
+                if let latestMarkdown = try? MarkdownDocument.readMarkdown(from: fileURL) {
                     completion(.reloaded(latestMarkdown))
                 } else {
                     completion(.reloaded(externalMarkdown))

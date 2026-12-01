@@ -18,6 +18,7 @@ extension DocumentWindowController {
 
     func startAutoSaveTimerIfNeeded() {
         guard autoSaveTimer == nil,
+              !isResolvingDocumentExit,
               currentFileURL != nil,
               hasUnsavedEditorChanges,
               let interval = AutoSaveSetting.interval else { return }
@@ -48,7 +49,7 @@ extension DocumentWindowController {
               currentFileURL != nil else { return }
 
         isPerformingAutomaticSave = true
-        commitEdits(exitAfter: false) { [weak self] success in
+        commitEdits() { [weak self] success in
             guard let self else { return }
             self.isPerformingAutomaticSave = false
             guard !success else { return }

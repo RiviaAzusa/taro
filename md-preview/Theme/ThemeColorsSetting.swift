@@ -59,7 +59,7 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         for scheme in ThemeColorScheme.allCases {
             for slot in ThemeColorSlot.allCases {
                 guard let raw = defaults.string(forKey: defaultsKey(scheme, slot)),
-                      let hex = MarkdownHTML.ThemeOverrides.sanitizedHexColor(raw) else { continue }
+                      let hex = Self.sanitizedHexColor(raw) else { continue }
                 setting.values[scheme, default: [:]][slot] = hex
             }
         }
@@ -116,7 +116,7 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
     mutating func setHex(_ hex: String?,
                          _ slot: ThemeColorSlot,
                          _ scheme: ThemeColorScheme) {
-        guard let sanitized = MarkdownHTML.ThemeOverrides.sanitizedHexColor(hex) else {
+        guard let sanitized = Self.sanitizedHexColor(hex) else {
             values[scheme]?[slot] = nil
             return
         }
@@ -151,17 +151,17 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         case (.editorBackground, .dark):
             return defaultColor(.windowBackground, .dark)
         case (.codeBlockBackground, .light):
-            // --code-bg in MarkdownHTML.stylesheet: #f5f5f7 / #2A2828.
+            // --code-bg in the editor stylesheet: #f5f5f7 / #2A2828.
             return NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1)
         case (.codeBlockBackground, .dark):
             return NSColor(srgbRed: 42 / 255, green: 40 / 255, blue: 40 / 255, alpha: 1)
         case (.textColor, .light):
-            // --text in MarkdownHTML.stylesheet: #000 / #f5f5f7.
+            // --text in the editor stylesheet: #000 / #f5f5f7.
             return NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
         case (.textColor, .dark):
             return NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1)
         case (.linkColor, .light):
-            // --link in MarkdownHTML.stylesheet: #0066cc / #2997ff.
+            // --link in the editor stylesheet: #0066cc / #2997ff.
             return NSColor(srgbRed: 0, green: 102 / 255, blue: 204 / 255, alpha: 1)
         case (.linkColor, .dark):
             return NSColor(srgbRed: 41 / 255, green: 151 / 255, blue: 255 / 255, alpha: 1)
@@ -170,87 +170,24 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
 
     // MARK: - Rendered-surface overrides
 
-    /// Overrides handed to `MarkdownHTML.render` for the preview page.
-    var markdownThemeOverrides: MarkdownHTML.ThemeOverrides? {
-        let lightCode = hexValue(.codeBlockBackground, .light)
-        let darkCode = hexValue(.codeBlockBackground, .dark)
-        let lightPage = hexValue(.windowBackground, .light)
-        let darkPage = hexValue(.windowBackground, .dark)
-        let lightText = hexValue(.textColor, .light)
-        let darkText = hexValue(.textColor, .dark)
-        let lightLink = hexValue(.linkColor, .light)
-        let darkLink = hexValue(.linkColor, .dark)
-        guard lightCode != nil || darkCode != nil
-                || lightPage != nil || darkPage != nil
-                || lightText != nil || darkText != nil
-                || lightLink != nil || darkLink != nil else { return nil }
-        return MarkdownHTML.ThemeOverrides(
-            lightCodeBackground: lightCode,
-            darkCodeBackground: darkCode,
-            lightPageBackground: lightPage,
-            darkPageBackground: darkPage,
-            lightText: lightText,
-            darkText: darkText,
-            lightLink: lightLink,
-            darkLink: darkLink
-        )
-    }
-
-    /// Override stylesheet for the edit-mode page. The editor themes through
-    /// `prefers-color-scheme` only (no host color-scheme attribute), so two
-    /// media buckets cover it.
     var editorOverrideCSS: String {
-        func rules(for scheme: ThemeColorScheme) -> String {
-            var lines: [String] = []
-            if let code = sanitizedHex(.codeBlockBackground, scheme) {
-                lines.append(":root { --code-bg: \(code); }")
+        ThemeColorScheme.allCases.compactMap { scheme in
+            let slots: [(ThemeColorSlot, String)] = [
+                (.codeBlockBackground, "--code-bg"), (.textColor, "--text"), (.linkColor, "--link"),
+                (.editorBackground, "--mdp-editor-bg"), (.windowBackground, "--mdp-page-bg"),
+            ]
+            let declarations = slots.compactMap { slot, variable in
+                Self.sanitizedHexColor(hexValue(slot, scheme)).map { "\(variable): \($0);" }
             }
-            if let text = sanitizedHex(.textColor, scheme) {
-                lines.append(":root { --text: \(text); }")
-            }
-            if let link = sanitizedHex(.linkColor, scheme) {
-                lines.append(":root { --link: \(link); }")
-            }
-            // The editor follows the window color unless it has its own
-            // override — one picked color themes both modes. Always emitted
-            // (transparent when unthemed): the page template bakes the value
-            // present at load time into its base stylesheet, and a reset
-            // must override that baked value on the live page too.
-            let page = sanitizedHex(.editorBackground, scheme)
-                ?? sanitizedHex(.windowBackground, scheme)
-                ?? "transparent"
-            lines.append("html, body { background: \(page); }")
-            return lines.joined(separator: "\n")
-        }
-        let light = rules(for: .light)
-        let dark = rules(for: .dark)
-        var css = light
-        if !dark.isEmpty {
-            css += (css.isEmpty ? "" : "\n")
-                + "@media (prefers-color-scheme: dark) {\n\(dark)\n}"
-        }
-        return css
+            guard !declarations.isEmpty else { return nil }
+            return ":root[data-mdp-color-scheme=\"\(scheme.rawValue)\"] { \(declarations.joined(separator: " ")) }"
+        }.joined(separator: "\n")
     }
 
-    private func sanitizedHex(_ slot: ThemeColorSlot, _ scheme: ThemeColorScheme) -> String? {
-        MarkdownHTML.ThemeOverrides.sanitizedHexColor(hexValue(slot, scheme))
-    }
-
-    /// Script that installs or refreshes the theme override `<style>` element
-    /// in an already-loaded preview or editor page.
-    static func styleUpdateScript(css: String) -> String {
-        let literal = MarkdownHTML.javaScriptStringLiteral(css)
-        return """
-        (function () {
-            var el = document.getElementById('\(MarkdownHTML.themeStyleElementID)');
-            if (!el) {
-                el = document.createElement('style');
-                el.id = '\(MarkdownHTML.themeStyleElementID)';
-                document.head.appendChild(el);
-            }
-            el.textContent = \(literal);
-        })();
-        """
+    private static func sanitizedHexColor(_ value: String?) -> String? {
+        guard let value,
+              value.range(of: "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$", options: .regularExpression) != nil else { return nil }
+        return value
     }
 
     // MARK: - Hex conversion
@@ -264,7 +201,7 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
     }
 
     static func color(fromHex hex: String) -> NSColor? {
-        guard let sanitized = MarkdownHTML.ThemeOverrides.sanitizedHexColor(hex) else { return nil }
+        guard let sanitized = Self.sanitizedHexColor(hex) else { return nil }
         let digits = String(sanitized.dropFirst())
         var value: UInt64 = 0
         guard Scanner(string: digits).scanHexInt64(&value) else { return nil }

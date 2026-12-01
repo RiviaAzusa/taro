@@ -161,40 +161,6 @@ final class MarkdownTOCTests: XCTestCase {
         XCTAssertEqual(flattened(MarkdownTOC.parse(withFrontmatter)).map(\.sourceLine), [5, 7])
     }
 
-    func testOutlineIDsAndLevelsMatchRenderedArticle() throws {
-        let markdown = """
-        ---
-        title: Example
-        ---
-        # Root
-        > ## Quoted heading
-
-        - ### List heading
-
-          ~~~~text
-          # Hidden
-          ```
-          ~~~~
-
-        Setext heading
-        --------------
-
-        ##
-        - #
-
-        > #
-
-        ## **Final** `a_b`
-        """
-        let items = flattened(MarkdownTOC.parse(markdown))
-        let html = MarkdownHTML.render(markdown: markdown, vendorLoading: .lazy).articleHTML as NSString
-        let regex = try NSRegularExpression(pattern: #"<h([1-6])[^>]* id="md-heading-(\d+)">"#)
-        let matches = regex.matches(in: html as String, range: NSRange(location: 0, length: html.length))
-        XCTAssertEqual(matches.count, 8)
-        XCTAssertEqual(items.map(\.level), matches.compactMap { Int(html.substring(with: $0.range(at: 1))) })
-        XCTAssertEqual(items.map(\.id), matches.compactMap { Int(html.substring(with: $0.range(at: 2))) })
-    }
-
     func testEmptyHeadingsWithoutParsedRangeKeepOrderAndSourceLines() {
         // cmark gives these headings an inverted range, so they reach the
         // outline without a source range (#626).

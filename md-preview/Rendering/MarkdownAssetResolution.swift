@@ -9,7 +9,7 @@ import Markdown
 import UniformTypeIdentifiers
 
 /// Path logic for the `md-asset` custom scheme, shared by the scheme
-/// handler (asset serving) and the web view's navigation delegate (link
+/// handler (asset serving) and the editor bridge (link
 /// clicks). WebKit-free so it can be unit-tested in the SPM helper package.
 ///
 /// The rendered page's `<base>` mirrors the document folder's absolute
@@ -23,10 +23,6 @@ nonisolated enum MarkdownAssetResolution {
 
     static let scheme = "md-asset"
 
-    /// Base href used when the document has no file location (unsaved
-    /// documents, the vendor warmup page): relative references cannot
-    /// resolve to files, while vendor scripts — absolute
-    /// `md-asset:///__vendor/…` URLs — still load.
     static let rootBaseHref = "\(scheme):///"
 
     /// `<base href>` value for a document folder: an `md-asset` URL whose
@@ -58,11 +54,7 @@ nonisolated enum MarkdownAssetResolution {
 
     // MARK: - What the page may load
 
-    /// The file a page request for `assetURL` may read, and its type, or
-    /// `nil` to refuse it. The page only loads media through this scheme —
-    /// images, video, audio and PDFs; link clicks are opened by the app, not
-    /// fetched — so every other file is refused, and a script that got past
-    /// the sanitizer cannot read SSH keys, `.env` files or other documents.
+    /// Serves media types to the editor. Link navigation is handled by AppKit.
     ///
     /// Symbolic links are followed first, so `pic.png -> ~/.ssh/id_ed25519`
     /// is judged by its target. A file without a media extension passes only
@@ -359,18 +351,10 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         }
         guard url.scheme == MarkdownAssetResolution.scheme else { return .external(url) }
         guard assetBase != nil,
-              // `/__vendor/` is a reserved namespace served from the app
-              // bundle by the scheme handler — never a filesystem path, so
-              // clicks on authored vendor links stay inert.
-              !url.path.hasPrefix(vendorPathPrefix),
               let file = MarkdownAssetResolution.fileURL(for: url) else { return nil }
         // fileURL(for:) works on the path alone and drops `#section`.
         return isMarkdownDocument(file) ? .markdownFile(reattachingFragment(of: url, to: file)) : .file(file)
     }
-
-    /// The same value as `MarkdownAssetScheme.vendorPathPrefix`, which the
-    /// helper test target does not have.
-    private static let vendorPathPrefix = "/__vendor/"
 
     static func isMarkdownDocument(_ url: URL) -> Bool {
         ["md", "markdown", "mdown", "mkdn", "mkd", "mdx"].contains(url.pathExtension.lowercased())

@@ -45,7 +45,6 @@ final class MarkdownLinkTargetTests: XCTestCase {
 
     func testAFileOfADocumentWithNoFolderAndAVendorFileDoNothing() {
         XCTAssertNil(target("other.md", folder: nil))
-        XCTAssertNil(target("/__vendor/script.js"))
         XCTAssertNil(target("   "))
     }
 }

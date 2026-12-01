@@ -56,7 +56,7 @@ final class MarkdownDocumentController: NSDocumentController {
         let document = try super.openUntitledDocumentAndDisplay(displayDocument)
         if displayDocument {
             (document.windowControllers.first as? DocumentWindowController)?
-                .enterEditMode(autofocus: true)
+                .focusEditorWhenReady()
         }
         return document
     }
