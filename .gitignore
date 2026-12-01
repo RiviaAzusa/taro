@@ -74,6 +74,7 @@ fastlane/test_output
 
 # Editor bundle build (scripts/editor-bundle)
 node_modules/
+editor/dist/
 
 # Python bytecode of the benchmark scripts
 __pycache__/

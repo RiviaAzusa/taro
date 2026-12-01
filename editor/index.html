@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <base id="taro-asset-base">
+    <title>Taro Editor</title>
+    <script type="module" src="/src/main.ts"></script>
+    <style id="mdp-theme-overrides"></style>
+    <style id="mdp-reader-layout"></style>
+  </head>
+  <body>
+    <main id="app" class="workspace">
+      <section id="frontmatter" class="md-frontmatter" hidden></section>
+      <div id="editor" class="editor-mount" aria-label="Markdown 编辑区"></div>
+      <textarea id="source" class="source-editor" aria-label="Markdown 源码" spellcheck="false" wrap="soft" hidden></textarea>
+    </main>
+  </body>
+</html>

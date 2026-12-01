@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest'
+import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
+
+describe('三态切换与源码提交', () => {
+  it('浏览器规范化软换行后仍保持零编辑 clean', () => {
+    const markdown = '> 第一行\n> 第二行'
+    const { controller } = controllerFixture(markdown)
+    let softBreaks = 0
+    controller.editor.state.doc.descendants(node => {
+      if (node.type.name === 'softBreak') softBreaks += 1
+    })
+    expect(softBreaks).toBe(1)
+    expect(controller.getState().dirty).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
+  it('未修改的源码切换不重建模型、不标脏', () => {
+    const markdown = '# 标题\n\n正文'
+    const { controller, editor, source } = controllerFixture(markdown)
+    const initialEditor = controller.editor
+
+    controller.setMode('source')
+    expect(controller.getState()).toMatchObject({ mode: 'source', dirty: false })
+    expect(editor.hidden).toBe(true)
+    expect(source.hidden).toBe(false)
+    expect(source.value).toBe(markdown)
+
+    controller.setMode('wysiwyg')
+    expect(controller.editor).toBe(initialEditor)
+    expect(controller.getState()).toMatchObject({ mode: 'wysiwyg', dirty: false })
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
+  it('源码修改在退出时显式提交并重新校验，只读态不可编辑', () => {
+    const { controller, source, editor } = controllerFixture('# 标题\n\n正文')
+    controller.setMode('source')
+    source.value += '\n\n新增段落'
+    source.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(controller.getState().dirty).toBe(true)
+
+    controller.setMode('readonly')
+    expect(controller.getState()).toMatchObject({ mode: 'readonly', dirty: true })
+    expect(controller.editor.isEditable).toBe(false)
+    expect(controller.getMarkdown()).toContain('新增段落')
+    expect(editor.textContent).toContain('新增段落')
+    expect(controller.execCommand('bold')).toBe(false)
+  })
+
+  it('源码修改回原磁盘文本后恢复 clean', () => {
+    const markdown = '# 标题\r\n\r\n正文\r\n'
+    const { controller, source } = controllerFixture(markdown)
+    controller.setMode('source')
+    source.value += '临时'
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getState().dirty).toBe(true)
+    source.value = '# 标题\n\n正文\n'
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getState().dirty).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+})
+
+describe('大纲与 Decoration 查找', () => {
+  it('提取带版本和稳定目标 ID 的大纲，并可滚动到目标', () => {
+    const { controller, editor } = controllerFixture('# One\n\n## Two\n\n# One', { docVersion: 42 })
+    expect(controller.getOutline()).toEqual({
+      docVersion: 42,
+      items: [
+        { id: 'heading-one', level: 1, text: 'One', index: 0 },
+        { id: 'heading-two', level: 2, text: 'Two', index: 1 },
+        { id: 'heading-one-2', level: 1, text: 'One', index: 2 },
+      ],
+    })
+    expect(editor.querySelector('#heading-one')).not.toBeNull()
+    expect(controller.scrollToHeading(1)).toBe(true)
+    expect(controller.scrollToHeading(9)).toBe(false)
+  })
+
+  it('find 支持跨 Mark 匹配、计数、前后跳转和清除高亮', () => {
+    const { controller, editor } = controllerFixture('Finding **find** across marks.\n\nFIND again')
+    expect(controller.find('find')).toEqual({ activeIndex: 0, total: 3 })
+    expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(3)
+    expect(controller.findNext()).toEqual({ activeIndex: 1, total: 3 })
+    expect(controller.findPrev()).toEqual({ activeIndex: 0, total: 3 })
+    expect(controller.find('find', { caseSensitive: true })).toEqual({ activeIndex: 0, total: 1 })
+    expect(controller.clearFind()).toEqual({ activeIndex: -1, total: 0 })
+    expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(0)
+  })
+
+  it('find 在文档事务后按新位置重建 Decoration', () => {
+    const { controller, editor } = controllerFixture('# target\n\n正文')
+    expect(controller.find('target').total).toBe(1)
+    appendToFirstTextblock(controller, ' target')
+    expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(2)
+    expect(controller.getState().dirty).toBe(true)
+  })
+})
+
+describe('外部重载与宿主安全契约', () => {
+  it('IME 组合态与版本不匹配时拒绝覆盖', () => {
+    const { controller, editor, events } = controllerFixture('# 原文', { docVersion: 7 })
+    editor.dispatchEvent(new Event('compositionstart', { bubbles: true }))
+    expect(controller.getState().isComposing).toBe(true)
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 7,
+    })).toEqual({ applied: false, reason: 'composing' })
+    expect(controller.getMarkdown()).toBe('# 原文')
+    editor.dispatchEvent(new Event('compositionend', { bubbles: true }))
+
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 6,
+    })).toEqual({ applied: false, reason: 'version-mismatch' })
+    expect(controller.getState().docVersion).toBe(7)
+
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 7,
+    })).toEqual({ applied: true })
+    expect(controller.getMarkdown()).toBe('# 磁盘新文')
+    expect(controller.getState()).toMatchObject({ docVersion: 8, dirty: false })
+    expect(events.filter(event => event.type === 'dirtyChanged')).toHaveLength(0)
+  })
+
+  it('脏文档默认拒绝外部重载，force 后覆盖并通知 dirtyChanged(false)', () => {
+    const { controller, events } = controllerFixture('# 原文', { docVersion: 7 })
+    appendToFirstTextblock(controller, '本地修改')
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 7,
+    })).toEqual({ applied: false, reason: 'dirty' })
+    expect(controller.getMarkdown()).toContain('本地修改')
+
+    expect(controller.applyExternalReload({
+      markdown: '# 磁盘新文',
+      docVersion: 8,
+      expectedDocVersion: 7,
+      force: true,
+    })).toEqual({ applied: true })
+    expect(controller.getState()).toMatchObject({ docVersion: 8, dirty: false })
+    expect(controller.getMarkdown()).toBe('# 磁盘新文')
+    expect(events.filter(event => event.type === 'dirtyChanged').at(-1)).toEqual({
+      type: 'dirtyChanged',
+      payload: { docVersion: 8, dirty: false },
+    })
+  })
+
+  it('非常规嵌套链接安全降级到 source 并通知宿主', () => {
+    const markdown = '[[a](b)](c)'
+    const { controller, editor, source, events } = controllerFixture('# 正常文档')
+    const state = controller.loadDocument({ markdown, docVersion: 2 })
+    expect(state).toMatchObject({ mode: 'source', dirty: false, canRoundtripSafely: false })
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(editor.hidden).toBe(true)
+    expect(source.hidden).toBe(false)
+    expect(source.value).toBe(markdown)
+    expect(events.filter(event => event.type === 'contentError')).toHaveLength(1)
+  })
+
+  it('source 中删除 BOM 或末尾换行不会形成永久假脏', () => {
+    const markdown = '\uFEFF# 标题\n'
+    const { controller, source } = controllerFixture(markdown)
+    controller.setMode('source')
+    source.value = '# 标题'
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getState().dirty).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
+  it('选区书签绑定版本，可在原位置插入链接与相对图片', () => {
+    const { controller } = controllerFixture('# 标题\n\nhello')
+    let position = -1
+    controller.editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === 'hello') position = pos
+    })
+    expect(position).toBeGreaterThan(0)
+    controller.editor.commands.setTextSelection({ from: position, to: position + 5 })
+    const bookmark = controller.captureSelectionBookmark()
+    expect(controller.applyAtBookmark(bookmark, { type: 'insertLink', href: 'https://example.com' })).toBe(true)
+    expect(controller.getMarkdown()).toContain('[hello](https://example.com)')
+
+    controller.editor.commands.setTextSelection(controller.editor.state.doc.content.size - 1)
+    const imageBookmark = controller.captureSelectionBookmark()
+    expect(controller.applyAtBookmark(imageBookmark, {
+      type: 'insertImage',
+      src: './pasted (image).png',
+      alt: '截图',
+      title: '粘贴',
+    })).toBe(true)
+    expect(controller.getMarkdown()).toContain('![截图](<./pasted (image).png> "粘贴")')
+    expect(controller.applyAtBookmark({ ...bookmark, docVersion: 999 }, {
+      type: 'insertText',
+      text: '不应写入',
+    })).toBe(false)
+  })
+
+  it('格式化命令更新 formattingState，Undo/Redo 可用', () => {
+    const { controller } = controllerFixture('hello')
+    controller.editor.commands.setTextSelection({ from: 1, to: 6 })
+    expect(controller.execCommand('bold')).toBe(true)
+    expect(controller.getMarkdown()).toBe('**hello**')
+    expect(controller.getState().formattingState.bold).toBe(true)
+    expect(controller.execCommand('undo')).toBe(true)
+    expect(controller.getMarkdown()).toBe('hello')
+    expect(controller.execCommand('redo')).toBe(true)
+    expect(controller.getMarkdown()).toBe('**hello**')
+    expect(controller.execCommand('heading', { level: 0 })).toBe(false)
+  })
+})

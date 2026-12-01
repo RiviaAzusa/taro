@@ -1,0 +1,35 @@
+{
+  "name": "@taro/editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-code-block-lowlight": "3.35.1",
+    "@tiptap/extension-hard-break": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-paragraph": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/markdown": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "lowlight": "3.3.0",
+    "smol-toml": "^1.4.2",
+    "yaml": "^2.8.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.7",
+    "jsdom": "^26.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^4.1.0"
+  }
+}
