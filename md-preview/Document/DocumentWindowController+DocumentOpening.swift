@@ -47,18 +47,20 @@ extension DocumentWindowController {
         }
     }
 
-    /// Backs File > New Tab. Deliberately NOT the NSResponder
-    /// `newWindowForTab(_:)` override: responding to that selector is what
-    /// makes AppKit show the "+" button in the tab bar, and the app hides
-    /// that button. New tabs remain file-backed, so prompt for a file and
-    /// open it as a tab — an explicit tab request, unlike ⌘O.
     @objc func newDocumentTab(_ sender: Any?) {
-        promptForDocument(openAsTab: true)
+        guard let documents = NSDocumentController.shared as? MarkdownDocumentController else { return }
+        do {
+            _ = try documents.openPendingDocument(asTabOf: self)
+        } catch CocoaError.userCancelled {
+            return
+        } catch {
+            NSAlert(error: error).beginSheetModal(for: documentWindow)
+        }
     }
 
     func openFolder(_ folderURL: URL) {
         let folderURL = folderURL.standardizedFileURL
-        if currentFileURL == nil {
+        if currentFileURL == nil && !isPendingNewDocument {
             documentWindow.title = folderURL.lastPathComponent
             updateWindowSubtitle()
         }
@@ -129,10 +131,10 @@ extension DocumentWindowController {
     }
 
     @IBAction func openDocument(_ sender: Any?) {
-        promptForDocument(openAsTab: false)
+        promptForDocument()
     }
 
-    private func promptForDocument(openAsTab: Bool) {
+    private func promptForDocument() {
         let panel = makeOpenPanel()
         panel.beginSheetModal(for: documentWindow) { [weak self] response in
             guard let self, response == .OK, let url = panel.url else { return }
@@ -140,13 +142,7 @@ extension DocumentWindowController {
                 self.openFolder(url)
                 return
             }
-            if openAsTab {
-                self.openInNewTab(url)
-            } else {
-                // Plain open: tab placement follows the system
-                // "Prefer tabs" setting via attachToExistingTabGroupIfNeeded.
-                self.openDocumentWindow(for: url)
-            }
+            self.openDocumentWindow(for: url)
         }
     }
 

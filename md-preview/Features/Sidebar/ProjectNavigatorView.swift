@@ -452,17 +452,16 @@ final class ProjectNavigatorView: NSView {
         filterBar.clearFilter()
         let base = isFolder
             ? NSLocalizedString("New Folder", comment: "Name of a new folder made from the project navigator")
-            : NSLocalizedString("Untitled", comment: "Name of a new Markdown file made from the project navigator")
+            : MarkdownFileNaming.newFileBaseName
         let create = { () throws -> URL in
-            let url = Self.uniqueURL(in: folder, base: base, extension: isFolder ? nil : "md")
             if let contents {
-                try contents.write(to: url, options: .withoutOverwriting)
-            } else {
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+                return try MarkdownFileNaming.createUniqueFile(in: folder, base: base, contents: contents)
             }
+            let url = Self.uniqueURL(in: folder, base: base, extension: nil)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             return url
         }
-        withWriteAccess(to: folder, create) { [weak self] url in
+        FolderWriteAccess.withAccess(to: folder, presenting: window, grantRoot: rootNode?.url, create, then: { [weak self] url in
             guard let self else { return }
             self.refreshTree()
             if let row = self.reveal(url) {
@@ -470,7 +469,7 @@ final class ProjectNavigatorView: NSView {
             } else if !isFolder {
                 self.onSelectFile?(url)
             }
-        }
+        })
     }
 
     /// Copies files the reader picks into the target folder.
@@ -485,7 +484,7 @@ final class ProjectNavigatorView: NSView {
             guard let self, response == .OK else { return }
             // The retry after an access prompt skips the files already copied.
             var remaining = panel.urls
-            self.withWriteAccess(to: folder, {
+            FolderWriteAccess.withAccess(to: folder, presenting: window, grantRoot: self.rootNode?.url, {
                 while let source = remaining.first {
                     let name = source.deletingPathExtension().lastPathComponent
                     let target = Self.uniqueURL(in: folder, base: name, extension: source.pathExtension)
@@ -496,60 +495,6 @@ final class ProjectNavigatorView: NSView {
                 self?.handleFolderChange()
             })
         }
-    }
-
-    // MARK: - Write access
-
-    /// Runs `body`. The sandbox lets the app write only inside folders the
-    /// reader chose — a folder that was mounted by opening a file in it is
-    /// read-only — so a failed write asks once for the project folder. The
-    /// grant covers every folder under it and is kept as a bookmark, so
-    /// later launches do not ask again.
-    private func withWriteAccess<T>(to folder: URL,
-                                    _ body: @escaping () throws -> T,
-                                    then: @escaping (T) -> Void) {
-        func attempt() throws { then(try body()) }
-        do {
-            try attempt()
-            return
-        } catch where Self.isPermissionError(error) && FolderWriteAccess.restore(for: folder) {
-            // A folder allowed in an earlier launch only needed its bookmark.
-            do { try attempt() } catch { showError(error) }
-            return
-        } catch where Self.isPermissionError(error) {
-            // Ask for the folder below.
-        } catch {
-            showError(error)
-            return
-        }
-        guard let window else { return }
-        let grantFolder = rootNode.map { folder.isDescendantOrSame(of: $0.url) ? $0.url : folder } ?? folder
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = grantFolder
-        panel.prompt = NSLocalizedString("Allow", comment: "Project navigator write access panel button")
-        panel.message = String(
-            format: NSLocalizedString("Allow Taro to make files in “%@”.",
-                                      comment: "Project navigator write access panel message; folder name"),
-            grantFolder.lastPathComponent)
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK, let chosen = panel.url else { return }
-            guard folder.isDescendantOrSame(of: chosen.standardizedFileURL) else {
-                NSSound.beep()
-                return
-            }
-            FolderWriteAccess.remember(chosen)
-            do { try attempt() } catch { self.showError(error) }
-        }
-    }
-
-    private static func isPermissionError(_ error: Error) -> Bool {
-        let error = error as NSError
-        if error.domain == NSCocoaErrorDomain, error.code == CocoaError.fileWriteNoPermission.rawValue { return true }
-        if error.domain == NSPOSIXErrorDomain, error.code == Int(EPERM) || error.code == Int(EACCES) { return true }
-        return false
     }
 
     private func showError(_ error: Error) {
@@ -1170,59 +1115,6 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
     func outlineViewItemDidExpand(_ notification: Notification) {
         // Newly-loaded subtree needs its own watcher.
         syncWatchers()
-    }
-}
-
-/// Folders the reader allowed the navigator to write to, kept as
-/// security-scoped bookmarks across launches.
-@MainActor
-private enum FolderWriteAccess {
-    private static let defaultsKey = "ProjectNavigator.WriteAccessBookmarks"
-    /// Folders whose access is already started in this process.
-    private static var accessing: Set<URL> = []
-
-    static func remember(_ folder: URL) {
-        let folder = folder.standardizedFileURL
-        guard let data = try? folder.bookmarkData(options: .withSecurityScope,
-                                                  includingResourceValuesForKeys: nil,
-                                                  relativeTo: nil) else { return }
-        var bookmarks = storedBookmarks
-        bookmarks[folder.path] = data
-        UserDefaults.standard.set(bookmarks, forKey: defaultsKey)
-    }
-
-    /// Starts access through the bookmark of `folder` or of a folder above
-    /// it. Returns false when no bookmark covers it.
-    static func restore(for folder: URL) -> Bool {
-        let folder = folder.standardizedFileURL
-        var bookmarks = storedBookmarks
-        // Resolve before matching: a folder renamed or moved since it was
-        // allowed is found at its new location.
-        for (path, data) in bookmarks {
-            var isStale = false
-            guard let url = try? URL(resolvingBookmarkData: data,
-                                     options: .withSecurityScope,
-                                     relativeTo: nil,
-                                     bookmarkDataIsStale: &isStale) else {
-                // Keep it: the folder may be on a drive that is not mounted.
-                continue
-            }
-            let resolved = url.standardizedFileURL
-            guard folder.isDescendantOrSame(of: resolved),
-                  accessing.contains(resolved) || url.startAccessingSecurityScopedResource() else { continue }
-            accessing.insert(resolved)
-            if isStale || resolved.path != path {
-                bookmarks[path] = nil
-                UserDefaults.standard.set(bookmarks, forKey: defaultsKey)
-                remember(resolved)
-            }
-            return true
-        }
-        return false
-    }
-
-    private static var storedBookmarks: [String: Data] {
-        UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: Data] ?? [:]
     }
 }
 

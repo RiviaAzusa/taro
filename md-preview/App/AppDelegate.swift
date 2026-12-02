@@ -553,7 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private var activeDocumentWindowController: DocumentWindowController? {
+    var activeDocumentWindowController: DocumentWindowController? {
         if let controller = NSApp.keyWindow?.windowController as? DocumentWindowController {
             return controller
         }
@@ -636,14 +636,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return
         }
 
-        let document = MarkdownDocument()
-        NSDocumentController.shared.addDocument(document)
-        document.makeWindowControllers()
-        document.showWindows()
-        guard let controller = document.windowControllers.first as? DocumentWindowController else {
-            return
+        guard let documents = NSDocumentController.shared as? MarkdownDocumentController else { return }
+        do {
+            _ = try documents.openPendingDocument(in: url)
+        } catch {
+            NSApp.presentError(error)
         }
-        controller.openFolder(url)
     }
 
     private var isOpenPanelVisible: Bool {
@@ -656,10 +654,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                   $0.action == #selector(DocumentWindowController.newDocumentTab(_:))
               }) == nil else { return }
 
-        // nil target: resolves through the responder chain to the key
-        // document window's controller, and disables itself when no
-        // document window is open. Custom selector, not newWindowForTab —
-        // see DocumentWindowController.newDocumentTab.
+        // The responder chain routes the shortcut to the current document's
+        // controller, which also handles the native tab bar's add button.
         let item = NSMenuItem(title: L("New Tab"),
                               action: #selector(DocumentWindowController.newDocumentTab(_:)),
                               keyEquivalent: "t")

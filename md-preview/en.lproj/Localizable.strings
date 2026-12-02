@@ -52,7 +52,7 @@
 
 /* File menu */
 "New Tab" = "New Tab";
-"Choose a name and location for the new Markdown file." = "Choose a name and location for the new Markdown file.";
+"Choose a workspace folder for the new document." = "Choose a workspace folder for the new document.";
 
 /* Go menu */
 "Go" = "Go";

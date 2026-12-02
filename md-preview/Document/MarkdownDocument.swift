@@ -19,6 +19,9 @@ final class MarkdownDocument: NSDocument {
         folderStorage.withLock { $0 }
     }
 
+    var newDocumentWorkspace: URL?
+    weak var newDocumentTabHost: NSWindow?
+
     override init() {
         super.init()
         hasUndoManager = false
@@ -42,15 +45,12 @@ final class MarkdownDocument: NSDocument {
         defer { LaunchSignposts.end(signpost) }
         let controller = DocumentWindowController()
         addWindowController(controller)
-        if let folderURL {
-            controller.display(markdown: "", fileURL: nil)
-            controller.openFolder(folderURL)
-            return
+        if let workspace = folderURL ?? (fileURL == nil ? newDocumentWorkspace : nil) {
+            controller.pendingNewDocument = PendingNewDocument(workspaceRoot: workspace)
+            controller.display(markdown: "", fileURL: nil, tabHost: newDocumentTabHost)
+        } else {
+            controller.display(markdown: markdown, fileURL: fileURL)
         }
-        if fileURL == nil {
-            controller.prepareSidebarForUntitledDocument()
-        }
-        controller.display(markdown: markdown, fileURL: fileURL)
     }
 
     override nonisolated func read(from url: URL, ofType typeName: String) throws {
@@ -112,6 +112,7 @@ final class MarkdownDocument: NSDocument {
     }
 
     func replaceFileURL(_ fileURL: URL) {
+        folderStorage.withLock { $0 = nil }
         self.fileURL = fileURL
         updateChangeCount(.changeCleared)
     }
