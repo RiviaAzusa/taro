@@ -163,21 +163,34 @@ describe('相对图片与特殊语法保源', () => {
   })
 
   it('TeX、math/mermaid 围栏、HTML 与脚注在编辑其他段落后不丢源码', () => {
-    const constructs = [
+    const rawBlocks = [
+      ['mathBlock', '$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$'],
+      ['mermaidOrMathFence', '```math\nx = \\sqrt{2}\n```'],
+      ['mermaidOrMathFence', '````mermaid\nflowchart LR\n  A --> B\n````'],
+      ['htmlBlock', '<div class="callout">\n  <span>原始 HTML</span>\n</div>'],
+      ['footnoteDefinition', '[^note]: 脚注第一行。\n  第二行续行。\n    更深缩进仍属于定义。'],
+    ] as const
+    const body = [
       '$E = mc^2 + a_b$',
-      '$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$',
-      '```math\nx = \\sqrt{2}\n```',
-      '````mermaid\nflowchart LR\n  A --> B\n````',
-      '<div class="callout">\n  <span>原始 HTML</span>\n</div>',
       '行内 <kbd data-key="⌘">Command</kbd> 与引用[^note]。',
-      '[^note]: 脚注第一行。\n  第二行续行。\n    更深缩进仍属于定义。',
-    ]
-    const markdown = `# 保源测试\n\n${constructs.join('\n\n')}\n\n结尾段落。`
-    const { controller } = controllerFixture(markdown)
+      ...rawBlocks.map(([, raw]) => raw),
+      '结尾段落。',
+    ].join('\n\n')
+    const markdown = `# 保源测试\n\n${body}`
+    const { controller, editor } = controllerFixture(markdown)
     expect(controller.getState().canRoundtripSafely).toBe(true)
+    expect(controller.editor.getMarkdown()).toBe(markdown)
+    expect(Array.from(editor.querySelectorAll('pre[data-raw-kind]'), block => [
+      block.getAttribute('data-raw-kind'), block.querySelector('code')?.textContent,
+    ])).toEqual(rawBlocks)
+    expect(controller.editor.getJSON().content?.filter(node => node.attrs?.raw !== undefined)
+      .map(node => [node.type, node.attrs?.raw])).toEqual(rawBlocks)
+
     appendToFirstTextblock(controller, '（仅编辑标题）')
     const output = controller.getMarkdown()
-    for (const construct of constructs) expect(output).toContain(construct)
+    expect(output).toBe(`# 保源测试（仅编辑标题）\n\n${body}`)
+    const { controller: reopened } = controllerFixture(output)
+    expect(reopened.editor.getJSON()).toEqual(controller.editor.getJSON())
   })
 
   it('普通图片和特殊节点的重复序列化保持稳定', () => {

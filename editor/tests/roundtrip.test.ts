@@ -117,6 +117,14 @@ describe('TipTap Markdown 原型兼容性', () => {
     expect(output).toBe('')
   })
 
+  it('空文档、引用和列表在自动填充时使用可编辑段落', () => {
+    const { doc } = roundTrip('')
+    const { nodes } = doc.type.schema
+    for (const name of ['doc', 'blockquote', 'listItem', 'taskItem']) {
+      expect(nodes[name]?.createAndFill()?.firstChild?.type.name, name).toBe('paragraph')
+    }
+  })
+
   it('写入嵌套代码的编辑事务可导出并重新导入', () => {
     const editor = createEditor(sample)
     try {

@@ -110,6 +110,9 @@ export const MarkdownListItem = ListItem.extend({
 })
 
 export const MarkdownParagraph = Paragraph.extend({
+  // ProseMirror fills block+ with the first generatable block in schema order.
+  // Keep the raw fence parser ahead of the regular code fence parser.
+  priority: 1300,
   parseMarkdown(token, helpers) {
     if (token.tokens?.length === 1 && token.tokens[0]?.type === 'image') {
       return { type: 'paragraph', content: helpers.parseInline(token.tokens) }
