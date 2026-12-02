@@ -183,6 +183,12 @@
 "%@ Cancel keeps your changes unsaved." = "%@ Cancel keeps your changes unsaved.";
 "Taro needs your permission to save this file." = "Taro needs your permission to save this file.";
 
+/* Default handler question */
+"Set Taro as the default app for Markdown files?" = "Set Taro as the default app for Markdown files?";
+"Taro will open .md files when you double-click them in Finder. You can change this later in Finder." = "Taro will open .md files when you double-click them in Finder. You can change this later in Finder.";
+"Set as Default" = "Set as Default";
+"Not Now" = "Not Now";
+
 /* URL scheme errors */
 "Cannot open link" = "Cannot open link";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md.";

@@ -38,7 +38,7 @@ Settings uses toolbar tabs. **General** holds the language, how files open, Alwa
 - **Customizable toolbar** — drag in the items you actually use (Copy, Zoom, Sidebar Mode, Open With, Inspector, Share, Search, Search for Document) via *View → Customize Toolbar…* Standard AppKit affordance, your layout sticks across launches.
 - **System sharing** — the share toolbar feeds the picker the Markdown text itself, so **Copy** writes the raw source to the clipboard (great for pasting into ChatGPT / Claude), and Mail, Messages, and Notes get the content in the body instead of a file URL. The popover header shows the file name, word count, and size.
 - **URL scheme** — open a file or folder from a browser link or another app with `taro://file/<absolute path>` (e.g. `taro://file/Users/me/project/README.md`), the same shape as `cursor://file/…`. Percent-encode special characters in the path (a space becomes `%20`).
-- **Default handler** — offers to register itself as the default `.md` opener on first launch.
+- **Default handler** — the first `.md` file Taro opens asks once whether Taro should become the system's `.md` opener; the answer is remembered for good, and nothing is registered unless you say so.
 
 ## Supported file types
 

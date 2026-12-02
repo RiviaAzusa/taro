@@ -183,6 +183,12 @@
 "%@ Cancel keeps your changes unsaved." = "%@选择“取消”会保留您的未存储更改。";
 "Taro needs your permission to save this file." = "Taro 需要您的权限才能存储此文件。";
 
+/* Default handler question */
+"Set Taro as the default app for Markdown files?" = "将 Taro 设为 Markdown 文件的默认应用？";
+"Taro will open .md files when you double-click them in Finder. You can change this later in Finder." = "在 Finder 中双击 .md 文件时将用 Taro 打开。之后可以在 Finder 中更改。";
+"Set as Default" = "设为默认";
+"Not Now" = "暂不";
+
 /* URL scheme errors */
 "Cannot open link" = "无法打开链接";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "Taro 无法识别链接“%@”。请使用 taro://file/ 加文件的绝对路径，例如 taro://file/Users/me/notes/README.md。";
