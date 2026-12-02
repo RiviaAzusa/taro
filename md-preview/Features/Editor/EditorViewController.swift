@@ -412,7 +412,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 payload["level"] = level
             }
         }
-        call("return window.__taroEditor.execCommand(command, payload)", ["command": command, "payload": payload])
+        call("return window.__taroEditor.execCommand(command, payload)", ["command": command, "payload": payload]) { [weak self] _ in
+            self?.focusEditor()
+        }
     }
 
     struct LinkSelection {
