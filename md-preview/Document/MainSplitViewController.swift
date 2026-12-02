@@ -58,6 +58,9 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
             guard let self else { return }
             self.sidebarViewController?.refreshOutline(outline: outline.tree, fileName: self.fileName)
         }
+        editorViewController.onActiveHeadingChange = { [weak self] index in
+            self?.sidebarViewController?.setActiveHeading(index >= 0 ? index : nil)
+        }
         editorViewController.onOpenMarkdownLink = { [weak self] url in self?.onOpenMarkdownLink?(url) }
         editorViewController.onLoad = { [weak self] in
             guard let self else { return }
@@ -76,6 +79,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         loadViewIfNeeded()
         self.fileName = fileName
         sidebarViewController?.prepare(for: url)
+        sidebarViewController?.setActiveHeading(nil)
         sidebarViewController?.refreshOutline(outline: [], fileName: fileName)
         inspectorViewController?.setSelectedText(nil)
         editorViewController.load(markdown: markdown, fileURL: url, mode: mode)
@@ -112,6 +116,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     func clearContent() {
         pendingScroll = nil
         editorViewController.clearDocument()
+        sidebarViewController?.setActiveHeading(nil)
         sidebarViewController?.refreshOutline(outline: [], fileName: "")
         inspectorViewController?.setSelectedText(nil)
     }
@@ -181,6 +186,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     func showSidebar() {
         guard let sidebar = splitViewItems.first, sidebar.isCollapsed else { return }
         sidebar.animator().isCollapsed = false
+        editorViewController.refreshActiveHeading()
     }
 
     func hideSidebar() {
@@ -194,6 +200,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
     func setSidebarMode(_ mode: SidebarViewController.Mode) {
         sidebarViewController?.setMode(mode)
+        if mode == .outline { editorViewController.refreshActiveHeading() }
     }
 
     func revealOpenFileInNavigator() {

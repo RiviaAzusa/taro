@@ -181,3 +181,58 @@ test('readonly、source 与 find 高亮遵循桥接状态', async ({ page }) => 
   await expect(page.locator('.tiptap')).toHaveAttribute('contenteditable', 'true')
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(initial)
 })
+
+test('长文档滚动准确上报当前章节，点击平滑跳转不高亮中间章节', async ({ page }) => {
+  type ActiveHeadingEvent = { docVersion: number; index: number }
+  type EventWindow = Window & { __activeHeadingEvents: ActiveHeadingEvent[] }
+  await openEditor(page)
+  await page.evaluate(() => {
+    const events: ActiveHeadingEvent[] = []
+    Object.assign(window, { __activeHeadingEvents: events })
+    window.webkit = {
+      messageHandlers: {
+        taroEditor: {
+          postMessage(message) {
+            if (message.type === 'activeHeadingChanged') events.push(message.payload)
+          },
+        },
+      },
+    }
+  })
+  const markdown = Array.from({ length: 24 }, (_, section) => [
+    `# Section ${section}`,
+    ...Array.from({ length: 12 }, (__, paragraph) => (
+      `Section ${section}, paragraph ${paragraph}. Scrolling through this long document keeps its outline in sync.`
+    )),
+  ].join('\n\n')).join('\n\n')
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({
+    markdown, docVersion: 60, mode: 'wysiwyg',
+  }), markdown)
+  await page.waitForFunction(() => window.__taroEditor.getOutline().items.length === 24)
+
+  const activeIndex = () => page.evaluate(() => window.__taroEditor.getActiveHeading())
+  const activeEvents = () => page.evaluate(() => (window as unknown as EventWindow).__activeHeadingEvents)
+  const scrollPastHeading = (index: number) => page.evaluate(index => {
+    const row = document.querySelectorAll<HTMLElement>('.tiptap :is(h1, h2, h3, h4, h5, h6)')[index]!
+    window.scrollTo({ top: row.getBoundingClientRect().top + window.scrollY + 120, behavior: 'instant' })
+  }, index)
+
+  await expect.poll(activeIndex).toBe(0)
+  await scrollPastHeading(8)
+  await expect.poll(activeIndex).toBe(8)
+  await expect.poll(async () => (await activeEvents()).at(-1)).toEqual({ docVersion: 60, index: 8 })
+
+  await page.evaluate(() => window.__taroEditor.setMode('readonly'))
+  await scrollPastHeading(12)
+  await expect.poll(activeIndex).toBe(12)
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await expect.poll(activeIndex).toBe(23)
+  await expect.poll(async () => (await activeEvents()).at(-1)).toEqual({ docVersion: 60, index: 23 })
+
+  const eventCount = (await activeEvents()).length
+  expect(await page.evaluate(() => window.__taroEditor.scrollToHeading(0))).toBe(true)
+  await expect.poll(activeIndex).toBe(0)
+  await page.waitForFunction(() => window.scrollY <= 1)
+  await page.waitForTimeout(1250)
+  expect((await activeEvents()).slice(eventCount).map(event => event.index)).toEqual([0])
+})

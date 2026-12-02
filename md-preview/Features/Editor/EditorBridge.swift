@@ -115,7 +115,7 @@ nonisolated struct EditorOutline: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, modeChanged, linkClicked, contentError
+        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, contentError
     }
 
     struct Payload: Decodable {
@@ -128,6 +128,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let selectionText: String?
         let formattingState: EditorFormattingState?
         let items: [EditorOutline.Heading]?
+        let index: Int?
         let href: String?
         let resolvedHref: String?
         let message: String?

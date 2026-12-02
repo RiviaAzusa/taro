@@ -119,6 +119,7 @@ export interface TaroEditorBridge {
   setTheme(theme: EditorTheme): void
   setZoom(factor: number): void
   getOutline(): Outline
+  getActiveHeading(): number
   scrollToHeading(index: number): boolean
   find(query: string, options?: FindOptions): FindResult
   findNext(): FindResult
@@ -147,6 +148,7 @@ export interface NativeEventPayloads {
     formattingState: FormattingState
   }
   outlineChanged: Outline
+  activeHeadingChanged: { docVersion: number; index: number }
   modeChanged: { docVersion: number; mode: EditorMode }
   linkClicked: { docVersion: number; href: string; resolvedHref: string }
   contentError: { docVersion: number; mode: 'source'; message: string }

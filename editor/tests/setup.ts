@@ -1,5 +1,12 @@
 import { vi } from 'vitest'
 
+if (!globalThis.requestAnimationFrame) {
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (
+    setTimeout(() => callback(performance.now()), 0) as unknown as number
+  ))
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => clearTimeout(handle))
+}
+
 if (!HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = vi.fn()
 }

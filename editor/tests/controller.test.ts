@@ -1,5 +1,6 @@
 import { AllSelection } from '@tiptap/pm/state'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NativeEvent } from '../src/bridge/protocol.ts'
 import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
 
 describe('三态切换与源码提交', () => {
@@ -370,5 +371,230 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.find('one', { beginsWith: true })).toEqual({ activeIndex: 0, total: 2 })
     expect(controller.findPrev()).toEqual({ activeIndex: 1, total: 2 })
     expect(controller.clearFind()).toEqual({ activeIndex: -1, total: 0 })
+  })
+})
+
+describe('滚动激活章节', () => {
+  let nextFrame = 0
+  let frames = new Map<number, FrameRequestCallback>()
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    frames = new Map()
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+      nextFrame += 1
+      frames.set(nextFrame, callback)
+      return nextFrame
+    })
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(handle => {
+      frames.delete(handle)
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function flushFrames(): void {
+    const pending = Array.from(frames.values())
+    frames.clear()
+    for (const callback of pending) callback(performance.now())
+  }
+
+  function activePayloads(events: NativeEvent[]) {
+    return events.flatMap(event => event.type === 'activeHeadingChanged' ? [event.payload] : [])
+  }
+
+  function setHeadingTops(editor: HTMLElement, tops: number[]): void {
+    const rows = editor.querySelectorAll<HTMLElement>('[data-heading-id]')
+    expect(rows).toHaveLength(tops.length)
+    rows.forEach((row, index) => {
+      Object.defineProperty(row, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => new DOMRect(0, tops[index], 0, 40),
+      })
+    })
+  }
+
+  function scrollAndFlush(target: Window | HTMLElement = window): void {
+    target.dispatchEvent(new Event('scroll'))
+    flushFrames()
+  }
+
+  it('按视口锚点切换并合并高频滚动，只在索引变化时上报', () => {
+    const { controller, editor, events } = controllerFixture(
+      '前言\n\n# One\n\n## Two\n\n### Three', { docVersion: 42 },
+    )
+    flushFrames()
+
+    setHeadingTops(editor, [100, 200, 300])
+    scrollAndFlush()
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 42, index: -1 })
+
+    setHeadingTops(editor, [-100, 50, 200])
+    scrollAndFlush()
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 42, index: 0 })
+
+    setHeadingTops(editor, [-300, -140, -20])
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    flushFrames()
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 42, index: 2 })
+    const count = activePayloads(events).length
+    scrollAndFlush()
+    scrollAndFlush()
+    expect(activePayloads(events)).toHaveLength(count)
+    expect(controller.getActiveHeading()).toBe(2)
+  })
+
+  it('综合 zoom 锚点，并能处理非单调标题位置', () => {
+    const { controller, editor, events } = controllerFixture('# One\n\n## Two\n\n### Three')
+    flushFrames()
+    setHeadingTops(editor, [-100, 50, 200])
+    scrollAndFlush()
+    expect(controller.getActiveHeading()).toBe(0)
+
+    controller.setZoom(2)
+    flushFrames()
+    expect(controller.getActiveHeading()).toBe(1)
+    expect(activePayloads(events).at(-1)?.index).toBe(1)
+
+    controller.setZoom(1)
+    setHeadingTops(editor, [20, -50, 100])
+    scrollAndFlush()
+    expect(controller.getActiveHeading()).toBe(1)
+  })
+
+  it('点击跳转立即高亮，守卫期间不回跳，结束后按真实位置同步', () => {
+    const { controller, editor, events } = controllerFixture('# One\n\n## Two\n\n### Three')
+    flushFrames()
+    setHeadingTops(editor, [0, 200, 400])
+    scrollAndFlush()
+    expect(controller.getActiveHeading()).toBe(0)
+
+    expect(controller.scrollToHeading(1)).toBe(true)
+    expect(controller.getActiveHeading()).toBe(1)
+    expect(activePayloads(events).at(-1)?.index).toBe(1)
+    const count = activePayloads(events).length
+    expect(controller.scrollToHeading(1)).toBe(true)
+    expect(activePayloads(events)).toHaveLength(count)
+
+    window.dispatchEvent(new Event('scroll'))
+    flushFrames()
+    expect(activePayloads(events)).toHaveLength(count)
+    expect(controller.getActiveHeading()).toBe(1)
+    vi.advanceTimersByTime(1199)
+    flushFrames()
+    expect(activePayloads(events)).toHaveLength(count)
+    vi.advanceTimersByTime(1)
+    flushFrames()
+    expect(activePayloads(events).at(-1)?.index).toBe(0)
+  })
+
+  it('用户滚轮与键盘可提前解除跳转守卫', () => {
+    const { controller, editor, events } = controllerFixture('# One\n\n## Two')
+    flushFrames()
+    setHeadingTops(editor, [0, 200])
+    scrollAndFlush()
+    controller.scrollToHeading(1)
+    let count = activePayloads(events).length
+    window.dispatchEvent(new WheelEvent('wheel'))
+    flushFrames()
+    expect(activePayloads(events)).toHaveLength(count + 1)
+    expect(activePayloads(events).at(-1)?.index).toBe(0)
+
+    controller.scrollToHeading(1)
+    count = activePayloads(events).length
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }))
+    flushFrames()
+    expect(activePayloads(events)).toHaveLength(count + 1)
+    expect(activePayloads(events).at(-1)?.index).toBe(0)
+  })
+
+  it('文档重载复位去重状态，迟到帧只携带新版本', () => {
+    const { controller, editor, events } = controllerFixture('# Old\n\n## Older', { docVersion: 7 })
+    flushFrames()
+    setHeadingTops(editor, [0, 200])
+    scrollAndFlush()
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 7, index: 0 })
+
+    setHeadingTops(editor, [100, 200])
+    window.dispatchEvent(new Event('scroll'))
+    controller.loadDocument({ markdown: '# New\n\n## Next', docVersion: 8 })
+    setHeadingTops(editor, [0, 200])
+    flushFrames()
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 8, index: 0 })
+    expect(activePayloads(events).filter(payload => payload.docVersion === 7 && payload.index === -1)).toHaveLength(0)
+  })
+
+  it('源码模式按标题行同步，无标题时安全清空', () => {
+    const { controller, source, events } = controllerFixture(
+      '# One\n\ntext\n\n## Two\n\ntext', { docVersion: 17, mode: 'source' },
+    )
+    flushFrames()
+    expect(controller.getActiveHeading()).toBe(0)
+
+    source.scrollTop = 4 * 24
+    scrollAndFlush(source)
+    expect(controller.getActiveHeading()).toBe(1)
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 17, index: 1 })
+
+    source.value = 'plain\ntext'
+    source.dispatchEvent(new Event('input'))
+    source.scrollTop = 0
+    flushFrames()
+    expect(controller.getActiveHeading()).toBe(-1)
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 17, index: -1 })
+  })
+
+  it('源码标题与行号按文本快照缓存，滚动不重复词法解析', () => {
+    const { controller, source } = controllerFixture(
+      '# One\n\ntext\n\n## Two\n\ntext', { docVersion: 17, mode: 'source' },
+    )
+    const marked = controller.editor.markdown?.instance
+    if (!marked) throw new Error('Markdown lexer is unavailable')
+    const lexer = vi.spyOn(marked, 'lexer')
+    const walkTokens = vi.spyOn(marked, 'walkTokens')
+
+    controller.getOutline()
+    controller.getActiveHeading()
+    controller.scrollToHeading(1)
+    source.scrollTop = 4 * 24
+    scrollAndFlush(source)
+    source.scrollTop = 0
+    scrollAndFlush(source)
+    expect(lexer).not.toHaveBeenCalled()
+    expect(walkTokens).not.toHaveBeenCalled()
+
+    source.value += '\n\n## Three\n\ntext'
+    source.dispatchEvent(new Event('input'))
+    expect(lexer).toHaveBeenCalledTimes(1)
+    expect(walkTokens).toHaveBeenCalled()
+    expect(controller.getOutline().items.map(item => item.text)).toEqual(['One', 'Two', 'Three'])
+    window.dispatchEvent(new WheelEvent('wheel'))
+    source.scrollTop = 8 * 24
+    scrollAndFlush(source)
+    expect(controller.getActiveHeading()).toBe(2)
+    expect(lexer).toHaveBeenCalledTimes(1)
+
+    walkTokens.mockClear()
+    controller.loadDocument({ markdown: source.value, docVersion: 18, mode: 'source' })
+    expect(walkTokens).toHaveBeenCalled()
+    const reloadWalks = walkTokens.mock.calls.length
+    controller.getOutline()
+    controller.getActiveHeading()
+    source.dispatchEvent(new Event('scroll'))
+    flushFrames()
+    expect(walkTokens).toHaveBeenCalledTimes(reloadWalks)
+  })
+
+  it('空文档与无标题文档都返回 -1', () => {
+    const { controller, events } = controllerFixture(null)
+    expect(controller.getActiveHeading()).toBe(-1)
+    controller.loadDocument({ markdown: '只有正文', docVersion: 3 })
+    flushFrames()
+    expect(controller.getActiveHeading()).toBe(-1)
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 3, index: -1 })
   })
 })
