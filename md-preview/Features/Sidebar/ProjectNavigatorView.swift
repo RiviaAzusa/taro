@@ -60,7 +60,7 @@ final class ProjectNavigatorView: NSView {
     var onRequestRoot: ((URL) -> Void)?
 
     private let scrollView = NSScrollView()
-    private let outlineView = NSOutlineView()
+    private let outlineView = NavigatorOutlineView()
     private let filterBar = ProjectNavigatorFilterBar()
     /// The root folder above the tree. Its menu switches to a favorite or
     /// a recent folder.
@@ -138,7 +138,15 @@ final class ProjectNavigatorView: NSView {
         outlineView.target = self
         outlineView.action = #selector(rowClicked)
         outlineView.indentationPerLevel = 14
-        outlineView.refusesFirstResponder = true
+        outlineView.isEditingRowLabel = { [weak self] in self?.renamingURL != nil }
+        outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
+        outlineView.canToggleDirectoryAtRow = { [weak self] row in
+            (self?.outlineView.item(atRow: row) as? FileNode)?.isDirectory == true
+        }
+        outlineView.onToggleDirectoryAtRow = { [weak self] row in
+            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode, node.isDirectory else { return }
+            self.toggleExpansion(of: node)
+        }
 
         let contextMenu = NSMenu()
         contextMenu.delegate = self
@@ -853,7 +861,10 @@ final class ProjectNavigatorView: NSView {
     }
 
     @objc private func rowClicked() {
-        let row = outlineView.clickedRow
+        activateRow(outlineView.clickedRow)
+    }
+
+    private func activateRow(_ row: Int) {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
         if let id = node.placeholderID {
             if id != currentPendingDocumentID { onSelectPendingDocument?(id) }
@@ -861,12 +872,9 @@ final class ProjectNavigatorView: NSView {
         }
         if node.isDirectory {
             // Disclosure buttons handle their own clicks in AppKit; this
-            // action covers the folder's name, icon, and remaining row area.
-            if outlineView.isItemExpanded(node) {
-                outlineView.collapseItem(node)
-            } else {
-                outlineView.expandItem(node)
-            }
+            // action covers the folder's name, icon, remaining row area,
+            // and Return/Enter activation.
+            toggleExpansion(of: node)
         } else {
             let requestedURL = node.url.standardizedFileURL
             guard requestedURL != currentFileURL else { return }
@@ -874,6 +882,14 @@ final class ProjectNavigatorView: NSView {
             // so there's no AppKit selection to undo here — display(markdown:)
             // selects the requested file only after navigation succeeds.
             onSelectFile?(node.url)
+        }
+    }
+
+    private func toggleExpansion(of node: FileNode) {
+        if outlineView.isItemExpanded(node) {
+            outlineView.collapseItem(node)
+        } else {
+            outlineView.expandItem(node)
         }
     }
 
@@ -1261,16 +1277,21 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
         refreshRowTextColors()
     }
 
-    /// A click must not move the selection away from the committed file:
-    /// the highlight only follows after navigation actually succeeds
-    /// (`setCurrentFile`). Preventing the native selection here is what
-    /// stops the O → X → O bounce on file switches. Directories stay
+    /// A pointer click must not move the selection away from the committed
+    /// file: the highlight only follows after navigation actually succeeds
+    /// (`setCurrentFile`). Keyboard navigation (`↑`/`↓`) moves selection so
+    /// the user can browse and press Return to open. Directories stay
     /// selectable — they have no navigation side effect.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         guard let node = item as? FileNode else { return false }
-        if let id = node.placeholderID { return id == currentPendingDocumentID }
-        if node.isDirectory { return true }
-        return node.url.standardizedFileURL == currentFileURL?.standardizedFileURL
+        return ProjectNavigatorSelectionPolicy.shouldSelectItem(
+            eventType: NSApp.currentEvent?.type,
+            isDirectory: node.isDirectory,
+            placeholderID: node.placeholderID,
+            currentPendingDocumentID: currentPendingDocumentID,
+            itemURL: node.url,
+            currentFileURL: currentFileURL
+        )
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {

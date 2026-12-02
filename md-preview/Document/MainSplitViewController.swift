@@ -260,7 +260,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     }
 
     func installFindOverlay(_ bar: NSView) {
-        editorViewController.installChrome(bar, at: 0)
+        editorViewController.installFindOverlay(bar)
     }
 
     @available(macOS 26.1, *)
