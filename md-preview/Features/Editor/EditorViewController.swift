@@ -25,6 +25,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private let formattingSlot = FormattingBarSlot()
     private var chromeTop: NSLayoutConstraint?
     private var loadError: NSTextField?
+    private var imagePasteInProgress = false
+    private var pasteHint: NSTextField?
 
     private var lastIssuedDocVersion = 0
     private(set) var docVersion = 0
@@ -51,6 +53,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     override func loadView() {
         let container = EditorSurfaceView()
         container.appearanceChanged = { [weak self] in self?.applyAppearance() }
+        container.pasteImageShortcut = { [weak self] in
+            guard let self, self.ownsFirstResponder, self.view.window?.attachedSheet == nil else { return false }
+            return self.pasteImages(from: .general)
+        }
         view = container
 
         let config = WKWebViewConfiguration()
@@ -485,6 +491,85 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    func pasteImages(from pasteboard: NSPasteboard) -> Bool {
+        guard hasLoadedDocument, mode != .readonly,
+              let items = PasteboardImageImporter.items(from: pasteboard) else { return false }
+        guard let file = sourceURL else {
+            showPasteHint(NSLocalizedString("Save this document before pasting images.", comment: "Image paste requires a file"))
+            return true
+        }
+        guard !imagePasteInProgress, !isComposing, pendingReloadVersion == nil else { return true }
+
+        imagePasteInProgress = true
+        let version = docVersion
+        let revision = revision
+        let mode = mode
+        let folder = file.deletingLastPathComponent()
+        let stillCurrent = { [weak self] in
+            guard let self else { return false }
+            return self.hasLoadedDocument && self.docVersion == version && self.revision == revision &&
+                self.mode == mode && self.sourceURL == file && !self.isComposing && self.pendingReloadVersion == nil
+        }
+        call("return window.__taroEditor.captureSelectionBookmark()") { [weak self] value in
+            guard let self else { return }
+            guard stillCurrent(), let bookmark = value as? [String: Any],
+                  bookmark["docVersion"] as? Int == version, bookmark["mode"] as? String == mode.rawValue else {
+                self.imagePasteInProgress = false
+                return
+            }
+            let images: [PastedImage]
+            do {
+                images = try items.map { try $0.image() }
+            } catch {
+                self.imagePasteInProgress = false
+                self.showPasteHint(NSLocalizedString("The clipboard image could not be read.", comment: "Image paste read error"))
+                return
+            }
+            _ = FolderWriteAccess.restore(for: folder)
+            FolderWriteAccess.withAccess(to: folder, presenting: self.view.window, {
+                guard stillCurrent() else { throw CocoaError(.userCancelled) }
+                return try AttachmentStoragePolicy.pastedImages.save(images, for: file)
+            }, then: { urls in
+                let paths = urls.compactMap { MarkdownAssetResolution.markdownPath(for: $0, from: file) }
+                guard stillCurrent(), paths.count == urls.count, let first = paths.first else {
+                    AttachmentStoragePolicy.remove(urls)
+                    self.imagePasteInProgress = false
+                    return
+                }
+                let action: [String: Any] = ["type": "insertImage", "src": first, "alt": "",
+                                             "additionalSources": Array(paths.dropFirst())]
+                self.call("return window.__taroEditor.applyAtBookmark(bookmark, action)",
+                          ["bookmark": bookmark, "action": action]) { result in
+                    self.imagePasteInProgress = false
+                    // A missing reply can also mean the insertion ran before the WebView reloaded.
+                    if result as? Bool == false { AttachmentStoragePolicy.remove(urls) }
+                }
+            }, cancel: { self.imagePasteInProgress = false })
+        }
+        return true
+    }
+
+    private func showPasteHint(_ message: String) {
+        pasteHint?.removeFromSuperview()
+        let label = NSTextField(labelWithString: message)
+        label.backgroundColor = .windowBackgroundColor
+        label.drawsBackground = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+        ])
+        pasteHint = label
+        NSAccessibility.post(element: view, notification: .announcementRequested,
+                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak label] in
+            guard let label, self?.pasteHint === label else { return }
+            label.removeFromSuperview()
+            self?.pasteHint = nil
+        }
+    }
+
     func scrollToHeading(_ index: Int) {
         call("return window.__taroEditor.scrollToHeading(index)", ["index": index])
     }
@@ -667,6 +752,15 @@ private final class EditorMessageHandler: NSObject, WKScriptMessageHandler {
 
 private final class EditorSurfaceView: NSView {
     var appearanceChanged: (() -> Void)?
+    var pasteImageShortcut: (() -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "v", pasteImageShortcut?() == true {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

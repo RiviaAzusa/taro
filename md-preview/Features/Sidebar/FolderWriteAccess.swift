@@ -28,7 +28,7 @@ enum FolderWriteAccess {
         for (path, data) in bookmarks {
             var isStale = false
             guard let url = try? URL(resolvingBookmarkData: data,
-                                     options: .withSecurityScope,
+                                     options: [.withSecurityScope, .withoutUI],
                                      relativeTo: nil,
                                      bookmarkDataIsStale: &isStale) else {
                 // Keep it: the folder may be on a drive that is not mounted.

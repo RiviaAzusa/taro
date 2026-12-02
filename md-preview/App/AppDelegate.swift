@@ -104,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         installViewPaneMenuItems()
         installEditorModeMenu()
         installEditorHistoryMenuActions()
+        installEditorPasteMenuAction()
         installFormatMenu()
         installAutoSaveMenuItems()
         installSearchForDocumentMenuItem()
@@ -554,6 +555,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(editHistoryFromMenu(_:)):
             if editorForHistory != nil { return true }
             return NSApp.target(forAction: fallbackHistoryAction(for: menuItem), to: nil, from: menuItem) != nil
+        case #selector(pasteFromMenu(_:)):
+            if let editor = focusedDocumentEditor { return editor.hasLoadedDocument && editor.mode != .readonly }
+            return NSApp.target(forAction: NSSelectorFromString("paste:"), to: nil, from: menuItem) != nil
         case #selector(formatMarkdownFromMenu(_:)):
             return activeDocumentWindowController?.canFormatMarkdown ?? false
         case #selector(selectTabFromMenu(_:)):
@@ -1094,12 +1098,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         activeDocumentWindowController?.toggleEditorSourceMode()
     }
 
-    private var editorForHistory: EditorViewController? {
+    private var focusedDocumentEditor: EditorViewController? {
         guard let window = NSApp.keyWindow, window.attachedSheet == nil,
               let controller = window.windowController as? DocumentWindowController,
-              controller.canFormatMarkdown, let editor = controller.mainSplit?.editorViewController,
+              let editor = controller.mainSplit?.editorViewController,
               editor.ownsFirstResponder else { return nil }
         return editor
+    }
+
+    private var editorForHistory: EditorViewController? {
+        guard let editor = focusedDocumentEditor, editor.hasLoadedDocument, editor.mode == .wysiwyg else { return nil }
+        return editor
+    }
+
+    private func installEditorPasteMenuAction() {
+        guard let item = NSApp.mainMenu?.firstItem(where: { $0.action == NSSelectorFromString("paste:") }) else { return }
+        item.action = #selector(pasteFromMenu(_:))
+        item.target = self
+    }
+
+    @objc private func pasteFromMenu(_ sender: NSMenuItem) {
+        if focusedDocumentEditor?.pasteImages(from: .general) == true { return }
+        NSApp.sendAction(NSSelectorFromString("paste:"), to: nil, from: sender)
     }
 
     private func installEditorHistoryMenuActions() {

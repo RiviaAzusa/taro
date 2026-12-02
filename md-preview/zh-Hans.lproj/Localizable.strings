@@ -315,3 +315,6 @@
 "New York" = "New York";
 "SF Rounded" = "SF Rounded";
 "Times New Roman" = "Times New Roman";
+
+"Save this document before pasting images." = "请先保存文档，再粘贴图片。";
+"The clipboard image could not be read." = "无法读取剪贴板中的图片。";

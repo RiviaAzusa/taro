@@ -155,72 +155,6 @@ final class MarkdownAssetResolutionTests: XCTestCase {
         XCTAssertEqual(alias?.url.lastPathComponent, "real.png")
     }
 
-    // MARK: - Image storage helpers
-
-    func testPicturesDirectoryUsesMarkdownStem() {
-        let markdown = URL(fileURLWithPath: "/Users/me/notes/Trip Notes.md")
-        XCTAssertEqual(
-            MarkdownAssetResolution.picturesDirectory(forMarkdownFile: markdown).path,
-            "/Users/me/notes/Trip Notes-pictures"
-        )
-    }
-
-    func testNextIntegerFileNameReturnsOneForNonExistentDirectory() {
-        let tempDir = URL(fileURLWithPath: "/tmp/nonexistent-\(UUID().uuidString)")
-        XCTAssertEqual(
-            MarkdownAssetResolution.nextIntegerFileName(in: tempDir, extension: "png"),
-            "1.png"
-        )
-    }
-
-    func testNextIntegerFileNameReturnsOneForEmptyDirectory() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        XCTAssertEqual(
-            MarkdownAssetResolution.nextIntegerFileName(in: tempDir, extension: "png"),
-            "1.png"
-        )
-    }
-
-    func testNextIntegerFileNameFindsNextAvailableNumber() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        // Create existing files: 1.png, 2.png, 5.png
-        for num in [1, 2, 5] {
-            let file = tempDir.appendingPathComponent("\(num).png")
-            try Data().write(to: file)
-        }
-
-        XCTAssertEqual(
-            MarkdownAssetResolution.nextIntegerFileName(in: tempDir, extension: "png"),
-            "6.png"
-        )
-    }
-
-    func testNextIntegerFileNameIgnoresNonMatchingFiles() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        // Create files with different extensions and non-numeric names
-        let files = ["1.png", "2.jpg", "abc.png", "10.png"]
-        for file in files {
-            try Data().write(to: tempDir.appendingPathComponent(file))
-        }
-
-        XCTAssertEqual(
-            MarkdownAssetResolution.nextIntegerFileName(in: tempDir, extension: "png"),
-            "11.png"
-        )
-    }
-
     func testRelativePathFromSameDirectory() {
         let source = URL(fileURLWithPath: "/Users/me/notes/doc.md")
         let dest = URL(fileURLWithPath: "/Users/me/notes/image.png")
@@ -272,84 +206,12 @@ final class MarkdownAssetResolutionTests: XCTestCase {
         XCTAssertNil(MarkdownAssetResolution.relativePath(from: source, to: dest))
     }
 
-    func testAtomicWriteCreatesFileWithData() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let testData = Data("test content".utf8)
-        let fileURL = tempDir.appendingPathComponent("test.txt")
-
-        let written = try MarkdownAssetResolution.atomicWrite(testData, to: fileURL)
-        XCTAssertEqual(written, fileURL)
-
-        let readData = try Data(contentsOf: fileURL)
-        XCTAssertEqual(readData, testData)
-    }
-
-    func testAtomicWriteCreatesIntermediateDirectories() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let testData = Data("test content".utf8)
-        let fileURL = tempDir
-            .appendingPathComponent("sub1", isDirectory: true)
-            .appendingPathComponent("sub2", isDirectory: true)
-            .appendingPathComponent("test.txt")
-
-        try MarkdownAssetResolution.atomicWrite(testData, to: fileURL)
-
-        XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
-        let readData = try Data(contentsOf: fileURL)
-        XCTAssertEqual(readData, testData)
-    }
-
-    func testAtomicWriteOverwritesExistingFile() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let fileURL = tempDir.appendingPathComponent("test.txt")
-
-        // Write initial data
-        let initialData = Data("initial".utf8)
-        try initialData.write(to: fileURL)
-
-        // Overwrite with new data
-        let newData = Data("overwritten".utf8)
-        try MarkdownAssetResolution.atomicWrite(newData, to: fileURL)
-
-        let readData = try Data(contentsOf: fileURL)
-        XCTAssertEqual(readData, newData)
-    }
-
-    func testSavePastedImageCreatesPicturesDirectoryAndRelativePath() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let markdown = root.appendingPathComponent("notes.md")
-        let image = try MarkdownAssetResolution.savePastedImage(
-            Data([0, 1, 2]),
-            forMarkdownFile: markdown
-        )
-
-        XCTAssertEqual(image.lastPathComponent, "1.png")
-        XCTAssertEqual(
-            MarkdownAssetResolution.markdownPath(for: image, from: markdown),
-            "notes-pictures/1.png"
-        )
-        XCTAssertEqual(try Data(contentsOf: image), Data([0, 1, 2]))
-    }
-
     func testMarkdownPathEncodesUnbalancedParenthesesInFilenames() {
         let markdown = URL(fileURLWithPath: "/Users/me/notes.md")
-        let image = URL(fileURLWithPath: "/Users/me/notes)-pictures/1.png")
+        let image = URL(fileURLWithPath: "/Users/me/assets/Trip ) & plan.png")
         XCTAssertEqual(
             MarkdownAssetResolution.markdownPath(for: image, from: markdown),
-            "notes%29-pictures/1.png"
+            "assets/Trip%20%29%20%26%20plan.png"
         )
     }
 

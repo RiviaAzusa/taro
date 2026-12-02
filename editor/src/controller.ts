@@ -1,4 +1,6 @@
 import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import { liftListItem } from '@tiptap/pm/schema-list'
 import { AllSelection, EditorState, TextSelection, type Selection } from '@tiptap/pm/state'
 import type {
@@ -109,6 +111,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private savedModelSnapshot: string | null = null
   private mode: EditorMode = 'wysiwyg'
   private docVersion = 0
+  private contentRevision = 0
   private dirty = false
   private composing = false
   private compositionSequence = 0
@@ -241,6 +244,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private publishContentChange(): void {
+    this.contentRevision += 1
     const model = this.mode === 'source' ? null : this.modelSnapshot()
     const markdown = model === null ? this.getMarkdown() : this.markdownForModel(model)
     const dirty = model !== null && this.savedModelSnapshot !== null
@@ -977,20 +981,21 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   captureSelectionBookmark(): SelectionBookmark {
+    const context = { docVersion: this.docVersion, contentRevision: this.contentRevision, mode: this.mode }
     if (this.mode === 'source') {
       return {
-        docVersion: this.docVersion,
-        mode: this.mode,
+        ...context,
         from: this.elements.source.selectionStart,
         to: this.elements.source.selectionEnd,
       }
     }
     const { from, to } = this.currentEditor.state.selection
-    return { docVersion: this.docVersion, mode: this.mode, from, to }
+    return { ...context, from, to }
   }
 
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean {
-    if (this.mode === 'readonly' || bookmark.docVersion !== this.docVersion || bookmark.mode !== this.mode) return false
+    if (this.mode === 'readonly' || this.composing || bookmark.docVersion !== this.docVersion
+      || bookmark.contentRevision !== this.contentRevision || bookmark.mode !== this.mode) return false
     if (this.mode === 'source') {
       const source = this.elements.source
       const selected = source.value.slice(bookmark.from, bookmark.to)
@@ -999,7 +1004,15 @@ export class TaroEditorController implements TaroEditorBridge {
       if (action.type === 'insertLink') replacement = `[${action.text ?? (selected || action.href)}](${action.href})`
       if (action.type === 'insertImage') {
         const title = action.title ? ` "${action.title.replace(/(["\\])/g, '\\$1')}"` : ''
-        replacement = `![${action.alt ?? ''}](${markdownImageDestination(action.src)}${title})`
+        const images = [`![${action.alt ?? ''}](${markdownImageDestination(action.src)}${title})`]
+        for (const src of action.additionalSources ?? []) images.push(`![](${markdownImageDestination(src)})`)
+        // Editing through WebKit keeps the textarea's native undo history.
+        const { selectionStart, selectionEnd, selectionDirection } = source
+        source.focus()
+        source.setSelectionRange(bookmark.from, bookmark.to)
+        if (document.execCommand('insertText', false, images.join(' '))) return true
+        source.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+        return false
       }
       source.setRangeText(replacement, bookmark.from, bookmark.to, 'select')
       source.dispatchEvent(new Event('input', { bubbles: true }))
@@ -1011,14 +1024,25 @@ export class TaroEditorController implements TaroEditorBridge {
     const from = Math.min(Math.max(0, bookmark.from), maximum)
     const to = Math.min(Math.max(from, bookmark.to), maximum)
     const range = { from, to }
+    if (action.type === 'insertImage') {
+      const { state, view } = this.currentEditor
+      const image = state.schema.nodes.image!
+      const images = [image.create({ src: action.src, alt: action.alt ?? '', title: action.title ?? null })]
+      for (const src of action.additionalSources ?? []) images.push(image.create({ src }))
+      const content = images.flatMap((node, index) => index === 0 ? [node] : [state.schema.text(' '), node])
+      const tr = closeHistory(state.tr)
+      tr.setSelection(TextSelection.between(tr.doc.resolve(from), tr.doc.resolve(to)))
+      tr.replaceSelection(new Slice(Fragment.fromArray(content), 0, 0))
+      // The schema may drop images when fitting the slice into a text-only node.
+      const missing = new Set(images)
+      tr.doc.descendants(node => { missing.delete(node) })
+      if (missing.size > 0) return false
+      view.dispatch(tr.scrollIntoView())
+      view.focus()
+      return true
+    }
     const chain = this.currentEditor.chain().focus().setTextSelection(range)
     if (action.type === 'insertText') return chain.insertContent(action.text).run()
-    if (action.type === 'insertImage') {
-      return chain.insertContent({
-        type: 'image',
-        attrs: { src: action.src, alt: action.alt ?? '', title: action.title ?? null },
-      }).run()
-    }
     if (action.text || from === to) {
       return chain.insertContent({
         type: 'text',

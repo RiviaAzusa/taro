@@ -315,3 +315,6 @@
 "New York" = "New York";
 "SF Rounded" = "SF Rounded";
 "Times New Roman" = "Times New Roman";
+
+"Save this document before pasting images." = "Save this document before pasting images.";
+"The clipboard image could not be read." = "The clipboard image could not be read.";
