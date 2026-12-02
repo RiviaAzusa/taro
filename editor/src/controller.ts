@@ -189,6 +189,17 @@ export class TaroEditorController implements TaroEditorBridge {
       })
     }, { signal })
 
+    this.elements.source.addEventListener('keydown', event => {
+      if (this.mode !== 'source' || event.key !== 'Tab' || event.isComposing ||
+          event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+      event.preventDefault()
+      const source = this.elements.source
+      // insertText preserves the textarea's native undo history.
+      if (!source.ownerDocument.execCommand('insertText', false, '    ')) {
+        source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end')
+        source.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }, { signal })
     this.elements.source.addEventListener('input', event => {
       if (this.mode !== 'source') return
       this.envelope = this.sourceEnvelope()

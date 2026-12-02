@@ -1,0 +1,270 @@
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+const snapshotDir = resolve(process.env.TARO_EDITOR_SNAPSHOT_DIR ??
+  fileURLToPath(new URL('../../build/editor-snapshots/', import.meta.url)))
+
+async function loadMarkdown(page: Page, markdown: string, mode: 'wysiwyg' | 'source' = 'wysiwyg') {
+  const url = process.env.TARO_EDITOR_BASE_URL
+  if (!url) throw new Error('Vite preview URL is unavailable')
+  await page.goto(url)
+  await page.waitForFunction(() => window.__taroEditor)
+  await page.evaluate(({ markdown, mode }) => window.__taroEditor.loadDocument({
+    markdown, mode, docVersion: 540,
+  }), { markdown, mode })
+}
+
+async function textPoint(block: Locator, offset: number) {
+  return block.evaluate((element, offset) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+      if (offset > text.length) {
+        offset -= text.length
+        continue
+      }
+      const range = document.createRange()
+      range.setStart(text, offset)
+      range.collapse(true)
+      const { x, y, height } = range.getBoundingClientRect()
+      return { x: x + 0.3, y: y + height / 2 }
+    }
+    throw new Error('Text offset has no DOM position')
+  }, offset)
+}
+
+async function placeCaret(block: Locator, offset: number) {
+  const { x, y } = await textPoint(block, offset)
+  await block.page().mouse.click(x, y)
+}
+
+test('文中空段和文末空段可点击和用方向键进入', async ({ page, browserName }) => {
+  await loadMarkdown(page, 'first\n\nlast')
+  const paragraphs = page.locator('.tiptap > p')
+  await placeCaret(paragraphs.first(), 5)
+  await page.keyboard.press('Enter')
+  await placeCaret(paragraphs.last(), 4)
+  await page.keyboard.press('Enter')
+  await expect(paragraphs).toHaveCount(4)
+  await mkdir(snapshotDir, { recursive: true })
+
+  for (const index of [1, 3]) {
+    const empty = paragraphs.nth(index)
+    await expect(empty.locator('br.ProseMirror-trailingBreak')).toHaveCount(1)
+    await expect(empty).toHaveCSS('transform', 'none')
+    await empty.click()
+    const isCaretIn = () => empty.evaluate(element => {
+      const selection = window.getSelection()
+      return selection?.isCollapsed && element.contains(selection.anchorNode)
+    })
+    await expect.poll(isCaretIn).toBe(true)
+    await placeCaret(paragraphs.nth(index - 1), 0)
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(isCaretIn).toBe(true)
+    await page.locator('.workspace').screenshot({
+      path: resolve(snapshotDir, `issue-54-empty-${index}-${browserName}.png`),
+      caret: 'initial',
+    })
+  }
+})
+
+test('空段支持先输入内容和先配对两种反引号写法', async ({ page }) => {
+  await loadMarkdown(page, 'first')
+  const paragraphs = page.locator('.tiptap > p')
+  await placeCaret(paragraphs.first(), 5)
+  for (const ticks of ['`', '``']) {
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(ticks + 'abc' + ticks)
+    await expect(paragraphs.last().locator('code')).toHaveText('abc')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(ticks + ticks)
+    for (const _ of ticks) await page.keyboard.press('ArrowLeft')
+    await page.keyboard.type('xyz')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.type('tail')
+    await expect(paragraphs.last().locator('code')).toHaveText('xyz')
+    await expect(paragraphs.last()).toHaveText('xyztail')
+  }
+})
+
+const tableMarkdown = '| A | B |\n| --- | --- |\n| C | D |'
+
+async function selectionIn(page: Page, selector: string) {
+  return page.locator(selector).first().evaluate(element => element.contains(window.getSelection()?.anchorNode ?? null))
+}
+
+test('表格上下边界落到相邻正文，末尾表格退格保留表格', async ({ page }) => {
+  await loadMarkdown(page, `before\n\n${tableMarkdown}\n\nafter`)
+  await page.getByRole('columnheader', { name: 'A' }).click()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => selectionIn(page, '.tiptap > p:first-child')).toBe(true)
+  await page.getByRole('cell', { name: 'D' }).click()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => selectionIn(page, '.tiptap > p:last-child')).toBe(true)
+  await page.keyboard.type('next ')
+  await expect(page.locator('.tiptap > p').last()).toHaveText('next after')
+
+  await loadMarkdown(page, tableMarkdown)
+  await page.getByRole('columnheader', { name: 'A' }).click()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => selectionIn(page, 'th')).toBe(true)
+  await page.getByRole('cell', { name: 'D' }).click()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.tiptap > p')).toHaveCount(1)
+  await expect.poll(() => selectionIn(page, '.tiptap > p')).toBe(true)
+  await page.keyboard.press('Backspace')
+  await expect(page.getByRole('table')).toHaveCount(1)
+  await expect(page.locator('.ProseMirror-gapcursor')).toHaveCount(0)
+
+  await loadMarkdown(page, tableMarkdown.split('\n').map(line => '> ' + line).join('\n'))
+  await page.getByRole('cell', { name: 'D' }).click()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => selectionIn(page, '.tiptap blockquote > p')).toBe(true)
+  await expect(page.locator('.tiptap > p')).toHaveCount(0)
+})
+
+test('Tab 在正文插入可重载的四个空格，在源码保留焦点和原生撤销', async ({ page }) => {
+  await loadMarkdown(page, 'alpha\n\nbeta')
+  const editor = page.getByRole('textbox', { name: 'Markdown 编辑器' })
+  const tabTarget = await page.evaluateHandle(() => {
+    const input = document.createElement('input')
+    document.body.append(input)
+    return input
+  })
+  await placeCaret(editor.locator('p').first(), 0)
+  await page.keyboard.press('Tab')
+  await expect(editor).toBeFocused()
+  expect(await tabTarget.evaluate(input => input === document.activeElement)).toBe(false)
+  await placeCaret(editor.locator('p').first(), 5)
+  await page.keyboard.press('Tab')
+  const first = '    a    lpha'
+  expect(await editor.locator('p').first().textContent()).toBe(first)
+  const saved = await page.evaluate(() => window.__taroEditor.getMarkdown())
+  await loadMarkdown(page, saved)
+  await expect(editor.locator('pre')).toHaveCount(0)
+  expect(await editor.locator('p').first().textContent()).toBe(first)
+
+  await loadMarkdown(page, '')
+  await editor.locator('p').click()
+  await page.keyboard.press('Tab')
+  const whitespace = await page.evaluate(() => window.__taroEditor.getMarkdown())
+  await loadMarkdown(page, whitespace)
+  expect(await editor.locator('p').textContent()).toBe('    ')
+
+  await loadMarkdown(page, 'alpha', 'source')
+  const source = page.locator('#source')
+  await source.focus()
+  await source.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(2, 2))
+  await page.keyboard.press('Tab')
+  await expect(source).toBeFocused()
+  await expect(source).toHaveValue('al    pha')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('al    pha')
+  await page.keyboard.press('Meta+z')
+  await expect(source).toHaveValue('alpha')
+})
+
+test('列表缩进边界、代码行缩进与表格切格保留编辑焦点', async ({ page }) => {
+  for (const markdown of ['- alpha\n- beta', '1. alpha\n2. beta', '- [ ] alpha\n- [ ] beta']) {
+    await loadMarkdown(page, markdown)
+    const editor = page.locator('.tiptap')
+    const items = editor.locator('li')
+    await items.first().locator('p').click()
+    await page.keyboard.press('Tab')
+    await expect(editor).toBeFocused()
+    await expect(editor.locator('li li')).toHaveCount(0)
+    await items.last().locator('p').click()
+    await page.keyboard.press('Tab')
+    await expect(editor.locator('li li p')).toHaveText('beta')
+    await page.keyboard.press('Shift+Tab')
+    await expect(editor.locator('li li')).toHaveCount(0)
+    await expect(editor).toBeFocused()
+  }
+
+  await loadMarkdown(page, '```txt\n  one\n      two\n```')
+  const code = page.locator('pre code')
+  const start = await textPoint(code, 0)
+  const end = await textPoint(code, '  one\n      two'.length)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 12 })
+  await page.mouse.up()
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('  one\n      two')
+  await page.keyboard.press('Shift+Tab')
+  expect(await code.textContent()).toBe('one\n  two')
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => page.evaluate(() => window.__taroEditor.captureSelectionBookmark()))
+    .toMatchObject({ from: 1, to: 1 })
+  await page.keyboard.press('Tab')
+  expect(await code.textContent()).toBe('    one\n  two')
+
+  await loadMarkdown(page, tableMarkdown)
+  const first = page.getByRole('columnheader', { name: 'A' })
+  await first.click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(first).toHaveClass(/is-active-cell/)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('columnheader', { name: 'B' })).toHaveClass(/is-active-cell/)
+  await page.getByRole('cell', { name: 'D' }).click()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('row')).toHaveCount(3)
+  await expect(page.getByRole('row').last().getByRole('cell').first()).toHaveClass(/is-active-cell/)
+})
+
+test('代码块首字符删空后保留围栏，再次退格才转成段落', async ({ page }) => {
+  await loadMarkdown(page, '```txt\nx\n```')
+  const code = page.locator('pre code')
+  await placeCaret(code, 0)
+  await page.keyboard.press('Backspace')
+  await expect(code).toHaveText('x')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Backspace')
+  await expect(code).toHaveText('')
+  await expect(page.locator('pre')).toHaveAttribute('data-code-language', 'txt')
+  await page.keyboard.press('Backspace')
+  await expect(code).toHaveCount(0)
+  await expect(page.locator('.tiptap > p')).toHaveCount(1)
+  await page.keyboard.press('Meta+z')
+  await expect(page.locator('pre')).toHaveAttribute('data-code-language', 'txt')
+})
+
+test('复制输出完整 Markdown 并保留可以原样粘贴的 HTML', async ({ page }) => {
+  const content = '# Heading\n\n**bold** *italic* `code` [link](https://example.com) ![pic](image.png)' +
+    '\n\n- item\n\n- [x] task\n\n> quote\n\n```js\nconst n = 1\n\n  n;\n```\n\n' + tableMarkdown
+  await loadMarkdown(page, content)
+  await page.locator('.tiptap h1').click()
+  await page.keyboard.press('Meta+a')
+  const clipboard = await page.evaluate(() => {
+    const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() })
+    document.activeElement!.dispatchEvent(copy)
+    return {
+      markdown: copy.clipboardData!.getData('text/plain'),
+      html: copy.clipboardData!.getData('text/html'),
+    }
+  })
+  for (const expected of ['# Heading', '**bold**', '*italic*', '`code`', '[link](https://example.com)',
+    '![pic](image.png)', '- item', '- [x] task', '> quote', '```js\nconst n = 1\n\n  n;\n```']) {
+    expect(clipboard.markdown).toContain(expected)
+  }
+  expect(clipboard.markdown).toMatch(/\n\n\| A +\| B +\|\n\| -+ \| -+ \|/)
+  expect(clipboard.markdown).not.toMatch(/\n{3,}|^\n|\n$/)
+  expect(clipboard.html).toContain('data-pm-slice')
+  expect(clipboard.html).toContain('data-code-language="js"')
+  expect(clipboard.html).toContain('<table')
+
+  await loadMarkdown(page, '')
+  await page.locator('.tiptap p').click()
+  await page.evaluate(({ markdown, html }) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', markdown)
+    data.setData('text/html', html)
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', {
+      bubbles: true, cancelable: true, clipboardData: data,
+    }))
+  }, clipboard)
+  await expect(page.locator('.tiptap h1')).toHaveText('Heading')
+  await expect(page.locator('.tiptap strong')).toHaveText('bold')
+  await expect(page.locator('.tiptap pre')).toHaveAttribute('data-code-language', 'js')
+  await expect(page.locator('.tiptap pre code')).toHaveText('const n = 1\n\n  n;', { useInnerText: true })
+  await expect(page.locator('.tiptap table')).toHaveCount(1)
+})

@@ -5,11 +5,13 @@ import { Paragraph } from '@tiptap/extension-paragraph'
 import { TableKit } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 import { common, createLowlight } from 'lowlight'
+import { MarkdownClipboard } from './clipboard.ts'
 import { Find } from './find.ts'
 import { InlineCode, MarkdownWithCodeSpans } from './inline-code.ts'
 import { ListComposition } from './list-composition.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
+import { TabIndent } from './tab-indent.ts'
 
 const lowlight = createLowlight(common)
 
@@ -121,9 +123,26 @@ export const MarkdownParagraph = Paragraph.extend({
     }
     return this.parent?.(token, helpers) ?? []
   },
+  renderMarkdown(node, helpers, context) {
+    const markdown = this.parent?.(node, helpers, context) ?? ''
+    // Keep edge spaces through a CommonMark round trip, including four spaces
+    // at the start of a paragraph, which otherwise form an indented code block.
+    return markdown.replace(/^ +| +$/g, spaces => '&#32;'.repeat(spaces.length))
+  },
 })
 
 export const FencedCodeBlock = CodeBlockLowlight.extend({
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      Backspace: () => {
+        const { empty, $head } = this.editor.state.selection
+        if (!empty || $head.parent.type !== this.type || $head.parentOffset !== 0) return false
+        if ($head.parent.content.size === 0) this.editor.commands.setParagraph()
+        return true
+      },
+    }
+  },
   renderHTML({ node, HTMLAttributes }) {
     return [
       'pre',
@@ -195,11 +214,13 @@ export function createEditor(
       TableKit.configure({ table: false }),
       MarkdownTable,
       TableUX,
+      TabIndent,
       TaskList,
       TaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions,
       Find,
       MarkdownWithCodeSpans.configure({ markedOptions: { gfm: true } }),
+      MarkdownClipboard,
     ],
     editorProps: {
       attributes: {

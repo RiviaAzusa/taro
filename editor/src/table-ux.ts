@@ -1,7 +1,8 @@
 import { Extension, type Editor } from '@tiptap/core'
 import { Table } from '@tiptap/extension-table'
-import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
-import { addRowAfter, goToNextCell, isInTable } from '@tiptap/pm/tables'
+import { GapCursor } from '@tiptap/pm/gapcursor'
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { addRowAfter, cellAround, findTable, goToNextCell, isInTable, TableMap } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 
 interface ActiveCellState {
@@ -93,17 +94,66 @@ function goForward(view: EditorView): boolean {
   return goToNextCell(1)(view.state, view.dispatch)
 }
 
+function leaveTable(view: EditorView, direction: -1 | 1): boolean {
+  const { state } = view
+  const cursor = state.selection instanceof TextSelection ? state.selection.$cursor : null
+  if (!cursor) return false
+  const table = findTable(cursor)
+  const cell = cellAround(cursor)
+  if (!table || !cell?.nodeAfter) return false
+
+  const map = TableMap.get(table.node)
+  const rect = map.findCell(cell.pos - table.start)
+  if (direction === 1 ? rect.bottom !== map.height : rect.top !== 0) return false
+  if (!view.endOfTextblock(direction === 1 ? 'down' : 'up')) return false
+
+  const textblockEdge = state.doc.resolve(direction === 1 ? cursor.after() : cursor.before())
+  const nextInCell = Selection.findFrom(textblockEdge, direction, true)
+  if (nextInCell && nextInCell.from > cell.pos && nextInCell.to < cell.pos + cell.nodeAfter.nodeSize) {
+    return false
+  }
+
+  const edge = direction === 1 ? table.pos + table.node.nodeSize : table.pos
+  const boundary = state.doc.resolve(edge)
+  const sibling = direction === 1 ? boundary.nodeAfter : boundary.nodeBefore
+  if (sibling) {
+    const next = Selection.findFrom(boundary, direction, true)
+    if (next && Math.abs(next.from - edge) < sibling.nodeSize) {
+      view.dispatch(state.tr.setSelection(next).scrollIntoView())
+      return true
+    }
+  }
+  if (direction === 1) {
+    const paragraph = state.schema.nodes.paragraph!
+    const index = boundary.index()
+    if (boundary.parent.canReplaceWith(index, index, paragraph)) {
+      const tr = state.tr.insert(edge, paragraph.create())
+      view.dispatch(tr.setSelection(TextSelection.create(tr.doc, edge + 1)).scrollIntoView())
+    }
+  }
+  return true
+}
+
 function handleTableKeyDown(editor: Editor, view: EditorView, event: KeyboardEvent): boolean {
+  if (!view.editable || view.composing || event.altKey || event.ctrlKey || event.metaKey) return false
+  if (event.key === 'Backspace') {
+    const { selection } = view.state
+    return selection instanceof GapCursor && selection.$from.nodeBefore?.type.spec.tableRole === 'table'
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (event.isComposing || event.shiftKey) return false
+    return leaveTable(view, event.key === 'ArrowDown' ? 1 : -1)
+  }
   if (event.key !== 'Tab' && event.key !== 'Enter') return false
-  if (view.composing) return false
+  if (!isInTable(view.state)) return false
   // ProseMirror already bypasses key handlers while view.composing is true.
   // Some engines only mark the event itself as composing; consume that event
   // before TableKit's shortcuts can advance the selection.
   if (event.isComposing || event.keyCode === 229) return true
-  if (!view.editable || !isInTable(view.state)) return false
-  if (event.altKey || event.ctrlKey || event.metaKey) return false
   if (event.key === 'Tab') {
-    return event.shiftKey ? goToNextCell(-1)(view.state, view.dispatch) : goForward(view)
+    if (event.shiftKey) goToNextCell(-1)(view.state, view.dispatch)
+    else goForward(view)
+    return true
   }
   if (event.shiftKey) return editor.commands.setHardBreak()
   return goForward(view)

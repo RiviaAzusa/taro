@@ -141,8 +141,8 @@ body {
 .tiptap > :first-child { margin-top: 0 !important; }
 .tiptap p { margin: 12px 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
-/* WebKit composites these blocks to keep cross-block selection on text runs without clipping ink. */
-.tiptap :is(h1, h2, h3, h4, h5, h6, p) {
+/* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
+.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:has(> .ProseMirror-trailingBreak:only-child)) {
   transform: translateZ(0);
 }
 .tiptap :is(h1, h2, h3, h4, h5, h6) {
@@ -232,8 +232,6 @@ body {
   font-family: var(--mdp-code-font);
   letter-spacing: normal;
   word-spacing: normal;
-  user-select: none;
-  -webkit-user-select: none;
 }
 .tiptap pre[data-code-language]::before {
   content: attr(data-code-language);

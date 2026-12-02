@@ -35,16 +35,30 @@ function codeSpanEndingAtCursor(text: string) {
     const index = run.index + escaped
     const body = text.slice(index + length, end)
     if (!body || /[\r\n]/.test(body)) return null
-    return { index, delimiter: length + Number(hasCodePadding(body)) }
+    return { index, length, delimiter: length + Number(hasCodePadding(body)) }
   }
 
   return null
 }
 
 export const InlineCode = Code.extend({
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      ArrowRight: () => {
+        const { state, view } = this.editor
+        const { empty, $head } = state.selection
+        if (!empty || this.type.isInSet($head.nodeAfter?.marks ?? [])) return false
+        if (!this.type.isInSet(state.storedMarks ?? $head.marks())) return false
+        view.dispatch(state.tr.removeStoredMark(this.type))
+        return true
+      },
+    }
+  },
+
   addInputRules() {
     return [new InputRule({
-      find: text => text.endsWith('`') ? { index: text.length - 1, text: '`' } : null,
+      find: text => text.includes('`') ? { index: text.length - 1, text: text.slice(-1) } : null,
       handler: ({ state, range }) => {
         const { tr } = state
         const $end = tr.doc.resolve(range.to)
@@ -54,16 +68,27 @@ export const InlineCode = Code.extend({
         })
         if (start >= $end.parentOffset) return null
 
-        const text = $end.parent.textBetween(start, $end.parentOffset)
+        let end = range.to
+        let text = $end.parent.textBetween(start, $end.parentOffset)
+        const after = $end.nodeAfter
+        // The caret can be inside a pair the user typed before its contents.
+        const closer = !text.endsWith('`') && after?.isText && !this.type.isInSet(after.marks)
+          ? after.text?.match(/^`+/)?.[0] : undefined
+        if (closer) {
+          end += closer.length
+          text += closer
+        }
         const span = codeSpanEndingAtCursor(text)
-        if (!span) return null
+        if (!span || (closer && span.length !== closer.length)) return null
 
         const from = $end.start() + start + span.index
         const { delimiter } = span
-        tr.delete(range.to - delimiter, range.to)
+        tr.delete(end - delimiter, end)
         tr.delete(from, from + delimiter)
-        tr.addMark(from, range.to - 2 * delimiter, this.type.create())
-        tr.removeStoredMark(this.type)
+        const mark = this.type.create()
+        tr.addMark(from, end - 2 * delimiter, mark)
+        if (closer) tr.setStoredMarks([mark])
+        else tr.removeStoredMark(this.type)
       },
     })]
   },
