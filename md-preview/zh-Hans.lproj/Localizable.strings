@@ -54,7 +54,6 @@
 "The Markdown editor could not load." = "无法载入 Markdown 编辑器。";
 
 /* File menu */
-"New Tab" = "新建标签页";
 "Choose a workspace folder for the new document." = "请选择用于新建文档的工作区文件夹。";
 
 /* Go menu */

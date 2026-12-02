@@ -192,9 +192,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// New Window" needs that window to skip the native tab group during
     /// its first order-front (when AppKit decides tab placement).
     static var nextWindowDeclinesTabbing = false
-    /// One-shot for explicit tab requests (Open in New Tab, ⌘T, the tab
-    /// bar's "+"): the next window joins the frontmost window's tab group
-    /// even when the system tabbing preference wouldn't put it there.
+    /// "Open in New Tab" makes the next window join the frontmost window's
+    /// tab group regardless of the system tabbing preference.
     static var nextWindowRequestsTab = false
 
     static func markNextWindowAsSeparate() {
@@ -226,6 +225,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         let split = MainSplitViewController()
         split.onSelectFile = { [weak self] url in
             self?.present(url: url)
+        }
+        split.onSelectPendingDocument = { [weak self] id in
+            self?.showPendingDocument(id)
         }
         split.onOpenMarkdownLink = { [weak self] url in
             if SettingsModel.shared.opensMarkdownLinksInNewWindows {
@@ -400,6 +402,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowWillClose(_ notification: Notification) {
+        removePendingPlaceholder()
+        pendingNewDocument = nil
         navigationRequestID = nil
         replaceReloadSession(with: DocumentReloadSession())
         cancelFileLoadIndicator()
@@ -432,7 +436,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         if fileURL == nil {
             stopAutoSaveTimer()
         }
-        documentWindow.title = MarkdownDocument.displayName(for: fileURL ?? markdownDocument?.folderURL)
+        if let pendingNewDocument {
+            let placeholder = registerPendingPlaceholder(pendingNewDocument)
+            documentWindow.title = placeholder.url.deletingPathExtension().lastPathComponent
+        } else {
+            documentWindow.title = MarkdownDocument.displayName(for: fileURL ?? markdownDocument?.folderURL)
+        }
         updateWindowSubtitle()
         shouldFocusEditor = fileURL != nil || isPendingNewDocument
         connectEditor()
@@ -508,6 +517,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
         // Switching to a different file blanks the preview so the previous
         // doc doesn't linger on screen during sheet dismissal + load.
+        removePendingPlaceholder()
         pendingNewDocument = nil
         replaceReloadSession(with: DocumentReloadSession(fileURL: url))
         shouldFocusEditor = true

@@ -47,15 +47,28 @@ extension DocumentWindowController {
         }
     }
 
+    @objc func newDocument(_ sender: Any?) {
+        newDocumentTab(sender)
+    }
+
     @objc func newDocumentTab(_ sender: Any?) {
         guard let documents = NSDocumentController.shared as? MarkdownDocumentController else { return }
         do {
-            _ = try documents.openPendingDocument(asTabOf: self)
+            _ = try documents.openPendingDocument(inHost: documentWindow)
         } catch CocoaError.userCancelled {
             return
         } catch {
             NSAlert(error: error).beginSheetModal(for: documentWindow)
         }
+    }
+
+    func showPendingDocument(_ id: UUID) {
+        let target = NSApp.windows
+            .compactMap { $0.windowController as? DocumentWindowController }
+            .first { $0.pendingDocumentID == id }
+        guard let target else { return }
+        target.documentWindow.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 
     func openFolder(_ folderURL: URL) {

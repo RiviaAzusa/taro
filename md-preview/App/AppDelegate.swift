@@ -103,7 +103,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         installEditorModeMenu()
         installEditorHistoryMenuActions()
         installFormatMenu()
-        installNewTabMenuItem()
         installAutoSaveMenuItems()
         installSearchForDocumentMenuItem()
         installShareMenuItem()
@@ -654,22 +653,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         NSApp.windows.contains { $0 is NSOpenPanel && $0.isVisible }
     }
 
-    private func installNewTabMenuItem() {
-        guard let fileMenu = topLevelSubmenu(matching: Self.fileMenuTitles),
-              fileMenu.items.first(where: {
-                  $0.action == #selector(DocumentWindowController.newDocumentTab(_:))
-              }) == nil else { return }
-
-        // The responder chain routes the shortcut to the current document's
-        // controller, which also handles the native tab bar's add button.
-        let item = NSMenuItem(title: L("New Tab"),
-                              action: #selector(DocumentWindowController.newDocumentTab(_:)),
-                              keyEquivalent: "t")
-        let insertIndex = fileMenu.items
-            .firstIndex { $0.action == #selector(openDocument(_:)) } ?? 0
-        fileMenu.insertItem(item, at: insertIndex)
-    }
-
     private func installAutoSaveMenuItems() {
         guard let fileMenu = topLevelSubmenu(matching: Self.fileMenuTitles),
               autoSaveMenu == nil else { return }
@@ -742,9 +725,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                   $0.action == #selector(DocumentWindowController.searchForDocument(_:))
               }) == nil else { return }
 
-        // nil target, as with New Tab: resolves through the responder chain to
-        // the key document window's controller, which decides whether there is
-        // a project to search.
+        // The key document window's controller handles the search through
+        // the responder chain when there is a project to search.
         let item = NSMenuItem(title: L("Search for Document…"),
                               action: #selector(DocumentWindowController.searchForDocument(_:)),
                               keyEquivalent: "o")

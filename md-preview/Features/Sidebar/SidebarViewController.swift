@@ -14,6 +14,7 @@ final class SidebarViewController: NSViewController {
 
     var onSelectHeading: ((Int, Int) -> Void)?
     var onSelectFile: ((URL) -> Void)?
+    var onSelectPendingDocument: ((UUID) -> Void)?
 
     private var contentContainer: NSView!
     private var scrollView: NSScrollView!
@@ -86,6 +87,9 @@ final class SidebarViewController: NSViewController {
         projectNavigator.translatesAutoresizingMaskIntoConstraints = false
         projectNavigator.onSelectFile = { [weak self] url in
             self?.onSelectFile?(url)
+        }
+        projectNavigator.onSelectPendingDocument = { [weak self] id in
+            self?.onSelectPendingDocument?(id)
         }
         projectNavigator.onRequestRoot = { [weak self] folder in
             guard let self else { return }
@@ -229,6 +233,22 @@ final class SidebarViewController: NSViewController {
     func openFileURLDidChange(_ newURL: URL) {
         loadViewIfNeeded()
         setOpenFileURL(newURL)
+    }
+
+    func setCurrentPendingDocument(_ id: UUID?) {
+        loadViewIfNeeded()
+        projectNavigator.setCurrentPendingDocument(id)
+    }
+
+    /// The file replaces its placeholder in the existing tree.
+    func pendingDocumentDidMaterialize(_ url: URL) {
+        loadViewIfNeeded()
+        pendingFileURL = url.standardizedFileURL
+        if currentMode == .files {
+            projectNavigator.pendingDocumentDidMaterialize(url)
+        } else {
+            projectNavigator.setCurrentPendingDocument(nil)
+        }
     }
 
     /// Spinner on the navigator row of a file that is still loading; nil

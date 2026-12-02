@@ -54,7 +54,8 @@ final class MarkdownDocumentController: NSDocumentController {
 
     override func newDocument(_ sender: Any?) {
         do {
-            _ = try openUntitledDocumentAndDisplay(true)
+            let host = (NSApp.delegate as? AppDelegate)?.activeDocumentWindowController?.documentWindow
+            _ = try openPendingDocument(inHost: host)
         } catch CocoaError.userCancelled {
             return
         } catch {
@@ -68,9 +69,10 @@ final class MarkdownDocumentController: NSDocumentController {
 
     func openPendingDocument(
         display: Bool = true,
-        asTabOf origin: DocumentWindowController? = nil
+        inHost host: NSWindow? = nil
     ) throws -> NSDocument {
-        let current = origin ?? (NSApp.delegate as? AppDelegate)?.activeDocumentWindowController
+        let current = (host?.windowController as? DocumentWindowController)
+            ?? (NSApp.delegate as? AppDelegate)?.activeDocumentWindowController
         guard let workspace = PendingNewDocument.workspaceRoot(
             current: current?.projectRootURL,
             favorite: FavoriteFolders.folderForEmptyApp,
@@ -81,7 +83,7 @@ final class MarkdownDocumentController: NSDocumentController {
         }
         let document = try makeMarkdownDocument()
         document.newDocumentWorkspace = workspace
-        document.newDocumentTabHost = origin?.documentWindow
+        document.newDocumentTabHost = host
         if display {
             document.makeWindowControllers()
             document.showWindows()

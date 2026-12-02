@@ -3,6 +3,12 @@ import XCTest
 @testable import MarkdownHelpers
 
 final class PendingNewDocumentTests: XCTestCase {
+    func testEachPendingDocumentHasItsOwnIdentity() throws {
+        let workspace = try makeFolder()
+        XCTAssertNotEqual(PendingNewDocument(workspaceRoot: workspace).id,
+                          PendingNewDocument(workspaceRoot: workspace).id)
+    }
+
     func testPendingDocumentLeavesTheWorkspaceEmptyAndCanRetryAfterCancellation() throws {
         let workspace = try makeFolder()
         var pending = PendingNewDocument(workspaceRoot: workspace)

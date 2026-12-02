@@ -6,17 +6,24 @@
 import Cocoa
 import UniformTypeIdentifiers
 
-private final class FileNode {
+private final class FileNode: NSObject {
     let url: URL
     let isDirectory: Bool
+    let placeholderID: UUID?
     private var loadedChildren: [FileNode]?
 
-    init(url: URL, isDirectory: Bool) {
+    init(url: URL, isDirectory: Bool, placeholderID: UUID? = nil) {
         self.url = url
         self.isDirectory = isDirectory
+        self.placeholderID = placeholderID
     }
 
     var displayName: String { url.lastPathComponent }
+
+    static func orderedBefore(_ lhs: FileNode, _ rhs: FileNode) -> Bool {
+        if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
+        return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+    }
 
     /// Children if `children()` has populated the cache; nil otherwise.
     var cachedChildren: [FileNode]? { loadedChildren }
@@ -39,10 +46,7 @@ private final class FileNode {
             guard ProjectFileIndex.markdownExtensions.contains(entry.pathExtension.lowercased()) else { return nil }
             return FileNode(url: entry, isDirectory: false)
         }
-        let sorted = nodes.sorted { lhs, rhs in
-            if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
-            return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
-        }
+        let sorted = nodes.sorted(by: Self.orderedBefore)
         loadedChildren = sorted
         return sorted
     }
@@ -51,6 +55,7 @@ private final class FileNode {
 final class ProjectNavigatorView: NSView {
 
     var onSelectFile: ((URL) -> Void)?
+    var onSelectPendingDocument: ((UUID) -> Void)?
     /// Asks the owner to show `folder` as the root, keeping the open file.
     var onRequestRoot: ((URL) -> Void)?
 
@@ -74,6 +79,8 @@ final class ProjectNavigatorView: NSView {
     private lazy var favoritesTip = FavoriteFoldersTipPresenter(anchor: folderPopUp)
     private var favoritesTipCheck: DispatchWorkItem?
     private var rootNode: FileNode?
+    /// The outline uses object identity across its data source and selection queries.
+    private var mergedRootChildren: [FileNode]?
     /// Paths of the files that match the filter bar, plus every folder
     /// between them and the root, while a filter is active. The data source
     /// hides all other rows of the same tree, so watching, selection and
@@ -95,6 +102,7 @@ final class ProjectNavigatorView: NSView {
     /// outline's transient click selection so a pending Save/Don't Save/Cancel
     /// decision cannot make the navigator disagree with the editor.
     private var currentFileURL: URL?
+    private var currentPendingDocumentID: UUID?
     /// A file whose read is still in flight — typically a cloud file macOS
     /// is downloading. Its row shows a spinner because the highlight stays
     /// on `currentFileURL` until the new document actually displays.
@@ -173,6 +181,10 @@ final class ProjectNavigatorView: NSView {
                                                selector: #selector(favoriteFoldersDidChange),
                                                name: FavoriteFolders.didChangeNotification,
                                                object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(pendingPlaceholdersDidChange(_:)),
+                                               name: PendingDocumentStore.didChangeNotification,
+                                               object: PendingDocumentStore.shared)
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(self,
                                                    selector: #selector(windowKeyStateChanged(_:)),
@@ -293,6 +305,7 @@ final class ProjectNavigatorView: NSView {
         filterTask?.cancel()
         visiblePaths = nil
         visibleChildren.removeAll()
+        mergedRootChildren = nil
         expandedBeforeFilter = []
         rootNode = url.map { FileNode(url: $0.standardizedFileURL, isDirectory: true) }
         outlineView.reloadData()
@@ -361,29 +374,57 @@ final class ProjectNavigatorView: NSView {
         }
         visiblePaths = visible
         visibleChildren.removeAll()
+        mergedRootChildren = nil
         outlineView.reloadData()
         outlineView.expandItem(nil, expandChildren: true)
-        setCurrentFile(currentFileURL)
+        updateSelection()
     }
 
     private func clearFilter() {
         guard visiblePaths != nil else { return }
         visiblePaths = nil
         visibleChildren.removeAll()
+        mergedRootChildren = nil
         outlineView.reloadData()
         if let rootNode { reExpand(rootNode, expanded: expandedBeforeFilter) }
         syncWatchers()
-        setCurrentFile(currentFileURL)
+        updateSelection()
     }
 
     /// The children the outline shows: all of them, or the filter's matches.
-    private func shownChildren(of node: FileNode) -> [FileNode] {
+    private func filteredChildren(of node: FileNode) -> [FileNode] {
         guard let visiblePaths else { return node.children() }
         let key = ObjectIdentifier(node)
         if let cached = visibleChildren[key] { return cached }
         let shown = node.children().filter { visiblePaths.contains($0.url.standardizedFileURL.path) }
         visibleChildren[key] = shown
         return shown
+    }
+
+    private func childrenShown(of node: FileNode) -> [FileNode] {
+        guard node === rootNode else { return filteredChildren(of: node) }
+        if let mergedRootChildren { return mergedRootChildren }
+        let disk = filteredChildren(of: node)
+        let diskURLs = Set(disk.map { $0.url.standardizedFileURL })
+        let placeholders = PendingDocumentStore.shared.placeholders(in: node.url)
+            .filter { !diskURLs.contains($0.url.standardizedFileURL) }
+            .map { FileNode(url: $0.url, isDirectory: false, placeholderID: $0.id) }
+        let merged = placeholders.isEmpty ? disk : (disk + placeholders).sorted(by: FileNode.orderedBefore)
+        mergedRootChildren = merged
+        return merged
+    }
+
+    @objc private func pendingPlaceholdersDidChange(_ notification: Notification) {
+        guard let root = notification.userInfo?[PendingDocumentStore.workspaceRootKey] as? URL,
+              rootNode?.url == root else { return }
+        if renamingURL != nil {
+            folderChangedWhileRenaming = true
+            return
+        }
+        let selectedURL = currentlySelectedURL()
+        mergedRootChildren = nil
+        outlineView.reloadData()
+        restoreSelection(afterReload: selectedURL)
     }
 
     // MARK: - Adding files
@@ -510,7 +551,8 @@ final class ProjectNavigatorView: NSView {
     private var folderChangedWhileRenaming = false
 
     private func beginRenaming(_ url: URL, row: Int) {
-        guard let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarLabelCellView else { return }
+        guard let node = outlineView.item(atRow: row) as? FileNode, node.placeholderID == nil,
+              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarLabelCellView else { return }
         renamingURL = url
         let label = cell.label
         label.isEditable = true
@@ -586,10 +628,14 @@ final class ProjectNavigatorView: NSView {
         }
         let row = outlineView.row(forItem: leaf)
         guard row >= 0 else { return nil }
+        selectRow(row)
+        return row
+    }
+
+    private func selectRow(_ row: Int) {
         outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         outlineView.scrollRowToVisible(row)
         refreshRowTextColors()
-        return row
     }
 
     /// The selected folder, else the open file's folder, else the root.
@@ -655,7 +701,7 @@ final class ProjectNavigatorView: NSView {
         }
         let selectedURL = currentlySelectedURL()
         refreshTree()
-        if let selectedURL { setCurrentFile(selectedURL) }
+        restoreSelection(afterReload: selectedURL)
         // The file index is shared with Search for Document; drop its walk so
         // both see the change.
         if isFiltering {
@@ -671,6 +717,7 @@ final class ProjectNavigatorView: NSView {
         let expandedURLs = collectExpandedURLs()
         if let rootNode { invalidateCaches(rootNode) }
         visibleChildren.removeAll()
+        mergedRootChildren = nil
         outlineView.reloadData()
         if let rootNode { reExpand(rootNode, expanded: expandedURLs) }
         syncWatchers()
@@ -703,7 +750,8 @@ final class ProjectNavigatorView: NSView {
     private func currentlySelectedURL() -> URL? {
         let row = outlineView.selectedRow
         guard row >= 0,
-              let node = outlineView.item(atRow: row) as? FileNode else { return nil }
+              let node = outlineView.item(atRow: row) as? FileNode,
+              node.placeholderID == nil else { return nil }
         return node.url.standardizedFileURL
     }
 
@@ -727,17 +775,42 @@ final class ProjectNavigatorView: NSView {
            visiblePaths?.contains(url.standardizedFileURL.path) != true {
             applyFilter()
         }
-        guard let url, rootNode != nil else {
-            outlineView.deselectAll(nil)
-            return
+        updateSelection()
+    }
+
+    func setCurrentPendingDocument(_ id: UUID?) {
+        guard id != currentPendingDocumentID else { return }
+        currentPendingDocumentID = id
+        updateSelection()
+    }
+
+    func pendingDocumentDidMaterialize(_ url: URL) {
+        currentPendingDocumentID = nil
+        refreshTree()
+        setCurrentFile(url)
+    }
+
+    private func restoreSelection(afterReload selectedURL: URL?) {
+        if currentPendingDocumentID == nil, let selectedURL, reveal(selectedURL) != nil { return }
+        updateSelection(refreshIfMissing: false)
+    }
+
+    private func updateSelection(refreshIfMissing: Bool = true) {
+        if let id = currentPendingDocumentID, let rootNode,
+           let node = childrenShown(of: rootNode).first(where: { $0.placeholderID == id }) {
+            let row = outlineView.row(forItem: node)
+            if row >= 0 {
+                selectRow(row)
+                return
+            }
         }
-        if reveal(url) != nil { return }
-        // Cache might be stale (file was just renamed and our
-        // DirectoryWatcher hasn't fired yet). Refresh from disk once and
-        // retry before giving up. A file the filter hides needs no refresh.
-        if visiblePaths == nil {
-            refreshTree()
+        if let url = currentFileURL, let rootNode, url.isDescendantOrSame(of: rootNode.url) {
             if reveal(url) != nil { return }
+            // The file may have just changed on disk, before the watcher fires.
+            if refreshIfMissing, visiblePaths == nil {
+                refreshTree()
+                if reveal(url) != nil { return }
+            }
         }
         outlineView.deselectAll(nil)
     }
@@ -756,7 +829,7 @@ final class ProjectNavigatorView: NSView {
     }
 
     private func isLoading(_ node: FileNode) -> Bool {
-        !node.isDirectory && node.url.standardizedFileURL == loadingFileURL
+        node.placeholderID == nil && !node.isDirectory && node.url.standardizedFileURL == loadingFileURL
     }
 
     private func collectPath(to targetURL: URL,
@@ -782,6 +855,10 @@ final class ProjectNavigatorView: NSView {
     @objc private func rowClicked() {
         let row = outlineView.clickedRow
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
+        if let id = node.placeholderID {
+            if id != currentPendingDocumentID { onSelectPendingDocument?(id) }
+            return
+        }
         if node.isDirectory {
             // Disclosure buttons handle their own clicks in AppKit; this
             // action covers the folder's name, icon, and remaining row area.
@@ -953,7 +1030,8 @@ extension ProjectNavigatorView: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let row = outlineView.clickedRow
-        guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode,
+              node.placeholderID == nil else { return }
         let url = node.url
 
         let showInFinder = makeMenuItem(title: NSLocalizedString("Show in Finder", comment: "Project navigator context menu"),
@@ -1044,18 +1122,18 @@ extension ProjectNavigatorView: NSMenuDelegate {
 extension ProjectNavigatorView: NSOutlineViewDataSource {
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        if let node = item as? FileNode { return shownChildren(of: node).count }
-        return rootNode.map { shownChildren(of: $0).count } ?? 0
+        if let node = item as? FileNode { return childrenShown(of: node).count }
+        return rootNode.map { childrenShown(of: $0).count } ?? 0
     }
 
     func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        if let node = item as? FileNode { return shownChildren(of: node)[index] }
-        return shownChildren(of: rootNode!)[index]
+        if let node = item as? FileNode { return childrenShown(of: node)[index] }
+        return childrenShown(of: rootNode!)[index]
     }
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
         guard let node = item as? FileNode else { return false }
-        return node.isDirectory && !shownChildren(of: node).isEmpty
+        return node.isDirectory && !childrenShown(of: node).isEmpty
     }
 }
 extension ProjectNavigatorView: NSOutlineViewDelegate {
@@ -1068,7 +1146,9 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
 
         cell.isLoading = isLoading(node)
         cell.label.stringValue = node.displayName
-        let icon = NSWorkspace.shared.icon(forFile: node.url.path)
+        let icon = node.placeholderID == nil
+            ? NSWorkspace.shared.icon(forFile: node.url.path)
+            : NSWorkspace.shared.icon(for: UTType(filenameExtension: "md") ?? .plainText)
         icon.size = NSSize(width: 16, height: 16)
         cell.imageView?.image = icon
         let row = outlineView.row(forItem: node)
@@ -1108,6 +1188,7 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
     /// selectable — they have no navigation side effect.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         guard let node = item as? FileNode else { return false }
+        if let id = node.placeholderID { return id == currentPendingDocumentID }
         if node.isDirectory { return true }
         return node.url.standardizedFileURL == currentFileURL?.standardizedFileURL
     }
