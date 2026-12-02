@@ -3,8 +3,6 @@
 
 /* Settings */
 "General" = "通用";
-"About" = "关于";
-"Layout" = "布局";
 "Text size" = "文本大小";
 "Small" = "小";
 "Medium" = "中";
@@ -256,10 +254,7 @@
 /* Settings — appearance */
 "Open Markdown links in new windows" = "在新窗口中打开 Markdown 链接";
 "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口可更改文本大小。字体和阅读布局可在“外观”设置中调整。";
-"Themes" = "主题";
 "This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
-"Version" = "版本";
-"Spacing" = "间距";
 "%@:" = "%@：";
 "Opening files" = "打开文件";
 "Takes effect after you reopen Taro." = "重新打开 Taro 后生效。";

@@ -3,8 +3,6 @@
 
 /* Settings */
 "General" = "General";
-"About" = "About";
-"Layout" = "Layout";
 "Text size" = "Text size";
 "Small" = "Small";
 "Medium" = "Medium";
@@ -256,10 +254,7 @@
 /* Settings — appearance */
 "Open Markdown links in new windows" = "Open Markdown links in new windows";
 "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings.";
-"Themes" = "Themes";
 "This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
-"Version" = "Version";
-"Spacing" = "Spacing";
 "%@:" = "%@:";
 "Opening files" = "Opening files";
 "Takes effect after you reopen Taro." = "Takes effect after you reopen Taro.";

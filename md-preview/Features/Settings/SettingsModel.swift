@@ -163,8 +163,8 @@ final class SettingsModel {
                     themeColors: themeColors, appearance: appearance)
     }
 
-    /// The applied theme's own look: what Reset Theme returns to, in both
-    /// the Appearance pane and the Customize Theme sheet.
+    /// The applied theme's own look: what Reset Theme in the Customize
+    /// Theme sheet returns to.
     var appliedPresetLook: ReadingLook {
         ReadingLook(readerLayout: ReaderLayoutSetting(boldText: appliedPreset.boldText),
                     documentFont: appliedPreset.font,
