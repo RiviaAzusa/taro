@@ -94,7 +94,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var autoSaveTimer: Timer?
     var autoSaveTimerID: UUID?
     var isPerformingAutomaticSave = false
-    var autoSaveFeedbackResetWork: DispatchWorkItem?
     var autoSaveFeedback = AutoSaveFeedback.none {
         didSet { updateWindowSubtitle() }
     }
@@ -409,8 +408,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         fileWatcher = nil
         themesPopoverEscapeMonitor.stop()
         stopAutoSaveTimer()
-        autoSaveFeedbackResetWork?.cancel()
-        autoSaveFeedbackResetWork = nil
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {

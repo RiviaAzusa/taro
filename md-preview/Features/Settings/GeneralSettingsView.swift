@@ -41,18 +41,16 @@ struct GeneralSettingsView: View {
 
             Section {
                 Picker(columnLabel("Automatic saving"), selection: $model.autoSaveIntervalMinutes) {
-                    Text(L("Never")).tag(AutoSaveSetting.disabledMinutes)
-                    Text(L("Instant")).tag(AutoSaveSetting.instant)
-                    Text(L("30 seconds")).tag(AutoSaveSetting.thirtySeconds)
-                    Text(L("1 minute")).tag(1)
-                    ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
-                        Text(String(format: L("%d minutes"), minutes))
-                            .tag(minutes)
+                    ForEach(AutoSaveSetting.menuValues, id: \.self) { minutes in
+                        Text(AutoSaveSetting.title(for: minutes)).tag(minutes)
                     }
                 }
                 .fixedSize()
-                .settingsGroupGap()
+                SettingsCaption(autoSaveCaption)
+                    .settingsGroupGap()
+            }
 
+            Section {
                 if model.openTargets.isEmpty {
                     LabeledContent(columnLabel("Open documents in")) {
                         Text(L("No apps available")).foregroundStyle(.secondary)
@@ -70,6 +68,18 @@ struct GeneralSettingsView: View {
         .onAppear {
             model.refreshFromExternalSources()
             model.reloadOpenTargets()
+        }
+    }
+
+    private var autoSaveCaption: String {
+        switch model.autoSaveIntervalMinutes {
+        case AutoSaveSetting.disabledMinutes:
+            return L("Press ⌘S to save your changes to the file.")
+        case AutoSaveSetting.instant:
+            return L("Taro saves changes to the file 2 seconds after you stop typing.")
+        default:
+            return String(format: L("Taro saves changes to the file %@ after you stop typing."),
+                          AutoSaveSetting.title(for: model.autoSaveIntervalMinutes))
         }
     }
 

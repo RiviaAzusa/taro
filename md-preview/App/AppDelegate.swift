@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private weak var darkAppearanceMenuItem: NSMenuItem?
     private weak var normalContentWidthMenuItem: NSMenuItem?
     private weak var fullContentWidthMenuItem: NSMenuItem?
+    private weak var autoSaveMenu: NSMenu?
     private var isDocumentPromptScheduled = false
     private var documentPromptScheduleGeneration = 0
     private var didReceiveOpenURLsDuringLaunch = false
@@ -103,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         installEditorHistoryMenuActions()
         installFormatMenu()
         installNewTabMenuItem()
+        installAutoSaveMenuItems()
         installSearchForDocumentMenuItem()
         installShareMenuItem()
         installGoMenu()
@@ -423,10 +425,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applyAutoSaveIntervalSetting(_ minutes: Int) {
         AutoSaveSetting.store(minutes: minutes)
-        NSDocumentController.shared.documents
-            .flatMap(\.windowControllers)
-            .compactMap { $0 as? DocumentWindowController }
-            .forEach { $0.applyAutoSaveIntervalSetting() }
+        documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
+        if SettingsModel.hasLoadedShared {
+            SettingsModel.shared.refreshAutoSaveInterval()
+        }
+        syncAutoSaveMenuState()
     }
 
     /// Pushes theme colors chosen in Settings into every open document
@@ -535,6 +538,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(selectAppearanceMode(_:)):
             return ThemePreset.applied().requiredAppearance == nil
         case #selector(selectContentWidthSetting(_:)):
+            return true
+        case #selector(selectAutoSaveIntervalFromMenu(_:)):
+            menuItem.state = autoSaveMenuState(for: menuItem, current: AutoSaveSetting.currentMinutes)
             return true
         case #selector(selectEditorModeFromMenu(_:)):
             menuItem.state = (menuItem.representedObject as? String) == activeDocumentWindowController?.editorMode.rawValue ? .on : .off
@@ -662,6 +668,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let insertIndex = fileMenu.items
             .firstIndex { $0.action == #selector(openDocument(_:)) } ?? 0
         fileMenu.insertItem(item, at: insertIndex)
+    }
+
+    private func installAutoSaveMenuItems() {
+        guard let fileMenu = topLevelSubmenu(matching: Self.fileMenuTitles),
+              autoSaveMenu == nil else { return }
+
+        let title = L("Automatic saving")
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: title)
+        for minutes in AutoSaveSetting.menuValues {
+            let choice = NSMenuItem(title: AutoSaveSetting.title(for: minutes),
+                                    action: #selector(selectAutoSaveIntervalFromMenu(_:)),
+                                    keyEquivalent: "")
+            choice.target = self
+            choice.tag = minutes
+            menu.addItem(choice)
+        }
+        item.submenu = menu
+        let index = fileMenu.items.lastIndex(where: \.isSeparatorItem) ?? fileMenu.numberOfItems
+        fileMenu.insertItem(.separator(), at: index)
+        fileMenu.insertItem(item, at: index + 1)
+        autoSaveMenu = menu
+        syncAutoSaveMenuState()
+    }
+
+    @objc private func selectAutoSaveIntervalFromMenu(_ sender: NSMenuItem) {
+        applyAutoSaveIntervalSetting(sender.tag)
+    }
+
+    private func syncAutoSaveMenuState() {
+        let current = AutoSaveSetting.currentMinutes
+        autoSaveMenu?.items.forEach { $0.state = autoSaveMenuState(for: $0, current: current) }
+    }
+
+    private func autoSaveMenuState(for item: NSMenuItem, current: Int) -> NSControl.StateValue {
+        item.tag == current ? .on : .off
     }
 
     private func installSelectTabMenuItems() {

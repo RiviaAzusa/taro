@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// Shared interval used by the editor's periodic save timer and Settings.
+/// Shared interval used by the editor's save timer, File menu, and Settings.
 enum AutoSaveSetting {
     static let defaultsKey = "MarkdownPreview.autoSaveIntervalMinutes"
     // Negative values represent sub-minute delays while preserving existing
@@ -15,6 +15,8 @@ enum AutoSaveSetting {
     static let disabledMinutes = 0
     static let minimumMinutes = 1
     static let maximumMinutes = 60
+    static let defaultMinutes = instant
+    static let menuValues = [disabledMinutes, instant, thirtySeconds, 1, 5, 10, 15, 30, 60]
 
     static var currentMinutes: Int {
         currentMinutes(from: .standard)
@@ -22,9 +24,24 @@ enum AutoSaveSetting {
 
     static func currentMinutes(from defaults: UserDefaults) -> Int {
         guard let stored = defaults.object(forKey: defaultsKey) as? NSNumber else {
-            return disabledMinutes
+            return defaultMinutes
         }
         return clampedMinutes(stored.intValue)
+    }
+
+    static func title(for minutes: Int) -> String {
+        switch minutes {
+        case disabledMinutes:
+            return NSLocalizedString("Never", comment: "Turn off automatic saving")
+        case instant:
+            return NSLocalizedString("Instant", comment: "Save automatically after a short pause")
+        case thirtySeconds:
+            return NSLocalizedString("30 seconds", comment: "Automatic saving interval")
+        case 1:
+            return NSLocalizedString("1 minute", comment: "Automatic saving interval")
+        default:
+            return String(format: NSLocalizedString("%d minutes", comment: "Automatic saving interval"), minutes)
+        }
     }
 
     static func store(minutes: Int, in defaults: UserDefaults = .standard) {

@@ -19,6 +19,9 @@
 "AI apps" = "AI apps";
 "Taro" = "Taro";
 "Never" = "Never";
+"Press ⌘S to save your changes to the file." = "Press ⌘S to save your changes to the file.";
+"Taro saves changes to the file 2 seconds after you stop typing." = "Taro saves changes to the file 2 seconds after you stop typing.";
+"Taro saves changes to the file %@ after you stop typing." = "Taro saves changes to the file %@ after you stop typing.";
 
 /* Settings — colors */
 "Colors" = "Colors";
@@ -164,6 +167,8 @@
 
 /* Document state and save dialogs */
 "Edited" = "Edited";
+"Edited · Auto-save off" = "Edited · Auto-save off";
+"Not saved yet" = "Not saved yet";
 "Auto-save failed" = "Auto-save failed";
 "Do you want to save your changes?" = "Do you want to save your changes?";
 "this document" = "this document";
