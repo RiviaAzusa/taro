@@ -3,8 +3,6 @@
 
 /* Settings */
 "General" = "General";
-"About" = "About";
-"Layout" = "Layout";
 "Text size" = "Text size";
 "Small" = "Small";
 "Medium" = "Medium";
@@ -194,6 +192,12 @@
 "Set as Default" = "Set as Default";
 "Not Now" = "Not Now";
 
+/* Default Markdown app (Settings) */
+"Markdown files" = "Markdown files";
+"Taro is the default app" = "Taro is the default app";
+"Currently opened with %@" = "Currently opened with %@";
+"No default app is set" = "No default app is set";
+
 /* URL scheme errors */
 "Cannot open link" = "Cannot open link";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md.";
@@ -255,11 +259,8 @@
 
 /* Settings — appearance */
 "Open Markdown links in new windows" = "Open Markdown links in new windows";
-"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings.";
-"Themes" = "Themes";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover.";
 "This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
-"Version" = "Version";
-"Spacing" = "Spacing";
 "%@:" = "%@:";
 "Opening files" = "Opening files";
 "Takes effect after you reopen Taro." = "Takes effect after you reopen Taro.";

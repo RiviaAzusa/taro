@@ -43,13 +43,18 @@ final class DefaultHandlerPromptTests: XCTestCase {
                                           ownBundleID: ownBundleID),
             .skip
         )
+    }
+
+    func testIsDefaultNeedsBothIdentifiersToMatch() {
+        XCTAssertTrue(DefaultHandlerPrompt.isDefault(currentHandlerBundleID: ownBundleID,
+                                                     ownBundleID: ownBundleID))
+        XCTAssertFalse(DefaultHandlerPrompt.isDefault(currentHandlerBundleID: "com.example.editor",
+                                                      ownBundleID: ownBundleID))
         // An unknown own identifier must not make every app look like the default.
-        XCTAssertEqual(
-            DefaultHandlerPrompt.decision(hasAsked: false,
-                                          currentHandlerBundleID: "com.example.editor",
-                                          ownBundleID: nil),
-            .ask
-        )
+        XCTAssertFalse(DefaultHandlerPrompt.isDefault(currentHandlerBundleID: "com.example.editor",
+                                                      ownBundleID: nil))
+        XCTAssertFalse(DefaultHandlerPrompt.isDefault(currentHandlerBundleID: nil, ownBundleID: nil))
+        XCTAssertFalse(DefaultHandlerPrompt.isDefault(currentHandlerBundleID: nil, ownBundleID: ownBundleID))
     }
 
     private func makeDefaults() throws -> UserDefaults {

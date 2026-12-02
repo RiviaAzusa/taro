@@ -426,7 +426,7 @@ extension DocumentWindowController {
 
     /// The "aA" button that replaced the zoom pair in the default set. It
     /// opens a popover with text size, appearance, and the theme preset
-    /// gallery; Customize inside it leads to the Appearance settings pane.
+    /// gallery; Customize inside it leads to the Customize Theme sheet.
     /// A plain NSButton for the same reason as makeToggleButtonItem: on
     /// macOS 26 it shares glass with its neighbors.
     private func makeThemesAndSettingsItem() -> NSToolbarItem {

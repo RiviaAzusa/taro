@@ -168,8 +168,7 @@ struct ThemesPopoverView: View {
     // MARK: - Appearance
 
     /// One button cycling Automatic → Light → Dark, shown as the current
-    /// mode's symbol. The three-thumbnail picker stays in Settings; the
-    /// popover only needs the quick flip.
+    /// mode's symbol: the quick flip, with the theme gallery beside it.
     private var appearanceButton: some View {
         let title = String(format: L("Appearance: %@"),
                            model.appearance.settingsTitle)
