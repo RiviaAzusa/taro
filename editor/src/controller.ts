@@ -143,18 +143,30 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private bindDOMEvents(): void {
     const signal = this.abortController.signal
+    const scheduleCompositionEnd = () => {
+      if (!this.composing) return
+      const sequence = this.compositionSequence
+      // Let the final input event and ProseMirror's DOM observer commit the text first.
+      setTimeout(() => {
+        if (!signal.aborted && sequence === this.compositionSequence) this.setComposing(false)
+      }, 0)
+    }
     for (const element of [this.elements.editor, this.elements.source]) {
       element.addEventListener('compositionstart', () => {
         this.compositionSequence += 1
         this.setComposing(true)
       }, { signal })
-      element.addEventListener('compositionend', () => {
-        const sequence = this.compositionSequence
-        // Let the final input event and ProseMirror's DOM observer commit the text first.
-        setTimeout(() => {
-          if (!signal.aborted && sequence === this.compositionSequence) this.setComposing(false)
-        }, 0)
-      }, { signal })
+      element.addEventListener('compositionend', scheduleCompositionEnd, { signal })
+    }
+    const recoverCompositionEnd = (event: Event) => {
+      // ProseMirror can exit composition on the next ordinary key or input after a lost compositionend.
+      if (this.composing && (event as InputEvent | KeyboardEvent).isComposing === false
+        && (this.mode === 'source' || !this.currentEditor.view.composing)) {
+        scheduleCompositionEnd()
+      }
+    }
+    for (const eventName of ['beforeinput', 'input', 'keydown']) {
+      this.elements.editor.addEventListener(eventName, recoverCompositionEnd, { signal })
     }
     this.elements.editor.addEventListener('click', event => {
       const target = event.target as Element | null
@@ -174,12 +186,13 @@ export class TaroEditorController implements TaroEditorBridge {
       })
     }, { signal })
 
-    this.elements.source.addEventListener('input', () => {
+    this.elements.source.addEventListener('input', event => {
       if (this.mode !== 'source') return
       this.envelope = this.sourceEnvelope()
       this.publishContentChange()
       this.publishOutline()
       this.renderFrontmatter()
+      recoverCompositionEnd(event)
     }, { signal })
     window.addEventListener('scroll', () => this.scheduleActiveHeading(), { passive: true, signal })
     this.elements.source.addEventListener('scroll', () => this.scheduleActiveHeading(), { passive: true, signal })

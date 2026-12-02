@@ -16,23 +16,20 @@ final class AutoSaveSessionTests: XCTestCase {
     func testSnapshotBlockedByCompositionSchedulesRetryWithoutReportingFailure() {
         var session = AutoSaveSession()
 
-        XCTAssertFalse(session.shouldReportFailure(.deferredForComposition, isComposing: true))
+        XCTAssertFalse(EditorCommitOutcome.deferredForComposition.reportsAutoSaveFailure)
+        XCTAssertTrue(session.deferIfComposing(true))
         XCTAssertTrue(session.compositionDidEnd())
     }
 
     func testLateCompositionSnapshotDoesNotWaitForAnotherCompositionEnd() {
         var session = AutoSaveSession()
 
-        XCTAssertFalse(session.shouldReportFailure(.deferredForComposition, isComposing: false))
-        XCTAssertFalse(session.compositionDidEnd())
         XCTAssertFalse(session.deferIfComposing(false))
+        XCTAssertFalse(session.compositionDidEnd())
     }
 
-    func testRealFailureIsReportedEvenIfCompositionHasStartedDuringSave() {
-        var session = AutoSaveSession()
-
-        XCTAssertTrue(session.shouldReportFailure(.failed, isComposing: true))
-        XCTAssertFalse(session.compositionDidEnd())
-        XCTAssertFalse(session.shouldReportFailure(.saved, isComposing: false))
+    func testRealFailureIsReported() {
+        XCTAssertTrue(EditorCommitOutcome.failed.reportsAutoSaveFailure)
+        XCTAssertFalse(EditorCommitOutcome.saved.reportsAutoSaveFailure)
     }
 }

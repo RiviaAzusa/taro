@@ -1,5 +1,6 @@
 import { AllSelection } from '@tiptap/pm/state'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DecorationSet } from '@tiptap/pm/view'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { NativeEvent } from '../src/bridge/protocol.ts'
 import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
 
@@ -64,13 +65,14 @@ describe('三态切换与源码提交', () => {
 
 describe('大纲与 Decoration 查找', () => {
   it('提取带版本和稳定目标 ID 的大纲，并可滚动到目标', () => {
-    const { controller, editor } = controllerFixture('# One\n\n## Two\n\n# One', { docVersion: 42 })
+    const { controller, editor } = controllerFixture('# One\n\n## Two\n\n# One\n\n## ', { docVersion: 42 })
     expect(controller.getOutline()).toEqual({
       docVersion: 42,
       items: [
         { id: 'heading-one', level: 1, text: 'One', index: 0 },
         { id: 'heading-two', level: 2, text: 'Two', index: 1 },
         { id: 'heading-one-2', level: 1, text: 'One', index: 2 },
+        { id: 'heading-section', level: 2, text: '', index: 3 },
       ],
     })
     const target = editor.querySelector('h2')!
@@ -144,6 +146,41 @@ describe('大纲与 Decoration 查找', () => {
     await vi.waitFor(() => expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(2))
     expect(controller.findNext()).toEqual({ activeIndex: 1, total: 2 })
   })
+
+  it.each(['refresh', 'move'])('find 在组字时推迟查找命令，结束后通过 %s 恢复', async resume => {
+    const { controller, editor } = controllerFixture('before target target')
+    const { view } = controller.editor
+    expect(controller.find('before').total).toBe(1)
+    const originalMatch = editor.querySelector('.taro-find-active')
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    expect(view.composing).toBe(true)
+
+    const createDecorations = vi.spyOn(DecorationSet, 'create')
+    const scrollIntoView = vi.fn()
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scrollIntoView
+    onTestFinished(() => {
+      createDecorations.mockRestore()
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    })
+
+    expect(controller.findNext()).toEqual({ activeIndex: 0, total: 1 })
+    expect(controller.find('target')).toEqual({ activeIndex: -1, total: 0 })
+    expect(controller.findNext()).toEqual({ activeIndex: -1, total: 0 })
+    expect(editor.querySelector('.taro-find-active')).toBe(originalMatch)
+    expect(createDecorations).not.toHaveBeenCalled()
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    if (resume === 'refresh') {
+      await vi.waitFor(() => expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(2))
+      expect(editor.querySelector('.taro-find-active')?.getAttribute('data-find-index')).toBe('0')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    }
+    expect(controller.findNext()).toEqual({ activeIndex: 1, total: 2 })
+    expect(editor.querySelector('.taro-find-active')?.getAttribute('data-find-index')).toBe('1')
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'center', behavior: 'smooth' })
+  })
 })
 
 describe('外部重载与宿主安全契约', () => {
@@ -151,6 +188,22 @@ describe('外部重载与宿主安全契约', () => {
     const { controller } = controllerFixture(null)
     expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 0, docVersion: 1 }))
       .toEqual({ applied: false, reason: 'not-ready' })
+  })
+
+  it('缺失 compositionend 时，下一次普通输入恢复组字状态', async () => {
+    const { controller, events } = controllerFixture('# 原文', { docVersion: 7 })
+    const { view } = controller.editor
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    view.dom.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    expect(controller.getState().isComposing).toBe(true)
+
+    view.dom.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'insertText' }))
+    expect(view.composing).toBe(false)
+    await vi.waitFor(() => expect(controller.getState().isComposing).toBe(false))
+    expect(events.filter(event => event.type === 'compositionChanged')).toEqual([
+      { type: 'compositionChanged', payload: { docVersion: 7, isComposing: true } },
+      { type: 'compositionChanged', payload: { docVersion: 7, isComposing: false } },
+    ])
   })
 
   it('IME 组合态与版本不匹配时拒绝覆盖', async () => {
@@ -223,9 +276,12 @@ describe('外部重载与宿主安全契约', () => {
   it('进程恢复保留草稿和磁盘原文基线，继续拒绝外部覆盖', () => {
     const baseline = '\uFEFF# 原文\r\n'
     const draft = '\uFEFF# 草稿\r\n'
-    const { controller, source } = controllerFixture(null)
+    const { controller, source, events } = controllerFixture(null)
     expect(controller.loadDocument({ markdown: baseline, draftMarkdown: draft, docVersion: 22 }))
       .toMatchObject({ dirty: true, docVersion: 22 })
+    expect(events.filter(event => event.type === 'dirtyChanged')).toEqual([
+      { type: 'dirtyChanged', payload: { docVersion: 22, dirty: true } },
+    ])
     expect(controller.getMarkdown()).toBe(draft)
     expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 22, docVersion: 23 }))
       .toEqual({ applied: false, reason: 'dirty' })

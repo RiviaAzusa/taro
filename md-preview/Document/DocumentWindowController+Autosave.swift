@@ -57,8 +57,7 @@ extension DocumentWindowController {
             guard let self else { return }
             self.isPerformingAutomaticSave = false
             guard self.reloadSession.generation == generation else { return }
-            if self.autoSaveSession.shouldReportFailure(outcome,
-                    isComposing: self.mainSplit?.editorViewController.isComposing == true) {
+            if outcome.reportsAutoSaveFailure {
                 self.autoSaveFeedback = .failed
             }
         }

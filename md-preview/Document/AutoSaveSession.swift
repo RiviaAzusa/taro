@@ -2,6 +2,8 @@ nonisolated enum EditorCommitOutcome: Equatable {
     case saved
     case deferredForComposition
     case failed
+
+    var reportsAutoSaveFailure: Bool { self == .failed }
 }
 
 nonisolated struct AutoSaveSession {
@@ -16,11 +18,5 @@ nonisolated struct AutoSaveSession {
         let shouldResume = waitingForComposition
         waitingForComposition = false
         return shouldResume
-    }
-
-    mutating func shouldReportFailure(_ outcome: EditorCommitOutcome, isComposing: Bool) -> Bool {
-        // The native composition state may already have changed by the time the snapshot returns.
-        if outcome == .deferredForComposition { _ = deferIfComposing(isComposing) }
-        return outcome == .failed
     }
 }

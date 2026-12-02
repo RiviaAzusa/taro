@@ -125,37 +125,50 @@ function result(state: FindPluginState | undefined): FindResult {
 
 function applyFind(transaction: Transaction, previous: FindPluginState, composing: boolean): FindPluginState {
   const meta = transaction.getMeta(findPluginKey) as FindMeta | undefined
+  const inComposition = composing || transaction.getMeta('composition') != null
   if (meta?.type === 'clear') return emptyState
   if (meta?.type === 'set') {
+    if (inComposition) {
+      return { ...mapForRefresh(transaction, previous), query: meta.query, options: meta.options, ranges: [], activeIndex: -1 }
+    }
     return calculateMatches(transaction.doc, meta.query, meta.options, 0)
   }
-  if (meta?.type === 'move') {
-    if (!previous.ranges.length || previous.needsRefresh) return previous
-    const activeIndex = (previous.activeIndex + meta.direction + previous.ranges.length)
-      % previous.ranges.length
+  if (meta?.type === 'move' && !inComposition) {
+    if (!previous.needsRefresh && !previous.ranges.length) return previous
+    const ranges = previous.needsRefresh
+      ? calculateRanges(transaction.doc, previous.query, previous.options)
+      : previous.ranges
+    const currentIndex = matchIndex(ranges, previous.activeIndex)
+    const activeIndex = ranges.length ? (currentIndex + meta.direction + ranges.length) % ranges.length : -1
     return {
       ...previous,
+      ranges,
       activeIndex,
-      decorations: makeDecorations(transaction.doc, previous.ranges, activeIndex),
+      decorations: makeDecorations(transaction.doc, ranges, activeIndex),
+      needsRefresh: false,
     }
   }
   if (!previous.query) return previous
-  if (transaction.docChanged && (previous.needsRefresh || composing || transaction.getMeta('composition') != null)) {
-    return {
-      ...previous,
-      decorations: previous.decorations.map(transaction.mapping, transaction.doc),
-      needsRefresh: true,
-    }
+  if (transaction.docChanged && (previous.needsRefresh || inComposition)) {
+    return mapForRefresh(transaction, previous)
   }
-  if (transaction.docChanged || (meta?.type === 'refresh' && previous.needsRefresh)) {
+  if (transaction.docChanged || (meta?.type === 'refresh' && previous.needsRefresh && !inComposition)) {
     return calculateMatches(transaction.doc, previous.query, previous.options, previous.activeIndex)
   }
   return previous
 }
 
+function mapForRefresh(transaction: Transaction, previous: FindPluginState): FindPluginState {
+  return { ...previous, decorations: previous.decorations.map(transaction.mapping, transaction.doc), needsRefresh: true }
+}
+
+function matchIndex(ranges: FindRange[], index: number): number {
+  return ranges.length ? Math.min(Math.max(index, 0), ranges.length - 1) : -1
+}
+
 function calculateMatches(doc: ProseMirrorNode, query: string, options: FindOptions, index: number): FindPluginState {
   const ranges = calculateRanges(doc, query, options)
-  const activeIndex = ranges.length ? Math.min(Math.max(index, 0), ranges.length - 1) : -1
+  const activeIndex = matchIndex(ranges, index)
   return { query, options, ranges, activeIndex, decorations: makeDecorations(doc, ranges, activeIndex), needsRefresh: false }
 }
 
@@ -206,18 +219,25 @@ export const Find = Extension.create({
 })
 
 export function setFind(editor: Editor, query: string, options: FindOptions = {}): FindResult {
-  editor.view.dispatch(editor.state.tr.setMeta(findPluginKey, { type: 'set', query, options }))
-  const active = editor.view.dom.querySelector('.taro-find-active') as HTMLElement | null
-  active?.scrollIntoView?.({ block: 'center' })
-  return result(findPluginKey.getState(editor.state))
+  const { view } = editor
+  view.dispatch(view.state.tr.setMeta(findPluginKey, { type: 'set', query, options }))
+  const state = findPluginKey.getState(view.state)
+  scrollToMatch(view, state)
+  return result(state)
 }
 
 export function moveFind(editor: Editor, direction: 1 | -1): FindResult {
-  editor.view.dispatch(editor.state.tr.setMeta(findPluginKey, { type: 'move', direction }))
-  const state = findPluginKey.getState(editor.state)
-  const active = editor.view.dom.querySelector('.taro-find-active') as HTMLElement | null
-  active?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  const { view } = editor
+  if (view.composing) return result(findPluginKey.getState(view.state))
+  view.dispatch(view.state.tr.setMeta(findPluginKey, { type: 'move', direction }))
+  const state = findPluginKey.getState(view.state)
+  scrollToMatch(view, state, 'smooth')
   return result(state)
+}
+
+function scrollToMatch(view: EditorView, state: FindPluginState | undefined, behavior?: ScrollBehavior): void {
+  if (view.composing || !state || state.needsRefresh || state.activeIndex < 0) return
+  view.dom.querySelector('.taro-find-active')?.scrollIntoView?.({ block: 'center', behavior })
 }
 
 export function clearFind(editor: Editor): FindResult {
