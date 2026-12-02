@@ -268,6 +268,15 @@ final class SettingsModel {
         // its Info.plist here would put ~70 ms on the launch path.
     }
 
+    /// Mirrors a File menu choice into the Settings picker.
+    func refreshAutoSaveInterval() {
+        let minutes = AutoSaveSetting.currentMinutes
+        guard autoSaveIntervalMinutes != minutes else { return }
+        isRestoringExternalValues = true
+        defer { isRestoringExternalValues = false }
+        autoSaveIntervalMinutes = minutes
+    }
+
     /// Re-reads preferences changed through other app controls.
     func refreshFromExternalSources() {
         isRestoringExternalValues = true

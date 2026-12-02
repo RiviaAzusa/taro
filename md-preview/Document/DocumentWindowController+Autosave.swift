@@ -11,7 +11,7 @@ extension DocumentWindowController {
     // MARK: - Autosave
 
     func applyAutoSaveIntervalSetting() {
-        guard hasUnsavedEditorChanges else { return }
+        updateWindowSubtitle()
         stopAutoSaveTimer()
         startAutoSaveTimerIfNeeded()
     }
@@ -48,44 +48,38 @@ extension DocumentWindowController {
               !isEditorCommitInFlight,
               currentFileURL != nil else { return }
 
+        let generation = reloadSession.generation
         isPerformingAutomaticSave = true
         commitEdits() { [weak self] success in
             guard let self else { return }
             self.isPerformingAutomaticSave = false
-            guard !success else { return }
-            self.showAutoSaveFailure()
+            guard !success, self.reloadSession.generation == generation else { return }
+            self.autoSaveFeedback = .failed
         }
-    }
-
-    private func showAutoSaveFailure() {
-        autoSaveFeedbackResetWork?.cancel()
-        autoSaveFeedbackResetWork = nil
-        autoSaveFeedback = .failed
-
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.autoSaveFeedbackResetWork = nil
-            self.autoSaveFeedback = .none
-        }
-        autoSaveFeedbackResetWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
     func resetAutoSaveFeedback() {
-        autoSaveFeedbackResetWork?.cancel()
-        autoSaveFeedbackResetWork = nil
         autoSaveFeedback = .none
     }
 
     func updateWindowSubtitle() {
-        switch autoSaveFeedback {
-        case .failed:
-            documentWindow.subtitle = NSLocalizedString(
+        documentWindow.subtitle = windowSubtitle
+    }
+
+    private var windowSubtitle: String {
+        if case .failed = autoSaveFeedback {
+            return NSLocalizedString(
                 "Auto-save failed", comment: "Window subtitle after an automatic save failure")
-        case .none:
-            documentWindow.subtitle = hasUnsavedEditorChanges
-                ? NSLocalizedString("Edited", comment: "Window subtitle for unsaved changes")
-                : ""
         }
+        if isPendingNewDocument, !hasUnsavedEditorChanges {
+            return NSLocalizedString(
+                "Not saved yet", comment: "Window subtitle for a new document not yet written to disk")
+        }
+        guard hasUnsavedEditorChanges else { return "" }
+        if AutoSaveSetting.interval == nil {
+            return NSLocalizedString(
+                "Edited · Auto-save off", comment: "Window subtitle for unsaved changes while automatic saving is off")
+        }
+        return NSLocalizedString("Edited", comment: "Window subtitle for unsaved changes")
     }
 }

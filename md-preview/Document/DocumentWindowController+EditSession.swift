@@ -174,7 +174,9 @@ extension DocumentWindowController {
             if let baseline, body.utf8.elementsEqual(baseline.utf8), self.currentFileURL != nil {
                 self.requestExternalRecheck()
                 editor.markSaved(body) { [weak self] applied in
-                    self?.finishEditorCommit(success: applied)
+                    guard let self, self.reloadSession.generation == generation else { return }
+                    if applied { self.resetAutoSaveFeedback() }
+                    self.finishEditorCommit(success: applied)
                 }
                 return
             }
@@ -183,6 +185,7 @@ extension DocumentWindowController {
                 switch result {
                 case .saved:
                     self.updateDiskBaseline(body)
+                    self.resetAutoSaveFeedback()
                     self.requestExternalRecheck()
                     guard let editor else { self.finishEditorCommit(success: true); return }
                     editor.markSaved(body) { [weak self] applied in

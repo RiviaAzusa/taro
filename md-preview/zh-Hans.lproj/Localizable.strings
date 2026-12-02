@@ -18,7 +18,10 @@
 "Open documents in" = "打开文稿时使用";
 "AI apps" = "AI App";
 "Taro" = "Taro";
-"Never" = "从未";
+"Never" = "从不";
+"Press ⌘S to save your changes to the file." = "按 ⌘S 将改动保存到文件。";
+"Taro saves changes to the file 2 seconds after you stop typing." = "停止输入 2 秒后，Taro 会将改动保存到文件。";
+"Taro saves changes to the file %@ after you stop typing." = "停止输入 %@后，Taro 会将改动保存到文件。";
 
 /* Settings — colors */
 "Colors" = "颜色";
@@ -164,6 +167,8 @@
 
 /* Document state and save dialogs */
 "Edited" = "已编辑";
+"Edited · Auto-save off" = "已编辑 · 自动保存已关闭";
+"Not saved yet" = "尚未保存";
 "Auto-save failed" = "自动保存失败";
 "Do you want to save your changes?" = "要存储您的更改吗？";
 "this document" = "此文稿";
