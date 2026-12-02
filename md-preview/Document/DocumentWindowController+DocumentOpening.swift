@@ -300,9 +300,10 @@ extension DocumentWindowController {
             case .composing, .versionMismatch, .notReady:
                 break
             }
-            let completions = self.afterExternalReload
-            self.afterExternalReload.removeAll()
-            completions.forEach { $0() }
+            let completions = self.reloadSession.takeReloadCompletions()
+            for completion in completions {
+                completion(self.reloadSession.generation == read.generation)
+            }
             let editorRecovered = editor?.hasLoadedDocument == true && editor?.docVersion != version
             // Availability/version failures wait for a new ready or watcher event.
             if editorRecovered || self.reloadSession.hasPendingRead || (result != .notReady && result != .versionMismatch) {

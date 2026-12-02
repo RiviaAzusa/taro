@@ -10,6 +10,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var bundleNavigation: WKNavigation?
     private var pageGeneration = 0
     private var didRetryBundleLoad = false
+    private var processRestartBudget = EditorProcessRestartBudget()
     private var needsDocumentLoad = false
     private var knownMarkdown: String?
     private var knownDraft: String?
@@ -100,6 +101,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
         loadViewIfNeeded()
+        if knownMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
+            processRestartBudget = EditorProcessRestartBudget()
+        }
         knownMarkdown = markdown
         knownDraft = nil
         setAssetBase(fileURL)
@@ -112,6 +116,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private func queueDocumentLoad() {
         invalidateDocument()
         needsDocumentLoad = knownMarkdown != nil
+        guard !processRestartBudget.isExhausted else { showLoadError(); return }
         if bridgeReady { loadPendingDocument() }
         else if bundleNavigation == nil { bootstrapBundle() }
     }
@@ -496,7 +501,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let payload = event.payload
         switch event.type {
         case .ready:
-            guard !bridgeReady else { return }
+            guard !bridgeReady, !processRestartBudget.isExhausted else { return }
             bridgeReady = true
             call("""
             const source = document.getElementById('source');
@@ -575,20 +580,25 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         recoverBundle()
     }
 
-    private func recoverBundle() {
+    private func recoverBundle(afterProcessTermination: Bool = false) {
         pageGeneration += 1
         bridgeReady = false
         bundleNavigation = nil
         invalidateDocument()
         needsDocumentLoad = knownMarkdown != nil
-        guard !didRetryBundleLoad else { showLoadError(); return }
-        didRetryBundleLoad = true
+        guard needsDocumentLoad else { return }
+        guard !processRestartBudget.isExhausted else { showLoadError(); return }
+        if afterProcessTermination {
+            guard processRestartBudget.allowRestart() else { showLoadError(); return }
+        } else {
+            guard !didRetryBundleLoad else { showLoadError(); return }
+            didRetryBundleLoad = true
+        }
         bootstrapBundle()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if hasLoadedDocument { didRetryBundleLoad = false }
-        recoverBundle()
+        recoverBundle(afterProcessTermination: true)
     }
 }
 

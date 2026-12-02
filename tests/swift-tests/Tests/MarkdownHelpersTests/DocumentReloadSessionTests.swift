@@ -131,6 +131,42 @@ final class DocumentReloadSessionTests: XCTestCase {
         XCTAssertEqual(session.receiveDiskMarkdown("original", for: moved, canApply: true), "original")
     }
 
+    @MainActor
+    func testReplacingOrClosingSessionCancelsEveryPendingReloadCompletion() async throws {
+        for replacement in [DocumentReloadSession(), DocumentReloadSession(fileURL: file)] {
+            var session = DocumentReloadSession(fileURL: file, diskMarkdown: "original")
+            session.requestRecheck()
+            let read = try XCTUnwrap(session.beginRead(canApply: true))
+            XCTAssertEqual(session.receiveDiskMarkdown("external", for: read, canApply: true), "external")
+            var results: [Bool] = []
+            session.deferUntilReloadFinishes { results.append($0) }
+            session.deferUntilReloadFinishes { results.append($0) }
+
+            let completions = session.replace(with: replacement)
+            XCTAssertEqual(session.generation, replacement.generation)
+            XCTAssertFalse(session.finishReload(read, result: .applied, markdown: "external"))
+            XCTAssertTrue(session.takeReloadCompletions().isEmpty)
+            completions.forEach { $0(false) }
+            XCTAssertEqual(results, [false, false])
+        }
+    }
+
+    @MainActor
+    func testFinishingReloadDrainsCompletionsOnce() async throws {
+        var session = DocumentReloadSession(fileURL: file, diskMarkdown: "original")
+        session.requestRecheck()
+        let read = try XCTUnwrap(session.beginRead(canApply: true))
+        XCTAssertEqual(session.receiveDiskMarkdown("external", for: read, canApply: true), "external")
+        var results: [Bool] = []
+        session.deferUntilReloadFinishes { results.append($0) }
+
+        XCTAssertTrue(session.finishReload(read, result: .applied, markdown: "external"))
+        let completions = session.takeReloadCompletions()
+        completions.forEach { $0(session.generation == read.generation) }
+        XCTAssertEqual(results, [true])
+        XCTAssertTrue(session.takeReloadCompletions().isEmpty)
+    }
+
     func testRapidNavigationRejectsOldReadsAndRepliesEvenWhenReturningToSameURL() throws {
         var session = DocumentReloadSession(fileURL: file, diskMarkdown: "a")
         session.requestRecheck()

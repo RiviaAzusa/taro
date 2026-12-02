@@ -64,8 +64,8 @@ extension DocumentWindowController {
             return
         }
         if reloadSession.isApplying {
-            afterExternalReload.append { [weak self] in
-                guard let self else { completion(false); return }
+            reloadSession.deferUntilReloadFinishes { [weak self] current in
+                guard current, let self else { completion(false); return }
                 self.requestEndEditing(completion: completion)
             }
             return
@@ -141,8 +141,8 @@ extension DocumentWindowController {
     func commitEdits(resolvingDocumentExit: Bool = false, completion: ((Bool) -> Void)? = nil) {
         guard !isResolvingDocumentExit || resolvingDocumentExit else { completion?(false); return }
         if reloadSession.isApplying {
-            afterExternalReload.append { [weak self] in
-                guard let self else { completion?(false); return }
+            reloadSession.deferUntilReloadFinishes { [weak self] current in
+                guard current, let self else { completion?(false); return }
                 self.commitEdits(resolvingDocumentExit: resolvingDocumentExit, completion: completion)
             }
             return

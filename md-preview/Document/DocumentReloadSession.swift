@@ -26,6 +26,7 @@ nonisolated struct DocumentReloadSession {
     private var pendingRead = false
     private var retryWhenClean = false
     private var phase: Phase?
+    private var reloadCompletions: [@MainActor (Bool) -> Void] = []
 
     init(fileURL: URL? = nil, diskMarkdown: String? = nil) {
         self.fileURL = fileURL?.standardizedFileURL
@@ -37,6 +38,22 @@ nonisolated struct DocumentReloadSession {
     var isApplying: Bool {
         if case .applying = phase { return true }
         return false
+    }
+
+    mutating func deferUntilReloadFinishes(_ completion: @escaping @MainActor (Bool) -> Void) {
+        reloadCompletions.append(completion)
+    }
+
+    mutating func takeReloadCompletions() -> [@MainActor (Bool) -> Void] {
+        let completions = reloadCompletions
+        reloadCompletions.removeAll()
+        return completions
+    }
+
+    mutating func replace(with session: Self) -> [@MainActor (Bool) -> Void] {
+        let completions = reloadCompletions
+        self = session
+        return completions
     }
 
     mutating func move(to url: URL) {

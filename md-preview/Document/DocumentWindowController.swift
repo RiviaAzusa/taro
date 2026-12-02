@@ -56,7 +56,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var currentFileURL: URL? { reloadSession.fileURL }
     var currentMarkdown: String? { reloadSession.diskMarkdown }
     var reloadSession = DocumentReloadSession()
-    var afterExternalReload: [() -> Void] = []
     var backHistory: [HistoryEntry] = []
     var forwardHistory: [HistoryEntry] = []
     weak var navigationItem: NSToolbarItemGroup?
@@ -393,8 +392,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     func windowWillClose(_ notification: Notification) {
         navigationRequestID = nil
-        reloadSession = DocumentReloadSession()
-        afterExternalReload.removeAll()
+        replaceReloadSession(with: DocumentReloadSession())
         cancelFileLoadIndicator()
         fullscreenToolbarTheme.restore()
         fileWatcher?.cancel()
@@ -422,7 +420,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func display(markdown: String, fileURL: URL?) {
-        reloadSession = DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown)
+        replaceReloadSession(with: DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown))
         resetAutoSaveFeedback()
         if fileURL == nil {
             stopAutoSaveTimer()
@@ -500,7 +498,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
         // Switching to a different file blanks the preview so the previous
         // doc doesn't linger on screen during sheet dismissal + load.
-        reloadSession = DocumentReloadSession(fileURL: url)
+        replaceReloadSession(with: DocumentReloadSession(fileURL: url))
         shouldFocusEditor = true
         // The new page has no highlights, so the same query searches again.
         resetDocumentFind()
@@ -578,6 +576,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
               components.fragment != nil else { return url }
         components.fragment = nil
         return components.url ?? url
+    }
+
+    private func replaceReloadSession(with session: DocumentReloadSession) {
+        let completions = reloadSession.replace(with: session)
+        completions.forEach { $0(false) }
     }
 
     func startWatching(_ url: URL) {
