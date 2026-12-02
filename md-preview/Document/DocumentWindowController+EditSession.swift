@@ -1,5 +1,4 @@
 import Cocoa
-import UniformTypeIdentifiers
 
 extension DocumentWindowController {
     func connectEditor() {
@@ -11,7 +10,10 @@ extension DocumentWindowController {
             if !dirty { self.recheckExternalChanges() }
         }
         editor.onCompositionChange = { [weak self] isComposing in
-            if !isComposing { self?.recheckExternalChanges() }
+            if !isComposing {
+                self?.materializeAfterFirstEdit()
+                self?.recheckExternalChanges()
+            }
         }
         editor.onContentChange = { [weak self] dirty in
             guard let self else { return }
@@ -20,6 +22,7 @@ extension DocumentWindowController {
             if dirty {
                 self.stopAutoSaveTimer()
                 self.startAutoSaveTimerIfNeeded()
+                self.materializeAfterFirstEdit()
             }
             self.scheduleInspectorRefresh()
         }
@@ -70,6 +73,8 @@ extension DocumentWindowController {
             }
             return
         }
+        // A pending document uses this commit for both the permission sheet
+        // and the first write. Wait through the save acknowledgment before closing.
         if isEditorCommitInFlight {
             pendingCommitCompletions.append { [weak self] success in
                 guard let self, success else { completion(false); return }
@@ -191,11 +196,17 @@ extension DocumentWindowController {
                     self.finishEditorCommit(success: false)
                 }
             }
-            if self.currentFileURL == nil {
-                self.saveUntitledMarkdown(body, completion: didSave)
-            } else {
+            if self.isPendingNewDocument {
+                self.materializePendingDocument(body, stillCurrent: { [weak self, weak editor] in
+                    self?.reloadSession.generation == generation && editor?.docVersion == version
+                }, completion: { saved in
+                    didSave(saved ? .saved : .cancelled)
+                })
+            } else if self.currentFileURL != nil {
                 self.saveEditedMarkdown(body, diskState: self.diskFileState(for: self.currentFileURL,
                                                                          expectedMarkdown: baseline), completion: didSave)
+            } else {
+                self.finishEditorCommit(success: false)
             }
         }
     }
@@ -228,45 +239,6 @@ extension DocumentWindowController {
         hasUnsavedEditorChanges = false
         renderCurrentDocument(text: markdown, fileURL: currentFileURL, mode: editorMode)
         requestExternalRecheck()
-    }
-
-    private func saveUntitledMarkdown(
-        _ text: String,
-        completion: @escaping (EditedMarkdownSaveResult) -> Void
-    ) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
-        panel.allowsOtherFileTypes = false
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = "Untitled.md"
-        panel.message = NSLocalizedString(
-            "Choose a name and location for the new Markdown file.",
-            comment: "New Markdown file panel prompt"
-        )
-        panel.prompt = NSLocalizedString("Save", comment: "Untitled Markdown file save panel button")
-        panel.beginSheetModal(for: documentWindow) { [weak self] response in
-            guard let self, response == .OK, let url = panel.url else {
-                completion(.cancelled)
-                return
-            }
-            guard self.write(text, to: url) else {
-                completion(.cancelled)
-                return
-            }
-
-            self.reloadSession.move(to: url)
-            self.documentWindow.title = url.lastPathComponent
-            self.markdownDocument?.replaceContents(markdown: text, fileURL: url)
-            self.mainSplit?.openFileURLDidChange(url)
-            self.resetAutoSaveFeedback()
-            self.refreshOpenWithItem()
-            self.refreshOpenInLLMItem()
-            self.refreshOpenActionsItem()
-            self.updateEditToolbarItem()
-            self.startWatching(url)
-            NSDocumentController.shared.noteNewRecentDocumentURL(url)
-            completion(.saved)
-        }
     }
 
     private func resolveUnsavedEdits(

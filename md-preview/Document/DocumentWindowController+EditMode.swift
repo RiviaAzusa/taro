@@ -82,9 +82,4 @@ extension DocumentWindowController {
     func toggleEditorSourceMode() {
         setEditorMode(editorMode == .source ? .wysiwyg : .source)
     }
-
-    func focusEditorWhenReady() {
-        if canChangeEditorMode { mainSplit?.editorViewController.focusEditor() }
-        else { shouldFocusEditor = true }
-    }
 }

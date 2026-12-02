@@ -198,11 +198,6 @@ extension DocumentWindowController {
         return (sidebarVisible, mode)
     }
 
-    func prepareSidebarForUntitledDocument() {
-        mainSplit?.hideSidebar()
-        syncSidebarToolbarState()
-    }
-
     private func sidebarSymbolImage(_ name: String, description: String) -> NSImage {
         let image = NSImage(systemSymbolName: name, accessibilityDescription: description) ?? NSImage()
         image.isTemplate = true

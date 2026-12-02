@@ -78,6 +78,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     let inspectorComputationQueue = DispatchQueue(label: "MarkdownPreview.inspectorComputation",
                                                   qos: .userInitiated)
     static let inspectorRefreshInterval: TimeInterval = 0.10
+    var pendingNewDocument: PendingNewDocument?
     var isEditorCommitInFlight = false
     var isResolvingDocumentExit = false
     var pendingDocumentExitCompletions: [(Bool) -> Void] = []
@@ -346,7 +347,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// "Open documents in tabs" preference is on, or when the system
     /// "Prefer tabs when opening documents" setting asks for it. Plain
     /// opens (Finder, ⌘O, recents) otherwise get their own window.
-    func attachToExistingTabGroupIfNeeded() {
+    func attachToExistingTabGroupIfNeeded(preferredHost: NSWindow? = nil) {
+        if let preferredHost,
+           preferredHost.isVisible || preferredHost.tabGroup?.windows.contains(where: \.isVisible) == true {
+            preferredHost.addTabbedWindow(documentWindow, ordered: .above)
+            return
+        }
         guard !documentWindow.isVisible,
               documentWindow.tabbingMode != .disallowed,
               // `orderedWindows` asks the window server; `windows` does not.
@@ -390,6 +396,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         return false
     }
 
+    override func newWindowForTab(_ sender: Any?) {
+        newDocumentTab(sender)
+    }
+
     func windowWillClose(_ notification: Notification) {
         navigationRequestID = nil
         replaceReloadSession(with: DocumentReloadSession())
@@ -419,21 +429,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         applyWindowBackgroundTheme()
     }
 
-    func display(markdown: String, fileURL: URL?) {
+    func display(markdown: String, fileURL: URL?, tabHost: NSWindow? = nil) {
         replaceReloadSession(with: DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown))
         resetAutoSaveFeedback()
         if fileURL == nil {
             stopAutoSaveTimer()
         }
-        documentWindow.title = MarkdownDocument.displayName(for: fileURL)
+        documentWindow.title = MarkdownDocument.displayName(for: fileURL ?? markdownDocument?.folderURL)
         updateWindowSubtitle()
-        shouldFocusEditor = fileURL != nil
+        shouldFocusEditor = fileURL != nil || isPendingNewDocument
         connectEditor()
         LaunchSignposts.interval("loadEditorBeforeShow") {
             renderCurrentDocument(text: markdown, fileURL: fileURL)
         }
+        if let workspace = pendingNewDocument?.workspaceRoot {
+            mainSplit?.openFolder(workspace, selectedFileURL: nil)
+        }
         attachToolbarIfNeeded()
-        attachToExistingTabGroupIfNeeded()
+        attachToExistingTabGroupIfNeeded(preferredHost: tabHost)
         LaunchSignposts.interval("orderFront") {
             documentWindow.makeKeyAndOrderFront(nil)
         }
@@ -498,6 +511,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
         // Switching to a different file blanks the preview so the previous
         // doc doesn't linger on screen during sheet dismissal + load.
+        pendingNewDocument = nil
         replaceReloadSession(with: DocumentReloadSession(fileURL: url))
         shouldFocusEditor = true
         // The new page has no highlights, so the same query searches again.

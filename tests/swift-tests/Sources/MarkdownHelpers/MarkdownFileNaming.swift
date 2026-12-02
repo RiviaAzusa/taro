@@ -1,0 +1,1 @@
+../../../../md-preview/Helpers/MarkdownFileNaming.swift
