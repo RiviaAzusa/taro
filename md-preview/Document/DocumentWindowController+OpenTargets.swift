@@ -330,13 +330,12 @@ extension DocumentWindowController {
         openInLLM(target, fileURL: fileURL)
     }
 
+    /// Opens the document in the chosen app for this one hand-off. The
+    /// default the toolbar's primary button uses is changed in Settings only.
     @objc private func pickLLMTarget(_ sender: NSMenuItem) {
         guard let targetID = sender.representedObject as? String,
               let candidate = llmCandidates().first(where: { $0.target.id == targetID }),
               let fileURL = currentFileURL else { return }
-        OpenTargetCatalog.setDefaultLLM(candidate)
-        refreshOpenInLLMItem()
-        refreshOpenActionsItem()
         openInLLM(candidate, fileURL: fileURL)
     }
 
@@ -616,12 +615,11 @@ extension DocumentWindowController {
         return item
     }
 
+    /// Opens the document in the chosen editor for this one hand-off. The
+    /// default the toolbar's primary button uses is changed in Settings only.
     @objc private func pickEditor(_ sender: NSMenuItem) {
         guard let candidate = sender.representedObject as? EditorCandidate,
               let fileURL = currentFileURL else { return }
-        OpenTargetCatalog.setDefaultEditor(candidate)
-        refreshOpenWithItem()
-        refreshOpenActionsItem()
         launch(fileURL, with: candidate.url)
     }
 
