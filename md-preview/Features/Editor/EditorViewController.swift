@@ -241,16 +241,37 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
-        guard hasLoadedDocument else { completion(nil); return }
+        fetchMarkdownSnapshot { snapshot in
+            if case .ready(let markdown) = snapshot { completion(markdown) }
+            else { completion(nil) }
+        }
+    }
+
+    func fetchMarkdownSnapshot(_ completion: @escaping (EditorMarkdownSnapshot) -> Void) {
+        guard hasLoadedDocument else { completion(.unavailable); return }
         let version = docVersion
         call("""
         const editor = window.__taroEditor;
         const state = editor.getState();
-        return state.docVersion !== version || state.isComposing ? null : JSON.stringify(editor.getMarkdown());
+        if (state.docVersion !== version) return null;
+        if (state.isComposing) return { composing: true };
+        return { markdown: JSON.stringify(editor.getMarkdown()) };
         """, ["version": version]) { [weak self] result in
+            guard self?.docVersion == version, let payload = result as? [String: Any] else {
+                completion(.unavailable)
+                return
+            }
+            if payload["composing"] as? Bool == true {
+                completion(.composing)
+                return
+            }
             // Keep leading U+FEFF within a JSON string during the Foundation bridge.
-            guard self?.docVersion == version, let json = result as? String else { completion(nil); return }
-            completion(try? JSONDecoder().decode(String.self, from: Data(json.utf8)))
+            guard let json = payload["markdown"] as? String,
+                  let markdown = try? JSONDecoder().decode(String.self, from: Data(json.utf8)) else {
+                completion(.unavailable)
+                return
+            }
+            completion(.ready(markdown))
         }
     }
 
@@ -487,13 +508,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     @objc func mdScrollNextHeading(_ sender: Any?) { moveHeading(backwards: false) }
 
     private func moveHeading(backwards: Bool) {
-        call("""
-        const rows = [...document.querySelectorAll('[data-heading-id]')];
-        const edge = row => row.getBoundingClientRect().top;
-        return backwards ? rows.findLastIndex(row => edge(row) < 27) : rows.findIndex(row => edge(row) > 37);
-        """, ["backwards": backwards]) { [weak self] result in
-            if let index = result as? Int, index >= 0 { self?.scrollToHeading(index) }
-        }
+        call("return window.__taroEditor.moveHeading(backwards)", ["backwards": backwards])
     }
 
     private func acceptOutline(_ outline: EditorOutline) {

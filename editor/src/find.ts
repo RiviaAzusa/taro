@@ -1,7 +1,7 @@
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { FindOptions, FindResult } from './bridge/protocol.ts'
 
 interface FindRange {
@@ -15,12 +15,14 @@ interface FindPluginState {
   ranges: FindRange[]
   activeIndex: number
   decorations: DecorationSet
+  needsRefresh: boolean
 }
 
 type FindMeta =
   | { type: 'set'; query: string; options: FindOptions }
   | { type: 'move'; direction: 1 | -1 }
   | { type: 'clear' }
+  | { type: 'refresh' }
 
 const emptyState: FindPluginState = {
   query: '',
@@ -28,6 +30,7 @@ const emptyState: FindPluginState = {
   ranges: [],
   activeIndex: -1,
   decorations: DecorationSet.empty,
+  needsRefresh: false,
 }
 
 export const findPluginKey = new PluginKey<FindPluginState>('taroFind')
@@ -120,57 +123,86 @@ function result(state: FindPluginState | undefined): FindResult {
   return { activeIndex: state?.activeIndex ?? -1, total: state?.ranges.length ?? 0 }
 }
 
-const findPlugin = new Plugin<FindPluginState>({
-  key: findPluginKey,
-  state: {
-    init: () => emptyState,
-    apply(transaction, previous) {
-      const meta = transaction.getMeta(findPluginKey) as FindMeta | undefined
-      if (meta?.type === 'clear') return emptyState
-      if (meta?.type === 'set') {
-        const ranges = calculateRanges(transaction.doc, meta.query, meta.options)
-        const activeIndex = ranges.length ? 0 : -1
-        return {
-          query: meta.query,
-          options: meta.options,
-          ranges,
-          activeIndex,
-          decorations: makeDecorations(transaction.doc, ranges, activeIndex),
-        }
-      }
-      if (meta?.type === 'move') {
-        if (!previous.ranges.length) return previous
-        const activeIndex = (previous.activeIndex + meta.direction + previous.ranges.length)
-          % previous.ranges.length
-        return {
-          ...previous,
-          activeIndex,
-          decorations: makeDecorations(transaction.doc, previous.ranges, activeIndex),
-        }
-      }
-      if (transaction.docChanged && previous.query) {
-        const ranges = calculateRanges(transaction.doc, previous.query, previous.options)
-        const activeIndex = ranges.length
-          ? Math.min(Math.max(previous.activeIndex, 0), ranges.length - 1)
-          : -1
-        return {
-          ...previous,
-          ranges,
-          activeIndex,
-          decorations: makeDecorations(transaction.doc, ranges, activeIndex),
-        }
-      }
-      return previous
+function applyFind(transaction: Transaction, previous: FindPluginState, composing: boolean): FindPluginState {
+  const meta = transaction.getMeta(findPluginKey) as FindMeta | undefined
+  if (meta?.type === 'clear') return emptyState
+  if (meta?.type === 'set') {
+    return calculateMatches(transaction.doc, meta.query, meta.options, 0)
+  }
+  if (meta?.type === 'move') {
+    if (!previous.ranges.length || previous.needsRefresh) return previous
+    const activeIndex = (previous.activeIndex + meta.direction + previous.ranges.length)
+      % previous.ranges.length
+    return {
+      ...previous,
+      activeIndex,
+      decorations: makeDecorations(transaction.doc, previous.ranges, activeIndex),
+    }
+  }
+  if (!previous.query) return previous
+  if (transaction.docChanged && (previous.needsRefresh || composing || transaction.getMeta('composition') != null)) {
+    return {
+      ...previous,
+      decorations: previous.decorations.map(transaction.mapping, transaction.doc),
+      needsRefresh: true,
+    }
+  }
+  if (transaction.docChanged || (meta?.type === 'refresh' && previous.needsRefresh)) {
+    return calculateMatches(transaction.doc, previous.query, previous.options, previous.activeIndex)
+  }
+  return previous
+}
+
+function calculateMatches(doc: ProseMirrorNode, query: string, options: FindOptions, index: number): FindPluginState {
+  const ranges = calculateRanges(doc, query, options)
+  const activeIndex = ranges.length ? Math.min(Math.max(index, 0), ranges.length - 1) : -1
+  return { query, options, ranges, activeIndex, decorations: makeDecorations(doc, ranges, activeIndex), needsRefresh: false }
+}
+
+function createFindPlugin(editor: Editor): Plugin<FindPluginState> {
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  function scheduleRefresh(view: EditorView): void {
+    if (refreshTimer !== undefined || !findPluginKey.getState(view.state)?.needsRefresh) return
+    // ProseMirror applies the final DOM changes after handling compositionend.
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined
+      if (view.composing || !findPluginKey.getState(view.state)?.needsRefresh) return
+      view.dispatch(view.state.tr.setMeta(findPluginKey, { type: 'refresh' }))
+    }, 0)
+  }
+
+  return new Plugin<FindPluginState>({
+    key: findPluginKey,
+    state: {
+      init: () => emptyState,
+      apply: (transaction, previous) => applyFind(transaction, previous, editor.view.composing),
     },
-  },
-  props: {
-    decorations: state => findPluginKey.getState(state)?.decorations ?? DecorationSet.empty,
-  },
-})
+    props: {
+      decorations: state => findPluginKey.getState(state)?.decorations ?? DecorationSet.empty,
+      handleDOMEvents: {
+        compositionend(view) {
+          scheduleRefresh(view)
+          return false
+        },
+      },
+    },
+    view: () => ({
+      update(view) {
+        if (!view.composing) scheduleRefresh(view)
+      },
+      destroy() {
+        clearTimeout(refreshTimer)
+        refreshTimer = undefined
+      },
+    }),
+  })
+}
 
 export const Find = Extension.create({
   name: 'taroFind',
-  addProseMirrorPlugins: () => [findPlugin],
+  addProseMirrorPlugins() {
+    return [createFindPlugin(this.editor)]
+  },
 })
 
 export function setFind(editor: Editor, query: string, options: FindOptions = {}): FindResult {

@@ -7,10 +7,12 @@ extension DocumentWindowController {
         editor.onDirtyChange = { [weak self] dirty in
             guard let self else { return }
             self.hasUnsavedEditorChanges = dirty
-            if !dirty { self.recheckExternalChanges() }
+            if dirty { self.startAutoSaveTimerIfNeeded() }
+            else { self.recheckExternalChanges() }
         }
         editor.onCompositionChange = { [weak self] isComposing in
             if !isComposing {
+                self?.resumeAutoSaveAfterComposition()
                 self?.materializeAfterFirstEdit()
                 self?.recheckExternalChanges()
             }
@@ -76,8 +78,8 @@ extension DocumentWindowController {
         // A pending document uses this commit for both the permission sheet
         // and the first write. Wait through the save acknowledgment before closing.
         if isEditorCommitInFlight {
-            pendingCommitCompletions.append { [weak self] success in
-                guard let self, success else { completion(false); return }
+            pendingCommitCompletions.append { [weak self] outcome in
+                guard let self, outcome == .saved else { completion(false); return }
                 self.requestEndEditing(completion: completion)
             }
             return
@@ -144,11 +146,17 @@ extension DocumentWindowController {
     }
 
     func commitEdits(resolvingDocumentExit: Bool = false, completion: ((Bool) -> Void)? = nil) {
-        guard !isResolvingDocumentExit || resolvingDocumentExit else { completion?(false); return }
+        commitEditorChanges(resolvingDocumentExit: resolvingDocumentExit,
+                            completion: completion.map { callback in { callback($0 == .saved) } })
+    }
+
+    func commitEditorChanges(resolvingDocumentExit: Bool = false,
+                             completion: ((EditorCommitOutcome) -> Void)? = nil) {
+        guard !isResolvingDocumentExit || resolvingDocumentExit else { completion?(.failed); return }
         if reloadSession.isApplying {
             reloadSession.deferUntilReloadFinishes { [weak self] current in
-                guard current, let self else { completion?(false); return }
-                self.commitEdits(resolvingDocumentExit: resolvingDocumentExit, completion: completion)
+                guard current, let self else { completion?(.failed); return }
+                self.commitEditorChanges(resolvingDocumentExit: resolvingDocumentExit, completion: completion)
             }
             return
         }
@@ -158,16 +166,27 @@ extension DocumentWindowController {
             return
         }
         guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
-            finishEditorCommit(success: !hasUnsavedEditorChanges)
+            finishEditorCommit(hasUnsavedEditorChanges ? .failed : .saved)
             return
         }
         isEditorCommitInFlight = true
         let generation = reloadSession.generation
         let version = editor.docVersion
-        editor.fetchMarkdown { [weak self, weak editor] body in
+        editor.fetchMarkdownSnapshot { [weak self, weak editor] snapshot in
             guard let self, let editor, self.reloadSession.generation == generation else { return }
-            guard let body, version == editor.docVersion else {
-                self.finishEditorCommit(success: false)
+            guard version == editor.docVersion else {
+                self.finishEditorCommit(.failed)
+                return
+            }
+            let body: String
+            switch snapshot {
+            case .ready(let markdown):
+                body = markdown
+            case .composing:
+                self.finishEditorCommit(.deferredForComposition)
+                return
+            case .unavailable:
+                self.finishEditorCommit(.failed)
                 return
             }
             let baseline = self.currentMarkdown
@@ -176,7 +195,7 @@ extension DocumentWindowController {
                 editor.markSaved(body) { [weak self] applied in
                     guard let self, self.reloadSession.generation == generation else { return }
                     if applied { self.resetAutoSaveFeedback() }
-                    self.finishEditorCommit(success: applied)
+                    self.finishEditorCommit(applied ? .saved : .failed)
                 }
                 return
             }
@@ -187,16 +206,16 @@ extension DocumentWindowController {
                     self.updateDiskBaseline(body)
                     self.resetAutoSaveFeedback()
                     self.requestExternalRecheck()
-                    guard let editor else { self.finishEditorCommit(success: true); return }
+                    guard let editor else { self.finishEditorCommit(.saved); return }
                     editor.markSaved(body) { [weak self] applied in
                         if applied { self?.scheduleInspectorRefresh() }
-                        self?.finishEditorCommit(success: applied)
+                        self?.finishEditorCommit(applied ? .saved : .failed)
                     }
                 case .reloaded(let markdown):
                     self.adoptExternalMarkdown(markdown)
-                    self.finishEditorCommit(success: true)
+                    self.finishEditorCommit(.saved)
                 case .cancelled:
-                    self.finishEditorCommit(success: false)
+                    self.finishEditorCommit(.failed)
                 }
             }
             if self.isPendingNewDocument {
@@ -209,17 +228,17 @@ extension DocumentWindowController {
                 self.saveEditedMarkdown(body, diskState: self.diskFileState(for: self.currentFileURL,
                                                                          expectedMarkdown: baseline), completion: didSave)
             } else {
-                self.finishEditorCommit(success: false)
+                self.finishEditorCommit(.failed)
             }
         }
     }
 
-    private func finishEditorCommit(success: Bool) {
+    private func finishEditorCommit(_ outcome: EditorCommitOutcome) {
         isEditorCommitInFlight = false
-        if pendingEditorCommitRequested, success || isPerformingAutomaticSave {
+        if pendingEditorCommitRequested, outcome == .saved || isPerformingAutomaticSave {
             pendingEditorCommitRequested = false
             isPerformingAutomaticSave = false
-            commitEdits()
+            commitEditorChanges()
             return
         }
         pendingEditorCommitRequested = false
@@ -227,7 +246,7 @@ extension DocumentWindowController {
         else { stopAutoSaveTimer() }
         let completions = pendingCommitCompletions
         pendingCommitCompletions.removeAll()
-        completions.forEach { $0(success) }
+        completions.forEach { $0(outcome) }
         recheckExternalChanges()
     }
 

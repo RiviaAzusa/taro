@@ -65,6 +65,11 @@ interface SourceHeading extends HeadingEntry {
   line: number
 }
 
+interface HeadingRow {
+  index: number
+  element: HTMLElement
+}
+
 function headingSlug(text: string): string {
   const slug = text
     .normalize('NFKC')
@@ -113,7 +118,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
   private sourceHeadingCache: { source: string; entries: SourceHeading[] } | null = null
   private lastOutlineJSON = ''
-  private headingRows: HTMLElement[] = []
+  private headingRows: HeadingRow[] = []
   private headingRowsDirty = true
   private scrollFrame = 0
   private lastActiveHeading = -2
@@ -199,6 +204,7 @@ export class TaroEditorController implements TaroEditorBridge {
       editable,
       onUpdate: () => {
         if (!ready) return
+        this.headingRowsDirty = true
         this.publishContentChange()
         this.publishSelection()
         this.publishOutline()
@@ -406,7 +412,7 @@ export class TaroEditorController implements TaroEditorBridge {
       mode: this.mode,
       dirty: this.dirty,
       docVersion: this.docVersion,
-      isComposing: this.composing,
+      isComposing: this.composing || (this.mode !== 'source' && this.currentEditor.view.composing),
       formattingState: this.formattingState(),
       selectionText: this.selectionText(),
     }
@@ -503,11 +509,11 @@ export class TaroEditorController implements TaroEditorBridge {
     container.append(table)
   }
 
-  private applyModeVisibility(): void {
+  private applyModeVisibility(emitUpdate = false): void {
     const sourceMode = this.mode === 'source'
     this.elements.editor.hidden = sourceMode
     this.elements.source.hidden = !sourceMode
-    this.currentEditor.setEditable(this.mode === 'wysiwyg')
+    this.currentEditor.setEditable(this.mode === 'wysiwyg', emitUpdate)
     this.elements.editor.dataset.mode = this.mode
     this.elements.source.dataset.mode = this.mode
     this.renderFrontmatter()
@@ -525,7 +531,7 @@ export class TaroEditorController implements TaroEditorBridge {
       this.elements.source.value = this.sourceEntryRaw
       this.sourceEntryMarkdown = this.elements.source.value
       this.mode = 'source'
-      this.applyModeVisibility()
+      this.applyModeVisibility(true)
       this.elements.source.focus()
     } else if (previousMode === 'source') {
       if (this.elements.source.value !== this.sourceEntryMarkdown) {
@@ -550,11 +556,11 @@ export class TaroEditorController implements TaroEditorBridge {
         this.lastOutlineJSON = ''
       }
       this.mode = mode
-      this.applyModeVisibility()
+      this.applyModeVisibility(true)
       this.publishOutline()
     } else {
       this.mode = mode
-      this.applyModeVisibility()
+      this.applyModeVisibility(true)
     }
 
     this.publishOutline()
@@ -578,7 +584,6 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private headingEntries() {
     const entries: HeadingEntry[] = []
-    const rows: HTMLElement[] = []
     const identifiers = new Map<string, number>()
     this.currentEditor.state.doc.descendants((node, position) => {
       if (node.type.name !== 'heading') return
@@ -586,15 +591,7 @@ export class TaroEditorController implements TaroEditorBridge {
       const id = headingID(text, identifiers)
       const index = entries.length
       entries.push({ id, level: Number(node.attrs.level), text, index, position })
-      const dom = this.currentEditor.view.nodeDOM(position)
-      if (dom instanceof HTMLElement) {
-        dom.id = id
-        dom.dataset.headingId = id
-        rows.push(dom)
-      }
     })
-    this.headingRows = rows
-    this.headingRowsDirty = false
     return entries
   }
 
@@ -715,21 +712,19 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private activeHeadingIndex(): number {
     if (this.mode === 'source') return this.sourceActiveHeadingIndex()
-    if (this.headingRowsDirty || this.headingRows.some(row => !row.isConnected)) {
-      this.refreshHeadingRows()
-    }
-    if (!this.headingRows.length) return -1
-    if (this.documentIsAtBottom()) return this.headingRows.length - 1
+    const rows = this.getHeadingRows()
+    if (!rows.length) return -1
+    if (this.documentIsAtBottom()) return rows[rows.length - 1]!.index
 
     const anchor = ACTIVE_HEADING_TOP * this.zoomFactor
-    const tops = this.headingRows.map(row => row.getBoundingClientRect().top)
+    const tops = rows.map(row => row.element.getBoundingClientRect().top)
     for (let index = 1; index < tops.length; index += 1) {
       if (tops[index]! < tops[index - 1]!) {
         let active = -1
         for (let row = 0; row < tops.length; row += 1) {
           if (tops[row]! <= anchor) active = row
         }
-        return active
+        return rows[active]?.index ?? -1
       }
     }
 
@@ -740,7 +735,7 @@ export class TaroEditorController implements TaroEditorBridge {
       if (tops[middle]! <= anchor) low = middle + 1
       else high = middle
     }
-    return low - 1
+    return rows[low - 1]?.index ?? -1
   }
 
   private documentIsAtBottom(): boolean {
@@ -749,15 +744,21 @@ export class TaroEditorController implements TaroEditorBridge {
       && window.scrollY + window.innerHeight >= scrollHeight - 1
   }
 
-  private refreshHeadingRows(): void {
-    const rows: HTMLElement[] = []
+  private getHeadingRows(): HeadingRow[] {
+    if (!this.headingRowsDirty && this.headingRows.every(row => row.element.isConnected)) {
+      return this.headingRows
+    }
+    const rows: HeadingRow[] = []
+    let index = 0
     this.currentEditor.state.doc.descendants((node, position) => {
       if (node.type.name !== 'heading') return
-      const row = this.currentEditor.view.nodeDOM(position)
-      if (row instanceof HTMLElement) rows.push(row)
+      const element = this.currentEditor.view.nodeDOM(position)
+      if (element instanceof HTMLElement) rows.push({ index, element })
+      index += 1
     })
     this.headingRows = rows
     this.headingRowsDirty = false
+    return rows
   }
 
   private sourceActiveHeadingIndex(): number {
@@ -769,8 +770,7 @@ export class TaroEditorController implements TaroEditorBridge {
       return headings.length - 1
     }
 
-    const lineHeight = Number.parseFloat(getComputedStyle(source).lineHeight) || 24
-    const firstVisibleLine = source.scrollTop / lineHeight
+    const firstVisibleLine = source.scrollTop / this.sourceLineHeight()
     let low = 0
     let high = headings.length
     while (low < high) {
@@ -796,6 +796,27 @@ export class TaroEditorController implements TaroEditorBridge {
     this.beginHeadingJump(index)
     dom.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
     return true
+  }
+
+  moveHeading(backwards: boolean): boolean {
+    if (this.mode === 'source') {
+      const headings = this.sourceHeadings()
+      const lineHeight = this.sourceLineHeight()
+      const top = this.elements.source.scrollTop
+      const index = backwards
+        ? headings.reduce((index, heading) => heading.line * lineHeight < top - 1 ? heading.index : index, -1)
+        : headings.findIndex(heading => heading.line * lineHeight > top + 1)
+      return this.scrollToHeading(index)
+    }
+    const rows = this.getHeadingRows()
+    const start = backwards ? rows.length - 1 : 0
+    const step = backwards ? -1 : 1
+    for (let index = start; index >= 0 && index < rows.length; index += step) {
+      const row = rows[index]!
+      const top = row.element.getBoundingClientRect().top
+      if (backwards ? top < 27 : top > 37) return this.scrollToHeading(row.index)
+    }
+    return false
   }
 
   find(query: string, options: FindOptions = {}): FindResult {
@@ -840,9 +861,12 @@ export class TaroEditorController implements TaroEditorBridge {
     const source = this.elements.source
     source.setSelectionRange(from, to)
     const precedingLines = source.value.slice(0, from).split('\n').length - 1
-    const lineHeight = Number.parseFloat(getComputedStyle(source).lineHeight) || 24
     const offset = block === 'start' ? 0 : source.clientHeight / 3
-    source.scrollTop = Math.max(0, precedingLines * lineHeight - offset)
+    source.scrollTop = Math.max(0, precedingLines * this.sourceLineHeight() - offset)
+  }
+
+  private sourceLineHeight(): number {
+    return Number.parseFloat(getComputedStyle(this.elements.source).lineHeight) || 24
   }
 
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {

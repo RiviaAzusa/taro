@@ -121,6 +121,7 @@ export interface TaroEditorBridge {
   getOutline(): Outline
   getActiveHeading(): number
   scrollToHeading(index: number): boolean
+  moveHeading(backwards: boolean): boolean
   find(query: string, options?: FindOptions): FindResult
   findNext(): FindResult
   findPrev(): FindResult
