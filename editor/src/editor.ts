@@ -8,6 +8,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { common, createLowlight } from 'lowlight'
 import { Find } from './find.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
+import { MarkdownTable, TableUX } from './table-ux.ts'
 
 const lowlight = createLowlight(common)
 
@@ -187,7 +188,9 @@ export function createEditor(
       FencedCodeBlock.configure({ lowlight }),
       MarkdownListItem,
       CommonMarkOrderedList,
-      TableKit,
+      TableKit.configure({ table: false }),
+      MarkdownTable,
+      TableUX,
       TaskList,
       TaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions,

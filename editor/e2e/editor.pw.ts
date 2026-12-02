@@ -166,80 +166,118 @@ test('跨目录改名会重新请求相对图片并保持 Markdown 原样', asyn
   expect(await page.evaluate(() => window.__taroEditor.getState().docVersion)).toBe(45)
 })
 
-test('新建空表格均匀展开并可按比例点击各列输入', async ({ page }) => {
+test('新建 2×2 表格紧凑呈现并支持高亮与完整键盘导航', async ({ page }) => {
   await openEditor(page)
   expect(await page.evaluate(() => {
     const editor = window.__taroEditor
     editor.loadDocument({ markdown: '', mode: 'wysiwyg', docVersion: 50 })
-    return editor.execCommand('insertTable', { rows: 2, columns: 3 })
+    return editor.execCommand('insertTable')
   })).toBe(true)
 
   const table = page.getByRole('table')
-  await expect(table.locator('[data-code-language="mermaid / math"]')).toHaveCount(0)
   const headers = table.getByRole('columnheader')
   const cells = table.getByRole('cell')
-  await expect(headers).toHaveCount(3)
-  await expect(cells).toHaveCount(3)
+  await expect(headers).toHaveCount(2)
+  await expect(cells).toHaveCount(2)
+  await expect(headers).toHaveText(['Column 1', 'Column 2'])
+  await expect(cells).toHaveText(['', ''])
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown().trim()))
+    .toBe('| Column 1 | Column 2 |\n| --- | --- |\n|  |  |')
 
   const tableBox = await table.boundingBox()
   if (!tableBox) throw new Error('Table has no layout box')
+  expect(tableBox.width).toBeLessThan(400)
   const columnWidths = await headers.evaluateAll(columns => (
     columns.map(column => column.getBoundingClientRect().width)
   ))
-  expect(tableBox.width).toBeGreaterThan(700)
-  for (const width of columnWidths) expect(width).toBeGreaterThan(200)
-  expect(Math.max(...columnWidths) - Math.min(...columnWidths)).toBeLessThanOrEqual(1)
-
-  const headerBox = await headers.first().boundingBox()
-  if (!headerBox) throw new Error('Table header has no layout box')
-  for (const column of [0, 1, 2]) {
-    await page.mouse.click(
-      tableBox.x + tableBox.width * (column + 0.5) / 3,
-      headerBox.y + headerBox.height / 2,
-    )
-    expect(await page.evaluate(() => {
-      const anchor = window.getSelection()?.anchorNode
-      const element = anchor instanceof Element ? anchor : anchor?.parentElement
-      const header = element?.closest('th')
-      return header ? [...header.parentElement!.children].indexOf(header) : -1
-    })).toBe(column)
-  }
+  for (const width of columnWidths) expect(width).toBeGreaterThanOrEqual(80)
+  expect(Math.max(...columnWidths) - Math.min(...columnWidths)).toBeLessThanOrEqual(2)
+  await expect(table).toHaveCSS('margin-top', '0px')
+  await expect(table.locator('..')).toHaveCSS('margin-top', '0px')
+  await expect(cells.first()).toHaveClass(/is-active-cell/)
+  const activeBackground = await cells.first().evaluate(cell => getComputedStyle(cell).backgroundColor)
+  expect(activeBackground).not.toBe('transparent')
+  expect(activeBackground).not.toBe('rgba(0, 0, 0, 0)')
+  await mkdir(snapshotDir, { recursive: true })
+  await page.screenshot({ path: resolve(snapshotDir, 'table-after.png'), fullPage: true, animations: 'disabled' })
 
   const clickColumn = async (row: Locator, column: number) => {
-    const cellBox = await row.nth(column).boundingBox()
+    const cell = row.nth(column)
+    const cellBox = await cell.boundingBox()
     if (!cellBox) throw new Error('Table cell has no layout box')
     await page.mouse.click(
       cellBox.x + cellBox.width / 2,
       cellBox.y + cellBox.height / 2,
     )
+    await expect(cell).toHaveClass(/is-active-cell/)
+    await expect(page.locator('.is-active-cell')).toHaveCount(1)
   }
-  for (const [column, text] of ['Key', 'Qty', 'Unit'].entries()) {
-    await clickColumn(headers, column)
-    await page.keyboard.type(text)
-  }
+  for (const column of [0, 1]) await clickColumn(headers, column)
+  for (const column of [0, 1]) await clickColumn(cells, column)
+
   await clickColumn(cells, 0)
   await page.keyboard.type('Tea')
   await page.keyboard.press('Tab')
+  await expect(cells.nth(1)).toHaveClass(/is-active-cell/)
   await page.keyboard.type('2')
+  await page.keyboard.press('Enter')
+  await expect(table.getByRole('row')).toHaveCount(3)
+  await expect(cells).toHaveCount(4)
+  await expect(cells.nth(2)).toHaveClass(/is-active-cell/)
+
   await page.keyboard.press('Tab')
-  await page.keyboard.type('pcs')
+  await expect(cells.nth(3)).toHaveClass(/is-active-cell/)
+  await page.keyboard.press('Shift+Tab')
+  await expect(cells.nth(2)).toHaveClass(/is-active-cell/)
+  await page.keyboard.press('Shift+Enter')
+  await expect(cells.nth(2)).toHaveClass(/is-active-cell/)
+  await expect(cells.nth(2).locator('br:not(.ProseMirror-trailingBreak)')).toHaveCount(1)
+  await expect(headers).toHaveText(['Column 1', 'Column 2'])
+  await expect(cells.nth(0)).toHaveText('Tea')
+  await expect(cells.nth(1)).toHaveText('2')
 
-  await expect(headers).toHaveText(['Key', 'Qty', 'Unit'])
-  await expect(cells).toHaveText(['Tea', '2', 'pcs'])
-  expect(await page.evaluate(() => window.__taroEditor.getMarkdown().trim()))
-    .toBe('| Key | Qty | Unit |\n| --- | --- | ---- |\n| Tea | 2   | pcs  |')
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
+  await expect(page.locator('.is-active-cell')).toHaveCount(0)
+  await clickColumn(cells, 3)
+})
 
+test('十列表格在表格外盒横向滚动且不撑破页面', async ({ page }) => {
+  await openEditor(page)
+  expect(await page.evaluate(() => {
+    const editor = window.__taroEditor
+    editor.loadDocument({ markdown: '', mode: 'wysiwyg', docVersion: 50 })
+    return editor.execCommand('insertTable', { rows: 2, columns: 10 })
+  })).toBe(true)
+
+  const table = page.getByRole('table')
+  const headers = table.getByRole('columnheader')
+  const cells = table.getByRole('cell')
+  await expect(headers).toHaveCount(10)
+  await expect(cells).toHaveCount(10)
+  await expect(headers.last()).toHaveText('Column 10')
   const overflow = await table.evaluate(element => {
-    element.style.minWidth = '1200px'
     const wrapper = element.parentElement!
     return {
       overflowX: getComputedStyle(wrapper).overflowX,
       clientWidth: wrapper.clientWidth,
       scrollWidth: wrapper.scrollWidth,
+      tableWidth: element.getBoundingClientRect().width,
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
     }
   })
   expect(overflow.overflowX).toBe('auto')
   expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth)
+  expect(overflow.tableWidth).toBeGreaterThan(overflow.clientWidth)
+  expect(overflow.documentWidth).toBeLessThanOrEqual(overflow.viewportWidth)
+
+  await cells.last().click()
+  await expect(cells.last()).toHaveClass(/is-active-cell/)
+  await page.keyboard.type('Tail')
+  await expect(cells.last()).toHaveText('Tail')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
 test('任务复选框在不同字号与行距下对齐首行文字', async ({ page }) => {
