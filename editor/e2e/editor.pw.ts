@@ -130,6 +130,36 @@ test('跨目录改名会重新请求相对图片并保持 Markdown 原样', asyn
   expect(await page.evaluate(() => window.__taroEditor.getState().docVersion)).toBe(45)
 })
 
+test('新建表格可点击输入并用 Tab 切换单元格', async ({ page }) => {
+  await openEditor(page)
+  expect(await page.evaluate(() => {
+    const editor = window.__taroEditor
+    editor.loadDocument({ markdown: '', mode: 'wysiwyg', docVersion: 50 })
+    return editor.execCommand('insertTable', { rows: 2, columns: 2 })
+  })).toBe(true)
+
+  const table = page.getByRole('table')
+  await expect(table.locator('[data-code-language="mermaid / math"]')).toHaveCount(0)
+  const headers = table.getByRole('columnheader')
+  const cells = table.getByRole('cell')
+  await expect(headers).toHaveCount(2)
+  await expect(cells).toHaveCount(2)
+
+  await headers.nth(0).click()
+  await page.keyboard.type('Key')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('Qty')
+  await cells.nth(0).click()
+  await page.keyboard.type('Tea')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('2')
+
+  await expect(headers).toHaveText(['Key', 'Qty'])
+  await expect(cells).toHaveText(['Tea', '2'])
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown().trim()))
+    .toBe('| Key | Qty |\n| --- | --- |\n| Tea | 2   |')
+})
+
 test('readonly、source 与 find 高亮遵循桥接状态', async ({ page }) => {
   await openEditor(page)
   const initial = await page.evaluate(() => window.__taroEditor.getMarkdown())
