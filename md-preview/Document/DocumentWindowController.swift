@@ -313,6 +313,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         for window in windows {
             if refreshBackground { applyWindowBackgroundTheme(to: window) }
             DocumentTitlebarTheme.apply(to: window, colors: colors)
+            // The tab bar lives in the selected window only; the others find
+            // nothing and leave it alone.
+            (window.windowController as? DocumentWindowController)?.applyTabBarTheme(colors: colors)
             if window !== selected {
                 // Release the old tint before the selected toolbar can adopt its host.
                 (window.windowController as? DocumentWindowController)?.fullscreenToolbarTheme.restore()
@@ -336,6 +339,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         )
     }
 
+    /// The Liquid Glass tab bar (macOS 26) gives way to the theme's page
+    /// color the way the titlebar does. AppKit re-shows parts of it on tab,
+    /// selection, and key-state changes, so this runs at every window update.
+    /// Window ▸ Show Tab Bar can also keep the bar visible for a single window.
+    private func applyTabBarTheme(colors: ThemeColorsSetting = ThemeColorsSetting.current) {
+        guard let tabGroup = documentWindow.tabGroup,
+              tabGroup.isTabBarVisible || tabGroup.windows.count > 1 else { return }
+        DocumentTabBarTheme.shared.update(window: documentWindow, colors: colors)
+    }
+
     func windowDidUpdate(_ notification: Notification) {
         // AppKit has no tab-count notification. This is a fallback for changes
         // outside explicit tab attachment and key/main window notifications.
@@ -343,6 +356,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             applyChromeTheme()
             return
         }
+        // Showing a single tab's bar can leave the tab count unchanged.
+        applyTabBarTheme()
         // AppKit can create or replace the detached toolbar after the full-screen
         // notification. Refresh at window updates, with no timer or global scan.
         updateFullscreenToolbarTheme()
