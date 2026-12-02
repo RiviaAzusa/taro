@@ -681,26 +681,21 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     private func offerToBecomeDefaultHandlerIfNeeded() {
-        guard let markdownType = UTType("net.daringfireball.markdown")
-                ?? UTType(filenameExtension: "md") else { return }
-
         let defaults = UserDefaults.standard
         let asked = defaults.bool(forKey: DefaultHandlerPrompt.didAskKey)
-        let currentHandlerID = NSWorkspace.shared.urlForApplication(toOpen: markdownType)
-            .flatMap { Bundle(url: $0)?.bundleIdentifier }
         switch DefaultHandlerPrompt.decision(hasAsked: asked,
-                                             currentHandlerBundleID: currentHandlerID,
+                                             currentHandlerBundleID: DefaultHandlerPrompt.currentHandlerBundleID,
                                              ownBundleID: Bundle.main.bundleIdentifier) {
         case .skip:
             // Being the default already answers the question.
             if !asked { DefaultHandlerPrompt.markAsked(in: defaults) }
         case .ask:
-            askToBecomeDefaultHandler(for: markdownType, in: defaults)
+            askToBecomeDefaultHandler(in: defaults)
         }
     }
 
     /// The reader chooses; nothing changes behind their back.
-    private func askToBecomeDefaultHandler(for markdownType: UTType, in defaults: UserDefaults) {
+    private func askToBecomeDefaultHandler(in defaults: UserDefaults) {
         guard documentWindow.isVisible, documentWindow.attachedSheet == nil else { return }
 
         let alert = NSAlert()
@@ -718,10 +713,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         alert.beginSheetModal(for: documentWindow) { response in
             guard response == .alertFirstButtonReturn else { return }
             Task { @concurrent in
-                try? await NSWorkspace.shared.setDefaultApplication(
-                    at: Bundle.main.bundleURL,
-                    toOpen: markdownType
-                )
+                try? await DefaultHandlerPrompt.setAsDefault()
             }
         }
     }

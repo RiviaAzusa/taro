@@ -192,6 +192,12 @@
 "Set as Default" = "Set as Default";
 "Not Now" = "Not Now";
 
+/* Default Markdown app (Settings) */
+"Markdown files" = "Markdown files";
+"Taro is the default app" = "Taro is the default app";
+"Currently opened with %@" = "Currently opened with %@";
+"No default app is set" = "No default app is set";
+
 /* URL scheme errors */
 "Cannot open link" = "Cannot open link";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md.";

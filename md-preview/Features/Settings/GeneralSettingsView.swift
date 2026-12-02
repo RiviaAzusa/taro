@@ -9,6 +9,7 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     @Bindable private var model = SettingsModel.shared
+    @State private var markdownHandler = DefaultHandlerPrompt.Status.current
 
     var body: some View {
         Form {
@@ -40,6 +41,10 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                defaultMarkdownAppRow
+            }
+
+            Section {
                 Picker(columnLabel("Automatic saving"), selection: $model.autoSaveIntervalMinutes) {
                     ForEach(AutoSaveSetting.menuValues, id: \.self) { minutes in
                         Text(AutoSaveSetting.title(for: minutes)).tag(minutes)
@@ -68,6 +73,39 @@ struct GeneralSettingsView: View {
         .onAppear {
             model.refreshFromExternalSources()
             model.reloadOpenTargets()
+            markdownHandler = .current
+        }
+    }
+
+    /// The system's default `.md` app and a button to make it Taro. The
+    /// status comes from Launch Services, not from the once-only prompt flag,
+    /// so it stays true whatever the reader answered there or in Finder.
+    @ViewBuilder
+    private var defaultMarkdownAppRow: some View {
+        LabeledContent(columnLabel("Markdown files")) {
+            HStack {
+                Text(defaultMarkdownAppStatus)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(L("Set as Default")) { setTaroAsDefaultMarkdownApp() }
+                    .disabled(markdownHandler.isDefault)
+            }
+        }
+        SettingsCaption(L("Taro will open .md files when you double-click them in Finder. You can change this later in Finder."))
+    }
+
+    private var defaultMarkdownAppStatus: String {
+        if markdownHandler.isDefault { return L("Taro is the default app") }
+        if let appName = markdownHandler.otherAppName {
+            return String(format: L("Currently opened with %@"), appName)
+        }
+        return L("No default app is set")
+    }
+
+    private func setTaroAsDefaultMarkdownApp() {
+        Task {
+            try? await DefaultHandlerPrompt.setAsDefault()
+            markdownHandler = .current
         }
     }
 

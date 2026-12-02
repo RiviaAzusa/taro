@@ -192,6 +192,12 @@
 "Set as Default" = "设为默认";
 "Not Now" = "暂不";
 
+/* Default Markdown app (Settings) */
+"Markdown files" = "Markdown 文件";
+"Taro is the default app" = "已设为默认应用";
+"Currently opened with %@" = "当前由 %@ 打开";
+"No default app is set" = "未设置默认应用";
+
 /* URL scheme errors */
 "Cannot open link" = "无法打开链接";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "Taro 无法识别链接“%@”。请使用 taro://file/ 加文件的绝对路径，例如 taro://file/Users/me/notes/README.md。";
