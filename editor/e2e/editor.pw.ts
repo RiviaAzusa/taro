@@ -29,7 +29,7 @@ test('丰富样例在浅色与深色主题下清晰渲染并输出截图', async
     'mdp-theme-overrides',
     'mdp-reader-layout',
   ])
-  const editor = page.getByLabel('Markdown 编辑器')
+  const editor = page.getByRole('textbox', { name: 'Markdown editor' })
   await expect(editor.getByRole('heading', { name: 'Taro 编辑器内核', level: 1 })).toBeVisible()
   await expect(editor.locator('table')).toBeVisible()
   await expect(editor.locator('input[type="checkbox"]')).toHaveCount(4)
@@ -384,7 +384,7 @@ test('readonly、source 与 find 高亮遵循桥接状态', async ({ page }) => 
   await expect(page.locator('.taro-find-match').first()).toBeVisible()
 
   await page.evaluate(() => window.__taroEditor.setMode('source'))
-  const source = page.getByLabel('Markdown 源码')
+  const source = page.getByRole('textbox', { name: 'Markdown source' })
   await expect(source).toBeVisible()
   await expect(source).toHaveValue(initial)
   expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(false)

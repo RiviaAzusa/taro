@@ -6,8 +6,10 @@ import { TableKit } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 import { common, createLowlight } from 'lowlight'
 import { MarkdownClipboard } from './clipboard.ts'
+import { EndOfDocument } from './end-of-document.ts'
 import { Find } from './find.ts'
 import { InlineCode, MarkdownWithCodeSpans } from './inline-code.ts'
+import { editorStrings } from './language.ts'
 import { ListComposition } from './list-composition.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
@@ -171,7 +173,7 @@ export const FencedCodeBlock = CodeBlockLowlight.extend({
       })
       trigger.setAttribute('data-code-language-trigger', '')
       trigger.setAttribute('contenteditable', 'false')
-      trigger.setAttribute('aria-label', 'Set code language')
+      trigger.setAttribute('aria-label', editorStrings().setCodeLanguage)
       pre.append(trigger, code)
 
       const syncLanguage = (currentNode: typeof node) => {
@@ -247,6 +249,7 @@ export function createEditor(
         trailingNode: false,
       }),
       MarkdownParagraph,
+      EndOfDocument,
       InlineCode,
       FencedCodeBlock.configure({ lowlight }),
       MarkdownListItem,
@@ -265,7 +268,7 @@ export function createEditor(
     ],
     editorProps: {
       attributes: {
-        'aria-label': 'Markdown 编辑器',
+        'aria-label': editorStrings().editor,
         'aria-multiline': 'true',
         role: 'textbox',
       },

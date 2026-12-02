@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { GapCursor } from '@tiptap/pm/gapcursor'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { liftListItem } from '@tiptap/pm/schema-list'
@@ -23,8 +24,12 @@ import type {
 } from './bridge/protocol.ts'
 import { postToNative } from './bridge/protocol.ts'
 import { createEditor } from './editor.ts'
+import { focusEndGap } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
+import { editorLanguage, editorStrings } from './language.ts'
+import { correspondingRange, VisibleText } from './mode-position.ts'
 import { markdownImageDestination } from './raw-nodes.ts'
+import { SourceLayout } from './source-layout.ts'
 import {
   parseMarkdownEnvelope,
   serializeMarkdownEnvelope,
@@ -63,13 +68,25 @@ interface HeadingEntry {
   position: number
 }
 
-interface SourceHeading extends HeadingEntry {
-  line: number
-}
-
 interface HeadingRow {
   index: number
   element: HTMLElement
+}
+
+interface ModePosition {
+  from: number
+  to: number
+  backwards: boolean
+  progress: number
+  caretFraction: number | null
+}
+
+function viewportPosition(top: number, height: number): number | null {
+  return top >= 0 && top < height ? top / height : null
+}
+
+function documentScrollRange(): number {
+  return Math.max(0, (document.scrollingElement?.scrollHeight ?? 0) - window.innerHeight)
 }
 
 function headingSlug(text: string): string {
@@ -119,7 +136,8 @@ export class TaroEditorController implements TaroEditorBridge {
   private sourceEntryMarkdown = ''
   private sourceEntryRaw = ''
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
-  private sourceHeadingCache: { source: string; entries: SourceHeading[] } | null = null
+  private sourceHeadingCache: { source: string; entries: HeadingEntry[] } | null = null
+  private readonly sourceLayout: SourceLayout
   private lastOutlineJSON = ''
   private headingRows: HeadingRow[] = []
   private headingRowsDirty = true
@@ -135,9 +153,11 @@ export class TaroEditorController implements TaroEditorBridge {
     private readonly elements: EditorElements,
     private readonly sendEvent: (event: NativeEvent) => void = postToNative,
   ) {
+    this.sourceLayout = new SourceLayout(elements.source)
     this.currentEditor = createEditor('', elements.editor, { editable: false })
     this.cleanModelSnapshot = JSON.stringify(this.currentEditor.getJSON())
     this.bindDOMEvents()
+    this.setLanguage(document.documentElement.lang)
     this.applyModeVisibility()
   }
 
@@ -259,6 +279,44 @@ export class TaroEditorController implements TaroEditorBridge {
         if (this.mode === 'source') this.publishSelection()
       }, { signal })
     }
+    document.addEventListener('click', event => this.focusCanvasEnd(event), { signal })
+    const updateSourceLayout = () => {
+      this.sourceLayout.invalidate()
+      this.scheduleActiveHeading()
+    }
+    window.addEventListener('resize', updateSourceLayout, { signal })
+    document.fonts?.addEventListener('loadingdone', updateSourceLayout, { signal })
+  }
+
+  private focusCanvasEnd(event: MouseEvent): void {
+    if (this.mode === 'readonly' || event.defaultPrevented || event.button !== 0 ||
+        event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
+        document.getSelection()?.isCollapsed === false) return
+
+    const { editor, source } = this.elements
+    const { view, state } = this.currentEditor
+    const target = event.target
+    if (target !== editor && target !== view.dom && target !== editor.parentElement &&
+        target !== document.body && target !== document.documentElement) return
+
+    if (this.mode === 'source') {
+      source.focus({ preventScroll: true })
+      source.setSelectionRange(source.value.length, source.value.length)
+      source.scrollTop = source.scrollHeight
+      this.publishSelection()
+      return
+    }
+
+    const end = state.doc.content.size
+    const last = state.doc.lastChild!
+    const dom = view.nodeDOM(end - last.nodeSize)
+    if (!(dom instanceof Element) || event.clientY < dom.getBoundingClientRect().bottom) return
+    const selection = last.type.name === 'paragraph'
+      ? TextSelection.create(state.doc, end - 1)
+      : new GapCursor(state.doc.resolve(end))
+    view.dispatch(state.tr.setSelection(selection))
+    if (selection instanceof GapCursor) focusEndGap(view)
+    else view.focus()
   }
 
   private recreateEditor(body: string, editable: boolean): void {
@@ -565,7 +623,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const table = document.createElement('table')
     const body = document.createElement('tbody')
     const entries = Object.entries(frontmatter.data ?? {})
-    if (frontmatter.error) entries.push(['解析错误', frontmatter.error])
+    if (frontmatter.error) entries.push([editorStrings().parseError, frontmatter.error])
     if (!entries.length) entries.push([frontmatter.format.toUpperCase(), null])
 
     for (const [key, value] of entries) {
@@ -593,11 +651,11 @@ export class TaroEditorController implements TaroEditorBridge {
     container.append(table)
   }
 
-  private applyModeVisibility(emitUpdate = false): void {
+  private applyModeVisibility(): void {
     const sourceMode = this.mode === 'source'
     this.elements.editor.hidden = sourceMode
     this.elements.source.hidden = !sourceMode
-    this.currentEditor.setEditable(this.mode === 'wysiwyg', emitUpdate)
+    this.currentEditor.setEditable(this.mode === 'wysiwyg', false)
     this.elements.editor.dataset.mode = this.mode
     this.elements.source.dataset.mode = this.mode
     this.renderFrontmatter()
@@ -614,10 +672,23 @@ export class TaroEditorController implements TaroEditorBridge {
       this.sourceEntryRaw = this.getMarkdown()
       this.elements.source.value = this.sourceEntryRaw
       this.sourceEntryMarkdown = this.elements.source.value
+      const position = this.positionForSource()
       this.mode = 'source'
-      this.applyModeVisibility(true)
-      this.elements.source.focus()
+      this.applyModeVisibility()
+      this.restoreSourcePosition(position)
     } else if (previousMode === 'source') {
+      const source = this.elements.source
+      const backwards = source.selectionDirection === 'backward'
+      const position: ModePosition = {
+        from: source.selectionStart,
+        to: source.selectionEnd,
+        backwards,
+        progress: source.scrollTop / Math.max(1, source.scrollHeight - source.clientHeight),
+        caretFraction: viewportPosition(
+          this.sourceLayout.topAt(backwards ? source.selectionStart : source.selectionEnd) - source.scrollTop,
+          source.clientHeight,
+        ),
+      }
       if (this.elements.source.value !== this.sourceEntryMarkdown) {
         const nextEnvelope = this.sourceEnvelope()
         const nextMarkdown = this.getMarkdown()
@@ -640,17 +711,102 @@ export class TaroEditorController implements TaroEditorBridge {
         this.lastOutlineJSON = ''
       }
       this.mode = mode
-      this.applyModeVisibility(true)
-      this.publishOutline()
+      this.applyModeVisibility()
+      this.restoreEditorPosition(position)
     } else {
       this.mode = mode
-      this.applyModeVisibility(true)
+      this.applyModeVisibility()
     }
 
     this.publishOutline()
     this.sendEvent({ type: 'modeChanged', payload: { docVersion: this.docVersion, mode } })
     this.publishSelection()
     return this.getState()
+  }
+
+  private positionForSource(): ModePosition {
+    const { state, view } = this.currentEditor
+    const { from, to, head, anchor } = state.selection
+    const source = this.elements.source.value
+    const body = parseMarkdownEnvelope(source).body
+    const prefix = source.length - body.length
+    const visible = new VisibleText(state.doc)
+    const [start, end] = correspondingRange(visible.text, visible.offsetAt(from), visible.offsetAt(to), body)
+    return {
+      from: prefix + start,
+      to: prefix + end,
+      backwards: head < anchor,
+      progress: window.scrollY / Math.max(1, documentScrollRange()),
+      caretFraction: this.editorCaretFraction(head),
+    }
+  }
+
+  private restoreSourcePosition(position: ModePosition): void {
+    const source = this.elements.source
+    source.focus({ preventScroll: true })
+    source.setSelectionRange(position.from, Math.max(position.from, position.to),
+      position.backwards ? 'backward' : 'forward')
+    const head = position.backwards ? source.selectionStart : source.selectionEnd
+    source.scrollTop = position.caretFraction === null
+      ? position.progress * (source.scrollHeight - source.clientHeight)
+      : this.sourceLayout.topAt(head) - position.caretFraction * source.clientHeight
+  }
+
+  private restoreEditorPosition(position: ModePosition): void {
+    const { state, view } = this.currentEditor
+    const source = this.elements.source.value
+    const body = parseMarkdownEnvelope(source).body
+    const prefix = source.length - body.length
+    const visible = new VisibleText(state.doc)
+    const [start, end] = correspondingRange(
+      body, Math.max(0, position.from - prefix), Math.max(0, position.to - prefix), visible.text,
+    )
+    const from = visible.positionAt(start)
+    const to = visible.positionAt(end)
+    const selection = TextSelection.between(
+      state.doc.resolve(position.backwards ? to : from),
+      state.doc.resolve(position.backwards ? from : to),
+    )
+    view.dispatch(state.tr.setSelection(selection))
+    if (this.mode === 'wysiwyg') view.focus()
+
+    const range = documentScrollRange()
+    if (range > 0 || window.scrollY > 0) {
+      const caret = this.editorCaretTop(selection.head)
+      const top = caret === null || position.caretFraction === null
+        ? position.progress * range
+        : window.scrollY + caret - position.caretFraction * window.innerHeight
+      window.scrollTo({ top, behavior: 'instant' })
+    }
+  }
+
+  private editorCaretTop(position: number): number | null {
+    const view = this.currentEditor.view
+    if (!view.dom.getClientRects().length) return null
+    return view.coordsAtPos(position).top
+  }
+
+  private editorCaretFraction(position: number): number | null {
+    const top = this.editorCaretTop(position)
+    return top === null ? null : viewportPosition(top, window.innerHeight)
+  }
+
+  setLanguage(language: string): void {
+    const normalized = editorLanguage(language)
+    const changed = document.documentElement.lang !== normalized
+    document.documentElement.lang = normalized
+    const labels = editorStrings()
+    this.elements.source.setAttribute('aria-label', labels.source)
+    if (!changed) return
+
+    const props = this.currentEditor.options.editorProps
+    this.currentEditor.setOptions({
+      editorProps: { ...props, attributes: { ...props.attributes, 'aria-label': labels.editor } },
+    })
+    this.elements.editor.querySelectorAll('[data-code-language-trigger]').forEach(trigger => {
+      trigger.setAttribute('aria-label', labels.setCodeLanguage)
+    })
+    this.renderFrontmatter()
   }
 
   setTheme(theme: EditorTheme): void {
@@ -663,6 +819,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const zoom = Number.isFinite(factor) ? Math.min(3, Math.max(0.5, factor)) : 1
     this.zoomFactor = zoom
     document.documentElement.style.setProperty('--editor-zoom', String(zoom))
+    this.sourceLayout.invalidate()
     this.scheduleActiveHeading()
   }
 
@@ -679,13 +836,13 @@ export class TaroEditorController implements TaroEditorBridge {
     return entries
   }
 
-  private sourceHeadings(): SourceHeading[] {
+  private sourceHeadings(): HeadingEntry[] {
     const source = this.elements.source.value
     if (this.sourceHeadingCache?.source === source) return this.sourceHeadingCache.entries
 
     const body = parseMarkdownEnvelope(source).body
     const marked = this.currentEditor.markdown?.instance
-    const entries: SourceHeading[] = []
+    const entries: HeadingEntry[] = []
     if (marked) {
       const identifiers = new Map<string, number>()
       let blockStart = source.length - body.length
@@ -700,7 +857,7 @@ export class TaroEditorController implements TaroEditorBridge {
           const position = source.indexOf(firstLine, cursor)
           const start = position >= cursor && position < blockEnd ? position : cursor
           entries.push({
-            id: headingID(text, identifiers), level, text, index: entries.length, position: start, line: 0,
+            id: headingID(text, identifiers), level, text, index: entries.length, position: start,
           })
           cursor = Math.min(start + firstLine.length, blockEnd)
         })
@@ -708,16 +865,6 @@ export class TaroEditorController implements TaroEditorBridge {
       }
     }
 
-    let line = 0
-    let cursor = 0
-    for (const entry of entries) {
-      const position = Math.max(cursor, entry.position)
-      for (let index = cursor; index < position; index += 1) {
-        if (source.charCodeAt(index) === 10) line += 1
-      }
-      entry.line = line
-      cursor = position
-    }
     this.sourceHeadingCache = { source, entries }
     return entries
   }
@@ -854,12 +1001,11 @@ export class TaroEditorController implements TaroEditorBridge {
       return headings.length - 1
     }
 
-    const firstVisibleLine = source.scrollTop / this.sourceLineHeight()
     let low = 0
     let high = headings.length
     while (low < high) {
       const middle = (low + high) >>> 1
-      if (headings[middle]!.line <= firstVisibleLine) low = middle + 1
+      if (this.sourceLayout.topAt(headings[middle]!.position) <= source.scrollTop + 1) low = middle + 1
       else high = middle
     }
     return low - 1
@@ -885,11 +1031,11 @@ export class TaroEditorController implements TaroEditorBridge {
   moveHeading(backwards: boolean): boolean {
     if (this.mode === 'source') {
       const headings = this.sourceHeadings()
-      const lineHeight = this.sourceLineHeight()
       const top = this.elements.source.scrollTop
       const index = backwards
-        ? headings.reduce((index, heading) => heading.line * lineHeight < top - 1 ? heading.index : index, -1)
-        : headings.findIndex(heading => heading.line * lineHeight > top + 1)
+        ? headings.reduce((index, heading) =>
+          this.sourceLayout.topAt(heading.position) < top - 1 ? heading.index : index, -1)
+        : headings.findIndex(heading => this.sourceLayout.topAt(heading.position) > top + 1)
       return this.scrollToHeading(index)
     }
     const rows = this.getHeadingRows()
@@ -944,13 +1090,8 @@ export class TaroEditorController implements TaroEditorBridge {
   private revealSourceRange(from: number, to: number, block: 'start' | 'third' = 'third'): void {
     const source = this.elements.source
     source.setSelectionRange(from, to)
-    const precedingLines = source.value.slice(0, from).split('\n').length - 1
     const offset = block === 'start' ? 0 : source.clientHeight / 3
-    source.scrollTop = Math.max(0, precedingLines * this.sourceLineHeight() - offset)
-  }
-
-  private sourceLineHeight(): number {
-    return Number.parseFloat(getComputedStyle(this.elements.source).lineHeight) || 24
+    source.scrollTop = Math.max(0, this.sourceLayout.topAt(from) - offset)
   }
 
   setCodeBlockLanguage(docVersion: number, pos: number, language: string): boolean {
@@ -1136,6 +1277,7 @@ export class TaroEditorController implements TaroEditorBridge {
   destroy(): void {
     this.resetActiveHeadingTracking()
     this.abortController.abort()
+    this.sourceLayout.destroy()
     this.currentEditor.destroy()
   }
 }
