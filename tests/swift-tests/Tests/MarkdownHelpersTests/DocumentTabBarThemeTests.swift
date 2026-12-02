@@ -104,6 +104,14 @@ final class DocumentTabBarThemeTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     }
 
+    private func setTabBarVisible(_ visible: Bool, in window: NSWindow) {
+        if let tabGroup = window.tabGroup, tabGroup.isTabBarVisible != visible {
+            window.toggleTabBar(nil)
+            settle()
+        }
+        XCTAssertEqual(window.tabGroup?.isTabBarVisible, visible)
+    }
+
     private func skipUnlessSupported() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Liquid Glass tab bar requires macOS 26") }
         guard Self.tabBarClass != nil, Self.tabButtonClass != nil else {
@@ -208,6 +216,50 @@ final class DocumentTabBarThemeTests: XCTestCase {
         theme.update(window: host, colors: calm)
         XCTAssertNil(glassTint(selected))
         XCTAssertTrue(decorations(of: bar).allSatisfy { !$0.isHidden })
+    }
+
+    func testSingleWindowWithShownTabBarIsThemedAndRestored() throws {
+        try skipUnlessSupported()
+        let window = makeWindow("Solo")
+        setTabBarVisible(false, in: window)
+        defer { setTabBarVisible(false, in: window) }
+        setTabBarVisible(true, in: window)
+        XCTAssertEqual(window.tabGroup?.windows.count, 1)
+        let bar = try XCTUnwrap(first(try themeFrame(window), isKindOf: Self.tabBarClass))
+        let material = decorations(of: bar)
+        XCTAssertFalse(material.isEmpty)
+        let selected = try XCTUnwrap(selectedButton(in: bar))
+        let theme = DocumentTabBarTheme()
+
+        theme.update(window: window, colors: calm)
+        XCTAssertTrue(material.allSatisfy(\.isHidden))
+        XCTAssertEqual(glassTint(selected), DocumentTabBarTheme.capsuleTint(colors: calm, scheme: .light))
+
+        theme.update(window: window, colors: ThemeColorsSetting())
+        XCTAssertTrue(material.allSatisfy { !$0.isHidden })
+        XCTAssertNil(glassTint(selected))
+    }
+
+    func testSingleWindowTabBarRestoresOriginalWhenShownAgain() throws {
+        try skipUnlessSupported()
+        let window = makeWindow("Solo")
+        defer { setTabBarVisible(false, in: window) }
+        setTabBarVisible(true, in: window)
+        let bar = try XCTUnwrap(first(try themeFrame(window), isKindOf: Self.tabBarClass))
+        let material = decorations(of: bar)
+        let theme = DocumentTabBarTheme()
+        theme.update(window: window, colors: calm)
+        XCTAssertTrue(material.allSatisfy(\.isHidden))
+
+        setTabBarVisible(false, in: window)
+        XCTAssertNil(first(try themeFrame(window), isKindOf: Self.tabBarClass))
+
+        setTabBarVisible(true, in: window)
+        let shown = try XCTUnwrap(first(try themeFrame(window), isKindOf: Self.tabBarClass))
+        let selected = try XCTUnwrap(selectedButton(in: shown))
+        theme.update(window: window, colors: ThemeColorsSetting())
+        XCTAssertTrue(decorations(of: shown).allSatisfy { !$0.isHidden })
+        XCTAssertNil(glassTint(selected))
     }
 
     func testCapsuleTintFallsBackToTheDefaultSurface() {

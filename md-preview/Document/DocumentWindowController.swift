@@ -341,10 +341,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     /// The Liquid Glass tab bar (macOS 26) gives way to the theme's page
     /// color the way the titlebar does. AppKit re-shows parts of it on tab,
-    /// selection, and key-state changes without notifying anyone, so this
-    /// runs at every window update; a window alone in its tab group has no bar.
+    /// selection, and key-state changes, so this runs at every window update.
+    /// Window ▸ Show Tab Bar can also keep the bar visible for a single window.
     private func applyTabBarTheme(colors: ThemeColorsSetting = ThemeColorsSetting.current) {
-        guard (documentWindow.tabGroup?.windows.count ?? 1) > 1 else { return }
+        guard let tabGroup = documentWindow.tabGroup,
+              tabGroup.isTabBarVisible || tabGroup.windows.count > 1 else { return }
         DocumentTabBarTheme.shared.update(window: documentWindow, colors: colors)
     }
 
@@ -355,8 +356,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             applyChromeTheme()
             return
         }
-        // AppKit re-shows parts of the tab bar material on tab, selection, and
-        // key-state changes without a notification of its own.
+        // Showing a single tab's bar can leave the tab count unchanged.
         applyTabBarTheme()
         // AppKit can create or replace the detached toolbar after the full-screen
         // notification. Refresh at window updates, with no timer or global scan.
