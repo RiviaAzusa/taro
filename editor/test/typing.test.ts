@@ -1,0 +1,209 @@
+import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { describe, expect, it } from 'vitest'
+import { createEditor } from '../src/editor.ts'
+import { controllerFixture } from '../tests/helpers.ts'
+
+function type(editor: Editor, input: string | string[]) {
+  const { view } = editor
+  for (const char of input) {
+    const { from, to } = view.state.selection
+    const insert = () => view.state.tr.insertText(char, from, to)
+    if (!view.someProp('handleTextInput', handler => handler(view, from, to, char, insert))) {
+      view.dispatch(insert())
+    }
+  }
+}
+
+function nextTask() {
+  return new Promise<void>(resolve => setTimeout(resolve, 0))
+}
+
+function input(editor: Editor, type: string, inputType: string, data: string | null, range?: Range) {
+  const event = new InputEvent(type, { bubbles: true, inputType, data, isComposing: true })
+  Object.defineProperty(event, 'getTargetRanges', { value: () => range ? [range] : [] })
+  editor.view.dom.dispatchEvent(event)
+}
+
+function composition(editor: Editor, type: string, data = '') {
+  editor.view.dom.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }))
+}
+
+function setBrowserText(paragraph: HTMLElement, value: string) {
+  paragraph.textContent = value
+  document.getSelection()!.collapse(paragraph.firstChild, value.length)
+}
+
+describe('list composition', () => {
+  it.each([
+    ['1. ', 'orderedList', '1. '],
+    ['3. ', 'orderedList', '3. '],
+    ['- ', 'bulletList', '- '],
+    ['[x] ', 'taskList', '- [x] '],
+  ])('preserves the list when WebKit prunes an empty item created with %s', async (marker, list, markdown) => {
+    const { controller } = controllerFixture('')
+    const { editor } = controller
+    const { view } = editor
+    view.focus()
+    type(editor, marker)
+    expect(editor.state.doc.firstChild?.type.name).toBe(list)
+    // Keep list creation and the IME insertion as separate undo steps.
+    view.dispatch(closeHistory(view.state.tr))
+
+    composition(editor, 'compositionstart')
+    const paragraph = view.dom.querySelector('li p')!
+    setBrowserText(paragraph, 's df ds f')
+    input(editor, 'input', 'insertCompositionText', 's df ds f')
+    await nextTask()
+    expect(editor.state.doc.textContent).toBe('s df ds f')
+
+    const range = document.createRange()
+    range.selectNodeContents(paragraph.firstChild!)
+    input(editor, 'beforeinput', 'deleteCompositionText', null, range)
+    view.dom.replaceChildren(document.createElement('br'))
+    document.getSelection()!.collapse(view.dom, 0)
+    input(editor, 'input', 'deleteCompositionText', null)
+    await nextTask()
+
+    expect(editor.state.doc.firstChild?.type.name).toBe(list)
+    const restoredParagraph = view.dom.querySelector('li p')!
+    expect(restoredParagraph.textContent).toBe('')
+    setBrowserText(restoredParagraph, '三扽东方')
+    input(editor, 'input', 'insertFromComposition', '三扽东方')
+    composition(editor, 'compositionend', '三扽东方')
+    await nextTask()
+
+    expect(controller.getMarkdown()).toBe(markdown + '三扽东方')
+    expect(editor.state.selection.$head.parentOffset).toBe(4)
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.firstChild?.type.name).toBe(list)
+    expect(editor.state.doc.textContent).toBe('')
+    expect(editor.commands.redo()).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown + '三扽东方')
+  })
+
+  it('leaves a native composition replacement within a nonempty item alone', async () => {
+    const { controller } = controllerFixture('1. existing')
+    const { editor } = controller
+    editor.commands.setTextSelection(editor.state.doc.content.size - 3)
+    editor.view.focus()
+    const paragraph = editor.view.dom.querySelector('li p')!
+
+    composition(editor, 'compositionstart')
+    setBrowserText(paragraph, 'existingpinyin')
+    await nextTask()
+    const range = document.createRange()
+    range.setStart(paragraph.firstChild!, 8)
+    range.setEnd(paragraph.firstChild!, 14)
+    input(editor, 'beforeinput', 'deleteCompositionText', null, range)
+    setBrowserText(paragraph, 'existing')
+    await nextTask()
+    setBrowserText(paragraph, 'existing中文')
+    composition(editor, 'compositionend', '中文')
+    await nextTask()
+
+    expect(controller.getMarkdown()).toBe('1. existing中文')
+  })
+})
+
+describe('inline code typing', () => {
+  it.each([
+    ['`sdfsdf `', 'sdfsdf ', '`sdfsdf `'],
+    ['``ssdfds``', 'ssdfds', '`ssdfds`'],
+    ['``a`b`c ``', 'a`b`c ', '``a`b`c ``'],
+    ['`` ` ``', '`', '`` ` ``'],
+    ['`  code  `', ' code ', '`  code  `'],
+    ['`   `', '   ', '`   `'],
+    ['`\u00a0a\u00a0`', '\u00a0a\u00a0', '`\u00a0a\u00a0`'],
+  ])('converts %s and preserves its code content on Markdown round-trip', (typed, code, output) => {
+    const { controller } = controllerFixture('')
+    const { editor } = controller
+    type(editor, typed)
+    expect(editor.view.dom.querySelector('code')?.textContent).toBe(code)
+    expect(controller.getMarkdown()).toBe(output)
+    const reloaded = createEditor(output)
+    try {
+      expect(reloaded.getJSON()).toEqual(editor.getJSON())
+    } finally {
+      reloaded.destroy()
+    }
+  })
+
+  it.each(['``', '```', '\\`literal`', '``a`b`'])('keeps incomplete or escaped %s literal', typed => {
+    const { controller } = controllerFixture('')
+    type(controller.editor, typed)
+    expect(controller.editor.view.dom.querySelector('code')).toBeNull()
+    expect(controller.editor.state.doc.textContent).toBe(typed)
+  })
+
+  it('still turns a triple backtick fence into a code block', () => {
+    const { controller } = controllerFixture('')
+    type(controller.editor, '``` ')
+    expect(controller.editor.state.doc.firstChild?.type.name).toBe('codeBlock')
+  })
+
+  it('recognizes a double span committed together after a literal unmatched single backtick', () => {
+    const { controller } = controllerFixture('an unmatched \\` then')
+    const { editor } = controller
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    type(editor, [' ``code``'])
+    expect(editor.view.dom.querySelector('code')?.textContent).toBe('code')
+    expect(controller.getMarkdown()).toBe('an unmatched \\` then `code`')
+  })
+
+  it('uses the next code span opener after an existing code mark containing backticks', () => {
+    const { controller } = controllerFixture('``a`b`` then ')
+    const { editor } = controller
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    type(editor, 'and `new`')
+    expect(Array.from(editor.view.dom.querySelectorAll('code'), node => node.textContent)).toEqual(['a`b', 'new'])
+  })
+
+  it('continues typing without extending the code mark', () => {
+    const { controller } = controllerFixture('')
+    type(controller.editor, '`code`after')
+    expect(controller.editor.view.dom.querySelector('code')?.textContent).toBe('code')
+    expect(controller.getMarkdown()).toBe('`code`after')
+  })
+
+  it('undoes and redoes the input rule without dropping the typed delimiters', () => {
+    const { controller } = controllerFixture('')
+    const { editor } = controller
+    type(editor, '``a`b``')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('``a`b``')
+    expect(editor.view.dom.querySelector('code')).toBeNull()
+    expect(editor.commands.redo()).toBe(true)
+    expect(editor.view.dom.querySelector('code')?.textContent).toBe('a`b')
+  })
+
+  it.each(['`', '``'])('converts a closing %s committed by the IME', async ticks => {
+    const { controller } = controllerFixture('')
+    const { editor } = controller
+    editor.view.focus()
+    const paragraph = editor.view.dom.querySelector('p')!
+
+    composition(editor, 'compositionstart')
+    setBrowserText(paragraph, '中文')
+    composition(editor, 'compositionend', '中文')
+    await nextTask()
+    type(editor, `${ticks}sdfsdf `)
+
+    composition(editor, 'compositionstart')
+    setBrowserText(paragraph, `中文${ticks}sdfsdf ${ticks}`)
+    expect(editor.view.dom.querySelector('code')).toBeNull()
+    composition(editor, 'compositionend', ticks)
+    await nextTask()
+
+    expect(editor.view.dom.querySelector('code')?.textContent).toBe('sdfsdf ')
+    expect(controller.getMarkdown()).toBe('中文`sdfsdf `')
+  })
+
+  it('uses the shortest unused backtick run when saving code', () => {
+    const markdown = '`````x```y`z`````'
+    const { controller } = controllerFixture(markdown)
+    // Preserve the original bytes until the document is edited.
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(controller.editor.getMarkdown()).toBe('``x```y`z``')
+  })
+})

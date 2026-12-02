@@ -3,10 +3,11 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { TableKit } from '@tiptap/extension-table'
-import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { common, createLowlight } from 'lowlight'
 import { Find } from './find.ts'
+import { InlineCode, MarkdownWithCodeSpans } from './inline-code.ts'
+import { ListComposition } from './list-composition.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
 
@@ -176,6 +177,7 @@ export function createEditor(
     enableContentCheck: true,
     extensions: [
       StarterKit.configure({
+        code: false,
         codeBlock: false,
         hardBreak: false,
         paragraph: false,
@@ -185,8 +187,10 @@ export function createEditor(
         trailingNode: false,
       }),
       MarkdownParagraph,
+      InlineCode,
       FencedCodeBlock.configure({ lowlight }),
       MarkdownListItem,
+      ListComposition,
       CommonMarkOrderedList,
       TableKit.configure({ table: false }),
       MarkdownTable,
@@ -195,7 +199,7 @@ export function createEditor(
       TaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions,
       Find,
-      Markdown.configure({ markedOptions: { gfm: true } }),
+      MarkdownWithCodeSpans.configure({ markedOptions: { gfm: true } }),
     ],
     editorProps: {
       attributes: {
