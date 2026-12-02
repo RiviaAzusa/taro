@@ -22,6 +22,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var revision = 0
     private var loadingOverlay: DocumentLoadingOverlayView?
     private let chrome = NSStackView()
+    private let formattingSlot = FormattingBarSlot()
     private var chromeTop: NSLayoutConstraint?
     private var loadError: NSTextField?
 
@@ -66,6 +67,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         chrome.orientation = .vertical
         chrome.alignment = .width
         chrome.spacing = 0
+        // The formatting row is reserved up front and stays in the stack in
+        // every mode, so switching modes never resizes the chrome and never
+        // moves the page top.
+        chrome.addArrangedSubview(formattingSlot)
         chrome.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(chrome)
         let chromeTop = chrome.topAnchor.constraint(equalTo: container.topAnchor)
@@ -100,6 +105,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func installChrome(_ bar: NSView, at index: Int) {
         chrome.insertArrangedSubview(bar, at: min(index, chrome.arrangedSubviews.count))
+    }
+
+    func installFormattingBar(_ bar: NSView) {
+        formattingSlot.host(bar)
+    }
+
+    func removeFormattingBar() {
+        formattingSlot.host(nil)
     }
 
     func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
