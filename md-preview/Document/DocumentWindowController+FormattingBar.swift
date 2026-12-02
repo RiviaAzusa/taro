@@ -104,12 +104,15 @@ extension DocumentWindowController {
 
         // Older systems use the native titlebar material behind the row.
         let container = EditAccessoryContainerView()
+        // One row reserved in every mode: see FormattingBarSlot.
+        container.heightAnchor.constraint(equalToConstant: FormattingBarMetrics.slotHeight).isActive = true
         container.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor),
         ])
         if #unavailable(macOS 27.0) {
             let hairline = NSBox()
@@ -265,8 +268,10 @@ extension DocumentWindowController {
             // text gutter or centered reading column.
             groups.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 12),
             groups.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
-            groups.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            groups.topAnchor.constraint(equalTo: container.topAnchor, constant: FormattingBarMetrics.floatingTopInset),
             groups.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            // One row reserved in every mode: see FormattingBarSlot.
+            container.heightAnchor.constraint(equalToConstant: FormattingBarMetrics.slotHeight),
         ])
 
         mainSplit?.installFormattingBar(container)
@@ -345,7 +350,7 @@ extension DocumentWindowController {
             stack.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
             stack.topAnchor.constraint(equalTo: glass.topAnchor),
             stack.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
-            glass.heightAnchor.constraint(equalToConstant: 28),
+            glass.heightAnchor.constraint(equalToConstant: FormattingBarMetrics.controlHeight),
         ])
         glass.setContentHuggingPriority(.required, for: .horizontal)
         return glass
@@ -371,7 +376,7 @@ extension DocumentWindowController {
         button.toolTip = tip
         button.translatesAutoresizingMaskIntoConstraints = false
         button.widthAnchor.constraint(equalToConstant: width).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        button.heightAnchor.constraint(equalToConstant: FormattingBarMetrics.controlHeight).isActive = true
     }
 
     private func composedImage(_ image: NSImage,
@@ -405,7 +410,9 @@ extension DocumentWindowController {
         formattingPopover?.close()
         formattingPopover = nil
         guard editBar != nil else { return }
-        editBar?.removeFromSuperview()
+        // The row itself stays: its height is what keeps the page from
+        // jumping between modes.
+        mainSplit?.removeFormattingBar()
         editBar = nil
     }
 

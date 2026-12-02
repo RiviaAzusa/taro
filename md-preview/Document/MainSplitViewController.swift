@@ -234,7 +234,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     }
 
     func installFormattingBar(_ bar: NSView) {
-        editorViewController.installChrome(bar, at: 1)
+        editorViewController.installFormattingBar(bar)
+    }
+
+    func removeFormattingBar() {
+        editorViewController.removeFormattingBar()
     }
 
     func installFindOverlay(_ bar: NSView) {
