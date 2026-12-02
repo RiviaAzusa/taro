@@ -492,14 +492,21 @@ describe('滚动激活章节', () => {
     expect(activePayloads(events).at(-1)?.index).toBe(0)
   })
 
-  it('用户滚轮可提前解除跳转守卫', () => {
+  it('用户滚轮与键盘可提前解除跳转守卫', () => {
     const { controller, editor, events } = controllerFixture('# One\n\n## Two')
     flushFrames()
     setHeadingTops(editor, [0, 200])
     scrollAndFlush()
     controller.scrollToHeading(1)
-    const count = activePayloads(events).length
+    let count = activePayloads(events).length
     window.dispatchEvent(new WheelEvent('wheel'))
+    flushFrames()
+    expect(activePayloads(events)).toHaveLength(count + 1)
+    expect(activePayloads(events).at(-1)?.index).toBe(0)
+
+    controller.scrollToHeading(1)
+    count = activePayloads(events).length
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }))
     flushFrames()
     expect(activePayloads(events)).toHaveLength(count + 1)
     expect(activePayloads(events).at(-1)?.index).toBe(0)
@@ -539,6 +546,47 @@ describe('滚动激活章节', () => {
     flushFrames()
     expect(controller.getActiveHeading()).toBe(-1)
     expect(activePayloads(events).at(-1)).toEqual({ docVersion: 17, index: -1 })
+  })
+
+  it('源码标题与行号按文本快照缓存，滚动不重复词法解析', () => {
+    const { controller, source } = controllerFixture(
+      '# One\n\ntext\n\n## Two\n\ntext', { docVersion: 17, mode: 'source' },
+    )
+    const marked = controller.editor.markdown?.instance
+    if (!marked) throw new Error('Markdown lexer is unavailable')
+    const lexer = vi.spyOn(marked, 'lexer')
+    const walkTokens = vi.spyOn(marked, 'walkTokens')
+
+    controller.getOutline()
+    controller.getActiveHeading()
+    controller.scrollToHeading(1)
+    source.scrollTop = 4 * 24
+    scrollAndFlush(source)
+    source.scrollTop = 0
+    scrollAndFlush(source)
+    expect(lexer).not.toHaveBeenCalled()
+    expect(walkTokens).not.toHaveBeenCalled()
+
+    source.value += '\n\n## Three\n\ntext'
+    source.dispatchEvent(new Event('input'))
+    expect(lexer).toHaveBeenCalledTimes(1)
+    expect(walkTokens).toHaveBeenCalled()
+    expect(controller.getOutline().items.map(item => item.text)).toEqual(['One', 'Two', 'Three'])
+    window.dispatchEvent(new WheelEvent('wheel'))
+    source.scrollTop = 8 * 24
+    scrollAndFlush(source)
+    expect(controller.getActiveHeading()).toBe(2)
+    expect(lexer).toHaveBeenCalledTimes(1)
+
+    walkTokens.mockClear()
+    controller.loadDocument({ markdown: source.value, docVersion: 18, mode: 'source' })
+    expect(walkTokens).toHaveBeenCalled()
+    const reloadWalks = walkTokens.mock.calls.length
+    controller.getOutline()
+    controller.getActiveHeading()
+    source.dispatchEvent(new Event('scroll'))
+    flushFrames()
+    expect(walkTokens).toHaveBeenCalledTimes(reloadWalks)
   })
 
   it('空文档与无标题文档都返回 -1', () => {

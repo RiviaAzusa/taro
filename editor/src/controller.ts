@@ -51,6 +51,19 @@ const emptyFormattingState: FormattingState = {
 
 const ACTIVE_HEADING_TOP = 36
 const JUMP_GUARD_MS = 1200
+const JUMP_INTERRUPT_KEYS = new Set([' ', 'ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp'])
+
+interface HeadingEntry {
+  id: string
+  level: number
+  text: string
+  index: number
+  position: number
+}
+
+interface SourceHeading extends HeadingEntry {
+  line: number
+}
 
 function headingSlug(text: string): string {
   const slug = text
@@ -98,6 +111,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private sourceEntryMarkdown = ''
   private sourceEntryRaw = ''
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
+  private sourceHeadingCache: { source: string; entries: SourceHeading[] } | null = null
   private lastOutlineJSON = ''
   private headingRows: HTMLElement[] = []
   private headingRowsDirty = true
@@ -167,6 +181,9 @@ export class TaroEditorController implements TaroEditorBridge {
     for (const eventName of ['wheel', 'touchmove']) {
       window.addEventListener(eventName, () => this.interruptHeadingJump(), { passive: true, signal })
     }
+    window.addEventListener('keydown', event => {
+      if (JUMP_INTERRUPT_KEYS.has(event.key)) this.interruptHeadingJump()
+    }, { signal })
     for (const eventName of ['select', 'keyup', 'click']) {
       this.elements.source.addEventListener(eventName, () => {
         if (this.mode === 'source') this.publishSelection()
@@ -560,7 +577,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private headingEntries() {
-    const entries: Array<{ id: string; level: number; text: string; index: number; position: number }> = []
+    const entries: HeadingEntry[] = []
     const rows: HTMLElement[] = []
     const identifiers = new Map<string, number>()
     this.currentEditor.state.doc.descendants((node, position) => {
@@ -581,29 +598,46 @@ export class TaroEditorController implements TaroEditorBridge {
     return entries
   }
 
-  private sourceHeadings() {
+  private sourceHeadings(): SourceHeading[] {
     const source = this.elements.source.value
+    if (this.sourceHeadingCache?.source === source) return this.sourceHeadingCache.entries
+
     const body = parseMarkdownEnvelope(source).body
     const marked = this.currentEditor.markdown?.instance
-    const entries: Array<{ id: string; level: number; text: string; index: number; position: number }> = []
-    if (!marked) return entries
-    const identifiers = new Map<string, number>()
-    let blockStart = source.length - body.length
-    for (const block of marked.lexer(body)) {
-      const blockEnd = blockStart + block.raw.length
-      let cursor = blockStart
-      marked.walkTokens([block], token => {
-        if (token.type !== 'heading') return
-        const level = Number(token.depth)
-        const text = (token.tokens ?? []).map((inline: { text?: string; raw: string }) => inline.text ?? inline.raw).join('')
-        const firstLine = token.raw.split('\n')[0] ?? ''
-        const position = source.indexOf(firstLine, cursor)
-        const start = position >= cursor && position < blockEnd ? position : cursor
-        entries.push({ id: headingID(text, identifiers), level, text, index: entries.length, position: start })
-        cursor = Math.min(start + firstLine.length, blockEnd)
-      })
-      blockStart = blockEnd
+    const entries: SourceHeading[] = []
+    if (marked) {
+      const identifiers = new Map<string, number>()
+      let blockStart = source.length - body.length
+      for (const block of marked.lexer(body)) {
+        const blockEnd = blockStart + block.raw.length
+        let cursor = blockStart
+        marked.walkTokens([block], token => {
+          if (token.type !== 'heading') return
+          const level = Number(token.depth)
+          const text = (token.tokens ?? []).map((inline: { text?: string; raw: string }) => inline.text ?? inline.raw).join('')
+          const firstLine = token.raw.split('\n')[0] ?? ''
+          const position = source.indexOf(firstLine, cursor)
+          const start = position >= cursor && position < blockEnd ? position : cursor
+          entries.push({
+            id: headingID(text, identifiers), level, text, index: entries.length, position: start, line: 0,
+          })
+          cursor = Math.min(start + firstLine.length, blockEnd)
+        })
+        blockStart = blockEnd
+      }
     }
+
+    let line = 0
+    let cursor = 0
+    for (const entry of entries) {
+      const position = Math.max(cursor, entry.position)
+      for (let index = cursor; index < position; index += 1) {
+        if (source.charCodeAt(index) === 10) line += 1
+      }
+      entry.line = line
+      cursor = position
+    }
+    this.sourceHeadingCache = { source, entries }
     return entries
   }
 
@@ -616,6 +650,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private resetActiveHeadingTracking(): void {
+    this.sourceHeadingCache = null
     this.headingRowsDirty = true
     this.lastActiveHeading = -2
     this.jumpGuardUntil = 0
@@ -736,17 +771,14 @@ export class TaroEditorController implements TaroEditorBridge {
 
     const lineHeight = Number.parseFloat(getComputedStyle(source).lineHeight) || 24
     const firstVisibleLine = source.scrollTop / lineHeight
-    let active = -1
-    let line = 0
-    let cursor = 0
-    for (const heading of headings) {
-      const position = Math.max(cursor, heading.position)
-      line += source.value.slice(cursor, position).split('\n').length - 1
-      cursor = position
-      if (line > firstVisibleLine) break
-      active = heading.index
+    let low = 0
+    let high = headings.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (headings[middle]!.line <= firstVisibleLine) low = middle + 1
+      else high = middle
     }
-    return active
+    return low - 1
   }
 
   scrollToHeading(index: number): boolean {
