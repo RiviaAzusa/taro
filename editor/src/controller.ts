@@ -908,13 +908,46 @@ export class TaroEditorController implements TaroEditorBridge {
       case 'link': return payload.href
         ? chain.extendMarkRange('link').setLink({ href: payload.href }).run()
         : chain.extendMarkRange('link').unsetLink().run()
-      case 'insertTable': return chain.insertTable({
-        rows: Math.max(1, payload.rows ?? 3),
-        cols: Math.max(1, payload.columns ?? 3),
-        withHeaderRow: true,
-      }).run()
+      case 'insertTable': return this.insertTable(payload)
       default: return false
     }
+  }
+
+  private insertTable(payload: CommandPayload): boolean {
+    const rows = Math.max(1, payload.rows ?? 2)
+    const columns = Math.max(1, payload.columns ?? 2)
+    return this.currentEditor.chain().focus().insertTable({
+      rows,
+      cols: columns,
+      withHeaderRow: true,
+    }).command(({ tr }) => {
+      let tablePosition: number | null = null
+      for (let depth = tr.selection.$from.depth; depth > 0; depth -= 1) {
+        if (tr.selection.$from.node(depth).type.name === 'table') {
+          tablePosition = tr.selection.$from.before(depth)
+          break
+        }
+      }
+      const table = tablePosition === null ? null : tr.doc.nodeAt(tablePosition)
+      const header = table?.firstChild
+      if (tablePosition === null || !table || !header) return false
+
+      tr.setNodeMarkup(tablePosition, undefined, { ...table.attrs, compactMarkdown: true })
+      const headerCells: number[] = []
+      header.forEach((_cell, offset) => headerCells.push(tablePosition + offset + 2))
+      let headerTextLength = 0
+      for (let index = headerCells.length - 1; index >= 0; index -= 1) {
+        const text = `Column ${index + 1}`
+        tr.insertText(text, headerCells[index]! + 2)
+        headerTextLength += text.length
+      }
+      const firstBodyCell = table.childCount > 1
+        ? tablePosition + header.nodeSize + 2
+        : headerCells[0]!
+      const cursor = firstBodyCell + 2 + headerTextLength
+      tr.setSelection(TextSelection.near(tr.doc.resolve(cursor))).scrollIntoView()
+      return true
+    }).run()
   }
 
   private clearList(): boolean {
