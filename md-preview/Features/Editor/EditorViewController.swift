@@ -7,7 +7,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private let logger = Logger(subsystem: "dev.azusa.taro", category: "editor")
     private var webView: WKWebView!
     private var entryURL: URL?
-    private var pendingDocument: EditorBridgeDocument?
+    private var bundleNavigation: WKNavigation?
+    private var pageGeneration = 0
+    private var didRetryBundleLoad = false
+    private var processRestartBudget = EditorProcessRestartBudget()
+    private var needsDocumentLoad = false
+    private var knownMarkdown: String?
+    private var knownDraft: String?
+    private var sourceURL: URL?
     private var assetBase: URL?
     private var bridgeReady = false
     private var pendingReloadVersion: Int?
@@ -18,8 +25,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var chromeTop: NSLayoutConstraint?
     private var loadError: NSTextField?
 
+    private var lastIssuedDocVersion = 0
     private(set) var docVersion = 0
     private(set) var hasLoadedDocument = false
+    private(set) var isComposing = false
+    private var compositionRevision = 0
     private(set) var mode = EditorMode.wysiwyg
     private(set) var formatting: EditorFormattingState?
     private(set) var headings: [EditorOutline.Heading] = []
@@ -27,6 +37,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var scrollPosition: CGFloat = 0
 
     var onContentChange: ((Bool) -> Void)?
+    var onDirtyChange: ((Bool) -> Void)?
+    var onCompositionChange: ((Bool) -> Void)?
     var onSelectionChange: ((EditorFormattingState, String) -> Void)?
     var onOutlineChange: ((EditorOutline) -> Void)?
     var onModeChange: (() -> Void)?
@@ -89,61 +101,84 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
         loadViewIfNeeded()
-        docVersion += 1
+        if knownMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
+            processRestartBudget = EditorProcessRestartBudget()
+        }
+        knownMarkdown = markdown
+        knownDraft = nil
+        setAssetBase(fileURL)
+        self.mode = mode
+        scrollPosition = 0
+        if !bridgeReady && bundleNavigation == nil { didRetryBundleLoad = false }
+        queueDocumentLoad()
+    }
+
+    private func queueDocumentLoad() {
+        invalidateDocument()
+        needsDocumentLoad = knownMarkdown != nil
+        guard !processRestartBudget.isExhausted else { showLoadError(); return }
+        if bridgeReady { loadPendingDocument() }
+        else if bundleNavigation == nil { bootstrapBundle() }
+    }
+
+    private func issueDocVersion() -> Int {
+        lastIssuedDocVersion += 1
+        return lastIssuedDocVersion
+    }
+
+    private func invalidateDocument() {
+        docVersion = issueDocVersion()
         pendingReloadVersion = nil
         queuedReloadEvents.removeAll()
-        let request = EditorBridgeDocument(markdown: markdown, fileURL: fileURL, mode: mode, docVersion: docVersion)
-        pendingDocument = request
-        setAssetBase(fileURL)
         hasLoadedDocument = false
-        scrollPosition = 0
+        isComposing = false
         formatting = nil
         headings = []
-        webView.isHidden = true
+        webView?.isHidden = true
         onModeChange?()
-        if bridgeReady {
-            loadPendingDocument()
-        } else if entryURL == nil {
-            guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "EditorBundle") else {
-                showLoadError()
-                return
-            }
-            entryURL = url
-            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    }
+
+    private func bootstrapBundle() {
+        guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "EditorBundle") else {
+            showLoadError()
+            return
         }
+        entryURL = url
+        bundleNavigation = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
 
     private func loadPendingDocument() {
-        guard let request = pendingDocument else { return }
-        pendingDocument = nil
+        guard needsDocumentLoad, let knownMarkdown else { return }
+        needsDocumentLoad = false
+        let request = EditorBridgeDocument(markdown: knownMarkdown, draftMarkdown: knownDraft, fileURL: sourceURL,
+                                           mode: mode, docVersion: docVersion)
         applyAppearance()
         call("return window.__taroEditor.loadDocument(request)", ["request": request.arguments]) { [weak self] result in
             guard let self, self.docVersion == request.docVersion else { return }
             guard let state = EditorBridgeEvent.decode(result, as: LoadedState.self),
                   state.docVersion == request.docVersion else {
-                self.showLoadError()
+                self.recoverBundle()
                 return
             }
+            self.didRetryBundleLoad = false
             self.hasLoadedDocument = true
             self.loadError?.removeFromSuperview()
             self.loadError = nil
             self.webView.isHidden = false
+            if self.scrollPosition > 0 { self.scroll(to: self.scrollPosition) }
+            self.onDirtyChange?(state.dirty)
             self.applyMode(state.mode)
             self.onLoad?()
         }
     }
 
     func clearDocument() {
-        docVersion += 1
-        pendingDocument = nil
-        pendingReloadVersion = nil
-        queuedReloadEvents.removeAll()
-        hasLoadedDocument = false
-        headings = []
+        knownMarkdown = nil
+        knownDraft = nil
+        needsDocumentLoad = false
         scrollPosition = 0
-        webView?.isHidden = true
         setAssetBase(nil)
-        onModeChange?()
+        invalidateDocument()
     }
 
     func setLoading(_ loading: Bool) {
@@ -203,70 +238,111 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
         guard hasLoadedDocument else { completion(nil); return }
         let version = docVersion
-        call("return window.__taroEditor.getState().isComposing ? null : JSON.stringify(window.__taroEditor.getMarkdown())") { [weak self] result in
+        call("""
+        const editor = window.__taroEditor;
+        const state = editor.getState();
+        return state.docVersion !== version || state.isComposing ? null : JSON.stringify(editor.getMarkdown());
+        """, ["version": version]) { [weak self] result in
             // Keep leading U+FEFF within a JSON string during the Foundation bridge.
             guard self?.docVersion == version, let json = result as? String else { completion(nil); return }
             completion(try? JSONDecoder().decode(String.self, from: Data(json.utf8)))
         }
     }
 
-    func markSaved(_ markdown: String, docVersion version: Int, completion: @escaping (Bool) -> Void) {
-        guard hasLoadedDocument, docVersion == version else { completion(false); return }
+    func fetchDirty(_ completion: @escaping (Bool?) -> Void) {
+        let version = docVersion
+        call("""
+        const state = window.__taroEditor.getState();
+        return state.docVersion !== version || state.isComposing ? null : state.dirty;
+        """, ["version": version]) { [weak self] result in
+            completion(self?.docVersion == version ? result as? Bool : nil)
+        }
+    }
+
+    func markSaved(_ markdown: String, completion: @escaping (Bool) -> Void) {
+        knownMarkdown = markdown
+        if knownDraft?.utf8.elementsEqual(markdown.utf8) == true { knownDraft = nil }
+        guard hasLoadedDocument else {
+            if bridgeReady { queueDocumentLoad() }
+            onDirtyChange?(knownDraft != nil)
+            completion(true)
+            return
+        }
+        let version = docVersion
         call("return window.__taroEditor.markSaved(markdown, docVersion)", ["markdown": markdown, "docVersion": version]) { [weak self] result in
             completion(self?.docVersion == version && result as? Bool == true)
         }
     }
 
-    func reloadDocument(markdown: String, fileURL: URL, completion: @escaping (Bool) -> Void) {
-        guard hasLoadedDocument, pendingReloadVersion == nil else { completion(false); return }
+    func reloadDocument(markdown: String, completion: @escaping (EditorReloadResult) -> Void) {
+        guard hasLoadedDocument, pendingReloadVersion == nil else { completion(.notReady); return }
         let expected = docVersion
-        let next = expected + 1
+        let next = issueDocVersion()
+        let compositionRevision = compositionRevision
         pendingReloadVersion = next
-        // The bridge synchronously posts the new outline and selection during the reload.
-        // Refresh those after the acknowledgement, when this host has adopted the version.
         call("""
         const editor = window.__taroEditor;
-        if (!editor.applyExternalReload(request).applied) return null;
-        return { state: editor.getState(), outline: editor.getOutline() };
-        """, ["request": ["markdown": markdown, "baseUrl": MarkdownAssetResolution.baseHref(forFolder: fileURL.deletingLastPathComponent()),
-                            "expectedDocVersion": expected, "docVersion": next]]) { [weak self] result in
-            guard let self, self.docVersion == expected, self.pendingReloadVersion == next else { completion(false); return }
+        if (!editor) return { applied: false, reason: 'not-ready' };
+        const result = editor.applyExternalReload(request);
+        return result.applied ? { ...result, state: editor.getState(), outline: editor.getOutline() } : result;
+        """, ["request": ["markdown": markdown, "expectedDocVersion": expected, "docVersion": next]]) { [weak self] result in
+            guard let self, self.docVersion == expected, self.pendingReloadVersion == next else {
+                completion(.versionMismatch)
+                return
+            }
             self.pendingReloadVersion = nil
             let queuedEvents = self.queuedReloadEvents
             self.queuedReloadEvents.removeAll()
-            guard let reload = EditorBridgeEvent.decode(result, as: ReloadState.self),
-                  reload.state.docVersion == next else { completion(false); return }
+            guard let reload = EditorBridgeEvent.decode(result, as: ReloadReply.self) else {
+                completion(.notReady)
+                return
+            }
+            guard reload.applied else {
+                let reason = reload.reason ?? .notReady
+                if reason == .composing, self.compositionRevision == compositionRevision { self.isComposing = true }
+                completion(reason)
+                return
+            }
+            guard let state = reload.state, let outline = reload.outline, state.docVersion == next else {
+                completion(.versionMismatch)
+                return
+            }
             self.docVersion = next
-            self.setAssetBase(fileURL)
-            self.acceptOutline(reload.outline)
-            self.formatting = reload.state.formattingState
-            self.onSelectionChange?(reload.state.formattingState, reload.state.selectionText)
-            self.applyMode(reload.state.mode)
-            completion(true)
+            self.knownMarkdown = markdown
+            self.knownDraft = nil
+            self.acceptOutline(outline)
+            self.formatting = state.formattingState
+            self.onSelectionChange?(state.formattingState, state.selectionText)
+            self.applyMode(state.mode)
             queuedEvents.forEach(self.receiveEvent)
+            completion(.applied)
         }
     }
 
     private struct LoadedState: Decodable {
         let docVersion: Int
         let mode: EditorMode
+        let dirty: Bool
         let formattingState: EditorFormattingState
         let selectionText: String
     }
 
-    private struct ReloadState: Decodable {
-        let state: LoadedState
-        let outline: EditorOutline
+    private struct ReloadReply: Decodable {
+        let applied: Bool
+        let reason: EditorReloadResult?
+        let state: LoadedState?
+        let outline: EditorOutline?
     }
 
     private func setAssetBase(_ fileURL: URL?) {
+        sourceURL = fileURL
         assetBase = fileURL?.deletingLastPathComponent()
         assetScheme.setBaseURL(assetBase)
     }
 
     func sourceFileURLDidChange(_ fileURL: URL) {
         setAssetBase(fileURL)
-        if let assetBase, hasLoadedDocument {
+        if let assetBase, bridgeReady {
             call("window.__taroEditor.setAssetBaseUrl(base)", ["base": MarkdownAssetResolution.baseHref(forFolder: assetBase)])
         }
     }
@@ -425,7 +501,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let payload = event.payload
         switch event.type {
         case .ready:
-            guard !bridgeReady else { return }
+            guard !bridgeReady, !processRestartBudget.isExhausted else { return }
             bridgeReady = true
             call("""
             const source = document.getElementById('source');
@@ -435,11 +511,17 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             """)
             loadPendingDocument()
         case .dirtyChanged:
-            break
+            if let dirty = payload.dirty { onDirtyChange?(dirty) }
         case .contentChanged:
             guard let dirty = payload.dirty else { return }
+            knownDraft = dirty ? payload.markdown : nil
             revision += 1
             onContentChange?(dirty)
+        case .compositionChanged:
+            guard let isComposing = payload.isComposing else { return }
+            compositionRevision += 1
+            self.isComposing = isComposing
+            onCompositionChange?(isComposing)
         case .selectionChanged:
             guard let state = payload.formattingState else { return }
             formatting = state
@@ -468,7 +550,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     private func call(_ script: String, _ arguments: [String: Any] = [:], completion: ((Any?) -> Void)? = nil) {
         guard bridgeReady else { completion?(nil); return }
+        let pageGeneration = pageGeneration
         webView.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page) { [weak self] result in
+            guard self?.pageGeneration == pageGeneration else { completion?(nil); return }
             switch result {
             case .success(let value): completion?(value)
             case .failure(let error):
@@ -483,16 +567,38 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        recoverFailedNavigation(navigation, error: error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        recoverFailedNavigation(navigation, error: error)
+    }
+
+    private func recoverFailedNavigation(_ navigation: WKNavigation?, error: Error) {
+        guard let navigation, navigation === bundleNavigation else { return }
         logger.error("Failed to load editor bundle: \(error.localizedDescription, privacy: .private)")
-        showLoadError()
+        recoverBundle()
+    }
+
+    private func recoverBundle(afterProcessTermination: Bool = false) {
+        pageGeneration += 1
+        bridgeReady = false
+        bundleNavigation = nil
+        invalidateDocument()
+        needsDocumentLoad = knownMarkdown != nil
+        guard needsDocumentLoad else { return }
+        guard !processRestartBudget.isExhausted else { showLoadError(); return }
+        if afterProcessTermination {
+            guard processRestartBudget.allowRestart() else { showLoadError(); return }
+        } else {
+            guard !didRetryBundleLoad else { showLoadError(); return }
+            didRetryBundleLoad = true
+        }
+        bootstrapBundle()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        bridgeReady = false
-        entryURL = nil
-        hasLoadedDocument = false
-        showLoadError()
-        onModeChange?()
+        recoverBundle(afterProcessTermination: true)
     }
 }
 

@@ -91,6 +91,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private docVersion = 0
   private dirty = false
   private composing = false
+  private compositionSequence = 0
   private roundtripSafe = true
   private baseUrl = ''
   private sourceEntryMarkdown = ''
@@ -115,12 +116,19 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private bindDOMEvents(): void {
     const signal = this.abortController.signal
-    this.elements.editor.addEventListener('compositionstart', () => {
-      this.composing = true
-    }, { signal })
-    this.elements.editor.addEventListener('compositionend', () => {
-      this.composing = false
-    }, { signal })
+    for (const element of [this.elements.editor, this.elements.source]) {
+      element.addEventListener('compositionstart', () => {
+        this.compositionSequence += 1
+        this.setComposing(true)
+      }, { signal })
+      element.addEventListener('compositionend', () => {
+        const sequence = this.compositionSequence
+        // Let the final input event and ProseMirror's DOM observer commit the text first.
+        setTimeout(() => {
+          if (!signal.aborted && sequence === this.compositionSequence) this.setComposing(false)
+        }, 0)
+      }, { signal })
+    }
     this.elements.editor.addEventListener('click', event => {
       const target = event.target as Element | null
       const anchor = target?.closest('a[href]')
@@ -139,12 +147,6 @@ export class TaroEditorController implements TaroEditorBridge {
       })
     }, { signal })
 
-    this.elements.source.addEventListener('compositionstart', () => {
-      this.composing = true
-    }, { signal })
-    this.elements.source.addEventListener('compositionend', () => {
-      this.composing = false
-    }, { signal })
     this.elements.source.addEventListener('input', () => {
       if (this.mode !== 'source') return
       this.envelope = this.sourceEnvelope()
@@ -188,17 +190,24 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private publishContentChange(): void {
-    const dirty = this.mode === 'source'
-      ? this.getMarkdown() !== this.savedMarkdown
-      : this.savedModelSnapshot === null
-        ? this.getMarkdown() !== this.savedMarkdown
-        : this.modelSnapshot() !== this.savedModelSnapshot
+    const model = this.mode === 'source' ? null : this.modelSnapshot()
+    const markdown = model === null ? this.getMarkdown() : this.markdownForModel(model)
+    const dirty = model !== null && this.savedModelSnapshot !== null
+      ? model !== this.savedModelSnapshot
+      : markdown !== this.savedMarkdown
     this.setDirty(dirty)
-    this.sendEvent({ type: 'contentChanged', payload: { docVersion: this.docVersion, dirty } })
+    const payload = { docVersion: this.docVersion, dirty }
+    this.sendEvent({ type: 'contentChanged', payload: dirty ? { ...payload, markdown } : payload })
   }
 
   private modelSnapshot(): string {
     return JSON.stringify(this.currentEditor.getJSON())
+  }
+
+  private setComposing(isComposing: boolean): void {
+    if (isComposing === this.composing) return
+    this.composing = isComposing
+    this.sendEvent({ type: 'compositionChanged', payload: { docVersion: this.docVersion, isComposing } })
   }
 
   private setDirty(dirty: boolean): void {
@@ -224,8 +233,15 @@ export class TaroEditorController implements TaroEditorBridge {
 
   setAssetBaseUrl(baseUrl: string): void {
     this.setBaseUrl(baseUrl)
-    this.elements.editor.querySelectorAll('img[src]').forEach(image => {
-      image.setAttribute('src', image.getAttribute('src')!)
+    this.elements.editor.querySelectorAll<HTMLImageElement>('img[src]').forEach(image => {
+      const source = image.getAttribute('src')
+      if (!source || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(source)) return
+      try {
+        // Force a new image request while keeping the authored src for ProseMirror.
+        image.srcset = new URL(source, baseUrl).href.replaceAll(',', '%2C')
+      } catch {
+        // Keep the browser's normal fallback for an invalid source URL.
+      }
     })
   }
 
@@ -247,15 +263,18 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot {
+    const markdown = request.draftMarkdown ?? request.markdown
+    const hasDraft = markdown !== request.markdown
     this.docVersion = request.docVersion
     this.setBaseUrl(request.baseUrl)
     this.diskEnvelope = parseMarkdownEnvelope(request.markdown)
-    this.envelope = this.diskEnvelope
-    this.cleanModelMarkdown = request.markdown
+    this.envelope = hasDraft ? parseMarkdownEnvelope(markdown) : this.diskEnvelope
+    this.cleanModelMarkdown = markdown
     this.savedMarkdown = request.markdown
-    this.sourceEntryRaw = request.markdown
+    this.sourceEntryRaw = markdown
     this.sourceFind = null
     this.mode = request.mode ?? 'wysiwyg'
+    this.compositionSequence += 1
     this.composing = false
     try {
       this.recreateEditor(this.envelope.body, this.mode === 'wysiwyg')
@@ -265,10 +284,10 @@ export class TaroEditorController implements TaroEditorBridge {
       this.cleanModelSnapshot = this.modelSnapshot()
       this.savedModelSnapshot = null
       this.roundtripSafe = false
-      this.elements.source.value = request.markdown
+      this.elements.source.value = markdown
       this.sourceEntryMarkdown = this.elements.source.value
       this.lastOutlineJSON = ''
-      this.setDirty(false)
+      this.setDirty(hasDraft)
       this.applyModeVisibility()
       this.publishOutline()
       this.publishSelection()
@@ -280,12 +299,12 @@ export class TaroEditorController implements TaroEditorBridge {
       return this.getState()
     }
     this.cleanModelSnapshot = this.modelSnapshot()
-    this.savedModelSnapshot = this.cleanModelSnapshot
-    this.setDirty(false)
+    this.savedModelSnapshot = hasDraft ? null : this.cleanModelSnapshot
+    this.setDirty(hasDraft)
     this.roundtripSafe = !this.envelope.hasUnclosedFrontmatter
       && !hasUnsafeSourceEdges(this.envelope.body)
       && validateRoundtrip(this.currentEditor)
-    this.elements.source.value = request.markdown
+    this.elements.source.value = markdown
     this.sourceEntryMarkdown = this.elements.source.value
     this.lastOutlineJSON = ''
     this.renderFrontmatter()
@@ -307,17 +326,25 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   applyExternalReload(request: ExternalReloadRequest): ExternalReloadResult {
-    if (this.composing) return { applied: false, reason: 'composing' }
+    if (this.docVersion === 0) return { applied: false, reason: 'not-ready' }
     if (request.expectedDocVersion !== this.docVersion) {
       return { applied: false, reason: 'version-mismatch' }
     }
+    if (this.composing) return { applied: false, reason: 'composing' }
     if (this.dirty && !request.force) return { applied: false, reason: 'dirty' }
+    const { editor, source } = this.elements
+    const top = window.scrollY
+    const sourceTop = source.scrollTop
+    const focused = editor.contains(document.activeElement)
     this.loadDocument({
       markdown: request.markdown,
-      baseUrl: request.baseUrl,
+      baseUrl: request.baseUrl ?? this.baseUrl,
       docVersion: request.docVersion,
       mode: this.mode,
     })
+    if (focused && this.mode === 'wysiwyg') this.currentEditor.view.dom.focus({ preventScroll: true })
+    source.scrollTop = sourceTop
+    if (top !== window.scrollY) window.scrollTo({ top, behavior: 'instant' })
     return { applied: true }
   }
 
@@ -327,7 +354,10 @@ export class TaroEditorController implements TaroEditorBridge {
       const envelope = this.sourceEnvelope()
       return serializeMarkdownEnvelope(envelope, envelope.body)
     }
-    const model = this.modelSnapshot()
+    return this.markdownForModel(this.modelSnapshot())
+  }
+
+  private markdownForModel(model: string): string {
     if (model === this.savedModelSnapshot) return this.savedMarkdown
     if (model === this.cleanModelSnapshot) return this.cleanModelMarkdown
     return serializeMarkdownEnvelope(this.envelope, this.currentEditor.getMarkdown())

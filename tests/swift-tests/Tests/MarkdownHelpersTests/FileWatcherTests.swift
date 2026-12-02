@@ -40,6 +40,38 @@ final class FileWatcherTests: XCTestCase {
         try await waitUntil { changes > afterRecreate }
     }
 
+    func testAtomicReplacementBurstRearmsOnLatestInode() async throws {
+        let file = try XCTUnwrap(fileURL)
+        var observed: String?
+        let watcher = FileWatcher(url: file) {
+            observed = try? String(contentsOf: file, encoding: .utf8)
+        }
+        defer { watcher.cancel() }
+
+        for version in 2...10 {
+            try "# v\(version)\n".write(to: fileURL, atomically: true, encoding: .utf8)
+        }
+        try await waitUntil { observed == "# v10\n" }
+        try "# v11\n".write(to: fileURL, atomically: false, encoding: .utf8)
+        try await waitUntil { observed == "# v11\n" }
+    }
+
+    func testFollowsFileThroughConsecutiveRenames() async throws {
+        let first = directory.appendingPathComponent("first.md")
+        let final = directory.appendingPathComponent("final.md")
+        let watcher = FileWatcher(url: fileURL) {}
+        defer { watcher.cancel() }
+        var moved: URL?
+        watcher.onRename = { moved = $0 }
+
+        try FileManager.default.moveItem(at: fileURL, to: first)
+        // A later move must be resolved from the still-open descriptor.
+        try await Task.sleep(for: .milliseconds(50))
+        try FileManager.default.moveItem(at: first, to: final)
+        try await waitUntil { moved != nil }
+        XCTAssertEqual(moved?.standardizedFileURL.resolvingSymlinksInPath(), final.resolvingSymlinksInPath())
+    }
+
     func testCancelStopsPendingRetries() async throws {
         var changes = 0
         let watcher = FileWatcher(url: fileURL) { changes += 1 }
@@ -48,7 +80,7 @@ final class FileWatcherTests: XCTestCase {
         try await waitUntil { watcher.failedReopenCount >= 1 }
         watcher.cancel()
 
-        // A leaked retry would be due 50 ms later and reload 80 ms after.
+        // A leaked retry would reopen the recreated file.
         try "# v2\n".write(to: fileURL, atomically: false, encoding: .utf8)
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(changes, 0)

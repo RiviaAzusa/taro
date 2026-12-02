@@ -5,6 +5,14 @@ extension DocumentWindowController {
     func connectEditor() {
         guard let split = mainSplit else { return }
         let editor = split.editorViewController
+        editor.onDirtyChange = { [weak self] dirty in
+            guard let self else { return }
+            self.hasUnsavedEditorChanges = dirty
+            if !dirty { self.recheckExternalChanges() }
+        }
+        editor.onCompositionChange = { [weak self] isComposing in
+            if !isComposing { self?.recheckExternalChanges() }
+        }
         editor.onContentChange = { [weak self] dirty in
             guard let self else { return }
             self.editorChangeRevision += 1
@@ -51,7 +59,17 @@ extension DocumentWindowController {
     }
 
     func requestEndEditing(completion: @escaping (Bool) -> Void) {
-        guard !isResolvingDocumentExit else { completion(false); return }
+        if isResolvingDocumentExit {
+            pendingDocumentExitCompletions.append(completion)
+            return
+        }
+        if reloadSession.isApplying {
+            reloadSession.deferUntilReloadFinishes { [weak self] current in
+                guard current, let self else { completion(false); return }
+                self.requestEndEditing(completion: completion)
+            }
+            return
+        }
         if isEditorCommitInFlight {
             pendingCommitCompletions.append { [weak self] success in
                 guard let self, success else { completion(false); return }
@@ -60,45 +78,48 @@ extension DocumentWindowController {
             return
         }
         guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
-            if hasUnsavedEditorChanges {
-                isResolvingDocumentExit = true
-                resolveDocumentExit(completion: completion)
-            } else {
-                completion(true)
-            }
+            guard hasUnsavedEditorChanges else { completion(true); return }
+            pendingDocumentExitCompletions.append(completion)
+            isResolvingDocumentExit = true
+            resolveDocumentExit()
             return
         }
+        pendingDocumentExitCompletions.append(completion)
         isResolvingDocumentExit = true
         stopAutoSaveTimer()
-        editor.fetchMarkdown { [weak self] text in
-            guard let self else { completion(false); return }
-            guard let text, let baseline = self.currentMarkdown else {
-                self.finishDocumentExit(false, completion: completion)
+        let revision = editorChangeRevision
+        editor.fetchDirty { [weak self] dirty in
+            guard let self else { return }
+            guard let dirty else {
+                self.finishDocumentExit(false)
                 return
             }
-            self.hasUnsavedEditorChanges = !text.utf8.elementsEqual(baseline.utf8)
-            self.resolveDocumentExit(completion: completion)
+            if self.editorChangeRevision == revision { self.hasUnsavedEditorChanges = dirty }
+            self.resolveDocumentExit()
         }
     }
 
-    private func finishDocumentExit(_ success: Bool, completion: (Bool) -> Void) {
+    private func finishDocumentExit(_ success: Bool) {
         isResolvingDocumentExit = false
         if hasUnsavedEditorChanges { startAutoSaveTimerIfNeeded() }
-        completion(success)
+        let completions = pendingDocumentExitCompletions
+        pendingDocumentExitCompletions.removeAll()
+        completions.forEach { $0(success) }
+        recheckExternalChanges()
     }
 
-    private func resolveDocumentExit(completion: @escaping (Bool) -> Void) {
+    private func resolveDocumentExit() {
         let hadChanges = hasUnsavedEditorChanges
         resolveUnsavedEdits { [weak self] resolution in
-            guard let self else { completion(false); return }
+            guard let self else { return }
             switch resolution {
             case .save:
-                self.commitEdits { [weak self] success in
-                    guard let self else { completion(false); return }
+                self.commitEdits(resolvingDocumentExit: true) { [weak self] success in
+                    guard let self else { return }
                     if success, self.hasUnsavedEditorChanges {
-                        self.resolveDocumentExit(completion: completion)
+                        self.resolveDocumentExit()
                     } else {
-                        self.finishDocumentExit(success, completion: completion)
+                        self.finishDocumentExit(success)
                     }
                 }
             case .discard:
@@ -110,14 +131,22 @@ extension DocumentWindowController {
                     }
                     self.adoptExternalMarkdown(latest)
                 }
-                self.finishDocumentExit(true, completion: completion)
+                self.finishDocumentExit(true)
             case .cancel:
-                self.finishDocumentExit(false, completion: completion)
+                self.finishDocumentExit(false)
             }
         }
     }
 
-    func commitEdits(completion: ((Bool) -> Void)? = nil) {
+    func commitEdits(resolvingDocumentExit: Bool = false, completion: ((Bool) -> Void)? = nil) {
+        guard !isResolvingDocumentExit || resolvingDocumentExit else { completion?(false); return }
+        if reloadSession.isApplying {
+            reloadSession.deferUntilReloadFinishes { [weak self] current in
+                guard current, let self else { completion?(false); return }
+                self.commitEdits(resolvingDocumentExit: resolvingDocumentExit, completion: completion)
+            }
+            return
+        }
         if let completion { pendingCommitCompletions.append(completion) }
         guard !isEditorCommitInFlight else {
             pendingEditorCommitRequested = true
@@ -128,34 +157,30 @@ extension DocumentWindowController {
             return
         }
         isEditorCommitInFlight = true
+        let generation = reloadSession.generation
         let version = editor.docVersion
-        let revision = editorChangeRevision
         editor.fetchMarkdown { [weak self, weak editor] body in
-            guard let self, let editor else { return }
+            guard let self, let editor, self.reloadSession.generation == generation else { return }
             guard let body, version == editor.docVersion else {
                 self.finishEditorCommit(success: false)
                 return
             }
             let baseline = self.currentMarkdown
             if let baseline, body.utf8.elementsEqual(baseline.utf8), self.currentFileURL != nil {
-                if self.editorChangeRevision == revision { self.hasUnsavedEditorChanges = false }
-                if case .modified(let external) = self.diskFileState(for: self.currentFileURL, expectedMarkdown: baseline) {
-                    self.reloadCleanDocument(external) { self.finishEditorCommit(success: $0) }
-                } else {
-                    self.finishEditorCommit(success: true)
+                self.requestExternalRecheck()
+                editor.markSaved(body) { [weak self] applied in
+                    self?.finishEditorCommit(success: applied)
                 }
                 return
             }
             let didSave: (EditedMarkdownSaveResult) -> Void = { [weak self, weak editor] result in
-                guard let self else { return }
-                guard let editor, editor.docVersion == version else {
-                    self.finishEditorCommit(success: false)
-                    return
-                }
+                guard let self, self.reloadSession.generation == generation else { return }
                 switch result {
                 case .saved:
                     self.updateDiskBaseline(body)
-                    editor.markSaved(body, docVersion: version) { [weak self] applied in
+                    self.requestExternalRecheck()
+                    guard let editor else { self.finishEditorCommit(success: true); return }
+                    editor.markSaved(body) { [weak self] applied in
                         if applied { self?.scheduleInspectorRefresh() }
                         self?.finishEditorCommit(success: applied)
                     }
@@ -177,7 +202,7 @@ extension DocumentWindowController {
 
     private func finishEditorCommit(success: Bool) {
         isEditorCommitInFlight = false
-        if pendingEditorCommitRequested, success {
+        if pendingEditorCommitRequested, success || isPerformingAutomaticSave {
             pendingEditorCommitRequested = false
             isPerformingAutomaticSave = false
             commitEdits()
@@ -189,10 +214,11 @@ extension DocumentWindowController {
         let completions = pendingCommitCompletions
         pendingCommitCompletions.removeAll()
         completions.forEach { $0(success) }
+        recheckExternalChanges()
     }
 
-    private func updateDiskBaseline(_ markdown: String) {
-        currentMarkdown = markdown
+    func updateDiskBaseline(_ markdown: String) {
+        reloadSession.diskMarkdown = markdown
         if let url = currentFileURL { markdownDocument?.replaceContents(markdown: markdown, fileURL: url) }
         else { markdownDocument?.replaceContents(markdown: markdown) }
     }
@@ -201,18 +227,7 @@ extension DocumentWindowController {
         updateDiskBaseline(markdown)
         hasUnsavedEditorChanges = false
         renderCurrentDocument(text: markdown, fileURL: currentFileURL, mode: editorMode)
-    }
-
-    func reloadCleanDocument(_ markdown: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        guard let url = currentFileURL, !hasUnsavedEditorChanges,
-              let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else { completion(false); return }
-        editor.reloadDocument(markdown: markdown, fileURL: url) { [weak self] applied in
-            guard let self, applied, self.currentFileURL == url else { completion(false); return }
-            self.updateDiskBaseline(markdown)
-            self.scheduleInspectorRefresh()
-            self.refreshDocumentFind()
-            completion(true)
-        }
+        requestExternalRecheck()
     }
 
     private func saveUntitledMarkdown(
@@ -239,7 +254,7 @@ extension DocumentWindowController {
                 return
             }
 
-            self.currentFileURL = url
+            self.reloadSession.move(to: url)
             self.documentWindow.title = url.lastPathComponent
             self.markdownDocument?.replaceContents(markdown: text, fileURL: url)
             self.mainSplit?.openFileURLDidChange(url)
@@ -317,10 +332,9 @@ extension DocumentWindowController {
         }
         switch diskState {
         case .unchanged:
-            persistEditedMarkdown(text, to: url, completion: completion)
-        case let .modified(externalMarkdown):
+            persistEditedMarkdown(text, to: url, expectedMarkdown: currentMarkdown, completion: completion)
+        case .modified:
             presentExternalEditConflict(localMarkdown: text,
-                                        externalMarkdown: externalMarkdown,
                                         fileURL: url,
                                         completion: completion)
         case .missing:
@@ -352,7 +366,6 @@ extension DocumentWindowController {
 
     private func presentExternalEditConflict(
         localMarkdown: String,
-        externalMarkdown: String,
         fileURL: URL,
         completion: @escaping (EditedMarkdownSaveResult) -> Void
     ) {
@@ -388,7 +401,7 @@ extension DocumentWindowController {
                 if let latestMarkdown = try? MarkdownDocument.readMarkdown(from: fileURL) {
                     completion(.reloaded(latestMarkdown))
                 } else {
-                    completion(.reloaded(externalMarkdown))
+                    completion(.cancelled)
                 }
             default:
                 completion(.cancelled)
@@ -431,6 +444,7 @@ extension DocumentWindowController {
     private func persistEditedMarkdown(
         _ text: String,
         to url: URL,
+        expectedMarkdown: String? = nil,
         completion: @escaping (EditedMarkdownSaveResult) -> Void
     ) {
         // Conflict and permission sheets can outlive a rename or navigation.
@@ -464,6 +478,16 @@ extension DocumentWindowController {
                 completion(.cancelled)
                 return
             }
+            if chosen.standardizedFileURL == url, let expectedMarkdown {
+                let latest = self.diskFileState(for: url, expectedMarkdown: expectedMarkdown)
+                switch latest {
+                case .unchanged:
+                    break
+                case .modified, .missing, .unreadable:
+                    self.saveEditedMarkdown(text, diskState: latest, completion: completion)
+                    return
+                }
+            }
             let ok = self.write(text, to: chosen)
             if ok, chosen.standardizedFileURL != url.standardizedFileURL {
                 // Saved under a different name — follow the new file.
@@ -476,12 +500,13 @@ extension DocumentWindowController {
     private func write(_ text: String, to url: URL) -> Bool {
         // Atomic first (safe against partial writes); a file-scoped sandbox
         // grant can deny the temp-file rename, so fall back to in-place.
+        let bytes = Data(text.utf8)
         do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
+            try bytes.write(to: url, options: .atomic)
             return true
         } catch {
             do {
-                try text.write(to: url, atomically: false, encoding: .utf8)
+                try bytes.write(to: url)
                 return true
             } catch {
                 return false
