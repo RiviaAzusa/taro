@@ -19,8 +19,7 @@ enum TabOpeningPolicy {
     }
 
     /// - Parameters:
-    ///   - isExplicitTabRequest: The open came from "Open in New Tab", ⌘T, or
-    ///     the tab bar's "+", which asks for a tab whatever anything else says.
+    ///   - isExplicitTabRequest: The open came from "Open in New Tab".
     ///   - opensDocumentsInTabs: This app's own preference — the reader wants
     ///     one Taro window with the documents inside it.
     ///   - systemPreference: macOS's "Prefer tabs when opening documents".

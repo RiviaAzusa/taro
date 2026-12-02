@@ -7,6 +7,7 @@ nonisolated struct PendingNewDocument {
         case needsRetry
     }
 
+    let id = UUID()
     let workspaceRoot: URL
     private(set) var phase = Phase.awaitingEdit
 

@@ -11,6 +11,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
     let editorViewController = EditorViewController()
     var onSelectFile: ((URL) -> Void)?
+    var onSelectPendingDocument: ((UUID) -> Void)?
     var onOpenMarkdownLink: ((URL) -> Void)?
     var onLiveMetadataNeedsRefresh: (() -> Void)?
     private var sidebarCollapseObservation: NSKeyValueObservation?
@@ -27,6 +28,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
             self?.editorViewController.scrollToHeading(index)
         }
         sidebarVC.onSelectFile = { [weak self] url in self?.onSelectFile?(url) }
+        sidebarVC.onSelectPendingDocument = { [weak self] id in self?.onSelectPendingDocument?(id) }
         let sidebar = Self.makeSidebarItem(for: sidebarVC)
         let content = NSSplitViewItem(viewController: editorViewController)
         content.minimumThickness = 420
@@ -95,11 +97,26 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     }
 
     func openFileURLDidChange(_ url: URL) {
+        updateFileURL(url)
+        sidebarViewController?.openFileURLDidChange(url)
+        onLiveMetadataNeedsRefresh?()
+    }
+
+    func setCurrentPendingDocument(_ id: UUID?) {
+        loadViewIfNeeded()
+        sidebarViewController?.setCurrentPendingDocument(id)
+    }
+
+    func pendingDocumentDidMaterialize(_ url: URL) {
+        updateFileURL(url)
+        sidebarViewController?.pendingDocumentDidMaterialize(url)
+        onLiveMetadataNeedsRefresh?()
+    }
+
+    private func updateFileURL(_ url: URL) {
         fileName = MarkdownDocument.displayName(for: url)
         editorViewController.sourceFileURLDidChange(url)
-        sidebarViewController?.openFileURLDidChange(url)
         inspectorViewController?.updateFileURL(url)
-        onLiveMetadataNeedsRefresh?()
     }
 
     func openFolder(_ folderURL: URL, selectedFileURL: URL?) {
