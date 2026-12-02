@@ -73,6 +73,14 @@ final class SidebarViewController: NSViewController {
         outlineView.outlineTableColumn = column
 
         scrollView.documentView = outlineView
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(sidebarWillStartLiveScroll),
+                                               name: NSScrollView.willStartLiveScrollNotification,
+                                               object: scrollView)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(sidebarDidEndLiveScroll),
+                                               name: NSScrollView.didEndLiveScrollNotification,
+                                               object: scrollView)
 
         projectNavigator = ProjectNavigatorView()
         projectNavigator.translatesAutoresizingMaskIntoConstraints = false
@@ -163,7 +171,6 @@ final class SidebarViewController: NSViewController {
         let isOtherFile = pendingFileURL != fileURL?.standardizedFileURL
         setOpenFileURL(fileURL)
         activeHeadingID = nil
-        awaitsFirstOutline = true
         guard isOtherFile else { return }
         // A newly opened document must not inherit another file's outline
         // choices, or its rows: until the new outline is here, a click on a
@@ -177,8 +184,6 @@ final class SidebarViewController: NSViewController {
 
     func refreshOutline(outline: [TOCItem], fileName: String) {
         loadViewIfNeeded()
-        let isFirstOutline = awaitsFirstOutline
-        awaitsFirstOutline = false
         guard resetOutlineState || outline != lastRenderedOutline || fileName != lastRenderedFileName else { return }
 
         // Source lines can change without altering the visible heading tree.
@@ -200,10 +205,12 @@ final class SidebarViewController: NSViewController {
         // view looks for the row of each root among all rows.
         outlineView.expandItem(nil, expandChildren: true)
         outlineView.deselectAll(nil)
-        // The page can report its heading before a late first outline is
-        // here. Not for a later outline: an edit can move the headings,
-        // and their numbers are positions.
-        if isFirstOutline, let activeHeadingID { setActiveHeading(activeHeadingID) }
+        if let activeHeadingID, findNode(withID: activeHeadingID, in: roots) != nil {
+            setActiveHeading(activeHeadingID)
+        } else {
+            activeHeadingID = nil
+            refreshRowTextColors()
+        }
     }
 
     /// Reuse the existing outline rows when only source locations changed.
@@ -289,29 +296,54 @@ final class SidebarViewController: NSViewController {
     /// The heading that the page reported last, for an outline that comes
     /// after it.
     private var activeHeadingID: Int?
-    /// True from a new document's `prepare` until its first outline is set.
-    private var awaitsFirstOutline = false
+    private var isLiveScrollingSidebar = false
+    private var liveScrollResetWork: DispatchWorkItem?
 
-    /// Highlights the matching TOC row. Selecting via the API doesn't
-    /// dispatch the outline's action, so this won't loop back into
-    /// `onSelectHeading`. We don't `scrollRowToVisible` — yanking the
-    /// sidebar while the user scrolls the doc feels jumpy.
+    @objc private func sidebarWillStartLiveScroll() {
+        liveScrollResetWork?.cancel()
+        liveScrollResetWork = nil
+        isLiveScrollingSidebar = true
+    }
+
+    @objc private func sidebarDidEndLiveScroll() {
+        liveScrollResetWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.isLiveScrollingSidebar = false
+            self?.liveScrollResetWork = nil
+        }
+        liveScrollResetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    /// Selecting via the API doesn't dispatch the outline's action, so this
+    /// won't loop back into `onSelectHeading`.
     func setActiveHeading(_ headingID: Int?) {
         loadViewIfNeeded()
         activeHeadingID = headingID
         guard let headingID,
               let node = findNode(withID: headingID, in: roots) else {
             outlineView.deselectAll(nil)
+            refreshRowTextColors()
             return
         }
         for ancestor in ancestors(of: node, in: roots) {
             outlineView.expandItem(ancestor)
         }
         let row = outlineView.row(forItem: node)
-        guard row >= 0, outlineView.selectedRow != row else { return }
-        outlineView.selectRowIndexes(IndexSet(integer: row),
-                                     byExtendingSelection: false)
-        refreshRowTextColors()
+        guard row >= 0 else { return }
+        if outlineView.selectedRow != row {
+            outlineView.selectRowIndexes(IndexSet(integer: row),
+                                         byExtendingSelection: false)
+            refreshRowTextColors()
+        }
+        scrollActiveRowIntoViewIfNeeded(row)
+    }
+
+    private func scrollActiveRowIntoViewIfNeeded(_ row: Int) {
+        guard !isLiveScrollingSidebar, row >= 0, row < outlineView.numberOfRows else { return }
+        let visible = outlineView.rows(in: outlineView.visibleRect)
+        guard !visible.contains(row) else { return }
+        outlineView.scrollRowToVisible(row)
     }
 
     /// Rows keep concrete colors for the scheme they were styled under;

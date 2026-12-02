@@ -33,6 +33,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var mode = EditorMode.wysiwyg
     private(set) var formatting: EditorFormattingState?
     private(set) var headings: [EditorOutline.Heading] = []
+    private(set) var activeHeadingIndex = -1
     private(set) var pageZoom = TextSizeSetting.currentZoom
     private(set) var scrollPosition: CGFloat = 0
 
@@ -41,6 +42,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     var onCompositionChange: ((Bool) -> Void)?
     var onSelectionChange: ((EditorFormattingState, String) -> Void)?
     var onOutlineChange: ((EditorOutline) -> Void)?
+    var onActiveHeadingChange: ((Int) -> Void)?
     var onModeChange: (() -> Void)?
     var onLoad: (() -> Void)?
     var onOpenMarkdownLink: ((URL) -> Void)?
@@ -93,6 +95,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             chrome.topAnchor.constraint(greaterThanOrEqualTo: view.topAnchor).isActive = true
         }
         applyAppearance()
+        refreshActiveHeading()
     }
 
     func installChrome(_ bar: NSView, at index: Int) {
@@ -134,6 +137,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         isComposing = false
         formatting = nil
         headings = []
+        activeHeadingIndex = -1
+        onActiveHeadingChange?(-1)
         webView?.isHidden = true
         onModeChange?()
     }
@@ -308,6 +313,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 return
             }
             self.docVersion = next
+            self.activeHeadingIndex = -1
+            self.onActiveHeadingChange?(-1)
             self.knownMarkdown = markdown
             self.knownDraft = nil
             self.acceptOutline(outline)
@@ -446,6 +453,20 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         call("return window.__taroEditor.scrollToHeading(index)", ["index": index])
     }
 
+    func refreshActiveHeading() {
+        guard hasLoadedDocument else { return }
+        let version = docVersion
+        call("""
+        const editor = window.__taroEditor;
+        return editor.getState().docVersion === version ? editor.getActiveHeading() : null;
+        """, ["version": version]) { [weak self] result in
+            guard let self, self.docVersion == version,
+                  let index = result as? Int, index >= -1 else { return }
+            self.activeHeadingIndex = index
+            self.onActiveHeadingChange?(index)
+        }
+    }
+
     func scrollToAnchor(_ fragment: String) {
         if fragment.isEmpty { scroll(to: 0); return }
         let slug = "heading-" + fragment.precomposedStringWithCompatibilityMapping.lowercased()
@@ -527,6 +548,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case .outlineChanged:
             guard let items = payload.items else { return }
             acceptOutline(EditorOutline(docVersion: docVersion, items: items))
+        case .activeHeadingChanged:
+            guard let index = payload.index, index >= -1 else { return }
+            activeHeadingIndex = index
+            onActiveHeadingChange?(index)
         case .modeChanged:
             if let mode = payload.mode { applyMode(mode) }
         case .linkClicked:

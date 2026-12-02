@@ -45,6 +45,20 @@ final class EditorBridgeTests: XCTestCase {
         }
     }
 
+    func testActiveHeadingEventCarriesIndexAndDocumentVersion() throws {
+        let event = try decode([
+            "type": "activeHeadingChanged",
+            "payload": ["docVersion": 22, "index": 3],
+        ])
+        XCTAssertEqual(event.payload.index, 3)
+        XCTAssertTrue(event.applies(to: 22))
+        XCTAssertFalse(event.applies(to: 21))
+        XCTAssertFalse(try decode([
+            "type": "activeHeadingChanged",
+            "payload": ["index": 3],
+        ]).applies(to: 22))
+    }
+
     func testOutlineRoundsTripIntoNativeTreeInDocumentOrder() throws {
         let headings: [[String: Any]] = [
             ["id": "heading-child", "level": 2, "text": "Child", "index": 1],
