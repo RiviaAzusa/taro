@@ -58,7 +58,7 @@ extension DocumentWindowController {
             self.isPerformingAutomaticSave = false
             guard self.reloadSession.generation == generation else { return }
             if outcome.reportsAutoSaveFailure {
-                self.autoSaveFeedback = .failed
+                self.saveFeedback.autoSaveFeedback = .failed
             }
         }
     }
@@ -67,28 +67,11 @@ extension DocumentWindowController {
         if autoSaveSession.compositionDidEnd() { startAutoSaveTimerIfNeeded() }
     }
 
-    func resetAutoSaveFeedback() {
-        autoSaveFeedback = .none
-    }
-
     func updateWindowSubtitle() {
-        documentWindow.subtitle = windowSubtitle
-    }
-
-    private var windowSubtitle: String {
-        if case .failed = autoSaveFeedback {
-            return NSLocalizedString(
-                "Auto-save failed", comment: "Window subtitle after an automatic save failure")
-        }
-        if isPendingNewDocument, !hasUnsavedEditorChanges {
-            return NSLocalizedString(
-                "Not saved yet", comment: "Window subtitle for a new document not yet written to disk")
-        }
-        guard hasUnsavedEditorChanges else { return "" }
-        if AutoSaveSetting.interval == nil {
-            return NSLocalizedString(
-                "Edited · Auto-save off", comment: "Window subtitle for unsaved changes while automatic saving is off")
-        }
-        return NSLocalizedString("Edited", comment: "Window subtitle for unsaved changes")
+        documentWindow.subtitle = saveFeedback.subtitle(
+            isPending: isPendingNewDocument,
+            isDirty: hasUnsavedEditorChanges,
+            isAutoSaveEnabled: AutoSaveSetting.interval != nil
+        )
     }
 }

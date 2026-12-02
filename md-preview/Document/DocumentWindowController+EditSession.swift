@@ -194,7 +194,7 @@ extension DocumentWindowController {
                 self.requestExternalRecheck()
                 editor.markSaved(body) { [weak self] applied in
                     guard let self, self.reloadSession.generation == generation else { return }
-                    if applied { self.resetAutoSaveFeedback() }
+                    if applied { self.saveFeedback.autoSaveFeedback = .none }
                     self.finishEditorCommit(applied ? .saved : .failed)
                 }
                 return
@@ -204,12 +204,13 @@ extension DocumentWindowController {
                 switch result {
                 case .saved:
                     self.updateDiskBaseline(body)
-                    self.resetAutoSaveFeedback()
+                    self.saveFeedback.recordSave()
                     self.requestExternalRecheck()
                     guard let editor else { self.finishEditorCommit(.saved); return }
                     editor.markSaved(body) { [weak self] applied in
-                        if applied { self?.scheduleInspectorRefresh() }
-                        self?.finishEditorCommit(applied ? .saved : .failed)
+                        guard let self, self.reloadSession.generation == generation else { return }
+                        if applied { self.scheduleInspectorRefresh() }
+                        self.finishEditorCommit(applied ? .saved : .failed)
                     }
                 case .reloaded(let markdown):
                     self.adoptExternalMarkdown(markdown)
@@ -258,6 +259,7 @@ extension DocumentWindowController {
 
     private func adoptExternalMarkdown(_ markdown: String) {
         updateDiskBaseline(markdown)
+        saveFeedback.reset()
         hasUnsavedEditorChanges = false
         renderCurrentDocument(text: markdown, fileURL: currentFileURL, mode: editorMode)
         requestExternalRecheck()

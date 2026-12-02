@@ -169,6 +169,7 @@
 "Edited · Auto-save off" = "Edited · Auto-save off";
 "Not saved yet" = "Not saved yet";
 "Auto-save failed" = "Auto-save failed";
+"Last saved %@" = "Last saved %@";
 "Do you want to save your changes?" = "Do you want to save your changes?";
 "this document" = "this document";
 "Your changes to %@ will be lost if you don’t save them." = "Your changes to %@ will be lost if you don’t save them.";

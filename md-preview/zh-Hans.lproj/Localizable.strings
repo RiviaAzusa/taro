@@ -169,6 +169,7 @@
 "Edited · Auto-save off" = "已编辑 · 自动保存已关闭";
 "Not saved yet" = "尚未保存";
 "Auto-save failed" = "自动保存失败";
+"Last saved %@" = "上次保存 %@";
 "Do you want to save your changes?" = "要存储您的更改吗？";
 "this document" = "此文稿";
 "Your changes to %@ will be lost if you don’t save them." = "如果不存储，对 %@ 所做的更改将丢失。";

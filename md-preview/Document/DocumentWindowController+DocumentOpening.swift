@@ -237,8 +237,6 @@ extension DocumentWindowController {
         // abandoned — including when Search for Document supplied the text.
         cancelFileLoadIndicator()
         reloadSession.diskMarkdown = text
-        resetAutoSaveFeedback()
-        updateWindowSubtitle()
         refreshOpenInLLMItem()
         updateEditToolbarItem()
         markdownDocument?.replaceContents(markdown: text, fileURL: fileURL)
@@ -302,6 +300,7 @@ extension DocumentWindowController {
             switch result {
             case .applied:
                 self.updateDiskBaseline(markdown)
+                self.saveFeedback.reset()
                 self.scheduleInspectorRefresh()
                 self.refreshDocumentFind()
             case .dirty:
