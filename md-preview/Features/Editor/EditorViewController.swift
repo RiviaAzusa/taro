@@ -31,6 +31,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var lastIssuedDocVersion = 0
     private(set) var docVersion = 0
     private(set) var hasLoadedDocument = false
+    /// Whether the page area shows the empty page instead of a document.
+    private(set) var canvas = DocumentCanvasState()
+    private var emptyStatePage: EmptyDocumentStateView?
     private(set) var isComposing = false
     private var compositionRevision = 0
     private(set) var mode = EditorMode.wysiwyg
@@ -123,6 +126,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
         loadViewIfNeeded()
+        hideEmptyStatePage()
         if knownMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
             processRestartBudget = EditorProcessRestartBudget()
         }
@@ -197,12 +201,44 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func clearDocument() {
+        hideEmptyStatePage()
         knownMarkdown = nil
         knownDraft = nil
         needsDocumentLoad = false
         scrollPosition = 0
         setAssetBase(nil)
         invalidateDocument()
+    }
+
+    /// Shows the empty page in place of the document: the window keeps its
+    /// folder but has nothing open. Any later `load` replaces it.
+    func showEmptyStatePage(onNewDocument: @escaping () -> Void, onOpenDocument: @escaping () -> Void) {
+        loadViewIfNeeded()
+        let page: EmptyDocumentStateView
+        if let emptyStatePage {
+            page = emptyStatePage
+        } else {
+            page = EmptyDocumentStateView()
+            page.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(page)
+            NSLayoutConstraint.activate([
+                page.topAnchor.constraint(equalTo: chrome.bottomAnchor),
+                page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                page.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                page.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+            emptyStatePage = page
+        }
+        page.onNewDocument = onNewDocument
+        page.onOpenDocument = onOpenDocument
+        page.applyTheme()
+        canvas.showEmptyPage()
+        page.isHidden = false
+    }
+
+    func hideEmptyStatePage() {
+        canvas.showDocument()
+        emptyStatePage?.isHidden = true
     }
 
     func setLoading(_ loading: Bool) {
@@ -400,6 +436,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let colors = ThemeColorsSetting.current
         webView?.underPageBackgroundColor = colors.color(.windowBackground, scheme)
             ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
+        emptyStatePage?.applyTheme()
         guard bridgeReady else { return }
         let layout = ReaderLayoutSetting.current.editorCSS(font: .current, alignment: .current, fullWidth: ContentWidthSetting.current == .fullWidth)
         call("""

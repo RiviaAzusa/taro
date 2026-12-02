@@ -227,6 +227,19 @@
 "New Folder in “%@”" = "New Folder in “%@”";
 "Allow Taro to make files in “%@”." = "Allow Taro to make files in “%@”.";
 "Allow" = "Allow";
+
+/* Trash */
+"Move to Trash" = "Move to Trash";
+"Move “%@” to the Trash?" = "Move “%@” to the Trash?";
+"This folder is not empty. Everything inside it will be moved to the Trash." = "This folder is not empty. Everything inside it will be moved to the Trash.";
+"Documents inside it that are open in Taro will be closed." = "Documents inside it that are open in Taro will be closed.";
+"Taro couldn’t move “%@” to the Trash." = "Taro couldn’t move “%@” to the Trash.";
+
+/* Empty document page */
+"No Document Open" = "No Document Open";
+"Select a file from the sidebar, or create a new document." = "Select a file from the sidebar, or create a new document.";
+"New Document" = "New Document";
+"Open…" = "Open…";
 "Favorite Folders" = "Favorite Folders";
 "Add folders you use often, and switch between them here." = "Add folders you use often, and switch between them here.";
 

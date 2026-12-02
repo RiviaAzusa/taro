@@ -138,6 +138,19 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         inspectorViewController?.setSelectedText(nil)
     }
 
+    /// The window keeps its folder but holds no document: the page area
+    /// shows the empty page, and the inspector reports nothing.
+    func showEmptyDocumentState(onNewDocument: @escaping () -> Void, onOpenDocument: @escaping () -> Void) {
+        editorViewController.showEmptyStatePage(onNewDocument: onNewDocument, onOpenDocument: onOpenDocument)
+        if isInspectorVisible { inspectorViewController?.display(metadata: DocumentMetadata.make(url: nil, markdown: "")) }
+    }
+
+    /// The open file left and nothing took its place: the tree keeps its
+    /// root and loses its selection, so the next click is a fresh open.
+    func openFileClosed() {
+        sidebarViewController?.openFileClosed()
+    }
+
     func prepareToScrollAfterNavigation(to target: NavigationScrollTarget?) {
         pendingScroll = target
     }

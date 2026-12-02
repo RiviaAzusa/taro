@@ -54,7 +54,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var backHistory: [HistoryEntry] = []
     var forwardHistory: [HistoryEntry] = []
     weak var navigationItem: NSToolbarItemGroup?
-    private var fileWatcher: FileWatcher?
+    var fileWatcher: FileWatcher?
     private let fullscreenToolbarTheme = FullscreenToolbarTheme()
     private var chromeAppearanceObservation: NSKeyValueObservation?
     private var chromeTabCount = 1
@@ -643,7 +643,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         return components.url ?? url
     }
 
-    private func replaceReloadSession(with session: DocumentReloadSession) {
+    func replaceReloadSession(with session: DocumentReloadSession) {
         let reloadCompletions = reloadSession.replace(with: session)
         // Invalidate the old commit before its callbacks can see the new session.
         let commitCompletions = pendingCommitCompletions

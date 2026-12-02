@@ -71,6 +71,28 @@ final class MarkdownDocumentController: NSDocumentController {
         display: Bool = true,
         inHost host: NSWindow? = nil
     ) throws -> NSDocument {
+        let workspace = try newDocumentWorkspace(host: host)
+        // A window on the empty page gets the document in place of it,
+        // rather than in a tab beside it.
+        if display, let controller = host?.windowController as? DocumentWindowController,
+           controller.isShowingEmptyState, let document = controller.markdownDocument {
+            controller.showPendingDocument(inPlaceWith: workspace)
+            return document
+        }
+        let document = try makeMarkdownDocument()
+        document.newDocumentWorkspace = workspace
+        document.newDocumentTabHost = host
+        if display {
+            document.makeWindowControllers()
+            document.showWindows()
+        }
+        return document
+    }
+
+    /// The folder a new document goes into: the host window's project, a
+    /// favorite, or the folder of a recent document — failing all that,
+    /// the reader's own pick.
+    func newDocumentWorkspace(host: NSWindow? = nil) throws -> URL {
         let current = (host?.windowController as? DocumentWindowController)
             ?? (NSApp.delegate as? AppDelegate)?.activeDocumentWindowController
         guard let workspace = PendingNewDocument.workspaceRoot(
@@ -81,14 +103,7 @@ final class MarkdownDocumentController: NSDocumentController {
         ) ?? chooseWorkspace() else {
             throw CocoaError(.userCancelled)
         }
-        let document = try makeMarkdownDocument()
-        document.newDocumentWorkspace = workspace
-        document.newDocumentTabHost = host
-        if display {
-            document.makeWindowControllers()
-            document.showWindows()
-        }
-        return document
+        return workspace
     }
 
     func openFolderWindow(_ folder: URL) throws {

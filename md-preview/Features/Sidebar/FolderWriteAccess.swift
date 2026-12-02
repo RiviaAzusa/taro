@@ -105,7 +105,7 @@ enum FolderWriteAccess {
         }
     }
 
-    private static func isPermissionError(_ error: Error) -> Bool {
+    static func isPermissionError(_ error: Error) -> Bool {
         if (error as? CocoaError)?.code == .fileWriteNoPermission { return true }
         let error = error as NSError
         return error.domain == NSPOSIXErrorDomain && (error.code == Int(EPERM) || error.code == Int(EACCES))
