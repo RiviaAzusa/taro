@@ -80,6 +80,56 @@ test('宿主嵌入态使用透明画布且没有 Web 控件', async ({ page }) =
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
+test('宿主重载在组合和草稿期间保留画面，Undo 后接纳最新版本', async ({ page }) => {
+  await openEditor(page)
+  await page.evaluate(() => window.__taroEditor.loadDocument({ markdown: '# Original', docVersion: 30 }))
+  const heading = page.getByRole('heading', { name: 'Original' })
+  const editor = page.locator('.tiptap')
+  await heading.click()
+  const reload = (markdown: string) => page.evaluate(markdown => window.__taroEditor.applyExternalReload({
+    markdown, expectedDocVersion: 30, docVersion: 31,
+  }), markdown)
+
+  await editor.dispatchEvent('compositionstart')
+  expect(await reload('# External')).toEqual({ applied: false, reason: 'composing' })
+  await expect(heading).toBeVisible()
+  await editor.dispatchEvent('compositionend')
+  await page.waitForFunction(() => !window.__taroEditor.getState().isComposing)
+  await page.keyboard.type(' draft')
+  expect(await reload('# External again')).toEqual({ applied: false, reason: 'dirty' })
+  await expect(editor).toContainText('draft')
+  await mkdir(snapshotDir, { recursive: true })
+  await page.screenshot({ path: resolve(snapshotDir, 'hot-reload-draft.png') })
+
+  expect(await page.evaluate(() => window.__taroEditor.execCommand('undo'))).toBe(true)
+  await expect(heading).toBeVisible()
+  expect(await reload('# Latest external')).toEqual({ applied: true })
+  await expect(page.getByRole('heading', { name: 'Latest external' })).toBeVisible()
+  await page.screenshot({ path: resolve(snapshotDir, 'hot-reload-applied.png') })
+})
+
+test('跨目录改名会重新请求相对图片并保持 Markdown 原样', async ({ page }) => {
+  const picture = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+  await page.route('**/picture.gif', route => route.fulfill({ contentType: 'image/gif', body: picture }))
+  await openEditor(page)
+  await page.evaluate(() => window.__taroEditor.loadDocument({
+    markdown: '![Relative picture](picture.gif)',
+    docVersion: 45,
+    baseUrl: new URL('/original/', window.location.href).href,
+  }))
+  const image = page.getByRole('img', { name: 'Relative picture' })
+  const loadedPath = () => image.evaluate(node => {
+    const picture = node as HTMLImageElement
+    return picture.naturalWidth ? new URL(picture.currentSrc).pathname : ''
+  })
+  await expect.poll(loadedPath).toBe('/original/picture.gif')
+
+  await page.evaluate(() => window.__taroEditor.setAssetBaseUrl(new URL('/moved/', window.location.href).href))
+  await expect.poll(loadedPath).toBe('/moved/picture.gif')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('![Relative picture](picture.gif)')
+  expect(await page.evaluate(() => window.__taroEditor.getState().docVersion)).toBe(45)
+})
+
 test('readonly、source 与 find 高亮遵循桥接状态', async ({ page }) => {
   await openEditor(page)
   const initial = await page.evaluate(() => window.__taroEditor.getMarkdown())

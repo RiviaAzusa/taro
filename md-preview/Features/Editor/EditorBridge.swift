@@ -22,12 +22,14 @@ nonisolated enum EditorMode: String, CaseIterable, Decodable {
 
 nonisolated struct EditorBridgeDocument {
     let markdown: String
+    let draftMarkdown: String?
     let baseUrl: String?
     let mode: EditorMode.RawValue
     let docVersion: Int
 
-    init(markdown: String, fileURL: URL?, mode: EditorMode, docVersion: Int) {
+    init(markdown: String, draftMarkdown: String? = nil, fileURL: URL?, mode: EditorMode, docVersion: Int) {
         self.markdown = markdown
+        self.draftMarkdown = draftMarkdown
         baseUrl = fileURL.map { MarkdownAssetResolution.baseHref(forFolder: $0.deletingLastPathComponent()) }
         self.mode = mode.rawValue
         self.docVersion = docVersion
@@ -36,6 +38,7 @@ nonisolated struct EditorBridgeDocument {
     var arguments: [String: Any] {
         var values: [String: Any] = ["markdown": markdown, "mode": mode, "docVersion": docVersion]
         values["baseUrl"] = baseUrl
+        values["draftMarkdown"] = draftMarkdown
         return values
     }
 }
@@ -112,13 +115,15 @@ nonisolated struct EditorOutline: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, selectionChanged, outlineChanged, modeChanged, linkClicked, contentError
+        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, modeChanged, linkClicked, contentError
     }
 
     struct Payload: Decodable {
         let version: Int?
         let docVersion: Int?
         let dirty: Bool?
+        let markdown: String?
+        let isComposing: Bool?
         let mode: EditorMode?
         let selectionText: String?
         let formattingState: EditorFormattingState?

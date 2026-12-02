@@ -3,7 +3,7 @@ import type { EditorMode, NativeEvent } from '../src/bridge/protocol.ts'
 import { TaroEditorController } from '../src/controller.ts'
 
 export function controllerFixture(
-  markdown: string,
+  markdown: string | null,
   options: { baseUrl?: string; mode?: EditorMode; docVersion?: number } = {},
 ) {
   const editor = document.createElement('div')
@@ -15,12 +15,14 @@ export function controllerFixture(
     { editor, source, frontmatter },
     event => events.push(event),
   )
-  controller.loadDocument({
-    markdown,
-    baseUrl: options.baseUrl,
-    mode: options.mode ?? 'wysiwyg',
-    docVersion: options.docVersion ?? 1,
-  })
+  if (markdown !== null) {
+    controller.loadDocument({
+      markdown,
+      baseUrl: options.baseUrl,
+      mode: options.mode ?? 'wysiwyg',
+      docVersion: options.docVersion ?? 1,
+    })
+  }
   onTestFinished(() => {
     controller.destroy()
     frontmatter.remove()

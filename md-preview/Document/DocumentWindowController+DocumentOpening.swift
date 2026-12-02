@@ -227,7 +227,7 @@ extension DocumentWindowController {
         // The current file is on screen, so any other read in flight is
         // abandoned — including when Search for Document supplied the text.
         cancelFileLoadIndicator()
-        currentMarkdown = text
+        reloadSession.diskMarkdown = text
         resetAutoSaveFeedback()
         updateWindowSubtitle()
         refreshOpenInLLMItem()
@@ -252,21 +252,62 @@ extension DocumentWindowController {
         mainSplit?.display(markdown: text, fileName: MarkdownDocument.displayName(for: fileURL), url: fileURL, mode: mode)
     }
 
-    func readExternalChange(at url: URL) {
-        guard let baseline = currentMarkdown else { return }
-        let requestID = UUID()
-        externalReadRequestID = requestID
+    func editorDidLoad() {
+        refreshDocumentFind()
+        recheckExternalChanges()
+    }
+
+    func requestExternalRecheck() {
+        reloadSession.requestRecheck()
+        recheckExternalChanges()
+    }
+
+    private var canApplyExternalChange: Bool {
+        !hasUnsavedEditorChanges && !isEditorCommitInFlight && !isResolvingDocumentExit
+            && mainSplit?.editorViewController.isComposing == false
+    }
+
+    func recheckExternalChanges() {
+        guard !isEditorCommitInFlight, !isResolvingDocumentExit,
+              mainSplit?.editorViewController.hasLoadedDocument == true,
+              let read = reloadSession.beginRead(canApply: canApplyExternalChange) else { return }
         Task { @concurrent [weak self] in
-            guard let markdown = try? MarkdownDocument.readMarkdown(from: url) else { return }
-            await self?.applyExternalChange(markdown, at: url, baseline: baseline, requestID: requestID)
+            let markdown = try? MarkdownDocument.readMarkdown(from: read.fileURL)
+            await self?.applyExternalRead(markdown, read: read)
         }
     }
 
-    private func applyExternalChange(_ markdown: String, at url: URL, baseline: String, requestID: UUID) {
-        guard externalReadRequestID == requestID, currentFileURL == url,
-              !hasPendingEditorChanges, !isResolvingDocumentExit,
-              currentMarkdown?.utf8.elementsEqual(baseline.utf8) == true,
-              !baseline.utf8.elementsEqual(markdown.utf8) else { return }
-        reloadCleanDocument(markdown)
+    private func applyExternalRead(_ markdown: String?, read: DocumentReloadSession.Read) {
+        guard reloadSession.generation == read.generation else { return }
+        let editor = mainSplit?.editorViewController
+        let ready = editor?.hasLoadedDocument == true && canApplyExternalChange
+        guard let markdown = reloadSession.receiveDiskMarkdown(markdown, for: read, canApply: ready),
+              let editor else {
+            recheckExternalChanges()
+            return
+        }
+        let revision = editorChangeRevision
+        let version = editor.docVersion
+        editor.reloadDocument(markdown: markdown) { [weak self, weak editor] result in
+            guard let self, self.reloadSession.finishReload(read, result: result, markdown: markdown) else { return }
+            switch result {
+            case .applied:
+                self.updateDiskBaseline(markdown)
+                self.scheduleInspectorRefresh()
+                self.refreshDocumentFind()
+            case .dirty:
+                if self.editorChangeRevision == revision { self.hasUnsavedEditorChanges = true }
+            case .composing, .versionMismatch, .notReady:
+                break
+            }
+            let completions = self.afterExternalReload
+            self.afterExternalReload.removeAll()
+            completions.forEach { $0() }
+            let editorRecovered = editor?.hasLoadedDocument == true && editor?.docVersion != version
+            // Availability/version failures wait for a new ready or watcher event.
+            if editorRecovered || self.reloadSession.hasPendingRead || (result != .notReady && result != .versionMismatch) {
+                self.recheckExternalChanges()
+            }
+        }
     }
 }

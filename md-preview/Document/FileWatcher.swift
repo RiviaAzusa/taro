@@ -19,7 +19,7 @@ final class FileWatcher {
     /// new path. Plain deletes don't fire this (path unchanged).
     var onRename: ((URL) -> Void)?
     private var source: DispatchSourceFileSystemObject?
-    private var debounce: DispatchWorkItem?
+    private var sourceGeneration = 0
     /// The pending move resolution or reopen retry. Only one is pending at
     /// a time, and `cancel()` stops it, so no descriptor opens after cancel.
     private var pendingWork: DispatchWorkItem?
@@ -47,18 +47,20 @@ final class FileWatcher {
             eventMask: [.write, .extend, .delete, .rename, .revoke],
             queue: .main
         )
+        sourceGeneration += 1
+        let generation = sourceGeneration
         source.setEventHandler { [weak self] in
-            guard let self, let source = self.source else { return }
+            guard let self, self.sourceGeneration == generation, let source = self.source else { return }
             let event = source.data
             // Atomic-rename saves (Vim, VS Code, etc.) replace the inode;
             // re-open the watcher against the path so we keep tracking.
             // For an actual user-visible rename, the FD's resolved path
             // differs from the watcher's URL — surface that to the host.
             if !event.intersection([.delete, .rename, .revoke]).isEmpty {
-                self.resolveMove(afterSettlingAt: Self.currentPath(of: fd))
+                self.resolveMove(from: fd)
                 return
             }
-            self.scheduleChange()
+            self.onChange()
         }
         // Close the descriptor this source was made with, never a shared
         // one: closing a newer descriptor here left this one open on the
@@ -71,13 +73,21 @@ final class FileWatcher {
         return true
     }
 
-    private func resolveMove(afterSettlingAt movedURL: URL?) {
-        debounce?.cancel()
-        source?.cancel()
-        source = nil
-
+    private func resolveMove(from fd: Int32) {
+        if FileManager.default.fileExists(atPath: url.path) {
+            pendingWork?.cancel()
+            pendingWork = nil
+            closeSource()
+            reopenWhenAvailable(attempt: 0)
+            return
+        }
+        guard pendingWork == nil else { return }
         schedulePending(after: Self.moveResolutionDelay) { [weak self] in
             guard let self else { return }
+            // Keep the descriptor open during settling so a chain of renames
+            // resolves to the inode's final path.
+            let movedURL = Self.currentPath(of: fd)
+            self.closeSource()
             if let newURL = FileWatcherMoveResolution.renameTarget(
                 originalURL: self.url,
                 movedURL: movedURL,
@@ -98,7 +108,7 @@ final class FileWatcher {
     private func reopenWhenAvailable(attempt: Int) {
         if open() {
             failedReopenCount = 0
-            scheduleChange()
+            onChange()
             return
         }
         failedReopenCount += 1
@@ -109,7 +119,10 @@ final class FileWatcher {
 
     private func schedulePending(after delay: TimeInterval, _ body: @escaping () -> Void) {
         pendingWork?.cancel()
-        let work = DispatchWorkItem(block: body)
+        let work = DispatchWorkItem { [weak self] in
+            self?.pendingWork = nil
+            body()
+        }
         pendingWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
@@ -122,17 +135,14 @@ final class FileWatcher {
                    relativeTo: nil)
     }
 
-    private func scheduleChange() {
-        debounce?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.onChange() }
-        debounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+    private func closeSource() {
+        source?.cancel()
+        source = nil
     }
 
     func cancel() {
-        debounce?.cancel()
         pendingWork?.cancel()
-        source?.cancel()
-        source = nil
+        pendingWork = nil
+        closeSource()
     }
 }

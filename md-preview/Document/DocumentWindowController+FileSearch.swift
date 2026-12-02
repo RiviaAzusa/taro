@@ -80,9 +80,9 @@ extension DocumentWindowController {
             guard currentFileURL.map(FileSearchResults.resolvedIdentity)
                 != FileSearchResults.resolvedIdentity(url) else { return }
             let requestID = UUID()
-            searchOpenRequestID = requestID
+            navigationRequestID = requestID
             requestEndEditing { [weak self] success in
-                guard let self, success, self.searchOpenRequestID == requestID else { return }
+                guard let self, success, self.navigationRequestID == requestID else { return }
                 self.readSearchResult(url, requestID: requestID)
             }
         case .newTab:
@@ -107,7 +107,7 @@ extension DocumentWindowController {
                                   originalURL: URL?, requestID: UUID) {
         // windowWillClose invalidates the request. A background tab may be
         // hidden after opening another tab, but its pending read is still valid.
-        guard searchOpenRequestID == requestID, currentFileURL == originalURL,
+        guard navigationRequestID == requestID, currentFileURL == originalURL,
               documentWindow.attachedSheet == nil else { return }
         // Editing may have resumed during a slow read. Resolve it and read
         // again afterward rather than applying content from before that decision.
@@ -115,7 +115,7 @@ extension DocumentWindowController {
             openSearchResult(url, in: .currentTab)
             return
         }
-        searchOpenRequestID = nil
+        navigationRequestID = nil
         switch result {
         case .success(let markdown):
             presentResolvedFile(url, intent: .normal, fragment: nil, loadedMarkdown: markdown)

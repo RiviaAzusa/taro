@@ -35,6 +35,7 @@ export interface EditorStateSnapshot {
 
 export interface LoadDocumentRequest {
   markdown: string
+  draftMarkdown?: string
   baseUrl?: string
   mode?: EditorMode
   docVersion: number
@@ -48,10 +49,9 @@ export interface ExternalReloadRequest {
   force?: boolean
 }
 
-export interface ExternalReloadResult {
-  applied: boolean
-  reason?: 'composing' | 'version-mismatch' | 'dirty'
-}
+export type ExternalReloadResult =
+  | { applied: true }
+  | { applied: false; reason: 'composing' | 'version-mismatch' | 'dirty' | 'not-ready' }
 
 export interface HeadingItem {
   id: string
@@ -143,8 +143,9 @@ export type NativeEvent = {
 
 export interface NativeEventPayloads {
   ready: { version: 1 }
+  compositionChanged: { docVersion: number; isComposing: boolean }
   dirtyChanged: { docVersion: number; dirty: boolean }
-  contentChanged: { docVersion: number; dirty: boolean }
+  contentChanged: { docVersion: number; dirty: boolean; markdown?: string }
   selectionChanged: {
     docVersion: number
     selectionText: string

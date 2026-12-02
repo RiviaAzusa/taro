@@ -68,7 +68,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
                 case .position(let position): self.editorViewController.scroll(to: position)
                 }
             }
-            (self.view.window?.windowController as? DocumentWindowController)?.refreshDocumentFind()
+            (self.view.window?.windowController as? DocumentWindowController)?.editorDidLoad()
         }
     }
 

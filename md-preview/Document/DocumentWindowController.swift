@@ -53,8 +53,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         let scrollPosition: CGFloat
     }
 
-    var currentFileURL: URL?
-    var currentMarkdown: String?
+    var currentFileURL: URL? { reloadSession.fileURL }
+    var currentMarkdown: String? { reloadSession.diskMarkdown }
+    var reloadSession = DocumentReloadSession()
+    var afterExternalReload: [() -> Void] = []
     var backHistory: [HistoryEntry] = []
     var forwardHistory: [HistoryEntry] = []
     weak var navigationItem: NSToolbarItemGroup?
@@ -79,6 +81,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     static let inspectorRefreshInterval: TimeInterval = 0.10
     var isEditorCommitInFlight = false
     var isResolvingDocumentExit = false
+    var pendingDocumentExitCompletions: [(Bool) -> Void] = []
     var pendingEditorCommitRequested = false
     var pendingCommitCompletions: [(Bool) -> Void] = []
     /// The file read that may show the sidebar's loading spinner, the
@@ -87,8 +90,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var fileLoadIndicatorURL: URL?
     var fileLoadIndicatorRequestID: UUID?
     var fileLoadIndicatorWork: DispatchWorkItem?
-    var searchOpenRequestID: UUID?
-    var externalReadRequestID: UUID?
+    var navigationRequestID: UUID?
     var autoSaveTimer: Timer?
     var autoSaveTimerID: UUID?
     var isPerformingAutomaticSave = false
@@ -390,8 +392,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowWillClose(_ notification: Notification) {
-        searchOpenRequestID = nil
-        externalReadRequestID = nil
+        navigationRequestID = nil
+        reloadSession = DocumentReloadSession()
+        afterExternalReload.removeAll()
+        cancelFileLoadIndicator()
         fullscreenToolbarTheme.restore()
         fileWatcher?.cancel()
         fileWatcher = nil
@@ -418,8 +422,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func display(markdown: String, fileURL: URL?) {
-        currentFileURL = fileURL
-        currentMarkdown = markdown
+        reloadSession = DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown)
         resetAutoSaveFeedback()
         if fileURL == nil {
             stopAutoSaveTimer()
@@ -472,7 +475,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func present(url: URL, intent: NavigationIntent) {
-        searchOpenRequestID = nil
+        let requestID = UUID()
+        navigationRequestID = requestID
         let fragment = url.fragment?.removingPercentEncoding
         let url = Self.fileURLWithoutFragment(url)
         if url.isExistingDirectory {
@@ -484,7 +488,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             return
         }
         requestEndEditing { [weak self] success in
-            if success { self?.presentResolvedFile(url, intent: intent, fragment: fragment) }
+            guard let self, success, self.navigationRequestID == requestID else { return }
+            self.navigationRequestID = nil
+            self.presentResolvedFile(url, intent: intent, fragment: fragment)
         }
     }
 
@@ -494,8 +500,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
         // Switching to a different file blanks the preview so the previous
         // doc doesn't linger on screen during sheet dismissal + load.
-        currentFileURL = url
-        currentMarkdown = nil
+        reloadSession = DocumentReloadSession(fileURL: url)
         shouldFocusEditor = true
         // The new page has no highlights, so the same query searches again.
         resetDocumentFind()
@@ -576,17 +581,19 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func startWatching(_ url: URL) {
-        externalReadRequestID = nil
+        let url = url.standardizedFileURL
+        let generation = reloadSession.generation
         fileWatcher?.cancel()
         let watcher = FileWatcher(url: url) { [weak self] in
-            guard let self, self.currentFileURL == url, !self.hasPendingEditorChanges, !self.isResolvingDocumentExit,
-                  self.mainSplit?.editorViewController.hasLoadedDocument == true else { return }
-            self.readExternalChange(at: url)
+            guard let self, self.reloadSession.generation == generation, self.currentFileURL == url else { return }
+            self.requestExternalRecheck()
         }
         watcher.onRename = { [weak self] newURL in
-            self?.handleRename(to: newURL)
+            guard let self, self.reloadSession.generation == generation, self.currentFileURL == url else { return }
+            self.handleRename(to: newURL)
         }
         fileWatcher = watcher
+        requestExternalRecheck()
     }
 
     /// The currently-open file moved (Finder rename, editor save-as, etc).
@@ -595,23 +602,19 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// re-rendering the WebView, since the markdown content didn't change.
     func handleRename(to newURL: URL) {
         guard currentFileURL != nil else { return }
-        currentFileURL = newURL
+        let newURL = newURL.standardizedFileURL
+        reloadSession.move(to: newURL)
         markdownDocument?.replaceFileURL(newURL)
         documentWindow.title = MarkdownDocument.displayName(for: newURL)
         updateWindowSubtitle()
         NSDocumentController.shared.noteNewRecentDocumentURL(newURL)
         refreshOpenWithItem()
+        refreshOpenInLLMItem()
         refreshOpenActionsItem()
+        mainSplit?.openFileURLDidChange(newURL)
+        cancelFileLoadIndicator()
+        if currentMarkdown == nil { loadFile(at: newURL, silentOnFailure: true) }
         startWatching(newURL)
-        if currentMarkdown != nil {
-            // No new read starts here, and a reload still in flight for the
-            // old URL won't apply, so nothing else would clear its spinner.
-            cancelFileLoadIndicator()
-            (documentWindow.contentViewController as? MainSplitViewController)?
-                .openFileURLDidChange(newURL)
-        } else {
-            loadFile(at: newURL, silentOnFailure: true)
-        }
     }
 
     static let didOfferDefaultHandlerKey = "MarkdownPreview.didOfferAsDefaultHandler"

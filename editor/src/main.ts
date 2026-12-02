@@ -20,10 +20,12 @@ const controller = new TaroEditorController({
 })
 window.__taroEditor = controller
 controller.setTheme(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-controller.loadDocument({
-  markdown: hosted ? '' : sample,
-  baseUrl: hosted ? undefined : new URL('.', window.location.href).href,
-  docVersion: 1,
-  mode: 'wysiwyg',
-})
+if (!hosted) {
+  controller.loadDocument({
+    markdown: sample,
+    baseUrl: new URL('.', window.location.href).href,
+    docVersion: 1,
+    mode: 'wysiwyg',
+  })
+}
 postToNative({ type: 'ready', payload: { version: 1 } })

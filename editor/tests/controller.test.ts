@@ -1,5 +1,5 @@
 import { AllSelection } from '@tiptap/pm/state'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
 
 describe('三态切换与源码提交', () => {
@@ -98,7 +98,13 @@ describe('大纲与 Decoration 查找', () => {
 })
 
 describe('外部重载与宿主安全契约', () => {
-  it('IME 组合态与版本不匹配时拒绝覆盖', () => {
+  it('宿主尚未载入文档时返回 not-ready', () => {
+    const { controller } = controllerFixture(null)
+    expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 0, docVersion: 1 }))
+      .toEqual({ applied: false, reason: 'not-ready' })
+  })
+
+  it('IME 组合态与版本不匹配时拒绝覆盖', async () => {
     const { controller, editor, events } = controllerFixture('# 原文', { docVersion: 7 })
     editor.dispatchEvent(new Event('compositionstart', { bubbles: true }))
     expect(controller.getState().isComposing).toBe(true)
@@ -109,6 +115,11 @@ describe('外部重载与宿主安全契约', () => {
     })).toEqual({ applied: false, reason: 'composing' })
     expect(controller.getMarkdown()).toBe('# 原文')
     editor.dispatchEvent(new Event('compositionend', { bubbles: true }))
+    await vi.waitFor(() => expect(controller.getState().isComposing).toBe(false))
+    expect(events.filter(event => event.type === 'compositionChanged')).toEqual([
+      { type: 'compositionChanged', payload: { docVersion: 7, isComposing: true } },
+      { type: 'compositionChanged', payload: { docVersion: 7, isComposing: false } },
+    ])
 
     expect(controller.applyExternalReload({
       markdown: '# 磁盘新文',
@@ -125,6 +136,55 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.getMarkdown()).toBe('# 磁盘新文')
     expect(controller.getState()).toMatchObject({ docVersion: 8, dirty: false })
     expect(events.filter(event => event.type === 'dirtyChanged')).toHaveLength(0)
+  })
+
+  it('源码模式先上报 IME 提交的草稿，再结束组合态', async () => {
+    const { controller, source, events } = controllerFixture('# 原文', { docVersion: 17, mode: 'source' })
+    const beforeComposition = events.length
+    source.dispatchEvent(new CompositionEvent('compositionstart'))
+    source.dispatchEvent(new CompositionEvent('compositionend'))
+    source.value += '输入法提交'
+    source.dispatchEvent(new InputEvent('input'))
+    await vi.waitFor(() => expect(controller.getState().isComposing).toBe(false))
+    expect(events.slice(beforeComposition).filter(event => event.type === 'compositionChanged' || event.type === 'contentChanged')).toEqual([
+      { type: 'compositionChanged', payload: { docVersion: 17, isComposing: true } },
+      { type: 'contentChanged', payload: { docVersion: 17, dirty: true, markdown: '# 原文输入法提交' } },
+      { type: 'compositionChanged', payload: { docVersion: 17, isComposing: false } },
+    ])
+    expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 17, docVersion: 18 }))
+      .toEqual({ applied: false, reason: 'dirty' })
+  })
+
+  it('改名更新相对图片的地址，保留当前编辑器和版本', () => {
+    const { controller, editor } = controllerFixture('![图片](picture.png)', {
+      baseUrl: 'md-asset:///project/original/', docVersion: 16,
+    })
+    const instance = controller.editor
+    expect(document.baseURI).toBe('md-asset:///project/original/')
+    controller.setAssetBaseUrl('md-asset:///project/moved/')
+    expect(document.baseURI).toBe('md-asset:///project/moved/')
+    const image = editor.querySelector<HTMLImageElement>('img[alt="图片"]')
+    expect(image?.getAttribute('src')).toBe('picture.png')
+    expect(image?.srcset).toBe('md-asset:///project/moved/picture.png')
+    expect(controller.getMarkdown()).toBe('![图片](picture.png)')
+    expect(controller.editor).toBe(instance)
+    expect(controller.getState().docVersion).toBe(16)
+  })
+
+  it('进程恢复保留草稿和磁盘原文基线，继续拒绝外部覆盖', () => {
+    const baseline = '\uFEFF# 原文\r\n'
+    const draft = '\uFEFF# 草稿\r\n'
+    const { controller, source } = controllerFixture(null)
+    expect(controller.loadDocument({ markdown: baseline, draftMarkdown: draft, docVersion: 22 }))
+      .toMatchObject({ dirty: true, docVersion: 22 })
+    expect(controller.getMarkdown()).toBe(draft)
+    expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 22, docVersion: 23 }))
+      .toEqual({ applied: false, reason: 'dirty' })
+    controller.setMode('source')
+    source.value = baseline.slice(1)
+    source.dispatchEvent(new InputEvent('input'))
+    expect(controller.getMarkdown()).toBe(baseline)
+    expect(controller.getState().dirty).toBe(false)
   })
 
   it('脏文档默认拒绝外部重载，force 后覆盖并通知 dirtyChanged(false)', () => {
