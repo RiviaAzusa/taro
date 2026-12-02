@@ -20,6 +20,17 @@ final class ThemePresetTests: XCTestCase {
         }
     }
 
+    func testPresetNamesAreUsableWithoutATranslation() {
+        // The gallery card and the View ▸ Themes item both name a preset this
+        // way, in the same order, so the two never disagree about a theme.
+        XCTAssertEqual(ThemePreset.builtIn.map(\.id).count, Set(ThemePreset.builtIn.map(\.id)).count)
+        XCTAssertEqual(ThemePreset.builtIn.first, .defaultPreset)
+        for preset in ThemePreset.builtIn {
+            XCTAssertFalse(preset.localizedName.hasPrefix("theme_"), preset.name)
+            XCTAssertFalse(preset.localizedName.isEmpty)
+        }
+    }
+
     func testThemeIdentityDoesNotDependOnCustomColors() throws {
         let suite = "dev.azusa.taro.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

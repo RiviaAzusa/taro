@@ -7,7 +7,6 @@
 "Small" = "小";
 "Medium" = "中";
 "Large" = "大";
-"Content width" = "内容宽度";
 "Automatic saving" = "自动保存";
 "Instant" = "立即";
 "30 seconds" = "30 秒";
@@ -35,12 +34,15 @@
 "Light" = "浅色";
 "Dark" = "深色";
 "Content Width" = "内容宽度";
+"Themes" = "主题";
 "Normal" = "标准";
 "Full Width" = "全宽";
-"Toggle Sidebar" = "切换边栏";
+"Show Sidebar" = "显示边栏";
 "Hide Sidebar" = "隐藏边栏";
 "Table of Contents" = "目录";
 "Project Navigator" = "项目导航器";
+"Show Inspector" = "显示检查器";
+"Hide Inspector" = "隐藏检查器";
 "Show Markdown Source" = "显示 Markdown 源码";
 
 /* Editor modes */

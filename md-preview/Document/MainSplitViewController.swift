@@ -214,11 +214,6 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         editorViewController.refreshActiveHeading()
     }
 
-    func hideSidebar() {
-        guard let sidebar = splitViewItems.first, !sidebar.isCollapsed else { return }
-        sidebar.isCollapsed = true
-    }
-
     var sidebarMode: SidebarViewController.Mode {
         sidebarViewController?.currentMode ?? .outline
     }

@@ -83,6 +83,14 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
 
     var id: String { name }
 
+    /// What the gallery card and the View ▸ Themes item call this theme. A
+    /// preset added without a translation still gets a readable name.
+    var localizedName: String {
+        let key = "theme_\(name)"
+        let localized = NSLocalizedString(key, comment: "Theme name")
+        return localized == key ? name : localized
+    }
+
     /// Fixed palettes must keep matching native chrome. Original follows the
     /// user's appearance choice. Editing colors never changes theme identity.
     var requiredAppearance: AppearanceMode? {

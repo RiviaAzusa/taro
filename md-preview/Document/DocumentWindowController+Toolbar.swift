@@ -280,7 +280,7 @@ extension DocumentWindowController {
             identifier: .inspector,
             image: inspectorImage(),
             label: NSLocalizedString("Inspector", comment: "Inspector toolbar item label"),
-            action: #selector(toggleInspectorAction(_:))
+            action: #selector(toggleInspector(_:))
         )
         item.paletteLabel = NSLocalizedString("Get Info", comment: "Inspector toolbar palette label")
         item.toolTip = NSLocalizedString("Show the inspector", comment: "Inspector toolbar item tooltip")
@@ -525,10 +525,12 @@ extension DocumentWindowController {
         return image
     }
 
-    @objc private func toggleInspectorAction(_ sender: Any) {
-        let isVisible = (documentWindow.contentViewController as? MainSplitViewController)?
-            .toggleInspector() ?? false
-        setInspectorToggleSelected(isVisible)
+    /// The toolbar button's action, and — through the responder chain — the
+    /// View menu's Show/Hide Inspector item. One path, so the button's
+    /// pressed state and the item's title always describe the same split.
+    @objc func toggleInspector(_ sender: Any?) {
+        guard let split = documentWindow.contentViewController as? MainSplitViewController else { return }
+        setInspectorToggleSelected(split.toggleInspector())
     }
 
     private func refreshInspectorToggleItem() {
