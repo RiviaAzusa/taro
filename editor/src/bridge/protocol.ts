@@ -98,6 +98,7 @@ export interface CommandPayload {
 
 export interface SelectionBookmark {
   docVersion: number
+  contentRevision: number
   mode: EditorMode
   from: number
   to: number
@@ -106,7 +107,7 @@ export interface SelectionBookmark {
 export type BookmarkAction =
   | { type: 'insertText'; text: string }
   | { type: 'insertLink'; href: string; text?: string }
-  | { type: 'insertImage'; src: string; alt?: string; title?: string }
+  | { type: 'insertImage'; src: string; alt?: string; title?: string; additionalSources?: string[] }
 
 export interface TaroEditorBridge {
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot

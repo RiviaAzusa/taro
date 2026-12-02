@@ -447,3 +447,43 @@ test('长文档滚动准确上报当前章节，点击平滑跳转不高亮中�
   await page.waitForTimeout(1250)
   expect((await activeEvents()).slice(eventCount).map(event => event.index)).toEqual([0])
 })
+
+for (const mode of ['wysiwyg', 'source'] as const) {
+  test(`图片批量回插在 ${mode} 中保持顺序并可一次撤销`, async ({ page }) => {
+    await openEditor(page)
+    const images = ['assets/A%20%29.png', 'assets/B.gif']
+    await page.evaluate(mode => {
+      window.__taroEditor.loadDocument({ markdown: 'before selection after', docVersion: 73, mode })
+      if (mode === 'source') {
+        document.querySelector<HTMLTextAreaElement>('#source')!.setSelectionRange(7, 16)
+      } else {
+        document.querySelector<HTMLElement>('.tiptap')!.focus()
+        const text = document.querySelector('.tiptap p')!.firstChild!
+        window.getSelection()!.setBaseAndExtent(text, 7, text, 16)
+      }
+    }, mode)
+    if (mode === 'wysiwyg') {
+      await page.waitForFunction(() => window.__taroEditor.getState().selectionText === 'selection')
+    }
+    const result = await page.evaluate(({ mode, images }) => {
+      const editor = window.__taroEditor
+      const bookmark = editor.captureSelectionBookmark()
+      const action = { type: 'insertImage' as const, src: images[0]!, additionalSources: images.slice(1), alt: '' }
+      const before = editor.getMarkdown()
+      const inserted = editor.applyAtBookmark(bookmark, action)
+      const stale = editor.applyAtBookmark(bookmark, action)
+      const rendered = Array.from(document.querySelectorAll('.tiptap img[src]'), node => node.getAttribute('src'))
+      const dirty = editor.getState().dirty
+      const edited = editor.getMarkdown()
+      if (mode === 'wysiwyg') editor.execCommand('undo')
+      else document.execCommand('undo')
+      return { before, inserted, stale, rendered, dirty, edited, undone: editor.getMarkdown() }
+    }, { mode, images })
+    expect(result.inserted).toBe(true)
+    expect(result.stale).toBe(false)
+    expect(result.dirty).toBe(true)
+    expect(result.edited.trimEnd()).toBe(`before ![](${images[0]}) ![](${images[1]}) after`)
+    expect(result.undone).toBe(result.before)
+    if (mode === 'wysiwyg') expect(result.rendered).toEqual(images)
+  })
+}

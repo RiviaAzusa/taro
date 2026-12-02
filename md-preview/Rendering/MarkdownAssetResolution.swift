@@ -74,45 +74,6 @@ nonisolated enum MarkdownAssetResolution {
         return (file, type)
     }
 
-    // MARK: - Image storage helpers
-
-    /// Directory for images pasted into a Markdown file.
-    static func picturesDirectory(forMarkdownFile fileURL: URL) -> URL {
-        let stem = fileURL.deletingPathExtension().lastPathComponent
-        return fileURL.deletingLastPathComponent()
-            .appendingPathComponent("\(stem)-pictures", isDirectory: true)
-    }
-
-    /// Returns the next integer name without reusing a number already present
-    /// in the pictures directory, regardless of its image extension.
-    static func nextIntegerFileName(
-        in directory: URL,
-        extension fileExtension: String
-    ) -> String {
-        let contents = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        let numbers = contents.compactMap { fileName -> Int? in
-            let stem = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent
-            guard !stem.isEmpty, stem.allSatisfy(\.isNumber) else { return nil }
-            return Int(stem)
-        }
-        return "\((numbers.max() ?? 0) + 1).\(fileExtension)"
-    }
-
-    static func savePastedImage(_ data: Data, forMarkdownFile fileURL: URL) throws -> URL {
-        let imageURL = try newPictureURL(forMarkdownFile: fileURL, extension: "png")
-        try atomicWrite(data, to: imageURL)
-        return imageURL
-    }
-
-    /// Where the next picture of a Markdown file goes: in its pictures
-    /// folder, which is made when it is not there, with the next number
-    /// as its name.
-    private static func newPictureURL(forMarkdownFile fileURL: URL, extension fileExtension: String) throws -> URL {
-        let directory = picturesDirectory(forMarkdownFile: fileURL)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        return directory.appendingPathComponent(nextIntegerFileName(in: directory, extension: fileExtension))
-    }
-
     /// Returns a URL-safe relative Markdown destination.
     static func markdownPath(for imageURL: URL, from markdownFile: URL) -> String? {
         guard let path = relativePath(from: markdownFile, to: imageURL), !path.isEmpty else {
@@ -122,11 +83,10 @@ nonisolated enum MarkdownAssetResolution {
     }
 
     fileprivate static func encodedMarkdownPath(_ path: String) -> String {
-        // Parentheses are valid URL path characters but can terminate an
-        // unbracketed Markdown destination when a filename contains only one
-        // side of the pair.
+        // Markdown can interpret parentheses as delimiters and ampersands as
+        // character references, even though both are valid URL path characters.
         let allowedCharacters = CharacterSet.urlPathAllowed
-            .subtracting(CharacterSet(charactersIn: "()"))
+            .subtracting(CharacterSet(charactersIn: "()&"))
         return path
             .split(separator: "/", omittingEmptySubsequences: false)
             .map {
@@ -264,17 +224,6 @@ nonisolated enum MarkdownAssetResolution {
         return (Array(repeating: "..", count: levelsUp)
             + Array(destinationComponents.dropFirst(commonLength)))
             .joined(separator: "/")
-    }
-
-    @discardableResult
-    static func atomicWrite(_ data: Data, to fileURL: URL) throws -> URL {
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
-        try data.write(to: fileURL, options: .atomic)
-        return fileURL
     }
 }
 
