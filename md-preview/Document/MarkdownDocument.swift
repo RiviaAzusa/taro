@@ -120,7 +120,9 @@ final class MarkdownDocument: NSDocument {
             ?? NSLocalizedString("Untitled", comment: "Window title when no document is open")
     }
 
-    func replaceFileURL(_ fileURL: URL) {
+    /// Binds the document to `fileURL`, or to none — the shell of a
+    /// window showing the empty page.
+    func replaceFileURL(_ fileURL: URL?) {
         folderStorage.withLock { $0 = nil }
         self.fileURL = fileURL
         updateChangeCount(.changeCleared)

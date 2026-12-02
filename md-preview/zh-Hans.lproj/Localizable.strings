@@ -227,6 +227,19 @@
 "New Folder in “%@”" = "在“%@”中新建文件夹";
 "Allow Taro to make files in “%@”." = "允许 Taro 在“%@”中创建文件。";
 "Allow" = "允许";
+
+/* Trash */
+"Move to Trash" = "移到废纸篓";
+"Move “%@” to the Trash?" = "将“%@”移到废纸篓？";
+"This folder is not empty. Everything inside it will be moved to the Trash." = "该文件夹不是空的，其中的所有内容都将被移到废纸篓。";
+"Documents inside it that are open in Taro will be closed." = "其中在 Taro 中打开的文档将被关闭。";
+"Taro couldn’t move “%@” to the Trash." = "Taro 无法将“%@”移到废纸篓。";
+
+/* Empty document page */
+"No Document Open" = "无打开文档";
+"Select a file from the sidebar, or create a new document." = "从左侧选择文件，或新建一篇文档";
+"New Document" = "新建文档";
+"Open…" = "打开…";
 "Favorite Folders" = "收藏文件夹";
 "Add folders you use often, and switch between them here." = "将常用文件夹添加到收藏，并在此处快速切换。";
 

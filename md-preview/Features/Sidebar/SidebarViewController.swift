@@ -235,6 +235,15 @@ final class SidebarViewController: NSViewController {
         setOpenFileURL(newURL)
     }
 
+    /// The open file left and nothing took its place. The tree keeps its
+    /// root, since that is what the window now shows, and drops the
+    /// selection.
+    func openFileClosed() {
+        loadViewIfNeeded()
+        pendingFileURL = nil
+        projectNavigator.setCurrentFile(nil)
+    }
+
     func setCurrentPendingDocument(_ id: UUID?) {
         loadViewIfNeeded()
         projectNavigator.setCurrentPendingDocument(id)

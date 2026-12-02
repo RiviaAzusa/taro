@@ -1004,6 +1004,81 @@ final class ProjectNavigatorView: NSView {
             }
         }
     }
+
+    // MARK: - Moving to the Trash
+
+    /// Anything in the tree goes to the Trash, where Finder can bring it
+    /// back. A folder with something in it is confirmed first.
+    @objc private func moveToTrash(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL, let window else { return }
+        guard url.hasDirectoryPath, !FolderEmptiness.isEmpty(url) else {
+            trash(url)
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(
+            format: NSLocalizedString("Move “%@” to the Trash?", comment: "Trash folder confirmation title"),
+            FileManager.default.displayName(atPath: url.path))
+        var text = NSLocalizedString("This folder is not empty. Everything inside it will be moved to the Trash.",
+                                     comment: "Trash folder confirmation message")
+        if !DocumentWindowController.windows(showingDocumentAt: url).isEmpty {
+            text += " " + NSLocalizedString("Documents inside it that are open in Taro will be closed.",
+                                            comment: "Trash folder confirmation message")
+        }
+        alert.informativeText = text
+        let move = alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Trash confirmation button"))
+        move.hasDestructiveAction = true
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.trash(url)
+        }
+    }
+
+    /// Trashes `url` with write access to its folder, asking for it when the
+    /// sandbox denies the first try. The tree refreshes at once — the
+    /// watcher's own refresh comes later — and the windows showing the item
+    /// let go of it before that.
+    private func trash(_ url: URL) {
+        FolderWriteAccess.withAccess(to: url.deletingLastPathComponent(), presenting: window, grantRoot: rootNode?.url, {
+            do {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            } catch {
+                // A permission error goes back to the access prompt as is.
+                guard !FolderWriteAccess.isPermissionError(error) else { throw error }
+                throw TrashFailure(url: url, underlying: error)
+            }
+        }, then: { [weak self] in
+            self?.didTrash(url)
+        })
+    }
+
+    private func didTrash(_ url: URL) {
+        DocumentWindowController.documentsLeftForTrash(at: url)
+        handleFolderChange()
+        // With nothing selected — the open file was the item — the folder
+        // above takes the selection, as it does in Finder.
+        let parent = url.deletingLastPathComponent().standardizedFileURL
+        if outlineView.selectedRow == -1, let root = rootNode?.url,
+           parent != root, parent.isDescendantOrSame(of: root) {
+            reveal(parent)
+        }
+    }
+}
+
+/// A failed move to the Trash, with the item's name in the message.
+private struct TrashFailure: LocalizedError {
+    let url: URL
+    let underlying: Error
+
+    var errorDescription: String? {
+        String(format: NSLocalizedString("Taro couldn’t move “%@” to the Trash.",
+                                         comment: "Trash failure message"),
+               FileManager.default.displayName(atPath: url.path))
+    }
+
+    var recoverySuggestion: String? { underlying.localizedDescription }
 }
 
 extension ProjectNavigatorView: NSTextFieldDelegate {
@@ -1079,6 +1154,11 @@ extension ProjectNavigatorView: NSMenuDelegate {
         menu.addItem(makeMenuItem(title: NSLocalizedString("Copy Path", comment: "Project navigator context menu"),
                                   symbol: "document.on.document",
                                   action: #selector(copyPath(_:)),
+                                  url: url))
+        menu.addItem(.separator())
+        menu.addItem(makeMenuItem(title: NSLocalizedString("Move to Trash", comment: "Project navigator context menu"),
+                                  symbol: "trash",
+                                  action: #selector(moveToTrash(_:)),
                                   url: url))
     }
 
