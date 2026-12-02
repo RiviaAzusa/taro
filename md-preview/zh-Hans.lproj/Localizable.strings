@@ -52,6 +52,8 @@
 "Markdown Source" = "Markdown 源码";
 "Toggle Markdown Source" = "切换 Markdown 源码";
 "The Markdown editor could not load." = "无法载入 Markdown 编辑器。";
+"Plain Text" = "纯文本";
+"Search or type language…" = "搜索或输入语言…";
 
 /* File menu */
 "Choose a workspace folder for the new document." = "请选择用于新建文档的工作区文件夹。";

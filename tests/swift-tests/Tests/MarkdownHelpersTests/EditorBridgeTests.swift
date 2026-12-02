@@ -87,6 +87,38 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertNil(target("https://example.test", resolved: "file:///tmp/notes/one.md"))
     }
 
+    func testLinkAndCodeLanguageEventsDecodeInteractionPayloads() throws {
+        let link = try decode([
+            "type": "linkClicked",
+            "payload": [
+                "docVersion": 56,
+                "href": "next.md#part",
+                "resolvedHref": "file:///tmp/next.md#part",
+                "openInNewTab": true,
+            ],
+        ])
+        XCTAssertEqual(link.type, .linkClicked)
+        XCTAssertEqual(link.payload.openInNewTab, true)
+        XCTAssertTrue(link.applies(to: 56))
+        XCTAssertFalse(link.applies(to: 55))
+
+        let language = try decode([
+            "type": "codeLanguageClicked",
+            "payload": [
+                "docVersion": 56,
+                "pos": 12,
+                "language": "python",
+                "rect": ["x": 20.0, "y": 30.0, "width": 48.0, "height": 20.0],
+            ],
+        ])
+        XCTAssertEqual(language.type, .codeLanguageClicked)
+        XCTAssertEqual(language.payload.pos, 12)
+        XCTAssertEqual(language.payload.language, "python")
+        let viewport = try XCTUnwrap(language.payload.rect)
+        XCTAssertEqual(viewport.appKitRect(viewHeight: 500), NSRect(x: 20, y: 450, width: 48, height: 20))
+        XCTAssertEqual(viewport.appKitRect(viewHeight: 500, isFlipped: true), NSRect(x: 20, y: 30, width: 48, height: 20))
+    }
+
     func testSearchIndexUsesNativeOneBasedDisplay() throws {
         let results = try XCTUnwrap(EditorBridgeEvent.decode(["activeIndex": 2, "total": 5], as: FindResult.self))
         XCTAssertEqual(results.index, 3)

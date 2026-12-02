@@ -127,6 +127,7 @@ export interface TaroEditorBridge {
   findNext(): FindResult
   findPrev(): FindResult
   clearFind(): FindResult
+  setCodeBlockLanguage(docVersion: number, pos: number, language: string): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
   captureSelectionBookmark(): SelectionBookmark
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean
@@ -152,7 +153,13 @@ export interface NativeEventPayloads {
   outlineChanged: Outline
   activeHeadingChanged: { docVersion: number; index: number }
   modeChanged: { docVersion: number; mode: EditorMode }
-  linkClicked: { docVersion: number; href: string; resolvedHref: string }
+  linkClicked: { docVersion: number; href: string; resolvedHref: string; openInNewTab?: boolean }
+  codeLanguageClicked: {
+    docVersion: number
+    pos: number
+    language: string
+    rect: { x: number; y: number; width: number; height: number }
+  }
   contentError: { docVersion: number; mode: 'source'; message: string }
 }
 

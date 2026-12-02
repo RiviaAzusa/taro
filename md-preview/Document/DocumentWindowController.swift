@@ -228,8 +228,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         split.onSelectPendingDocument = { [weak self] id in
             self?.showPendingDocument(id)
         }
-        split.onOpenMarkdownLink = { [weak self] url in
-            if SettingsModel.shared.opensMarkdownLinksInNewWindows {
+        split.onOpenMarkdownLink = { [weak self] url, openInNewTab in
+            if openInNewTab {
+                self?.openInNewTab(url)
+            } else if SettingsModel.shared.opensMarkdownLinksInNewWindows {
                 self?.openInNewWindow(url)
             } else {
                 self?.present(url: url)

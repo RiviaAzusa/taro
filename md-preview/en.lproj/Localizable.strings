@@ -52,6 +52,8 @@
 "Markdown Source" = "Markdown Source";
 "Toggle Markdown Source" = "Toggle Markdown Source";
 "The Markdown editor could not load." = "The Markdown editor could not load.";
+"Plain Text" = "Plain Text";
+"Search or type language…" = "Search or type language…";
 
 /* File menu */
 "Choose a workspace folder for the new document." = "Choose a workspace folder for the new document.";
