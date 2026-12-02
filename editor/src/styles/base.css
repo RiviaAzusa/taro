@@ -160,6 +160,7 @@ body {
 
 .tiptap :is(ul, ol) {
   --mdp-list-indent: 2.1em;
+  position: relative;
   margin: 12px 0 0;
   padding-inline-start: var(--mdp-list-indent);
   padding-inline-end: 0;
@@ -184,10 +185,16 @@ body {
 .tiptap li > pre { margin-inline-start: 0; }
 .tiptap li[data-checked] { display: flex; align-items: flex-start; gap: 0.45em; list-style: none; }
 .tiptap li[data-checked] > div { flex: 1; min-width: 0; }
+.tiptap li[data-checked] > div > p:first-child { margin-top: 0; }
 .tiptap li[data-checked="true"] > div > :not(ul, ol) {
   color: color-mix(in srgb, var(--secondary), var(--text) 30%);
 }
-.tiptap li[data-checked] > label { flex: 0 0 auto; margin-top: 0.22em; }
+.tiptap li[data-checked] > label {
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  flex: 0 0 auto;
+}
 .tiptap li[data-checked] input[type="checkbox"] {
   width: 1.1em;
   height: 1.1em;
@@ -286,10 +293,8 @@ body {
 .tiptap blockquote p:first-child { margin-top: 0; }
 
 .tiptap table {
-  display: block;
-  max-width: 100%;
+  width: 100%;
   margin: 24px 0 0;
-  overflow-x: auto;
   border-collapse: collapse;
 }
 .tiptap :is(th, td) {

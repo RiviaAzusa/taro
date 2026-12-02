@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const editorRoot = fileURLToPath(new URL('../', import.meta.url))
 const snapshotDir = resolve(
@@ -130,34 +130,171 @@ test('跨目录改名会重新请求相对图片并保持 Markdown 原样', asyn
   expect(await page.evaluate(() => window.__taroEditor.getState().docVersion)).toBe(45)
 })
 
-test('新建表格可点击输入并用 Tab 切换单元格', async ({ page }) => {
+test('新建空表格均匀展开并可按比例点击各列输入', async ({ page }) => {
   await openEditor(page)
   expect(await page.evaluate(() => {
     const editor = window.__taroEditor
     editor.loadDocument({ markdown: '', mode: 'wysiwyg', docVersion: 50 })
-    return editor.execCommand('insertTable', { rows: 2, columns: 2 })
+    return editor.execCommand('insertTable', { rows: 2, columns: 3 })
   })).toBe(true)
 
   const table = page.getByRole('table')
   await expect(table.locator('[data-code-language="mermaid / math"]')).toHaveCount(0)
   const headers = table.getByRole('columnheader')
   const cells = table.getByRole('cell')
-  await expect(headers).toHaveCount(2)
-  await expect(cells).toHaveCount(2)
+  await expect(headers).toHaveCount(3)
+  await expect(cells).toHaveCount(3)
 
-  await headers.nth(0).click()
-  await page.keyboard.type('Key')
-  await page.keyboard.press('Tab')
-  await page.keyboard.type('Qty')
-  await cells.nth(0).click()
+  const tableBox = await table.boundingBox()
+  if (!tableBox) throw new Error('Table has no layout box')
+  const columnWidths = await headers.evaluateAll(columns => (
+    columns.map(column => column.getBoundingClientRect().width)
+  ))
+  expect(tableBox.width).toBeGreaterThan(700)
+  for (const width of columnWidths) expect(width).toBeGreaterThan(200)
+  expect(Math.max(...columnWidths) - Math.min(...columnWidths)).toBeLessThanOrEqual(1)
+
+  const headerBox = await headers.first().boundingBox()
+  if (!headerBox) throw new Error('Table header has no layout box')
+  for (const column of [0, 1, 2]) {
+    await page.mouse.click(
+      tableBox.x + tableBox.width * (column + 0.5) / 3,
+      headerBox.y + headerBox.height / 2,
+    )
+    expect(await page.evaluate(() => {
+      const anchor = window.getSelection()?.anchorNode
+      const element = anchor instanceof Element ? anchor : anchor?.parentElement
+      const header = element?.closest('th')
+      return header ? [...header.parentElement!.children].indexOf(header) : -1
+    })).toBe(column)
+  }
+
+  const clickColumn = async (row: Locator, column: number) => {
+    const cellBox = await row.nth(column).boundingBox()
+    if (!cellBox) throw new Error('Table cell has no layout box')
+    await page.mouse.click(
+      cellBox.x + cellBox.width / 2,
+      cellBox.y + cellBox.height / 2,
+    )
+  }
+  for (const [column, text] of ['Key', 'Qty', 'Unit'].entries()) {
+    await clickColumn(headers, column)
+    await page.keyboard.type(text)
+  }
+  await clickColumn(cells, 0)
   await page.keyboard.type('Tea')
   await page.keyboard.press('Tab')
   await page.keyboard.type('2')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('pcs')
 
-  await expect(headers).toHaveText(['Key', 'Qty'])
-  await expect(cells).toHaveText(['Tea', '2'])
+  await expect(headers).toHaveText(['Key', 'Qty', 'Unit'])
+  await expect(cells).toHaveText(['Tea', '2', 'pcs'])
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown().trim()))
-    .toBe('| Key | Qty |\n| --- | --- |\n| Tea | 2   |')
+    .toBe('| Key | Qty | Unit |\n| --- | --- | ---- |\n| Tea | 2   | pcs  |')
+
+  const overflow = await table.evaluate(element => {
+    element.style.minWidth = '1200px'
+    const wrapper = element.parentElement!
+    return {
+      overflowX: getComputedStyle(wrapper).overflowX,
+      clientWidth: wrapper.clientWidth,
+      scrollWidth: wrapper.scrollWidth,
+    }
+  })
+  expect(overflow.overflowX).toBe('auto')
+  expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth)
+})
+
+test('任务复选框在不同字号与行距下对齐首行文字', async ({ page }) => {
+  await openEditor(page)
+  const markdown = [
+    '- [ ] 中英文 mixed alignment：复选框应与第一行文字垂直居中，长内容折行后仍然对齐第一行。Adding enough English text makes this task wrap onto another line.',
+    '- [x] 已完成任务',
+    '',
+    '  后续段落保持自然间距。',
+  ].join('\n')
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({
+    markdown, docVersion: 51, mode: 'wysiwyg',
+  }), markdown)
+  const items = page.locator('.tiptap li[data-checked]')
+  await expect(items).toHaveCount(2)
+
+  for (const fontSize of [13, 15, 20]) {
+    for (const lineHeight of [1, 1.6, 2]) {
+      const metrics = await page.evaluate(({ fontSize, lineHeight }) => {
+        document.body.style.fontSize = `${fontSize}px`
+        document.documentElement.style.setProperty('--mdp-line-height', String(lineHeight))
+        return [...document.querySelectorAll<HTMLLIElement>('.tiptap li[data-checked]')].map(item => {
+          const input = item.querySelector<HTMLInputElement>(':scope > label > input')!
+          const label = item.querySelector<HTMLLabelElement>(':scope > label')!
+          const paragraph = item.querySelector<HTMLParagraphElement>(':scope > div > p:first-child')!
+          const text = paragraph.firstChild!
+          const range = document.createRange()
+          range.setStart(text, 0)
+          range.setEnd(text, 1)
+          const inputRect = input.getBoundingClientRect()
+          const textRect = range.getBoundingClientRect()
+          return {
+            delta: inputRect.top + inputRect.height / 2 - textRect.top - textRect.height / 2,
+            labelHeight: label.getBoundingClientRect().height,
+            lineHeight: parseFloat(getComputedStyle(paragraph).lineHeight),
+            paragraphHeight: paragraph.getBoundingClientRect().height,
+            firstMarginTop: getComputedStyle(paragraph).marginTop,
+            laterMarginTop: getComputedStyle(item.querySelector(':scope > div > p:nth-child(2)') ?? paragraph).marginTop,
+          }
+        })
+      }, { fontSize, lineHeight })
+
+      for (const [index, metric] of metrics.entries()) {
+        expect(Math.abs(metric.delta), `${fontSize}px / ${lineHeight} / task ${index}`).toBeLessThanOrEqual(0.75)
+        expect(Math.abs(metric.labelHeight - metric.lineHeight)).toBeLessThanOrEqual(0.1)
+        expect(metric.firstMarginTop).toBe('0px')
+      }
+      expect(metrics[0]!.paragraphHeight).toBeGreaterThan(metrics[0]!.lineHeight * 1.5)
+      expect(metrics[1]!.laterMarginTop).toBe('12px')
+    }
+  }
+})
+
+test('引用、嵌套、有序与任务列表共享相对定位且布局不变', async ({ page }) => {
+  await openEditor(page)
+  const markdown = [
+    '> - 引用第一项',
+    '> - 引用第二项',
+    '',
+    '1. 有序第一项',
+    '2. 有序第二项',
+    '',
+    '- 父项',
+    '  - 嵌套第一项',
+    '  - 嵌套第二项',
+    '',
+    '- [ ] 任务项',
+  ].join('\n')
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({
+    markdown, docVersion: 52, mode: 'wysiwyg',
+  }), markdown)
+
+  const lists = page.locator('.tiptap ul, .tiptap ol')
+  await expect(lists).toHaveCount(5)
+  expect(await lists.evaluateAll(elements => (
+    elements.every(element => getComputedStyle(element).position === 'relative')
+  ))).toBe(true)
+  await expect(page.locator('.tiptap blockquote ul > li')).toHaveCount(2)
+  await expect(page.locator('.tiptap ol > li')).toHaveCount(2)
+  await expect(page.locator('.tiptap li[data-checked]')).toHaveCount(1)
+
+  const nested = page.locator('.tiptap ul:not([data-type]) ul')
+  await expect(nested.locator(':scope > li')).toHaveCount(2)
+  const indentation = await nested.evaluate(list => ({
+    nested: list.querySelector(':scope > li > p')!.getBoundingClientRect().left,
+    parent: list.parentElement!.querySelector(':scope > p')!.getBoundingClientRect().left,
+    padding: getComputedStyle(list).paddingInlineStart,
+  }))
+  expect(indentation.nested).toBeGreaterThan(indentation.parent)
+  expect(indentation.padding).toBe('31.5px')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown)
 })
 
 test('readonly、source 与 find 高亮遵循桥接状态', async ({ page }) => {
