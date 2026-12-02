@@ -54,9 +54,8 @@ extension DocumentWindowController {
         let generation = reloadSession.generation
         isPerformingAutomaticSave = true
         commitEditorChanges { [weak self] outcome in
-            guard let self else { return }
+            guard let self, self.reloadSession.generation == generation else { return }
             self.isPerformingAutomaticSave = false
-            guard self.reloadSession.generation == generation else { return }
             if outcome.reportsAutoSaveFailure {
                 self.saveFeedback.autoSaveFeedback = .failed
             }

@@ -8,7 +8,11 @@ enum DocumentTitlebarTheme {
     }
 
     static func apply(to window: NSWindow, colors: ThemeColorsSetting) {
-        guard #available(macOS 26.0, *) else { return }
+        guard #available(macOS 26.0, *) else {
+            window.titlebarAppearsTransparent = false
+            window.titlebarSeparatorStyle = .automatic
+            return
+        }
         let scheme: ThemeColorScheme = window.effectiveAppearance
             .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         let themed = usesWindowBackground(colors: colors, scheme: scheme,

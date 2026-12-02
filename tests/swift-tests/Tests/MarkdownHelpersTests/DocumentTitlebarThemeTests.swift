@@ -19,16 +19,21 @@ final class DocumentTitlebarThemeTests: XCTestCase {
             colors: colors, scheme: .light, isFullScreen: true))
     }
 
-    func testAppliesTransparentBorderlessChromeAndRestoresNativeChrome() throws {
-        guard #available(macOS 26.0, *) else {
-            throw XCTSkip("Themed titlebars require macOS 26 or later")
-        }
+    func testAppliesChromeForTheOSAndTheme() {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView],
                               backing: .buffered, defer: false)
         var colors = ThemeColorsSetting()
         colors.setHex("#FDF6E3", .windowBackground, .light)
 
         window.appearance = NSAppearance(named: .aqua)
+        if #unavailable(macOS 26.0) {
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            DocumentTitlebarTheme.apply(to: window, colors: colors)
+            XCTAssertFalse(window.titlebarAppearsTransparent)
+            XCTAssertEqual(window.titlebarSeparatorStyle, .automatic)
+            return
+        }
         DocumentTitlebarTheme.apply(to: window, colors: colors)
         XCTAssertTrue(window.titlebarAppearsTransparent)
         XCTAssertEqual(window.titlebarSeparatorStyle, .none)

@@ -337,6 +337,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowDidUpdate(_ notification: Notification) {
+        // AppKit has no tab-count notification. This is a fallback for changes
+        // outside explicit tab attachment and key/main window notifications.
         if chromeTabCount != (documentWindow.tabGroup?.windows.count ?? 1) {
             applyChromeTheme()
             return
@@ -627,10 +629,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     private func replaceReloadSession(with session: DocumentReloadSession) {
+        let reloadCompletions = reloadSession.replace(with: session)
+        // Invalidate the old commit before its callbacks can see the new session.
+        let commitCompletions = pendingCommitCompletions
+        pendingCommitCompletions.removeAll()
+        pendingEditorCommitRequested = false
+        isEditorCommitInFlight = false
+        isPerformingAutomaticSave = false
+        stopAutoSaveTimer()
         autoSaveSession = AutoSaveSession()
         saveFeedback.reset()
-        let completions = reloadSession.replace(with: session)
-        completions.forEach { $0(false) }
+        commitCompletions.forEach { $0(.failed) }
+        reloadCompletions.forEach { $0(false) }
     }
 
     func startWatching(_ url: URL) {
