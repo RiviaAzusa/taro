@@ -69,22 +69,6 @@ extension DocumentWindowController {
         return item
     }
 
-    /// Show/hide as a plain bordered item, so it can sit at the trailing edge
-    /// of the sidebar's titlebar area, opposite the pane picker.
-    func makeSidebarToggleItem() -> NSToolbarItem {
-        let label = NSLocalizedString("Sidebar", comment: "Sidebar toolbar item label")
-        let item = NSToolbarItem(itemIdentifier: .sidebarMenu)
-        item.label = label
-        item.paletteLabel = NSLocalizedString("Toggle Sidebar", comment: "Sidebar toolbar palette label")
-        item.toolTip = NSLocalizedString("Show or hide the sidebar", comment: "Sidebar toolbar item tooltip")
-        item.image = sidebarSymbolImage("sidebar.leading", description: label)
-        item.isBordered = true
-        item.autovalidates = false
-        item.target = self
-        item.action = #selector(toggleSidebarFromMenu(_:))
-        return item
-    }
-
     /// Pre-26 path, where the segmented control has already applied the
     /// click to its selection. Momentary (sidebar hidden) reports the clicked
     /// segment directly. In `.selectOne` the newly selected segment is the

@@ -395,9 +395,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case "strikethrough": command = "strike"
         case "quote": command = "blockquote"
         case "code": command = "inlineCode"
-        case "rule": command = "horizontalRule"
-        case "table": command = "insertTable"
-        case "paragraph", "h0":
+        case "h0":
             guard let level = formatting?.heading else { return }
             command = "heading"
             payload["level"] = level

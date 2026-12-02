@@ -83,7 +83,6 @@ describe('大纲与 Decoration 查找', () => {
     expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(3)
     expect(controller.findNext()).toEqual({ activeIndex: 1, total: 3 })
     expect(controller.findPrev()).toEqual({ activeIndex: 0, total: 3 })
-    expect(controller.find('find', { caseSensitive: true })).toEqual({ activeIndex: 0, total: 1 })
     expect(controller.clearFind()).toEqual({ activeIndex: -1, total: 0 })
     expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(0)
   })
@@ -187,8 +186,8 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.getState().dirty).toBe(false)
   })
 
-  it('脏文档默认拒绝外部重载，force 后覆盖并通知 dirtyChanged(false)', () => {
-    const { controller, events } = controllerFixture('# 原文', { docVersion: 7 })
+  it('脏文档始终拒绝外部重载，磁盘新文不覆盖本地修改', () => {
+    const { controller } = controllerFixture('# 原文', { docVersion: 7 })
     appendToFirstTextblock(controller, '本地修改')
     expect(controller.getState().dirty).toBe(true)
     expect(controller.applyExternalReload({
@@ -196,27 +195,15 @@ describe('外部重载与宿主安全契约', () => {
       docVersion: 8,
       expectedDocVersion: 7,
     })).toEqual({ applied: false, reason: 'dirty' })
+    expect(controller.getState().docVersion).toBe(7)
     expect(controller.getMarkdown()).toContain('本地修改')
-
-    expect(controller.applyExternalReload({
-      markdown: '# 磁盘新文',
-      docVersion: 8,
-      expectedDocVersion: 7,
-      force: true,
-    })).toEqual({ applied: true })
-    expect(controller.getState()).toMatchObject({ docVersion: 8, dirty: false })
-    expect(controller.getMarkdown()).toBe('# 磁盘新文')
-    expect(events.filter(event => event.type === 'dirtyChanged').at(-1)).toEqual({
-      type: 'dirtyChanged',
-      payload: { docVersion: 8, dirty: false },
-    })
   })
 
   it('非常规嵌套链接安全降级到 source 并通知宿主', () => {
     const markdown = '[[a](b)](c)'
     const { controller, editor, source, events } = controllerFixture('# 正常文档')
     const state = controller.loadDocument({ markdown, docVersion: 2 })
-    expect(state).toMatchObject({ mode: 'source', dirty: false, canRoundtripSafely: false })
+    expect(state).toMatchObject({ mode: 'source', dirty: false })
     expect(controller.getMarkdown()).toBe(markdown)
     expect(editor.hidden).toBe(true)
     expect(source.hidden).toBe(false)

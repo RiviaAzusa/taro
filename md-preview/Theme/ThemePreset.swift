@@ -74,10 +74,6 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
         for scheme in ThemeColorScheme.allCases {
             let colors = scheme == .dark ? (darkPalette ?? palette) : palette
             setting.setHex(colors.pageBackground, .windowBackground, scheme)
-            // The editor follows the window color through the fallback
-            // chain; a separate editor override is deliberately not exposed
-            // yet, and any stored value is cleared so it cannot go stale.
-            setting.setHex(nil, .editorBackground, scheme)
             setting.setHex(colors.codeBackground, .codeBlockBackground, scheme)
             setting.setHex(colors.text, .textColor, scheme)
             setting.setHex(colors.accent, .linkColor, scheme)

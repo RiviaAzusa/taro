@@ -748,29 +748,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let goTitle = L("Go")
         let menu = NSMenu(title: goTitle)
 
-        menu.addItem(makeItem("Up",
-                              action: #selector(NSResponder.scrollLineUp(_:)),
-                              keyEquivalent: arrow(NSUpArrowFunctionKey),
-                              modifiers: [],
-                              symbol: "arrow.up"))
-        menu.addItem(makeItem("Down",
-                              action: #selector(NSResponder.scrollLineDown(_:)),
-                              keyEquivalent: arrow(NSDownArrowFunctionKey),
-                              modifiers: [],
-                              symbol: "arrow.down"))
-        menu.addItem(makeItem("Page Up",
-                              action: #selector(NSResponder.scrollPageUp(_:)),
-                              keyEquivalent: arrow(NSPageUpFunctionKey),
-                              modifiers: [],
-                              symbol: "chevron.up.square"))
-        menu.addItem(makeItem("Page Down",
-                              action: #selector(NSResponder.scrollPageDown(_:)),
-                              keyEquivalent: arrow(NSPageDownFunctionKey),
-                              modifiers: [],
-                              symbol: "chevron.down.square"))
-
-        menu.addItem(.separator())
-
         menu.addItem(makeItem("Previous Item",
                               action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),
                               keyEquivalent: arrow(NSUpArrowFunctionKey),
@@ -781,19 +758,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                               keyEquivalent: arrow(NSDownArrowFunctionKey),
                               modifiers: .option,
                               symbol: "arrow.down.document"))
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeItem("Top of Document",
-                              action: #selector(NSResponder.scrollToBeginningOfDocument(_:)),
-                              keyEquivalent: arrow(NSUpArrowFunctionKey),
-                              modifiers: .command,
-                              symbol: "arrow.up.to.line"))
-        menu.addItem(makeItem("Bottom of Document",
-                              action: #selector(NSResponder.scrollToEndOfDocument(_:)),
-                              keyEquivalent: arrow(NSDownArrowFunctionKey),
-                              modifiers: .command,
-                              symbol: "arrow.down.to.line"))
 
         let goItem = NSMenuItem(title: goTitle, action: nil, keyEquivalent: "")
         goItem.submenu = menu

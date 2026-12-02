@@ -21,8 +21,6 @@ nonisolated enum ThemeColorSlot: String, CaseIterable, Codable, Sendable {
     /// The whole document window: the native window background, the surface
     /// behind the rendered page, and the gutters beside the centered column.
     case windowBackground
-    /// The edit-mode page background.
-    case editorBackground
     /// Code blocks, inline code, and the surfaces that derive from
     /// `--code-bg` (mermaid figures, frontmatter card).
     case codeBlockBackground
@@ -145,11 +143,6 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
             return .white
         case (.windowBackground, .dark):
             return NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1)
-        case (.editorBackground, .light):
-            // The transparent editor uses the document's default background.
-            return .white
-        case (.editorBackground, .dark):
-            return defaultColor(.windowBackground, .dark)
         case (.codeBlockBackground, .light):
             // --code-bg in the editor stylesheet: #f5f5f7 / #2A2828.
             return NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1)
@@ -174,7 +167,7 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         ThemeColorScheme.allCases.compactMap { scheme in
             let slots: [(ThemeColorSlot, String)] = [
                 (.codeBlockBackground, "--code-bg"), (.textColor, "--text"), (.linkColor, "--link"),
-                (.editorBackground, "--mdp-editor-bg"), (.windowBackground, "--mdp-page-bg"),
+                (.windowBackground, "--mdp-page-bg"),
             ]
             let declarations = slots.compactMap { slot, variable in
                 Self.sanitizedHexColor(hexValue(slot, scheme)).map { "\(variable): \($0);" }

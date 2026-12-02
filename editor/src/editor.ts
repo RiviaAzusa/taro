@@ -207,21 +207,3 @@ export function createEditor(
     onContentError: ({ error }) => options.onContentError?.(error),
   })
 }
-
-export function validateRoundtrip(editor: Editor): boolean {
-  let reparsed: Editor | undefined
-  let serializedAgain: Editor | undefined
-  try {
-    const markdown = editor.getMarkdown()
-    reparsed = createEditor(markdown)
-    const secondMarkdown = reparsed.getMarkdown()
-    serializedAgain = createEditor(secondMarkdown)
-    return markdown === secondMarkdown
-      && JSON.stringify(reparsed.getJSON()) === JSON.stringify(serializedAgain.getJSON())
-  } catch {
-    return false
-  } finally {
-    reparsed?.destroy()
-    serializedAgain?.destroy()
-  }
-}

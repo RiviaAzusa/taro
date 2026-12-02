@@ -16,9 +16,6 @@ extension NSToolbarItem.Identifier {
     static let share = NSToolbarItem.Identifier("Share")
     static let search = NSToolbarItem.Identifier("Search")
     static let searchForDocument = NSToolbarItem.Identifier("SearchForDocument")
-    /// The sidebar show/hide toggle. The raw value predates the mode picker
-    /// and is kept so saved toolbar layouts still resolve.
-    static let sidebarMenu = NSToolbarItem.Identifier("SidebarMenu")
     static let sidebarMode = NSToolbarItem.Identifier("SidebarMode")
     static let copyMarkdown = NSToolbarItem.Identifier("CopyMarkdown")
     static let zoom = NSToolbarItem.Identifier("Zoom")
@@ -179,7 +176,6 @@ extension DocumentWindowController {
                  itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier {
-        case .sidebarMenu: return makeSidebarToggleItem()
         case .sidebarMode: return makeSidebarModeItem(willBeInsertedIntoToolbar: flag)
         case .navigation: return makeNavigationItem(willBeInsertedIntoToolbar: flag)
         case .openActions: return makeOpenActionsItem()
