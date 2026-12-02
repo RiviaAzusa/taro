@@ -80,6 +80,42 @@ test('宿主嵌入态使用透明画布且没有 Web 控件', async ({ page }) =
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
+test('读取大纲后的浏览器 DOM 观察周期保持标题节点和 Markdown 原样', async ({ page }) => {
+  await openEditor(page)
+  const markdown = '# One\n\n**a `code` b**\n\n## Two\n'
+  const result = await page.evaluate(async markdown => {
+    const editEvents: string[] = []
+    window.webkit = {
+      messageHandlers: {
+        taroEditor: {
+          postMessage(message) {
+            if ((message.type === 'dirtyChanged' || message.type === 'contentChanged') && message.payload.docVersion === 29) {
+              editEvents.push(message.type)
+            }
+          },
+        },
+      },
+    }
+    const bridge = window.__taroEditor
+    const headingNodes = () => [...document.querySelectorAll('.tiptap :is(h1, h2)')]
+    bridge.loadDocument({ markdown, docVersion: 29 })
+    const headings = headingNodes()
+    const outlineLength = bridge.getOutline().items.length
+    const jumped = bridge.scrollToHeading(1)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const currentHeadings = headingNodes()
+    return {
+      editEvents, outlineLength, jumped,
+      sameHeadings: headings.length === 2 && currentHeadings.length === headings.length
+        && currentHeadings.every((heading, index) => heading === headings[index]),
+      dirty: bridge.getState().dirty,
+      markdown: bridge.getMarkdown(),
+    }
+  }, markdown)
+
+  expect(result).toEqual({ editEvents: [], outlineLength: 2, jumped: true, sameHeadings: true, dirty: false, markdown })
+})
+
 test('宿主重载在组合和草稿期间保留画面，Undo 后接纳最新版本', async ({ page }) => {
   await openEditor(page)
   await page.evaluate(() => window.__taroEditor.loadDocument({ markdown: '# Original', docVersion: 30 }))

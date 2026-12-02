@@ -83,7 +83,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var isResolvingDocumentExit = false
     var pendingDocumentExitCompletions: [(Bool) -> Void] = []
     var pendingEditorCommitRequested = false
-    var pendingCommitCompletions: [(Bool) -> Void] = []
+    var pendingCommitCompletions: [(EditorCommitOutcome) -> Void] = []
     /// The file read that may show the sidebar's loading spinner, the
     /// newest read's request ID, and the delayed work that shows it. See
     /// `scheduleFileLoadIndicator(for:)`.
@@ -94,6 +94,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var autoSaveTimer: Timer?
     var autoSaveTimerID: UUID?
     var isPerformingAutomaticSave = false
+    var autoSaveSession = AutoSaveSession()
     var autoSaveFeedback = AutoSaveFeedback.none {
         didSet { updateWindowSubtitle() }
     }
@@ -104,8 +105,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             guard oldValue != hasUnsavedEditorChanges else { return }
             if hasUnsavedEditorChanges {
                 startAutoSaveTimerIfNeeded()
-            } else if !isEditorCommitInFlight {
-                stopAutoSaveTimer()
+            } else {
+                autoSaveSession = AutoSaveSession()
+                if !isEditorCommitInFlight { stopAutoSaveTimer() }
             }
             documentWindow.isDocumentEdited = hasUnsavedEditorChanges
             updateWindowSubtitle()
@@ -600,6 +602,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     private func replaceReloadSession(with session: DocumentReloadSession) {
+        autoSaveSession = AutoSaveSession()
         let completions = reloadSession.replace(with: session)
         completions.forEach { $0(false) }
     }

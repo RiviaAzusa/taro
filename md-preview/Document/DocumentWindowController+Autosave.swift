@@ -22,6 +22,7 @@ extension DocumentWindowController {
               currentFileURL != nil,
               hasUnsavedEditorChanges,
               let interval = AutoSaveSetting.interval else { return }
+        guard !autoSaveSession.deferIfComposing(mainSplit?.editorViewController.isComposing == true) else { return }
         let timerID = UUID()
         autoSaveTimerID = timerID
         autoSaveTimer = Timer.scheduledTimer(
@@ -46,16 +47,24 @@ extension DocumentWindowController {
     private func performAutomaticSave() {
         guard hasUnsavedEditorChanges,
               !isEditorCommitInFlight,
+              !isResolvingDocumentExit,
               currentFileURL != nil else { return }
+        guard !autoSaveSession.deferIfComposing(mainSplit?.editorViewController.isComposing == true) else { return }
 
         let generation = reloadSession.generation
         isPerformingAutomaticSave = true
-        commitEdits() { [weak self] success in
+        commitEditorChanges { [weak self] outcome in
             guard let self else { return }
             self.isPerformingAutomaticSave = false
-            guard !success, self.reloadSession.generation == generation else { return }
-            self.autoSaveFeedback = .failed
+            guard self.reloadSession.generation == generation else { return }
+            if outcome.reportsAutoSaveFailure {
+                self.autoSaveFeedback = .failed
+            }
         }
+    }
+
+    func resumeAutoSaveAfterComposition() {
+        if autoSaveSession.compositionDidEnd() { startAutoSaveTimerIfNeeded() }
     }
 
     func resetAutoSaveFeedback() {

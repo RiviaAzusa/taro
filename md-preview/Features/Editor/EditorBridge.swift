@@ -1,5 +1,11 @@
 import Foundation
 
+nonisolated enum EditorMarkdownSnapshot {
+    case ready(String)
+    case composing
+    case unavailable
+}
+
 nonisolated enum EditorMode: String, CaseIterable, Decodable {
     case wysiwyg, readonly, source
 
