@@ -25,9 +25,8 @@ struct ReadingSettingsView: View {
                 }
             }
             .fixedSize()
-            SettingsCaption(L("Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings."))
+            SettingsCaption(L("Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover."))
                 .settingsGroupGap()
-
         }
         .formStyle(.columns)
         .onAppear {

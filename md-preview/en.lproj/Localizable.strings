@@ -253,7 +253,7 @@
 
 /* Settings — appearance */
 "Open Markdown links in new windows" = "Open Markdown links in new windows";
-"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings.";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover.";
 "This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
 "%@:" = "%@:";
 "Opening files" = "Opening files";

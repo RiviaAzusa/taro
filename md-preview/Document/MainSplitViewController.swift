@@ -151,15 +151,23 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     var documentPageZoom: CGFloat { editorViewController.pageZoom }
 
     @IBAction func zoomInDocument(_ sender: Any?) {
-        editorViewController.setZoom(TextSizeSetting.nextZoomStep(from: documentPageZoom, increasing: true), persist: true)
+        persistZoom(TextSizeSetting.nextZoomStep(from: documentPageZoom, increasing: true))
     }
 
     @IBAction func zoomOutDocument(_ sender: Any?) {
-        editorViewController.setZoom(TextSizeSetting.nextZoomStep(from: documentPageZoom, increasing: false), persist: true)
+        persistZoom(TextSizeSetting.nextZoomStep(from: documentPageZoom, increasing: false))
     }
 
     @IBAction func resetDocumentZoom(_ sender: Any?) {
-        editorViewController.setZoom(1, persist: true)
+        persistZoom(1)
+    }
+
+    /// A zoom from the menu or the toolbar popover is stored like a text
+    /// size chosen in Settings, so the Reading pane is told about it while
+    /// it is open rather than showing the size it had when it appeared.
+    private func persistZoom(_ factor: CGFloat) {
+        editorViewController.setZoom(factor, persist: true)
+        if SettingsModel.hasLoadedShared { SettingsModel.shared.refreshFromExternalSources() }
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
