@@ -70,6 +70,15 @@ extension DocumentWindowController {
             menuItem.image = Self.alwaysOnTopMenuImage(isPinned: isAlwaysOnTop)
             return true
         }
+        if menuItem.action == #selector(toggleInspector(_:)) {
+            // The title says what the click does, so the item carries no
+            // check mark — the split's state is not a preference.
+            let isVisible = (documentWindow.contentViewController as? MainSplitViewController)?
+                .isInspectorVisible ?? false
+            menuItem.title = ViewMenuToggle.inspector.title(isVisible: isVisible)
+            menuItem.state = .off
+            return true
+        }
         syncSidebarToolbarState()
         return true
     }

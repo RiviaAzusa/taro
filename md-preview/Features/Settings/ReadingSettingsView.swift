@@ -12,7 +12,7 @@ struct ReadingSettingsView: View {
                 TextSizePicker(selection: $model.textSize)
             }
 
-            Picker(columnLabel("Content width"), selection: $model.contentWidth) {
+            Picker(columnLabel("Content Width"), selection: $model.contentWidth) {
                 ForEach(ContentWidthSetting.allCases, id: \.self) { setting in
                     Text(setting.title).tag(setting)
                 }

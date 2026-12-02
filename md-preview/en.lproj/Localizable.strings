@@ -7,7 +7,6 @@
 "Small" = "Small";
 "Medium" = "Medium";
 "Large" = "Large";
-"Content width" = "Content width";
 "Automatic saving" = "Automatic saving";
 "Instant" = "Instant";
 "30 seconds" = "30 seconds";
@@ -35,12 +34,15 @@
 "Light" = "Light";
 "Dark" = "Dark";
 "Content Width" = "Content Width";
+"Themes" = "Themes";
 "Normal" = "Normal";
 "Full Width" = "Full Width";
-"Toggle Sidebar" = "Toggle Sidebar";
+"Show Sidebar" = "Show Sidebar";
 "Hide Sidebar" = "Hide Sidebar";
 "Table of Contents" = "Table of Contents";
 "Project Navigator" = "Project Navigator";
+"Show Inspector" = "Show Inspector";
+"Hide Inspector" = "Hide Inspector";
 "Show Markdown Source" = "Show Markdown Source";
 
 /* Editor modes */

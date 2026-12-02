@@ -60,9 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var coalescedAppearanceDepth = 0
     private var needsCoalescedAppearanceUpdate = false
 
-    private weak var hideSidebarMenuItem: NSMenuItem?
+    private weak var sidebarToggleMenuItem: NSMenuItem?
     private weak var outlineMenuItem: NSMenuItem?
     private weak var filesMenuItem: NSMenuItem?
+    private var themePresetMenuItems: [(preset: ThemePreset, item: NSMenuItem)] = []
     private weak var automaticAppearanceMenuItem: NSMenuItem?
     private weak var lightAppearanceMenuItem: NSMenuItem?
     private weak var darkAppearanceMenuItem: NSMenuItem?
@@ -99,7 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         launchLook = SharedLook.current()
         installAppearanceMenuItems()
         installContentWidthMenuItems()
-        installSidebarViewMenuItems()
+        installThemesMenuItems()
+        installViewPaneMenuItems()
         installEditorModeMenu()
         installEditorHistoryMenuActions()
         installFormatMenu()
@@ -484,11 +486,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncSidebarViewMenuState()
     }
 
-    @objc private func hideSidebarFromMenu(_ sender: Any?) {
-        activeDocumentWindowController?.hideSidebarFromMenu(sender)
-        syncSidebarViewMenuState()
-    }
-
     @objc private func selectOutlineMode(_ sender: Any?) {
         activeDocumentWindowController?.selectOutlineMode(sender)
         syncSidebarViewMenuState()
@@ -497,6 +494,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func selectFilesMode(_ sender: Any?) {
         activeDocumentWindowController?.selectFilesMode(sender)
         syncSidebarViewMenuState()
+    }
+
+    @objc private func selectThemePresetFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String,
+              let preset = ThemePreset.builtIn.first(where: { $0.id == id }) else { return }
+        // The same path as the toolbar's theme gallery, so the highlighted
+        // card there and the check mark here always name one theme.
+        SettingsModel.shared.applyPreset(preset)
+        syncThemesMenuState()
     }
 
     @objc private func selectAppearanceMode(_ sender: NSMenuItem) {
@@ -525,9 +531,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncSidebarViewMenuState()
         syncAppearanceMenuState()
         syncContentWidthMenuState()
+        syncThemesMenuState()
         switch menuItem.action {
         case #selector(toggleSidebarFromMenu(_:)),
-             #selector(hideSidebarFromMenu(_:)),
              #selector(selectOutlineMode(_:)),
              #selector(selectFilesMode(_:)),
              #selector(performFindPanelAction(_:)),
@@ -961,16 +967,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         refreshDocumentEditorAppearance()
     }
 
-    private func installSidebarViewMenuItems() {
-        guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles) else { return }
+    /// The built-in presets, in gallery order, applied through the same
+    /// `SettingsModel` path the toolbar's gallery uses.
+    private func installThemesMenuItems() {
+        guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles),
+              viewMenu.items.first(where: {
+                  Self.themesMenuTitles.contains($0.title)
+              }) == nil else { return }
 
+        let themesTitle = L("Themes")
+        let themesItem = NSMenuItem(title: themesTitle, action: nil, keyEquivalent: "")
+        setSymbolImage("paintpalette", on: themesItem)
+
+        let submenu = NSMenu(title: themesTitle)
+        themePresetMenuItems = ThemePreset.builtIn.map { preset in
+            let item = NSMenuItem(title: preset.localizedName,
+                                  action: #selector(selectThemePresetFromMenu(_:)),
+                                  keyEquivalent: "")
+            item.target = self
+            item.representedObject = preset.id
+            submenu.addItem(item)
+            return (preset, item)
+        }
+        themesItem.submenu = submenu
+        let insertIndex = viewMenu.items
+            .firstIndex(where: { Self.contentWidthMenuTitles.contains($0.title) })
+            .map { $0 + 1 } ?? 0
+        viewMenu.insertItem(themesItem, at: insertIndex)
+        syncThemesMenuState()
+    }
+
+    private func syncThemesMenuState() {
+        let applied = ThemePreset.applied()
+        for entry in themePresetMenuItems {
+            entry.item.state = entry.preset == applied ? .on : .off
+        }
+    }
+
+    private func installViewPaneMenuItems() {
+        guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles) else { return }
+        guard viewMenu.items.first(where: { $0.action == #selector(toggleSidebarFromMenu(_:)) }) == nil else {
+            return
+        }
+
+        // The xib's Show Sidebar item is replaced below by one that names the
+        // state the click switches to.
         if let existing = viewMenu.items.first(where: {
             Self.showSidebarMenuTitles.contains($0.title)
         }) {
             viewMenu.removeItem(existing)
-        }
-        guard viewMenu.items.first(where: { $0.action == #selector(hideSidebarFromMenu(_:)) }) == nil else {
-            return
         }
 
         let insertIndex = (viewMenu.items.firstIndex(where: { $0.isSeparatorItem }) ?? -1) + 1
@@ -978,33 +1023,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // Plain ⌘L: the panes below stay on ⌃⌘, and ⌘B — the chord this
         // would otherwise want — belongs to Format › Bold, which swallows it
         // even while disabled instead of falling through to this menu.
-        let toggle = makeSidebarViewMenuItem(title: L("Toggle Sidebar"),
-                                             symbol: "sidebar.leading",
-                                             keyEquivalent: "l",
-                                             modifiers: [.command],
-                                             action: #selector(toggleSidebarFromMenu(_:)))
+        let toggle = makeViewMenuItem(title: ViewMenuToggle.sidebar.title(isVisible: false),
+                                      symbol: ViewMenuToggle.sidebar.symbolName,
+                                      keyEquivalent: "l",
+                                      modifiers: [.command],
+                                      action: #selector(toggleSidebarFromMenu(_:)))
         viewMenu.insertItem(toggle, at: insertIndex)
+        sidebarToggleMenuItem = toggle
 
-        let hide = makeSidebarViewMenuItem(title: L("Hide Sidebar"),
-                                           symbol: "sidebar.leading",
-                                           keyEquivalent: "1",
-                                           action: #selector(hideSidebarFromMenu(_:)))
-        viewMenu.insertItem(hide, at: insertIndex + 1)
-        hideSidebarMenuItem = hide
-
-        let outline = makeSidebarViewMenuItem(title: L("Table of Contents"),
-                                              symbol: "list.bullet.indent",
-                                              keyEquivalent: "2",
-                                              action: #selector(selectOutlineMode(_:)))
-        viewMenu.insertItem(outline, at: insertIndex + 2)
+        let outline = makeViewMenuItem(title: L("Table of Contents"),
+                                       symbol: "list.bullet.indent",
+                                       keyEquivalent: "2",
+                                       action: #selector(selectOutlineMode(_:)))
+        viewMenu.insertItem(outline, at: insertIndex + 1)
         outlineMenuItem = outline
 
-        let files = makeSidebarViewMenuItem(title: L("Project Navigator"),
-                                            symbol: "folder",
-                                            keyEquivalent: "3",
-                                            action: #selector(selectFilesMode(_:)))
-        viewMenu.insertItem(files, at: insertIndex + 3)
+        let files = makeViewMenuItem(title: L("Project Navigator"),
+                                     symbol: "folder",
+                                     keyEquivalent: "3",
+                                     action: #selector(selectFilesMode(_:)))
+        viewMenu.insertItem(files, at: insertIndex + 2)
         filesMenuItem = files
+
+        // No target: the item travels the responder chain like Always on Top,
+        // so it disables itself when no document window can take it and the
+        // document window titles it — see `DocumentWindowController`.
+        let inspector = makeViewMenuItem(title: ViewMenuToggle.inspector.title(isVisible: false),
+                                         symbol: ViewMenuToggle.inspector.symbolName,
+                                         keyEquivalent: "i",
+                                         modifiers: [.option, .command],
+                                         action: #selector(DocumentWindowController.toggleInspector(_:)))
+        inspector.target = nil
+        viewMenu.insertItem(inspector, at: insertIndex + 3)
 
         viewMenu.insertItem(.separator(), at: insertIndex + 4)
     }
@@ -1131,11 +1181,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         activeDocumentWindowController?.formatMarkdown(command)
     }
 
-    private func makeSidebarViewMenuItem(title: String,
-                                         symbol: String,
-                                         keyEquivalent: String,
-                                         modifiers: NSEvent.ModifierFlags = [.control, .command],
-                                         action: Selector) -> NSMenuItem {
+    private func makeViewMenuItem(title: String,
+                                  symbol: String,
+                                  keyEquivalent: String,
+                                  modifiers: NSEvent.ModifierFlags = [.control, .command],
+                                  action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
         // ⌃⌘ like Safari's sidebar panes; ⌥⌘1–3 belong to Format headings.
         item.keyEquivalentModifierMask = modifiers
@@ -1145,13 +1195,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func syncSidebarViewMenuState() {
+        // A check mark would read as "hidden" next to a title that already
+        // says which way the click goes, so the title does the whole job.
+        sidebarToggleMenuItem?.state = .off
         guard let state = activeDocumentWindowController?.sidebarMenuState else {
-            hideSidebarMenuItem?.state = .off
+            sidebarToggleMenuItem?.title = ViewMenuToggle.sidebar.title(isVisible: false)
             outlineMenuItem?.state = .off
             filesMenuItem?.state = .off
             return
         }
-        hideSidebarMenuItem?.state = state.sidebarVisible ? .off : .on
+        sidebarToggleMenuItem?.title = ViewMenuToggle.sidebar.title(isVisible: state.sidebarVisible)
         outlineMenuItem?.state = (state.sidebarVisible && state.mode == .outline) ? .on : .off
         filesMenuItem?.state = (state.sidebarVisible && state.mode == .files) ? .on : .off
     }
@@ -1180,6 +1233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private static let goMenuTitles = codeTitles("Go")
     private static let appearanceMenuTitles = codeTitles("Appearance")
     private static let contentWidthMenuTitles = codeTitles("Content Width")
+    private static let themesMenuTitles = codeTitles("Themes")
 
     /// Titles of an item this file builds with `L(_:)`.
     private static func codeTitles(_ english: String) -> Set<String> {
