@@ -125,9 +125,8 @@ export const MarkdownParagraph = Paragraph.extend({
   },
   renderMarkdown(node, helpers, context) {
     const markdown = this.parent?.(node, helpers, context) ?? ''
-    // Keep edge spaces through a CommonMark round trip, including four spaces
-    // at the start of a paragraph, which otherwise form an indented code block.
-    return markdown.replace(/^ +| +$/g, spaces => '&#32;'.repeat(spaces.length))
+    // Four leading spaces would turn the paragraph into an indented code block.
+    return markdown.replace(/^ +/, spaces => '&#32;'.repeat(spaces.length))
   },
 })
 

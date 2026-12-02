@@ -117,6 +117,24 @@ describe('TipTap Markdown 原型兼容性', () => {
     expect(output).toBe('')
   })
 
+  it.each([
+    ['    text', '&#32;&#32;&#32;&#32;text'],
+    ['    ', '&#32;&#32;&#32;&#32;'],
+    ['hello ', 'hello '],
+  ])('保留正文缩进与尾随空格的 Markdown 写法 %j', (text, expected) => {
+    const editor = createEditor('')
+    try {
+      editor.view.dispatch(editor.state.tr.insertText(text))
+      const output = editor.getMarkdown()
+      expect(output).toBe(expected)
+      const { doc } = roundTrip(output)
+      expect(doc.firstChild?.type.name).toBe('paragraph')
+      expect(doc.firstChild?.textContent).toBe(text)
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('空文档、引用和列表在自动填充时使用可编辑段落', () => {
     const { doc } = roundTrip('')
     const { nodes } = doc.type.schema

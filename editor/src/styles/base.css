@@ -142,7 +142,7 @@ body {
 .tiptap p { margin: 12px 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
-.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:has(> .ProseMirror-trailingBreak:only-child)) {
+.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child)) {
   transform: translateZ(0);
 }
 .tiptap :is(h1, h2, h3, h4, h5, h6) {
