@@ -147,6 +147,8 @@ test('跨标题、列表与代码块拖选只着色文本并完整复制', async
         preUserSelect: getComputedStyle(document.querySelector('.tiptap pre')!).userSelect,
         codeUserSelect: getComputedStyle(document.querySelector('.tiptap pre code')!).userSelect,
         headingOverflow: getComputedStyle(document.querySelector('.tiptap h1')!).overflow,
+        headingTransform: getComputedStyle(document.querySelector('.tiptap h1')!).transform,
+        codeTransform: getComputedStyle(document.querySelector('.tiptap pre code')!).transform,
         editorWidth: document.querySelector('.tiptap')!.getBoundingClientRect().width,
         headingWidth: document.querySelector('.tiptap h1')!.getBoundingClientRect().width,
         preWidth: document.querySelector('.tiptap pre')!.getBoundingClientRect().width,
@@ -167,9 +169,12 @@ test('跨标题、列表与代码块拖选只着色文本并完整复制', async
     expect(styles.languageUserSelect).toBe('none')
     expect(styles.preUserSelect).toBe('none')
     expect(styles.codeUserSelect).toBe('text')
-    expect(styles.headingOverflow).toBe('hidden')
-    expect(styles.headingWidth).toBeLessThan(styles.editorWidth)
+    expect(styles.headingOverflow).toBe('visible')
+    expect(styles.headingTransform).not.toBe('none')
+    expect(styles.codeTransform).not.toBe('none')
+    expect(styles.headingWidth).toBe(styles.editorWidth)
     expect(styles.codeWidth).toBeLessThan(styles.preWidth)
+    expect(styles.codeWidth).toBeGreaterThan(styles.preWidth * 0.95)
     assertCompleteSelection(await copiedText(page))
   }
 
@@ -189,6 +194,14 @@ test('代码块局部拖选、外壳点击聚焦与长行横向滚动保持可�
 
   const preBox = await pre.boundingBox()
   if (!preBox) throw new Error('Code block has no layout box')
+  const firstLine = await textPoint(code, 0)
+  await page.mouse.click(preBox.x + preBox.width - 24, firstLine.y)
+  expect(await page.evaluate(() => {
+    const selection = window.getSelection()
+    const anchor = selection?.anchorNode
+    return selection !== null && anchor instanceof Text && anchor.data[selection.anchorOffset] === '\n'
+  })).toBe(true)
+
   for (const y of [preBox.y + 8, preBox.y + preBox.height - 4]) {
     await page.mouse.click(preBox.x + preBox.width - 24, y)
     await expect(page.locator('.tiptap')).toHaveClass(/ProseMirror-focused/)
@@ -206,9 +219,138 @@ test('代码块局部拖选、外壳点击聚焦与长行横向滚动保持可�
     element.scrollLeft = 160
     return element.scrollWidth > element.clientWidth && element.scrollLeft > 0
   })).toBe(true)
-  await longCode.evaluate(element => { element.scrollLeft = 0 })
-  await dragText(page, longCode, 0, longCode, 5)
-  expect(await copiedText(page)).toBe('const')
+})
+
+test('短标题与段落右侧空白仍定位到各自行尾', async ({ page }) => {
+  await openEditor(page)
+  await loadMarkdown(page, '# Short\n\nShort paragraph\n\nNext paragraph', 493)
+
+  for (const selector of ['.tiptap h1', '.tiptap > p:first-of-type']) {
+    const block = page.locator(selector)
+    const box = await block.boundingBox()
+    if (!box) throw new Error('Text block has no layout box')
+    const textLength = await block.evaluate(element => element.textContent!.length)
+    const lineEnd = await textPoint(block, textLength)
+    const clickX = lineEnd.x + 200
+    expect(clickX).toBeLessThan(box.x + box.width)
+    await page.mouse.click(clickX, lineEnd.y)
+    expect(await block.evaluate(element => {
+      const selection = window.getSelection()
+      const anchor = selection?.anchorNode
+      return selection !== null && anchor === element.firstChild && selection.anchorOffset === element.textContent!.length
+    })).toBe(true)
+  }
+})
+
+test('全局居中、右对齐与两端对齐保留完整块宽和实际文本位置', async ({ page }) => {
+  await openEditor(page)
+  await mkdir(snapshotDir, { recursive: true })
+  const alignmentCSS = (alignment: string) => `
+    .tiptap :is(p, li, dt, dd, h1, h2, h3, h4, h5, h6):not(
+      center *, [align], [align] *, [style*="text-align" i], [style*="text-align" i] *, table *, pre *
+    ) { text-align: ${alignment}; text-align-last: auto; }
+  `
+
+  for (const alignment of ['center', 'right'] as const) {
+    await loadMarkdown(page, '# Short\n\nShort paragraph\n\n- Item', 494)
+    const style = await page.addStyleTag({ content: alignmentCSS(alignment) })
+    const metrics = await page.evaluate(() => {
+      const measure = (selector: string) => {
+        const element = document.querySelector(selector)!
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const text = range.getBoundingClientRect()
+        const box = element.getBoundingClientRect()
+        return {
+          align: getComputedStyle(element).textAlign,
+          boxLeft: box.left, boxRight: box.right,
+          textLeft: text.left, textRight: text.right,
+        }
+      }
+      return {
+        editorWidth: document.querySelector('.tiptap')!.getBoundingClientRect().width,
+        heading: measure('.tiptap h1'),
+        paragraph: measure('.tiptap > p'),
+      }
+    })
+    for (const block of [metrics.heading, metrics.paragraph]) {
+      expect(block.align).toBe(alignment)
+      expect(block.boxRight - block.boxLeft).toBe(metrics.editorWidth)
+      if (alignment === 'center') {
+        expect((block.textLeft + block.textRight) / 2).toBeCloseTo((block.boxLeft + block.boxRight) / 2, 0)
+      } else {
+        expect(block.textRight).toBeCloseTo(block.boxRight, 0)
+      }
+    }
+    await page.screenshot({
+      path: resolve(snapshotDir, `issue-49-align-${alignment}.png`),
+      fullPage: true,
+      animations: 'disabled',
+    })
+    await style.evaluate(element => element.parentNode?.removeChild(element))
+  }
+
+  const justified = 'Justified text keeps every wrapped line aligned to both edges of the reading column while the final line remains natural. '
+    .repeat(8).trim()
+  await loadMarkdown(page, justified, 495)
+  await page.addStyleTag({ content: alignmentCSS('justify') })
+  const result = await page.evaluate(() => {
+    const paragraph = document.querySelector('.tiptap > p')!
+    const text = paragraph.firstChild as Text
+    const range = document.createRange()
+    let firstTop = 0
+    let end = 0
+    for (let index = 1; index <= text.data.length; index += 1) {
+      range.setStart(text, index - 1)
+      range.setEnd(text, index)
+      const rect = range.getBoundingClientRect()
+      if (index === 1) firstTop = rect.top
+      if (Math.abs(rect.top - firstTop) > 1) break
+      end = index
+    }
+    range.setStart(text, 0)
+    range.setEnd(text, end)
+    const firstLine = range.getBoundingClientRect()
+    const box = paragraph.getBoundingClientRect()
+    return {
+      align: getComputedStyle(paragraph).textAlign,
+      width: box.width,
+      editorWidth: document.querySelector('.tiptap')!.getBoundingClientRect().width,
+      firstLineRight: firstLine.right,
+      boxRight: box.right,
+      wrapped: end < text.data.length,
+    }
+  })
+  expect(result.align).toBe('justify')
+  expect(result.width).toBe(result.editorWidth)
+  expect(result.wrapped).toBe(true)
+  expect(result.firstLineRight).toBeCloseTo(result.boxRight, 0)
+  await page.screenshot({
+    path: resolve(snapshotDir, 'issue-49-align-justify.png'),
+    fullPage: true,
+    animations: 'disabled',
+  })
+})
+
+test('上标、斜体与行内代码保持可见溢出且不被正文盒裁切', async ({ page }) => {
+  await openEditor(page)
+  await loadMarkdown(page, 'Palatino *fg* `code` 与脚注[^1] 共存。', 496)
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--mdp-doc-font', '"Palatino", "Palatino Linotype", ui-serif, Georgia, serif')
+    document.documentElement.style.setProperty('--mdp-line-height', '1')
+  })
+  const paragraph = page.locator('.tiptap p')
+  await expect(paragraph.locator('em')).toHaveText('fg')
+  await expect(paragraph.locator('code')).toHaveText('code')
+  await expect(paragraph.locator('sup.raw-source-inline')).toBeVisible()
+  await expect(paragraph).toHaveCSS('overflow', 'visible')
+  await expect(paragraph.locator('code')).toHaveCSS('border-top-style', 'solid')
+  await mkdir(snapshotDir, { recursive: true })
+  await page.screenshot({
+    path: resolve(snapshotDir, 'issue-49-inline-overflow-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  })
 })
 
 test('中英混排与行内格式共享稳定行高且保留正文排版比例', async ({ page }) => {

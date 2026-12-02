@@ -141,11 +141,9 @@ body {
 .tiptap > :first-child { margin-top: 0 !important; }
 .tiptap p { margin: 12px 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
+/* WebKit composites these blocks to keep cross-block selection on text runs without clipping ink. */
 .tiptap :is(h1, h2, h3, h4, h5, h6, p) {
-  overflow: hidden;
-  width: fit-content;
-  min-width: 1em;
-  max-width: 100%;
+  transform: translateZ(0);
 }
 .tiptap :is(h1, h2, h3, h4, h5, h6) {
   margin: calc(0.6rem + 0.5em) 0 0;
@@ -251,8 +249,6 @@ body {
 }
 .tiptap pre code {
   display: block;
-  width: fit-content;
-  max-width: 100%;
   margin: 8px 0 16px;
   padding: 0 16px;
   overflow-x: auto;
@@ -262,6 +258,7 @@ body {
   background-clip: content-box;
   font-size: 0.9em;
   line-height: 1.35;
+  transform: translateZ(0);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -331,7 +328,7 @@ body {
 }
 .tiptap :is(th, td):not(:last-child) { border-inline-end: 1px solid var(--grid); }
 .tiptap th { font-weight: 600; }
-.tiptap :is(th, td) p { width: auto; margin: 0; }
+.tiptap :is(th, td) p { margin: 0; }
 .tiptap [align="center"] { text-align: center; }
 .tiptap [align="right"] { text-align: right; }
 .tiptap [align="left"] { text-align: left; }
