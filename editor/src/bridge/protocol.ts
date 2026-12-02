@@ -118,6 +118,7 @@ export interface TaroEditorBridge {
   getState(): EditorStateSnapshot
   setMode(mode: EditorMode): EditorStateSnapshot
   setTheme(theme: EditorTheme): void
+  setLanguage(language: string): void
   setZoom(factor: number): void
   getOutline(): Outline
   getActiveHeading(): number

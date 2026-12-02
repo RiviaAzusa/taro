@@ -402,8 +402,20 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 }
 .taro-find-active { background: #ffbf00; box-shadow: none; }
 .editor-mount[data-mode="readonly"] .tiptap { caret-color: transparent; cursor: default; }
-.tiptap .ProseMirror-gapcursor { display: none; }
+.tiptap .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  width: 20px;
+  margin-top: 4px;
+  border-top: 1px solid var(--text);
+}
 .tiptap.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.tiptap .taro-end-caret {
+  position: absolute;
+  pointer-events: none;
+  caret-color: transparent;
+}
 
 .source-editor {
   display: block;

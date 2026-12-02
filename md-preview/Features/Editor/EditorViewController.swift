@@ -451,7 +451,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         document.getElementById('mdp-reader-layout').textContent = layoutCSS;
         window.__taroEditor.setTheme(scheme);
         window.__taroEditor.setZoom(zoom);
-        """, ["themeCSS": colors.editorOverrideCSS, "layoutCSS": layout, "scheme": scheme.rawValue, "zoom": Double(pageZoom)])
+        window.__taroEditor.setLanguage(language);
+        """, ["themeCSS": colors.editorOverrideCSS, "layoutCSS": layout, "scheme": scheme.rawValue,
+              "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage()])
     }
 
     func setZoom(_ factor: CGFloat, persist: Bool) {

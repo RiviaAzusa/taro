@@ -126,7 +126,7 @@ test('表格上下边界落到相邻正文，末尾表格退格保留表格', as
 
 test('Tab 在正文插入可重载的四个空格，在源码保留焦点和原生撤销', async ({ page }) => {
   await loadMarkdown(page, 'alpha\n\nbeta')
-  const editor = page.getByRole('textbox', { name: 'Markdown 编辑器' })
+  const editor = page.getByRole('textbox', { name: 'Markdown editor' })
   const tabTarget = await page.evaluateHandle(() => {
     const input = document.createElement('input')
     document.body.append(input)
