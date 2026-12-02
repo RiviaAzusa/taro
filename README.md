@@ -22,7 +22,7 @@ Settings uses toolbar tabs. **General** holds the language, how files open, Alwa
 
 **Text alignment:** Choose **Settings → Reading → Text alignment** for Automatic, Left, Center, Right, or Justified prose. Automatic follows the editor’s default alignment. This global preference persists across launches and theme changes and updates open reading views immediately. The setting applies to prose.
 
-- **Editing modes** — files open in Rich Text mode. The native mode menu switches among Rich Text, Read Mode, and Markdown Source. Press <kbd>⇧⌘E</kbd> to toggle the source editor, or <kbd>⌘S</kbd> to save the current document. The Format menu and formatting bar offer headings, emphasis, lists, links, quotes, code, and tables.
+- **Editing modes** — files open in Rich Text mode. The native mode menu switches among Rich Text, Read Mode, and Markdown Source without taking any keystroke from the editor, and <kbd>⌘S</kbd> saves the current document. The Format menu and formatting bar offer headings, emphasis, lists, links, quotes, code, and tables.
 - **Links and images** — open HTTP and HTTPS links, follow relative links to other Markdown files, and display images stored beside the document. Relative paths stay in the saved Markdown.
 - **Markdown content** — headings, nested lists, tasks, quotes, highlighted code, tables, and frontmatter are displayed in the editor. Mermaid and math remain available as Markdown source.
 - **Document outline** — sidebar TOC that mirrors your headings; click to jump.

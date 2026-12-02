@@ -1028,11 +1028,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func installEditorModeMenu() {
         guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles) else { return }
+        // No key equivalents: ⌘E belonged to Read Mode alone and made
+        // returning to Rich Text a second press of the same shortcut.
         let root = NSMenuItem(title: L("Editing Mode"), action: nil, keyEquivalent: "")
         let modes = NSMenu()
         for mode in EditorMode.allCases {
             let item = NSMenuItem(title: mode.title, action: #selector(selectEditorModeFromMenu(_:)),
-                                  keyEquivalent: mode == .readonly ? "e" : "")
+                                  keyEquivalent: "")
             item.target = self
             item.representedObject = mode.rawValue
             modes.addItem(item)
@@ -1042,8 +1044,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         viewMenu.insertItem(root, at: index)
 
         let source = NSMenuItem(title: L("Toggle Markdown Source"),
-                                action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "e")
-        source.keyEquivalentModifierMask = [.command, .shift]
+                                action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "")
         source.target = self
         viewMenu.insertItem(source, at: index + 1)
         viewMenu.insertItem(.separator(), at: index + 2)
@@ -1051,8 +1052,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc private func selectEditorModeFromMenu(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = EditorMode(rawValue: raw) else { return }
-        let controller = activeDocumentWindowController
-        controller?.setEditorMode(mode == .readonly && controller?.editorMode == .readonly ? .wysiwyg : mode)
+        // Every mode switch lands on the mode that was clicked; the check mark
+        // next to the current mode is the whole feedback.
+        activeDocumentWindowController?.setEditorMode(mode)
     }
 
     @objc private func toggleEditorSourceModeFromMenu(_ sender: Any?) {
