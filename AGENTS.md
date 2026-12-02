@@ -1,39 +1,50 @@
 # Taro 开发指南
 
-Taro 是 `RiviaAzusa/taro` 中的 macOS Markdown 阅读和编辑应用。`main` 是受保护主干，开发使用短生命周期任务分支，由人评审并合并 PR。分支、提交和 PR 约定见 [贡献指南](CONTRIBUTING.md)。
+Taro 是 `RiviaAzusa/taro` 中的 macOS 原生 Markdown 写作与阅读应用（AppKit 外壳 + 单层 TipTap 所见即所得内核）。`main` 为受保护主干，所有改动通过短生命周期分支与 PR 合入；分支与提交约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 工程目录
+## 目录与工程速查
 
-- `md-preview.xcodeproj/` 声明 `Taro` target 和共享 scheme。Debug 应用标识为 `dev.azusa.taro.dev`，Release 为 `dev.azusa.taro`。
-- `md-preview/` 存放 AppKit 应用、SwiftUI 设置和 承载 TipTap 的 WKWebView。`App/` 负责启动和文档入口，`Document/` 负责窗口与文件读写，`Rendering/` 负责文档样式和资源解析，`Features/` 按功能组织。
-- `editor/` 维护 TipTap、Markdown 保真序列化和原生桥接。Xcode 将 `editor/dist/` 拷贝到应用资源目录。
-- `tests/swift-tests/` 是 SwiftPM 测试包，`tests/fixtures/` 和 `samples/` 提供测试和验收文档。
-- `scripts/` 存放构建、检查和截图上传脚本。`Version.xcconfig` 管理版本号和构建号。
+- `md-preview.xcodeproj/`：声明 `Taro` target 与共享 scheme（Debug `dev.azusa.taro.dev`、Release `dev.azusa.taro`）。`md-preview/` 使用 `PBXFileSystemSynchronizedRootGroup`，**新增 Swift 文件自动纳入 target，无需手改 `project.pbxproj`**。
+- `md-preview/`：原生 AppKit 外壳与单层 `WKWebView` 宿主：
+  - `App/`：应用启动与文档入口；
+  - `Document/`：窗口控制器、`FileWatcher`、保存会话（`DocumentWindowController+EditSession.swift`）与并发热重载状态机（`DocumentReloadSession.swift`）；
+  - `Features/Editor/`：Swift ↔ JS 桥接（`EditorBridge.swift`、`EditorViewController.swift`）；其余子目录按功能组织（侧栏、大纲、查找、Inspector、设置）；
+  - `Rendering/`：相对资源协议与路径工具（`MarkdownAssetResolution.swift`）、Frontmatter、字号与版式设置；
+  - `Theme/`：9 套内置主题与自定义色板覆盖注入。
+- `editor/`：独立前端工程（Vite + TypeScript + TipTap 3），产出单文件离线 classic IIFE bundle，由 `scripts/embed-editor.sh` 在构建时拷入 `Taro.app/Contents/Resources/EditorBundle/`（产物不入库）。关键入口：`src/bridge/protocol.ts`、`src/controller.ts`、`src/editor.ts`、`src/frontmatter.ts`、`src/raw-nodes.ts`、`src/styles/base.css`。
+- `tests/swift-tests/`：SwiftPM 单元测试包。纯 Swift 逻辑通过相对软链引入（`Sources/MarkdownHelpers/<File>.swift -> ../../../../md-preview/...`），新增单测目标文件时按同模式建软链即可。
+- `scripts/`：`build.sh`（本地构建）、`check.sh`（全量门禁）、`embed-editor.sh`（同步前端产物）、`pr-image`（上传 PR 截图至 `pr-assets`）。
 
-## 构建与门禁
+## 核心架构契约
 
-使用 macOS 15 或更高版本及支持本工程 Swift 设置的 Xcode。在仓库根目录执行：
+1. **单层纯画布与原生边界**：主窗口只有单个透明 `WKWebView`（打开默认进入 `wysiwyg`，原生切换 `wysiwyg` / `readonly` / `source`）。WebView 内必须是纯文档画布，禁止自绘顶栏、浮窗或外层卡片；样式严格复用现有 CSS 变量及 `#mdp-theme-overrides` / `#mdp-reader-layout` 注入槽，窗口级控件一律由 AppKit 实现。
+2. **Swift ↔ JS 桥接与版本守卫**：唯一桥接契约为 `editor/src/bridge/protocol.ts`（`window.__taroEditor`）↔ `EditorBridge.swift`。跨边界异步写操作（保存回执、外部重载、异步面板回填）必须校验 `docVersion`；跨原生弹窗的选区操作复用 `captureSelectionBookmark` / `applyAtBookmark`。
+3. **双基线与并发热重载**：严格分离「已提交磁盘原文（UTF-8 字节级）」与「编辑模型基线」；禁止用固定时间窗口丢弃 `FileWatcher` 事件。写盘、自写消重、IME 组字保护与外部重载统一收敛在 `EditSession` + `DocumentReloadSession`。
+4. **纯离线打包与资源安全**：`editor/` 产物必须离线单文件 classic IIFE 可直接被 `WKWebView` 加载，禁止引入在线 CDN 或依赖 `file://` CORS 的 ES module；本地相对资源统一经 `md-asset://` 与 `setAssetBaseUrl` 解析，序列化不得篡改 Markdown 原始相对路径。
+
+## 构建、测试与隔离
+
+使用 macOS 15+ 及匹配本工程 Swift 设置的 Xcode，在仓库根目录执行：
 
 ```bash
 npm --prefix editor ci
 ./scripts/build.sh
 ./scripts/check.sh
+npm --prefix editor run test:e2e   # 改动 editor/ 时必跑
 ```
 
-`build.sh` 生成本地无签名应用 `build/DerivedData/Build/Products/Debug/Taro.app`。`check.sh` 依次执行前端类型检查、测试和生产构建、Swift 测试以及无签名 Debug 构建。改动 `editor/` 时另外运行 `npm --prefix editor run test:e2e`。提交 PR 前运行完整门禁。
-
-## Worktree 隔离
-
-并行任务和子智能体使用各自的 `git worktree`。在任务 worktree 中构建和验证，构建输出归该 worktree 的 `build/`。在当前 worktree 执行 `npm --prefix editor ci`，禁止软链接其他 worktree 的 `node_modules`。构建产物和临时文件留在 Git 之外。
+- `build.sh` 产出无签名本地应用 `build/DerivedData/Build/Products/Debug/Taro.app`。
+- `check.sh` 依次运行前端 typecheck / Vitest / 生产构建、Swift 全量单元测试以及无签名 Debug 构建，提交 PR 前必跑全绿。
+- 并行任务或子智能体使用独立 `git worktree`：在各自 worktree 内执行 `npm --prefix editor ci` 与构建（产物落当前 `build/`），禁止软链其他 worktree 的 `node_modules`，临时产物留在 Git 之外。
 
 ## UI 验收与截图
 
-- 交互或排版改动在同一个场景下分别验证基线和候选版本，记录两侧提交 SHA 与预期。编辑器提供 Playwright 用例时，用真实浏览器跑用例并留图。涉及窗口、菜单、工具栏或 WKWebView 宿主时，另启动 macOS 应用验收并截图。优先在独立显示器或虚拟显示器上验证。
-- 截图保存在本地 `build/` 或临时目录。使用 `./scripts/pr-image [-l 说明] <截图.png> [更多截图.png ...]` 上传至 `pr-assets` 分支，并把脚本输出的 URL 填入 PR 模板。上传需要登录 `gh` 并安装 `uv`。
-- 禁止将验收截图提交到功能分支或 `main`，禁止将设计参考图提交到仓库。PR 使用脚本返回的链接。
+- **前端排版/交互**：跑 `npm --prefix editor run test:e2e`（使用本机 Chrome，无需 `playwright install`），明暗截图默认输出至 `build/editor-snapshots/`。
+- **原生窗口/菜单/工具栏**：启动本地 `Taro.app` 同场景对照基线与候选版本并截图；无干扰虚拟显示器方案可直接复用 `.claude/skills/headless-ui-test/`。
+- **上传与红线**：用 `./scripts/pr-image [-l 说明] <截图.png> [...]` 上传至 `pr-assets` 分支并填入 PR 模板（需已登录 `gh` 与 `uv`）。禁止将验收截图或设计参考图提交进代码分支。
 
-## 项目红线
+## 底线约束
 
-1. Markdown 是正文的唯一磁盘真相。正文使用 CommonMark/GFM `.md` 文件，禁止使用私有格式或数据库作为正文主存储。
-2. 编辑必须满足三条数据保真底线。零编辑往返保持字节一致，局部编辑保留未改动内容与特殊语法，外部编辑器或 Agent 并发修改时保全双方数据。
-3. 保持原生克制。应用沿用 AppKit 和系统控件，禁止引入 Electron、遥测和重型第三方框架。新增依赖前在 Issue 中说明需求和代价。
+1. **纯 Markdown 磁盘真相**：正文仅以标准 CommonMark/GFM `.md` 存盘，不引入私有文档格式或数据库作为正文主存储。
+2. **三条数据保真底线**：零编辑字节一致；局部编辑保留未改动内容与特殊语法；外部编辑器或 Agent 并发修改时保全双方数据。
+3. **原生克制与零遥测**：纯本地离线运行，无云服务与遥测上报；新增外部依赖需说明必要性与维护代价。
