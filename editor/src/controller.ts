@@ -123,6 +123,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private lastOutlineJSON = ''
   private headingRows: HeadingRow[] = []
   private headingRowsDirty = true
+  private activeCodeBlock: HTMLElement | null = null
   private scrollFrame = 0
   private lastActiveHeading = -2
   private jumpGuardUntil = 0
@@ -171,6 +172,43 @@ export class TaroEditorController implements TaroEditorBridge {
     for (const eventName of ['beforeinput', 'input', 'keydown']) {
       this.elements.editor.addEventListener(eventName, recoverCompositionEnd, { signal })
     }
+    const codeLanguageTrigger = (event: Event) => (event.target as Element | null)
+      ?.closest<HTMLElement>('[data-code-language-trigger]')
+    this.elements.editor.addEventListener('mousedown', event => {
+      if (this.mode === 'wysiwyg' && codeLanguageTrigger(event)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }, { signal, capture: true })
+    this.elements.editor.addEventListener('click', event => {
+      const trigger = codeLanguageTrigger(event)
+      if (!trigger) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (this.mode !== 'wysiwyg') return
+      const pre = trigger.closest('pre')
+      if (!pre) return
+      let position: number | undefined
+      let language = ''
+      this.currentEditor.state.doc.descendants((node, pos) => {
+        if (position !== undefined || node.type.name !== 'codeBlock') return
+        if (this.currentEditor.view.nodeDOM(pos) === pre) {
+          position = pos
+          language = typeof node.attrs.language === 'string' ? node.attrs.language : ''
+        }
+      })
+      if (position === undefined) return
+      const bounds = trigger.getBoundingClientRect()
+      this.sendEvent({
+        type: 'codeLanguageClicked',
+        payload: {
+          docVersion: this.docVersion,
+          pos: position,
+          language,
+          rect: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+        },
+      })
+    }, { signal, capture: true })
     this.elements.editor.addEventListener('click', event => {
       const target = event.target as Element | null
       const anchor = target?.closest('a[href]')
@@ -185,7 +223,7 @@ export class TaroEditorController implements TaroEditorBridge {
       }
       this.sendEvent({
         type: 'linkClicked',
-        payload: { docVersion: this.docVersion, href, resolvedHref },
+        payload: { docVersion: this.docVersion, href, resolvedHref, openInNewTab: event.metaKey },
       })
     }, { signal })
 
@@ -479,6 +517,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private publishSelection(): void {
+    this.updateActiveCodeBlock()
     this.sendEvent({
       type: 'selectionChanged',
       payload: {
@@ -487,6 +526,23 @@ export class TaroEditorController implements TaroEditorBridge {
         formattingState: this.formattingState(),
       },
     })
+  }
+
+  private updateActiveCodeBlock(): void {
+    let next: HTMLElement | null = null
+    if (this.mode === 'wysiwyg') {
+      const { $from } = this.currentEditor.state.selection
+      for (let depth = $from.depth; depth > 0; depth -= 1) {
+        if ($from.node(depth).type.name !== 'codeBlock') continue
+        const dom = this.currentEditor.view.nodeDOM($from.before(depth))
+        if (dom instanceof HTMLElement) next = dom
+        break
+      }
+    }
+    if (next === this.activeCodeBlock) return
+    this.activeCodeBlock?.removeAttribute('data-code-active')
+    next?.setAttribute('data-code-active', 'true')
+    this.activeCodeBlock = next
   }
 
   private publishOutline(): void {
@@ -895,6 +951,19 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private sourceLineHeight(): number {
     return Number.parseFloat(getComputedStyle(this.elements.source).lineHeight) || 24
+  }
+
+  setCodeBlockLanguage(docVersion: number, pos: number, language: string): boolean {
+    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion || !Number.isInteger(pos)) return false
+    const node = pos >= 0 && pos <= this.currentEditor.state.doc.content.size
+      ? this.currentEditor.state.doc.nodeAt(pos)
+      : null
+    if (node?.type.name !== 'codeBlock') return false
+    const normalized = language.trim()
+    return this.currentEditor.chain().command(({ tr }) => {
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, language: normalized || null })
+      return true
+    }).run()
   }
 
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {

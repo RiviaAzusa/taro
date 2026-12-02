@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 nonisolated enum EditorMarkdownSnapshot {
@@ -119,9 +120,22 @@ nonisolated struct EditorOutline: Decodable {
     }
 }
 
+nonisolated struct EditorViewportRect: Decodable {
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+
+    /// Web DOM rectangles use a top-left origin and already include CSS zoom.
+    func appKitRect(viewHeight: CGFloat, isFlipped: Bool = false) -> NSRect {
+        let appKitY = isFlipped ? y : viewHeight - y - height
+        return NSRect(x: x, y: appKitY, width: width, height: height)
+    }
+}
+
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, contentError
+        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, contentError
     }
 
     struct Payload: Decodable {
@@ -137,6 +151,10 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let index: Int?
         let href: String?
         let resolvedHref: String?
+        let openInNewTab: Bool?
+        let pos: Int?
+        let language: String?
+        let rect: EditorViewportRect?
         let message: String?
     }
 

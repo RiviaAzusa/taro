@@ -143,21 +143,63 @@ export const FencedCodeBlock = CodeBlockLowlight.extend({
     }
   },
   renderHTML({ node, HTMLAttributes }) {
+    const language = typeof node.attrs.language === 'string' ? node.attrs.language : ''
     return [
       'pre',
       mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
-        'data-code-language': node.attrs.language || null,
+        'data-code-language': language || null,
       }),
       [
         'code',
         {
-          class: node.attrs.language
-            ? this.options.languageClassPrefix + node.attrs.language
+          class: language
+            ? this.options.languageClassPrefix + language
             : null,
         },
         0,
       ],
     ]
+  },
+  addNodeView() {
+    return ({ node, HTMLAttributes }) => {
+      const pre = document.createElement('pre')
+      const trigger = document.createElement('span')
+      const code = document.createElement('code')
+
+      Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)).forEach(([name, value]) => {
+        if (value !== null && value !== undefined) pre.setAttribute(name, String(value))
+      })
+      trigger.setAttribute('data-code-language-trigger', '')
+      trigger.setAttribute('contenteditable', 'false')
+      trigger.setAttribute('aria-label', 'Set code language')
+      pre.append(trigger, code)
+
+      const syncLanguage = (currentNode: typeof node) => {
+        const language = typeof currentNode.attrs.language === 'string' ? currentNode.attrs.language : ''
+        if (language) pre.dataset.codeLanguage = language
+        else delete pre.dataset.codeLanguage
+        trigger.className = `code-language${language ? '' : ' is-empty'}`
+        trigger.textContent = language || 'Plain Text'
+        if (language) code.setAttribute('class', this.options.languageClassPrefix + language)
+        else code.removeAttribute('class')
+      }
+      syncLanguage(node)
+
+      return {
+        dom: pre,
+        contentDOM: code,
+        update: updatedNode => {
+          if (updatedNode.type !== this.type) return false
+          syncLanguage(updatedNode)
+          return true
+        },
+        ignoreMutation: mutation => {
+          if (trigger.contains(mutation.target)) return true
+          if (code.contains(mutation.target)) return mutation.type === 'attributes'
+          return true
+        },
+      }
+    }
   },
   renderMarkdown(node) {
     const code = node.content?.map(child => child.text ?? '').join('') ?? ''

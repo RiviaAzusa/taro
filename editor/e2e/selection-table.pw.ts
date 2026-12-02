@@ -142,7 +142,7 @@ test('跨标题、列表与代码块拖选只着色文本并完整复制', async
         pre: background('.tiptap pre'),
         code: background('.tiptap pre code'),
         languageUserSelect: getComputedStyle(
-          document.querySelector('.tiptap pre')!, '::before',
+          document.querySelector('.tiptap pre [data-code-language-trigger]')!,
         ).userSelect,
         preUserSelect: getComputedStyle(document.querySelector('.tiptap pre')!).userSelect,
         codeUserSelect: getComputedStyle(document.querySelector('.tiptap pre code')!).userSelect,

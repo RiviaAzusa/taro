@@ -12,7 +12,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     let editorViewController = EditorViewController()
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
-    var onOpenMarkdownLink: ((URL) -> Void)?
+    var onOpenMarkdownLink: ((URL, Bool) -> Void)?
     var onLiveMetadataNeedsRefresh: (() -> Void)?
     private var sidebarCollapseObservation: NSKeyValueObservation?
     private var inspectorCollapseObservation: NSKeyValueObservation?
@@ -63,7 +63,9 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         editorViewController.onActiveHeadingChange = { [weak self] index in
             self?.sidebarViewController?.setActiveHeading(index >= 0 ? index : nil)
         }
-        editorViewController.onOpenMarkdownLink = { [weak self] url in self?.onOpenMarkdownLink?(url) }
+        editorViewController.onOpenMarkdownLink = { [weak self] url, openInNewTab in
+            self?.onOpenMarkdownLink?(url, openInNewTab)
+        }
         editorViewController.onLoad = { [weak self] in
             guard let self else { return }
             if let target = self.pendingScroll {

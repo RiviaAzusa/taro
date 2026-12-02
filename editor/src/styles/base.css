@@ -233,17 +233,47 @@ body {
   letter-spacing: normal;
   word-spacing: normal;
 }
-.tiptap pre[data-code-language]::before {
-  content: attr(data-code-language);
-  display: block;
+.tiptap pre > .code-language {
+  display: flex;
+  align-items: center;
   position: sticky;
+  z-index: 2;
   left: 0;
+  width: max-content;
   height: 20px;
-  padding: 8px 16px 0;
+  margin: 8px 8px 0 12px;
+  padding: 0 4px;
+  border-radius: 6px;
   color: var(--secondary);
   font: 11px/14px -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+  transition: background-color 120ms ease, opacity 120ms ease;
   user-select: none;
   -webkit-user-select: none;
+}
+.editor-mount[data-mode="wysiwyg"] .tiptap pre > .code-language:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+.tiptap pre:not([data-code-language]) > .code-language {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  margin: 0;
+  opacity: 0;
+}
+.tiptap pre:not([data-code-language]):hover > .code-language,
+.tiptap pre:not([data-code-language])[data-code-active="true"] > .code-language {
+  opacity: 0.75;
+}
+.tiptap pre:not([data-code-language]) > .code-language:hover { opacity: 1; }
+.tiptap pre[data-code-language] > .code-language + code { margin-top: 0; }
+.editor-mount[data-mode="readonly"] .tiptap pre > .code-language {
+  pointer-events: none;
+  cursor: default;
+}
+.editor-mount[data-mode="readonly"] .tiptap pre:not([data-code-language]) > .code-language {
+  opacity: 0;
 }
 .tiptap pre code {
   display: block;

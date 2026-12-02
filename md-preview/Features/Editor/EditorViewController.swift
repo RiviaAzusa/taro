@@ -21,6 +21,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var queuedReloadEvents: [EditorBridgeEvent] = []
     private var revision = 0
     private var loadingOverlay: DocumentLoadingOverlayView?
+    private var codeLanguagePopover: CodeLanguagePopoverController?
     private let chrome = NSStackView()
     private let formattingSlot = FormattingBarSlot()
     private var chromeTop: NSLayoutConstraint?
@@ -51,7 +52,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     var onActiveHeadingChange: ((Int) -> Void)?
     var onModeChange: (() -> Void)?
     var onLoad: (() -> Void)?
-    var onOpenMarkdownLink: ((URL) -> Void)?
+    var onOpenMarkdownLink: ((URL, Bool) -> Void)?
 
     override func loadView() {
         let container = EditorSurfaceView()
@@ -153,6 +154,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func invalidateDocument() {
+        codeLanguagePopover?.close()
+        codeLanguagePopover = nil
         docVersion = issueDocVersion()
         pendingReloadVersion = nil
         queuedReloadEvents.removeAll()
@@ -280,6 +283,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func applyMode(_ mode: EditorMode) {
+        if mode != .wysiwyg {
+            codeLanguagePopover?.close()
+            codeLanguagePopover = nil
+        }
         self.mode = mode
         onModeChange?()
     }
@@ -707,17 +714,50 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case .modeChanged:
             if let mode = payload.mode { applyMode(mode) }
         case .linkClicked:
-            if let href = payload.href { openLink(href, resolvedHref: payload.resolvedHref) }
+            if let href = payload.href {
+                openLink(href, resolvedHref: payload.resolvedHref, openInNewTab: payload.openInNewTab ?? false)
+            }
+        case .codeLanguageClicked:
+            guard mode == .wysiwyg, let pos = payload.pos, let language = payload.language,
+                  let rect = payload.rect else { return }
+            showCodeLanguagePopover(pos: pos, language: language, viewportRect: rect)
         case .contentError:
             logger.error("TipTap returned to source mode: \(payload.message ?? "Unknown error", privacy: .private)")
         }
     }
 
-    private func openLink(_ href: String, resolvedHref: String?) {
+    private func showCodeLanguagePopover(pos: Int, language: String, viewportRect: EditorViewportRect) {
+        codeLanguagePopover?.close()
+        codeLanguagePopover = nil
+        let picker = CodeLanguagePopoverController()
+        let version = docVersion
+        let anchor = viewportRect.appKitRect(viewHeight: webView.bounds.height, isFlipped: webView.isFlipped)
+        picker.onSelect = { [weak self] language in
+            self?.setCodeBlockLanguage(language, pos: pos, docVersion: version)
+        }
+        picker.onClose = { [weak self, weak picker] in
+            guard let self else { return }
+            if self.codeLanguagePopover === picker { self.codeLanguagePopover = nil }
+            self.focusEditor()
+        }
+        codeLanguagePopover = picker
+        picker.show(relativeTo: anchor, of: webView, language: language)
+    }
+
+    private func setCodeBlockLanguage(_ language: String, pos: Int, docVersion version: Int) {
+        guard hasLoadedDocument, mode == .wysiwyg, docVersion == version else { return }
+        call("return window.__taroEditor.setCodeBlockLanguage(docVersion, pos, language)",
+             ["docVersion": version, "pos": pos, "language": language]) { [weak self] result in
+            guard let self, self.docVersion == version else { return }
+            if result as? Bool != true { NSSound.beep() }
+        }
+    }
+
+    private func openLink(_ href: String, resolvedHref: String?, openInNewTab: Bool) {
         guard let target = EditorBridgeEvent.linkTarget(href: href, resolvedHref: resolvedHref, assetBase: assetBase) else { return }
         switch target {
         case .fragment(let fragment): scrollToAnchor(fragment)
-        case .markdownFile(let url): onOpenMarkdownLink?(url)
+        case .markdownFile(let url): onOpenMarkdownLink?(url, openInNewTab)
         case .external(let url): NSWorkspace.shared.open(url)
         case .file: break
         }

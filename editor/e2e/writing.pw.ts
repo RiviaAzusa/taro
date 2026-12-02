@@ -250,6 +250,8 @@ test('复制输出完整 Markdown 并保留可以原样粘贴的 HTML', async ({
   expect(clipboard.markdown).not.toMatch(/\n{3,}|^\n|\n$/)
   expect(clipboard.html).toContain('data-pm-slice')
   expect(clipboard.html).toContain('data-code-language="js"')
+  expect(clipboard.html).not.toContain('code-language-trigger')
+  expect(clipboard.html).not.toContain('>Plain Text<')
   expect(clipboard.html).toContain('<table')
 
   await loadMarkdown(page, '')
