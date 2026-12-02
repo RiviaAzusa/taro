@@ -1,178 +1,155 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>1UK-8n-QPP.title</key>
-	<string>Customize Toolbar…</string>
-	<key>1Xt-HY-uBw.title</key>
-	<string>Taro</string>
-	<key>1b7-l0-nxx.title</key>
-	<string>Find</string>
-	<key>2oI-Rn-ZJC.title</key>
-	<string>Transformations</string>
-	<key>3IN-sU-3Bg.title</key>
-	<string>Spelling</string>
-	<key>3rS-ZA-NoH.title</key>
-	<string>Speech</string>
-	<key>4EN-yA-p0u.title</key>
-	<string>Find</string>
-	<key>4J7-dP-txa.title</key>
-	<string>Enter Full Screen</string>
-	<key>4sb-4s-VLi.title</key>
-	<string>Quit Taro</string>
-	<key>5QF-Oa-p0T.title</key>
-	<string>Edit</string>
-	<key>5kV-Vb-QxS.title</key>
-	<string>About Taro</string>
-	<key>6dh-zS-Vam.title</key>
-	<string>Redo</string>
-	<key>78Y-hA-62v.title</key>
-	<string>Correct Spelling Automatically</string>
-	<key>9ic-FL-obx.title</key>
-	<string>Substitutions</string>
-	<key>9yt-4B-nSM.title</key>
-	<string>Smart Copy/Paste</string>
-	<key>AYu-sK-qS6.title</key>
-	<string>Main Menu</string>
-	<key>Bw7-FT-i3A.title</key>
-	<string>Save As…</string>
-	<key>DVo-aG-piG.title</key>
-	<string>Close</string>
-	<key>Dv1-io-Yv7.title</key>
-	<string>Spelling and Grammar</string>
-	<key>Ex0-fm-F00.title</key>
-	<string>Export…</string>
-	<key>Ex1-pd-F01.title</key>
-	<string>Export as PDF…</string>
-	<key>F2S-fz-NVQ.title</key>
-	<string>Help</string>
-	<key>FKE-Sm-Kum.title</key>
-	<string>Taro Help</string>
-	<key>FeM-D8-WVr.title</key>
-	<string>Substitutions</string>
-	<key>H8h-7b-M4v.title</key>
-	<string>View</string>
-	<key>HFQ-gK-NFA.title</key>
-	<string>Text Replacement</string>
-	<key>HFo-cy-zxI.title</key>
-	<string>Show Spelling and Grammar</string>
-	<key>HyV-fh-RgO.title</key>
-	<string>View</string>
-	<key>IAo-SY-fd9.title</key>
-	<string>Open…</string>
-	<key>KaW-ft-85H.title</key>
-	<string>Revert to Saved</string>
-	<key>Kd2-mp-pUS.title</key>
-	<string>Show All</string>
-	<key>LE2-aR-0XJ.title</key>
-	<string>Bring All to Front</string>
-	<key>NMo-om-nkz.title</key>
-	<string>Services</string>
-	<key>OY7-WF-poV.title</key>
-	<string>Minimize</string>
-	<key>Olw-nP-bQN.title</key>
-	<string>Hide Taro</string>
-	<key>OwM-mh-QMV.title</key>
-	<string>Find Previous</string>
-	<key>Oyz-dy-DGm.title</key>
-	<string>Stop Speaking</string>
-	<key>R4o-n2-Eq4.title</key>
-	<string>Zoom</string>
-	<key>Ruw-6m-B2m.title</key>
-	<string>Select All</string>
-	<key>S0p-oC-mLd.title</key>
-	<string>Jump to Selection</string>
-	<key>Td7-aD-5lo.title</key>
-	<string>Window</string>
-	<key>UEZ-Bs-lqG.title</key>
-	<string>Capitalize</string>
-	<key>Vdr-fp-XzO.title</key>
-	<string>Hide Others</string>
-	<key>W48-6f-4Dl.title</key>
-	<string>Edit</string>
-	<key>Was-JA-tGl.title</key>
-	<string>New</string>
-	<key>WeT-3V-zwk.title</key>
-	<string>Paste and Match Style</string>
-	<key>Xz5-n4-O0W.title</key>
-	<string>Find…</string>
-	<key>YEy-JH-Tfz.title</key>
-	<string>Find and Replace…</string>
-	<key>Ynk-f8-cLZ.title</key>
-	<string>Start Speaking</string>
-	<key>aTl-1u-JFS.title</key>
-	<string>Print…</string>
-	<key>aUF-d1-5bR.title</key>
-	<string>Window</string>
-	<key>bib-Uj-vzu.title</key>
-	<string>File</string>
-	<key>buJ-ug-pKt.title</key>
-	<string>Use Selection for Find</string>
-	<key>c8a-y6-VQd.title</key>
-	<string>Transformations</string>
-	<key>cwL-P1-jid.title</key>
-	<string>Smart Links</string>
-	<key>d9M-CD-aMd.title</key>
-	<string>Make Lower Case</string>
-	<key>dMs-cI-mzQ.title</key>
-	<string>File</string>
-	<key>dRJ-4n-Yzg.title</key>
-	<string>Undo</string>
-	<key>gVA-U4-sdL.title</key>
-	<string>Paste</string>
-	<key>hQb-2v-fYv.title</key>
-	<string>Smart Quotes</string>
-	<key>hz2-CU-CR7.title</key>
-	<string>Check Document Now</string>
-	<key>hz9-B4-Xy5.title</key>
-	<string>Services</string>
-	<key>kIP-vf-haE.title</key>
-	<string>Show Sidebar</string>
-	<key>mK6-2p-4JG.title</key>
-	<string>Check Grammar With Spelling</string>
-	<key>mdp-aot-itm.title</key>
-	<string>Always on Top</string>
-	<key>mdp-zi-itm.title</key>
-	<string>Zoom In</string>
-	<key>mdp-zo-itm.title</key>
-	<string>Zoom Out</string>
-	<key>mdp-zr-itm.title</key>
-	<string>Actual Size</string>
-	<key>oas-Oc-fiZ.title</key>
-	<string>Open Recent</string>
-	<key>pa3-QI-u2k.title</key>
-	<string>Delete</string>
-	<key>pxx-59-PXV.title</key>
-	<string>Save…</string>
-	<key>q09-fT-Sye.title</key>
-	<string>Find Next</string>
-	<key>rbD-Rh-wIN.title</key>
-	<string>Check Spelling While Typing</string>
-	<key>rgM-f4-ycn.title</key>
-	<string>Smart Dashes</string>
-	<key>snW-S8-Cw5.title</key>
-	<string>Show Toolbar</string>
-	<key>tRr-pd-1PS.title</key>
-	<string>Data Detectors</string>
-	<key>mdp-sbr-add.title</key>
-	<string>Add to Favorites</string>
-	<key>tXI-mr-wws.title</key>
-	<string>Open Recent</string>
-	<key>uQy-DD-JDr.title</key>
-	<string>Taro</string>
-	<key>uRl-iY-unG.title</key>
-	<string>Cut</string>
-	<key>vNY-rz-j42.title</key>
-	<string>Clear Menu</string>
-	<key>vmV-6d-7jI.title</key>
-	<string>Make Upper Case</string>
-	<key>wpr-3q-Mcd.title</key>
-	<string>Help</string>
-	<key>x3v-GG-iWU.title</key>
-	<string>Copy</string>
-	<key>xrE-MZ-jX0.title</key>
-	<string>Speech</string>
-	<key>z6F-FW-3nz.title</key>
-	<string>Show Substitutions</string>
-</dict>
-</plist>
+/* Class = "NSMenu"; title = "Main Menu"; ObjectID = "AYu-sK-qS6"; */
+"AYu-sK-qS6.title" = "Main Menu";
+
+/* Class = "NSMenuItem"; title = "Taro"; ObjectID = "1Xt-HY-uBw"; */
+"1Xt-HY-uBw.title" = "Taro";
+
+/* Class = "NSMenu"; title = "Taro"; ObjectID = "uQy-DD-JDr"; */
+"uQy-DD-JDr.title" = "Taro";
+
+/* Class = "NSMenuItem"; title = "About Taro"; ObjectID = "5kV-Vb-QxS"; */
+"5kV-Vb-QxS.title" = "About Taro";
+
+/* Class = "NSMenuItem"; title = "Services"; ObjectID = "NMo-om-nkz"; */
+"NMo-om-nkz.title" = "Services";
+
+/* Class = "NSMenu"; title = "Services"; ObjectID = "hz9-B4-Xy5"; */
+"hz9-B4-Xy5.title" = "Services";
+
+/* Class = "NSMenuItem"; title = "Hide Taro"; ObjectID = "Olw-nP-bQN"; */
+"Olw-nP-bQN.title" = "Hide Taro";
+
+/* Class = "NSMenuItem"; title = "Hide Others"; ObjectID = "Vdr-fp-XzO"; */
+"Vdr-fp-XzO.title" = "Hide Others";
+
+/* Class = "NSMenuItem"; title = "Show All"; ObjectID = "Kd2-mp-pUS"; */
+"Kd2-mp-pUS.title" = "Show All";
+
+/* Class = "NSMenuItem"; title = "Quit Taro"; ObjectID = "4sb-4s-VLi"; */
+"4sb-4s-VLi.title" = "Quit Taro";
+
+/* Class = "NSMenuItem"; title = "File"; ObjectID = "dMs-cI-mzQ"; */
+"dMs-cI-mzQ.title" = "File";
+
+/* Class = "NSMenu"; title = "File"; ObjectID = "bib-Uj-vzu"; */
+"bib-Uj-vzu.title" = "File";
+
+/* Class = "NSMenuItem"; title = "New"; ObjectID = "Was-JA-tGl"; */
+"Was-JA-tGl.title" = "New";
+
+/* Class = "NSMenuItem"; title = "Open…"; ObjectID = "IAo-SY-fd9"; */
+"IAo-SY-fd9.title" = "Open…";
+
+/* Class = "NSMenuItem"; title = "Open Recent"; ObjectID = "tXI-mr-wws"; */
+"tXI-mr-wws.title" = "Open Recent";
+
+/* Class = "NSMenu"; title = "Open Recent"; ObjectID = "oas-Oc-fiZ"; */
+"oas-Oc-fiZ.title" = "Open Recent";
+
+/* Class = "NSMenuItem"; title = "Clear Menu"; ObjectID = "vNY-rz-j42"; */
+"vNY-rz-j42.title" = "Clear Menu";
+
+/* Class = "NSMenuItem"; title = "Add to Favorites"; ObjectID = "mdp-sbr-add"; */
+"mdp-sbr-add.title" = "Add to Favorites";
+
+/* Class = "NSMenuItem"; title = "Close"; ObjectID = "DVo-aG-piG"; */
+"DVo-aG-piG.title" = "Close";
+
+/* Class = "NSMenuItem"; title = "Save"; ObjectID = "pxx-59-PXV"; */
+"pxx-59-PXV.title" = "Save";
+
+/* Class = "NSMenuItem"; title = "Edit"; ObjectID = "5QF-Oa-p0T"; */
+"5QF-Oa-p0T.title" = "Edit";
+
+/* Class = "NSMenu"; title = "Edit"; ObjectID = "W48-6f-4Dl"; */
+"W48-6f-4Dl.title" = "Edit";
+
+/* Class = "NSMenuItem"; title = "Undo"; ObjectID = "dRJ-4n-Yzg"; */
+"dRJ-4n-Yzg.title" = "Undo";
+
+/* Class = "NSMenuItem"; title = "Redo"; ObjectID = "6dh-zS-Vam"; */
+"6dh-zS-Vam.title" = "Redo";
+
+/* Class = "NSMenuItem"; title = "Cut"; ObjectID = "uRl-iY-unG"; */
+"uRl-iY-unG.title" = "Cut";
+
+/* Class = "NSMenuItem"; title = "Copy"; ObjectID = "x3v-GG-iWU"; */
+"x3v-GG-iWU.title" = "Copy";
+
+/* Class = "NSMenuItem"; title = "Paste"; ObjectID = "gVA-U4-sdL"; */
+"gVA-U4-sdL.title" = "Paste";
+
+/* Class = "NSMenuItem"; title = "Paste and Match Style"; ObjectID = "WeT-3V-zwk"; */
+"WeT-3V-zwk.title" = "Paste and Match Style";
+
+/* Class = "NSMenuItem"; title = "Delete"; ObjectID = "pa3-QI-u2k"; */
+"pa3-QI-u2k.title" = "Delete";
+
+/* Class = "NSMenuItem"; title = "Select All"; ObjectID = "Ruw-6m-B2m"; */
+"Ruw-6m-B2m.title" = "Select All";
+
+/* Class = "NSMenuItem"; title = "Find"; ObjectID = "4EN-yA-p0u"; */
+"4EN-yA-p0u.title" = "Find";
+
+/* Class = "NSMenu"; title = "Find"; ObjectID = "1b7-l0-nxx"; */
+"1b7-l0-nxx.title" = "Find";
+
+/* Class = "NSMenuItem"; title = "Find…"; ObjectID = "Xz5-n4-O0W"; */
+"Xz5-n4-O0W.title" = "Find…";
+
+/* Class = "NSMenuItem"; title = "Find Next"; ObjectID = "q09-fT-Sye"; */
+"q09-fT-Sye.title" = "Find Next";
+
+/* Class = "NSMenuItem"; title = "Find Previous"; ObjectID = "OwM-mh-QMV"; */
+"OwM-mh-QMV.title" = "Find Previous";
+
+/* Class = "NSMenuItem"; title = "View"; ObjectID = "H8h-7b-M4v"; */
+"H8h-7b-M4v.title" = "View";
+
+/* Class = "NSMenu"; title = "View"; ObjectID = "HyV-fh-RgO"; */
+"HyV-fh-RgO.title" = "View";
+
+/* Class = "NSMenuItem"; title = "Show Toolbar"; ObjectID = "snW-S8-Cw5"; */
+"snW-S8-Cw5.title" = "Show Toolbar";
+
+/* Class = "NSMenuItem"; title = "Customize Toolbar…"; ObjectID = "1UK-8n-QPP"; */
+"1UK-8n-QPP.title" = "Customize Toolbar…";
+
+/* Class = "NSMenuItem"; title = "Actual Size"; ObjectID = "mdp-zr-itm"; */
+"mdp-zr-itm.title" = "Actual Size";
+
+/* Class = "NSMenuItem"; title = "Zoom In"; ObjectID = "mdp-zi-itm"; */
+"mdp-zi-itm.title" = "Zoom In";
+
+/* Class = "NSMenuItem"; title = "Zoom Out"; ObjectID = "mdp-zo-itm"; */
+"mdp-zo-itm.title" = "Zoom Out";
+
+/* Class = "NSMenuItem"; title = "Show Sidebar"; ObjectID = "kIP-vf-haE"; */
+"kIP-vf-haE.title" = "Show Sidebar";
+
+/* Class = "NSMenuItem"; title = "Always on Top"; ObjectID = "mdp-aot-itm"; */
+"mdp-aot-itm.title" = "Always on Top";
+
+/* Class = "NSMenuItem"; title = "Enter Full Screen"; ObjectID = "4J7-dP-txa"; */
+"4J7-dP-txa.title" = "Enter Full Screen";
+
+/* Class = "NSMenuItem"; title = "Window"; ObjectID = "aUF-d1-5bR"; */
+"aUF-d1-5bR.title" = "Window";
+
+/* Class = "NSMenu"; title = "Window"; ObjectID = "Td7-aD-5lo"; */
+"Td7-aD-5lo.title" = "Window";
+
+/* Class = "NSMenuItem"; title = "Minimize"; ObjectID = "OY7-WF-poV"; */
+"OY7-WF-poV.title" = "Minimize";
+
+/* Class = "NSMenuItem"; title = "Zoom"; ObjectID = "R4o-n2-Eq4"; */
+"R4o-n2-Eq4.title" = "Zoom";
+
+/* Class = "NSMenuItem"; title = "Bring All to Front"; ObjectID = "LE2-aR-0XJ"; */
+"LE2-aR-0XJ.title" = "Bring All to Front";
+
+/* Class = "NSMenuItem"; title = "Help"; ObjectID = "wpr-3q-Mcd"; */
+"wpr-3q-Mcd.title" = "Help";
+
+/* Class = "NSMenu"; title = "Help"; ObjectID = "F2S-fz-NVQ"; */
+"F2S-fz-NVQ.title" = "Help";
