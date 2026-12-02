@@ -177,6 +177,27 @@ describe('inline code typing', () => {
     expect(editor.view.dom.querySelector('code')?.textContent).toBe('a`b')
   })
 
+  it.each(['`', '``'])('commits IME text inside paired %s delimiters on an empty line', async ticks => {
+    const { controller } = controllerFixture('')
+    const { editor } = controller
+    editor.view.focus()
+    type(editor, ticks + ticks)
+    editor.commands.setTextSelection(1 + ticks.length)
+    const paragraph = editor.view.dom.querySelector('p')!
+
+    composition(editor, 'compositionstart')
+    paragraph.textContent = ticks + '中文' + ticks
+    document.getSelection()!.collapse(paragraph.firstChild, ticks.length + 2)
+    composition(editor, 'compositionend', '中文')
+    await nextTask()
+
+    expect(controller.getMarkdown()).toBe('`中文`')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe(ticks + '中文' + ticks)
+    expect(editor.commands.redo()).toBe(true)
+    expect(controller.getMarkdown()).toBe('`中文`')
+  })
+
   it.each(['`', '``'])('converts a closing %s committed by the IME', async ticks => {
     const { controller } = controllerFixture('')
     const { editor } = controller

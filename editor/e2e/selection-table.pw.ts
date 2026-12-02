@@ -119,7 +119,7 @@ function assertCompleteSelection(text: string) {
     'print(f"Hello, {name}!")',
     '代码块之后还可以继续写正文。',
   ]) expect(text).toContain(expected)
-  expect(text).not.toContain('python')
+  expect(text).toContain('```python\ndef hello(name):\n    print(f"Hello, {name}!")\n```')
 }
 
 test('跨标题、列表与代码块拖选只着色文本并完整复制', async ({ page }) => {
@@ -167,7 +167,7 @@ test('跨标题、列表与代码块拖选只着色文本并完整复制', async
     expect(styles.heading).not.toBe('rgba(0, 0, 0, 0)')
     expect(styles.heading).toBe(styles.code)
     expect(styles.languageUserSelect).toBe('none')
-    expect(styles.preUserSelect).toBe('none')
+    expect(styles.preUserSelect).not.toBe('none')
     expect(styles.codeUserSelect).toBe('text')
     expect(styles.headingOverflow).toBe('visible')
     expect(styles.headingTransform).not.toBe('none')
