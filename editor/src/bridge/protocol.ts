@@ -29,8 +29,6 @@ export interface EditorStateSnapshot {
   isComposing: boolean
   formattingState: FormattingState
   selectionText: string
-  canRoundtripSafely: boolean
-  frontmatter: FrontmatterState | null
 }
 
 export interface LoadDocumentRequest {
@@ -46,7 +44,6 @@ export interface ExternalReloadRequest {
   baseUrl?: string
   docVersion: number
   expectedDocVersion: number
-  force?: boolean
 }
 
 export type ExternalReloadResult =
@@ -66,9 +63,7 @@ export interface Outline {
 }
 
 export interface FindOptions {
-  caseSensitive?: boolean
   beginsWith?: boolean
-  wholeWord?: boolean
 }
 
 export interface FindResult {

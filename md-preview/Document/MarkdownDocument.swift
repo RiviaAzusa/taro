@@ -88,10 +88,8 @@ final class MarkdownDocument: NSDocument {
 
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
-        case #selector(save(_:)),
-             #selector(saveAs(_:)),
-             #selector(saveTo(_:)),
-             #selector(revertToSaved(_:)):
+        // Saving goes through the edit session, never through NSDocument.
+        case #selector(save(_:)):
             return false
         default:
             return super.validateUserInterfaceItem(item)

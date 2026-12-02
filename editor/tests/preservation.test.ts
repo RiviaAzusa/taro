@@ -19,12 +19,12 @@ describe('文档信封与双基线', () => {
 
     expect(controller.getState().dirty).toBe(false)
     expect(controller.getMarkdown()).toBe(markdown)
-    expect(controller.getState().frontmatter).toMatchObject({
+    expect(parseMarkdownEnvelope(markdown).frontmatter).toMatchObject({
       format: 'yaml',
       raw: frontmatter,
       data: { title: '示例', tags: ['one', 'two'] },
     })
-    expect(Object.isFrozen(controller.getState().frontmatter?.data)).toBe(true)
+    expect(Object.isFrozen(parseMarkdownEnvelope(markdown).frontmatter?.data)).toBe(true)
   })
 
   it('编辑其他段落后原样拼回 Frontmatter，并沿用 CRLF 和末尾换行', () => {
@@ -60,7 +60,7 @@ describe('文档信封与双基线', () => {
   it('TOML Frontmatter 提供只读元数据', () => {
     const markdown = '+++\ntitle = "TOML 文档"\n[owner]\nname = "Azusa"\n+++\n\n正文'
     const { controller } = controllerFixture(markdown)
-    expect(controller.getState().frontmatter).toMatchObject({
+    expect(parseMarkdownEnvelope(markdown).frontmatter).toMatchObject({
       format: 'toml',
       data: { title: 'TOML 文档', owner: { name: 'Azusa' } },
     })
@@ -80,15 +80,15 @@ describe('文档信封与双基线', () => {
     expect(controller.getMarkdown()).toBe('---\ntitle: x\n---\n新正文')
   })
 
-  it('未闭合 Frontmatter 给出显式非安全能力标记', () => {
-    const { controller } = controllerFixture('---\ntitle: broken\n\n正文')
-    expect(controller.getState().canRoundtripSafely).toBe(false)
-    expect(controller.getMarkdown()).toBe('---\ntitle: broken\n\n正文')
+  it('未闭合 Frontmatter 被标记且原文逐字保留', () => {
+    const markdown = '---\ntitle: broken\n\n正文'
+    const { controller } = controllerFixture(markdown)
+    expect(parseMarkdownEnvelope(markdown).hasUnclosedFrontmatter).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown)
   })
 
-  it('未闭合的块级数学语法会显式降级安全能力标记', () => {
-    const { controller } = controllerFixture('$$\n\int_0^1 x^2\,dx\n\n正文')
-    expect(controller.getState().canRoundtripSafely).toBe(false)
+  it('未闭合的块级数学语法被标记为不安全边界', () => {
+    expect(hasUnsafeSourceEdges(parseMarkdownEnvelope('$$\n\int_0^1 x^2\,dx\n\n正文').body)).toBe(true)
   })
 
   it('源码模式下编辑后恢复原文档 CRLF 风格', () => {
@@ -178,7 +178,7 @@ describe('相对图片与特殊语法保源', () => {
     ].join('\n\n')
     const markdown = `# 保源测试\n\n${body}`
     const { controller, editor } = controllerFixture(markdown)
-    expect(controller.getState().canRoundtripSafely).toBe(true)
+    expect(hasUnsafeSourceEdges(parseMarkdownEnvelope(markdown).body)).toBe(false)
     expect(controller.editor.getMarkdown()).toBe(markdown)
     expect(Array.from(editor.querySelectorAll('pre[data-raw-kind]'), block => [
       block.getAttribute('data-raw-kind'), block.querySelector('code')?.textContent,
@@ -229,7 +229,7 @@ describe('整篇样例保真', () => {
     secondLines.forEach((line, index) => {
       expect(line).toBe(index === changedIndex ? `${afterLines[index]}！` : afterLines[index])
     })
-    expect(reopened.getState().canRoundtripSafely).toBe(true)
+    expect(hasUnsafeSourceEdges(parseMarkdownEnvelope(secondLines.join('\n')).body)).toBe(false)
   })
 })
 

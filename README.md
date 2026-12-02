@@ -22,7 +22,7 @@ Settings uses toolbar tabs. **General** holds the language, how files open, Alwa
 
 **Text alignment:** Choose **Settings → Reading → Text alignment** for Automatic, Left, Center, Right, or Justified prose. Automatic follows the editor’s default alignment. This global preference persists across launches and theme changes and updates open reading views immediately. The setting applies to prose.
 
-- **Editing modes** — files open in Rich Text mode. The native mode menu switches among Rich Text, Read Mode, and Markdown Source. Press <kbd>⇧⌘E</kbd> to toggle the source editor, or <kbd>⌘S</kbd> to save the current document. The Format menu and formatting bar offer headings, emphasis, lists, links, quotes, code, and tables.
+- **Editing modes** — files open in Rich Text mode. The native mode menu switches among Rich Text, Read Mode, and Markdown Source without taking any keystroke from the editor, and <kbd>⌘S</kbd> saves the current document. The Format menu and formatting bar offer headings, emphasis, lists, links, quotes, code, and tables.
 - **Links and images** — open HTTP and HTTPS links, follow relative links to other Markdown files, and display images stored beside the document. Relative paths stay in the saved Markdown.
 - **Markdown content** — headings, nested lists, tasks, quotes, highlighted code, tables, and frontmatter are displayed in the editor. Mermaid and math remain available as Markdown source.
 - **Document outline** — sidebar TOC that mirrors your headings; click to jump.
@@ -35,10 +35,10 @@ Settings uses toolbar tabs. **General** holds the language, how files open, Alwa
 - **Open With** — switch to your real editor (VS Code, Cursor, Zed, Sublime, BBEdit, Nova, CotEditor, TextMate, MacVim, Xcode, TextEdit) without leaving the preview. The list filters to apps that actually declare an editor role for Markdown, and remembers your pick.
 - **Open in LLM** — send the current Markdown file to Codex, Claude, or ChatGPT from the toolbar. Supported apps open with file or folder context where possible, with a copy-and-open fallback for longer prompts.
 - **Text zoom** — bump text up or down in Read or Edit mode with the toolbar's <kbd>A A</kbd> control or <kbd>⌘+</kbd> / <kbd>⌘−</kbd> / <kbd>⌘0</kbd>. Discrete Safari-style stops from 50% to 300%.
-- **Customizable toolbar** — drag in the items you actually use (Copy, Zoom, Sidebar, Open With, Inspector, Share, Search, Search for Document) via *View → Customize Toolbar…* Standard AppKit affordance, your layout sticks across launches.
+- **Customizable toolbar** — drag in the items you actually use (Copy, Zoom, Sidebar Mode, Open With, Inspector, Share, Search, Search for Document) via *View → Customize Toolbar…* Standard AppKit affordance, your layout sticks across launches.
 - **System sharing** — the share toolbar feeds the picker the Markdown text itself, so **Copy** writes the raw source to the clipboard (great for pasting into ChatGPT / Claude), and Mail, Messages, and Notes get the content in the body instead of a file URL. The popover header shows the file name, word count, and size.
 - **URL scheme** — open a file or folder from a browser link or another app with `taro://file/<absolute path>` (e.g. `taro://file/Users/me/project/README.md`), the same shape as `cursor://file/…`. Percent-encode special characters in the path (a space becomes `%20`).
-- **Default handler** — offers to register itself as the default `.md` opener on first launch.
+- **Default handler** — the first `.md` file Taro opens asks once whether Taro should become the system's `.md` opener; the answer is remembered for good, and nothing is registered unless you say so.
 
 ## Supported file types
 

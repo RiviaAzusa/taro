@@ -10,37 +10,23 @@
 "Medium" = "中";
 "Large" = "大";
 "Content width" = "内容宽度";
-"Zooming a document window with ⌘+ and ⌘− changes this same size." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口会更改同一大小设置。";
-"Editing" = "编辑";
 "Automatic saving" = "自动保存";
 "Instant" = "立即";
 "30 seconds" = "30 秒";
 "1 minute" = "1 分钟";
 "%d minutes" = "%d 分钟";
-"Hand-off" = "打开方式";
 "Open documents in" = "打开文稿时使用";
 "AI apps" = "AI App";
 "Taro" = "Taro";
 "Never" = "从未";
+
+/* Settings — colors */
 "Colors" = "颜色";
 "Window background" = "窗口背景";
-"Editor background" = "编辑器背景";
 "Code block background" = "代码块背景";
 "Text" = "正文";
 "Link" = "链接";
-"Presets" = "预设";
-"Colors apply to the current appearance. Choose the Automatic appearance to set Light and Dark separately." = "颜色应用于当前外观。选择自动外观可分别设置浅色和深色。";
-"A preset fills every color and switches the app to its light or dark look. Adjust individual colors below afterwards." = "预设会填充所有颜色，并将应用切换为对应的浅色或深色外观。之后可在下方调整单个颜色。";
-"Red Graphite" = "红石墨";
-"Dark Graphite" = "暗石墨";
-"Normal" = "标准";
-"Charcoal" = "炭灰";
-"Solarized Light" = "Solarized 浅色";
-"Solarized Dark" = "Solarized 深色";
-"Dracula" = "Dracula";
 "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "每种颜色在浅色和深色外观下分别设置。选择默认颜色即移除自定义。";
-"Reset Colors" = "重置颜色";
-"Restores the default Normal theme." = "恢复默认的“标准”主题。";
 
 /* View menu */
 "Appearance" = "外观";
@@ -54,56 +40,51 @@
 "Hide Sidebar" = "隐藏边栏";
 "Table of Contents" = "目录";
 "Project Navigator" = "项目导航器";
-"Toggle Edit Mode" = "切换编辑模式";
 "Show Markdown Source" = "显示 Markdown 源码";
-"Show Source" = "显示源代码";
-"Show Markdown" = "显示 Markdown";
+
+/* Editor modes */
+"Editing Mode" = "编辑模式";
+"Rich Text" = "所见即所得";
+"Read Mode" = "纯阅读";
+"Markdown Source" = "Markdown 源码";
+"Toggle Markdown Source" = "切换 Markdown 源码";
+"The Markdown editor could not load." = "无法载入 Markdown 编辑器。";
 
 /* File menu */
 "New Tab" = "新建标签页";
 "Choose a name and location for the new Markdown file." = "为新的 Markdown 文件选择名称和位置。";
 
-/* Print panel */
-"Font Size:" = "字体大小：";
-"Font Size" = "字体大小";
-"%d pt" = "%d 磅";
-"pt" = "磅";
-
-/* Export panel */
-"Export" = "导出";
-"Format:" = "格式：";
-"PDF Document" = "PDF 文稿";
-"HTML Document" = "HTML 文稿";
-"EPUB Book" = "EPUB 图书";
-"The document could not be prepared for export." = "无法准备要导出的文稿。";
-"The selected paper has no printable area." = "所选纸张没有可打印区域。";
-
 /* Go menu */
 "Go" = "前往";
-"Up" = "向上";
-"Down" = "向下";
-"Page Up" = "上一页";
-"Page Down" = "下一页";
 "Previous Item" = "上一项";
 "Next Item" = "下一项";
-"Top of Document" = "文稿开头";
-"Bottom of Document" = "文稿结尾";
 
-/* Format menu */
+/* Format menu and formatting bar */
 "Format" = "格式";
 "Body" = "正文";
 "Heading 1" = "标题 1";
 "Heading 2" = "标题 2";
 "Heading 3" = "标题 3";
+"Heading 4" = "标题 4";
+"Heading 5" = "标题 5";
+"Heading 6" = "标题 6";
+"Normal Text" = "正文";
+"Heading" = "标题";
+"Heading %d" = "标题 %d";
 "Bold" = "粗体";
 "Italic" = "斜体";
 "Strikethrough" = "删除线";
 "Inline Code" = "行内代码";
-"Link" = "链接";
 "Bulleted List" = "项目符号列表";
 "Numbered List" = "编号列表";
+"Task List" = "任务列表";
 "Checklist" = "任务列表";
 "Block Quote" = "引用";
+"Code Block" = "代码块";
+"Horizontal Rule" = "分割线";
+"Insert Table" = "插入表格";
+"Insert Link" = "插入链接";
+"Insert" = "插入";
 
 /* Open panel */
 "Choose a Markdown file or folder" = "选择 Markdown 文件或文件夹";
@@ -117,8 +98,7 @@
 "Back and Forward" = "后退与前进";
 "Back" = "后退";
 "Forward" = "前进";
-"Sidebar" = "边栏";
-"Sidebar options" = "边栏选项";
+"Sidebar Mode" = "边栏模式";
 "Inspector" = "检查器";
 "Get Info" = "显示简介";
 "Always on Top" = "始终置顶";
@@ -126,29 +106,19 @@
 "Show the inspector" = "显示检查器";
 "Share" = "共享";
 "Share document" = "共享文稿";
-"Print" = "打印";
-"Print document" = "打印文稿";
 "Copy" = "拷贝";
 "Copy Markdown source to clipboard" = "将 Markdown 源文本拷贝到剪贴板";
 "Copied" = "已拷贝";
-"Edit" = "编辑";
-"Edit document" = "编辑文稿";
-"Stop editing and return to preview" = "停止编辑并返回预览";
 "Open" = "打开";
 "Open document in another app" = "在其他 App 中打开文稿";
+"Open With" = "打开方式";
+"Open in another editor" = "在其他编辑器中打开";
 "Open in %@" = "在 %@ 中打开";
 "Open in LLM" = "在 LLM 中打开";
 "Open document in an LLM app" = "在 LLM App 中打开文稿";
 "Zoom" = "缩放";
 "Zoom Out" = "缩小";
 "Zoom In" = "放大";
-"Open With" = "打开方式";
-"Open in another editor" = "在其他编辑器中打开";
-
-/* Formatting toolbar */
-"Task List" = "任务列表";
-"Normal Text" = "正文";
-"Heading %d" = "标题 %d";
 
 /* Find bar */
 "Match:" = "匹配：";
@@ -160,10 +130,17 @@
 "Previous match" = "上一个匹配项";
 "Next match" = "下一个匹配项";
 
-/* Open With context menu */
+/* Open With and Open menus */
 "Open with External Editor" = "使用外部编辑器打开";
 "Open As" = "打开方式";
 "No editors available" = "没有可用的编辑器";
+"No document open" = "未打开文稿";
+"No apps available" = "没有可用的 App";
+"Editors" = "编辑器";
+"AI Apps" = "AI 应用";
+"No LLM apps available" = "没有可用的 LLM App";
+"Open in LLM…" = "在 LLM 中打开…";
+"Open with…" = "打开方式…";
 
 /* Inspector */
 "Inspector tab" = "检查器标签页";
@@ -205,125 +182,65 @@
 "Unable to verify the document on disk" = "无法验证磁盘上的文稿";
 "%@ Cancel keeps your changes unsaved." = "%@选择“取消”会保留您的未存储更改。";
 "Taro needs your permission to save this file." = "Taro 需要您的权限才能存储此文件。";
-"The clipboard does not contain an image." = "剪贴板中不包含图像。";
-"The pasted image could not be placed next to the Markdown file." = "无法将粘贴的图像放置在 Markdown 文件旁。";
-"Choose the folder containing this Markdown file to save the pasted image." = "请选择包含此 Markdown 文件的文件夹，以存储粘贴的图像。";
-"Choose the folder containing this Markdown file." = "请选择包含此 Markdown 文件的文件夹。";
-"Rename Image" = "重命名图像";
-"Choose a new name for this image." = "为此图像输入新名称。";
-"Rename" = "重命名";
 
-/* Open menus */
-"No document open" = "未打开文稿";
-"No apps available" = "没有可用的 App";
-"Editors" = "编辑器";
-"AI Apps" = "AI 应用";
-"No LLM apps available" = "没有可用的 LLM App";
-"Open in LLM…" = "在 LLM 中打开…";
-"Open with…" = "打开方式…";
-
-/* Project navigator context menu */
-"Show in Finder" = "在“访达”中显示";
-"Open in New Tab" = "在新标签页中打开";
-"Open in New Window" = "在新窗口中打开";
-"Copy Path" = "拷贝路径";
-"Loading…" = "加载中…";
-
-/* Project navigator context menu */
-"Add to Favorites" = "添加到个人收藏";
-
-/* Project navigator context menu */
-"Remove from Favorites" = "从个人收藏中移除";
-
-/* Project navigator root menu; folder name */
-"Add “%@” to Favorites" = "将“%@”添加到个人收藏";
-"Remove “%@” from Favorites" = "将“%@”从个人收藏中移除";
-
-/* Project navigator root menu section */
-"Recent" = "最近使用";
-"Favorites" = "个人收藏";
-
-/* Table editing */
-"Table" = "表格";
-"Row" = "行";
-"Column" = "列";
-"Select Row" = "选择行";
-"Add Row Above" = "在上方添加行";
-"Add Row Below" = "在下方添加行";
-"Duplicate Row" = "复制行";
-"Delete Row" = "删除行";
-"Select Column" = "选择列";
-"Add Column Left" = "在左侧添加列";
-"Add Column Right" = "在右侧添加列";
-"Delete Column" = "删除列";
-"Edit Table Cell" = "编辑表格单元格";
-"Add Row" = "添加行";
-"Add Column" = "添加列";
-"Edit Table" = "编辑表格";
-
-/* Rendered preview controls */
-"Heading" = "标题";
-"Copy code" = "拷贝代码";
-"Code copied" = "代码已拷贝";
-"Mermaid diagram" = "Mermaid 图表";
-"%@ — Mermaid diagram" = "%@ — Mermaid 图表";
-"Reset zoom" = "重置缩放";
-"Open in Window" = "在窗口中打开";
-"Mermaid renderer is unavailable.\n\n" = "Mermaid 渲染器不可用。\n\n";
-"This diagram type is not supported." = "不支持此图表类型。";
-"The diagram has a syntax error." = "图表存在语法错误。";
-"The diagram is not valid." = "图表无效。";
-"The diagram is too large to draw." = "图表过大，无法绘制。";
-"The diagram could not be drawn." = "无法绘制图表。";
-"This diagram is empty." = "此图表为空。";
-"Line %d, column %d" = "第 %1$d 行，第 %2$d 列";
-"Empty diagram. Click to add Mermaid source." = "空图表。点按以添加 Mermaid 源代码。";
-"Footnote %d" = "脚注 %d";
-"Back to reference %d" = "返回脚注引用 %d";
-"KaTeX renderer is unavailable.\n\n" = "KaTeX 渲染器不可用。\n\n";
+/* Default handler question */
+"Set Taro as the default app for Markdown files?" = "将 Taro 设为 Markdown 文件的默认应用？";
+"Taro will open .md files when you double-click them in Finder. You can change this later in Finder." = "在 Finder 中双击 .md 文件时将用 Taro 打开。之后可以在 Finder 中更改。";
+"Set as Default" = "设为默认";
+"Not Now" = "暂不";
 
 /* URL scheme errors */
 "Cannot open link" = "无法打开链接";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "Taro 无法识别链接“%@”。请使用 taro://file/ 加文件的绝对路径，例如 taro://file/Users/me/notes/README.md。";
 
+/* Project navigator */
+"Show in Finder" = "在“访达”中显示";
+"Open in New Tab" = "在新标签页中打开";
+"Open in New Window" = "在新窗口中打开";
+"Copy Path" = "拷贝路径";
+"Loading…" = "加载中…";
+"Recent" = "最近使用";
+"Favorites" = "个人收藏";
+"Add to Favorites" = "添加到个人收藏";
+"Remove from Favorites" = "从个人收藏中移除";
+"Add “%@” to Favorites" = "将“%@”添加到个人收藏";
+"Remove “%@” from Favorites" = "将“%@”从个人收藏中移除";
+"Filter" = "过滤";
+"Show Only Recent Files" = "仅显示最近使用的文件";
+"Add" = "添加";
+"New Empty File" = "新建空白文件";
+"New File from Clipboard" = "从剪贴板新建文件";
+"New Folder" = "新建文件夹";
+"Add Files to “%@”…" = "将文件添加到“%@”…";
+"New File in “%@”" = "在“%@”中新建文件";
+"New Folder in “%@”" = "在“%@”中新建文件夹";
+"Allow Taro to make files in “%@”." = "允许 Taro 在“%@”中创建文件。";
+"Allow" = "允许";
+"Favorite Folders" = "收藏文件夹";
+"Add folders you use often, and switch between them here." = "将常用文件夹添加到收藏，并在此处快速切换。";
+
+/* Share popover word count */
+"%ld words" = "%ld 个词";
+
+/* Search for Document */
+"Search for Document…" = "搜索文稿…";
+"Search files by name" = "按名称搜索文件";
+"No matching files" = "没有匹配的文件";
+"Open Folder…" = "打开文件夹…";
+"Showing the first %d files in this project" = "仅显示此项目中的前 %d 个文件";
+"Search for Document" = "搜索文稿";
+"Search for a file by name" = "按名称搜索文件";
+
 /* Settings — Reading */
 "Reading" = "阅读";
 "Font" = "字体";
-"System" = "系统";
-"Serif" = "衬线";
-"Rounded" = "圆体";
 "Monospace" = "等宽";
 
 /* Settings — Windows */
 "Windows" = "窗口";
 "Open documents in tabs" = "以标签页打开文稿";
 
-/* Search for Document */
-"Search for Document…" = "搜索文稿…";
-"Search files by name" = "按名称搜索文件";
-"No matching files" = "没有匹配的文件";
-"Open a folder to search its files" = "打开一个文件夹以搜索其中的文件";
-"Open Folder…" = "打开文件夹…";
-"Showing the first %d files in this project" = "仅显示此项目中的前 %d 个文件";
-"↑↓ browse · ↩ open · ⌘↩ new tab · ⌥↩ new window" = "↑↓ 浏览 · ↩ 打开 · ⌘↩ 新标签页 · ⌥↩ 新窗口";
-"Search for Document" = "搜索文稿";
-"Search for a file by name" = "按名称搜索文件";
-
-/* Reading preferences */
-"Strict line breaks" = "严格换行";
-
-/* App link approvals */
-"Reset App Link Approvals" = "重置应用链接授权";
-"App links" = "应用链接";
-"Ask again before opening custom app links. Approvals are saved per URL scheme." = "打开自定义应用链接前重新询问。授权按 URL 协议保存。";
-"No application can open this link" = "没有可打开此链接的应用";
-"OK" = "好";
-"Allow this document to open “%@”?" = "允许此文稿打开“%@”吗？";
-"Allow" = "允许";
-"Always Allow" = "始终允许";
-"Allow all %@: links in documents." = "允许文稿中的所有 %@: 链接。";
-
-/* App language */
+/* Settings — language */
 "Language" = "语言";
 "System Default" = "跟随系统";
 "Restart Taro to change the language?" = "重新启动 Taro 以更改语言？";
@@ -331,39 +248,16 @@
 "Restart Now" = "立即重新启动";
 "Later" = "稍后";
 
-/* Settings organization */
-"Markdown" = "Markdown";
-"Outline" = "大纲";
-"Highlight outline section under the pointer" = "高亮显示指针下的大纲章节";
+/* Settings — appearance */
 "Open Markdown links in new windows" = "在新窗口中打开 Markdown 链接";
 "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in Appearance settings." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口可更改文本大小。字体和阅读布局可在“外观”设置中调整。";
 "Themes" = "主题";
 "This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
-
-/* Reading text alignment */
-"Text alignment" = "文本对齐";
-"Left" = "左对齐";
-"Center" = "居中";
-"Right" = "右对齐";
-"Justified" = "两端对齐";
-
-/* Paper print scale, applied before pagination. */
-"Scale:" = "缩放:";
-"Scale" = "缩放";
-
-/* Table fullscreen control. */
-"Expand Table" = "展开表格";
-"Math formula. Click to edit source." = "数学公式。点按以编辑源代码。";
-
-/* Additional settings, navigation, formatting, and export strings. */
 "Version" = "版本";
 "Spacing" = "间距";
 "%@:" = "%@：";
-"Advanced" = "高级";
 "Opening files" = "打开文件";
 "Takes effect after you reopen Taro." = "重新打开 Taro 后生效。";
-"Turn this off to keep every line break as written." = "关闭后将按原样保留每个换行。";
-"Close" = "关闭";
 "Bold Text" = "粗体文本";
 "Accessibility & Layout Options" = "辅助功能与布局选项";
 "Customize" = "自定";
@@ -379,27 +273,18 @@
 "No recent files" = "没有最近使用的文件";
 "Recent Files" = "最近使用的文件";
 "File Results" = "文件搜索结果";
-"The pasted image could not be inserted into the document." = "无法将粘贴的图像插入文稿。";
-"Export PDF" = "导出 PDF";
-"Export document as PDF" = "将文稿导出为 PDF";
-"Export document" = "导出文稿";
 "Text size, appearance, and themes" = "文本大小、外观和主题";
-"Sidebar Mode" = "边栏模式";
-"Show or hide the sidebar" = "显示或隐藏边栏";
 "Text Style" = "文本样式";
 "Lists" = "列表";
 "More Formatting" = "更多格式";
 "None" = "无";
-"PNG Image" = "PNG 图像";
-"Wrap code" = "代码换行";
-"Unwrap code" = "取消代码换行";
-"Open Link" = "打开链接";
-"Open Link in New Tab" = "在新标签页中打开链接";
-"Open Link in New Window" = "在新窗口中打开链接";
-"Copy Link" = "拷贝链接";
-"The document could not be rendered as an image." = "无法将文稿渲染为图像。";
-"The image could not be allocated." = "无法为图像分配内存。";
-"The image could not be encoded." = "无法对图像进行编码。";
+"Text alignment" = "文本对齐";
+"Left" = "左对齐";
+"Center" = "居中";
+"Right" = "右对齐";
+"Justified" = "两端对齐";
+
+/* Theme names */
 "theme_Original" = "Original";
 "theme_Quiet" = "Quiet";
 "theme_Paper" = "Paper";
@@ -409,6 +294,8 @@
 "theme_Graphite" = "Graphite";
 "theme_Dusk" = "Dusk";
 "theme_Midnight" = "Midnight";
+
+/* Document fonts */
 "Original" = "Original";
 "Athelas" = "Athelas";
 "Charter" = "Charter";
@@ -420,63 +307,3 @@
 "New York" = "New York";
 "SF Rounded" = "SF Rounded";
 "Times New Roman" = "Times New Roman";
-"The team looking after our recommendation system has been spiking out some new algorithms, and the results are promising enough that we are planning to put them in front of readers next month. Long paragraphs are what make a reading face show its character: the rhythm of the lines, how the spacing settles, where the eye lands when it returns from the end of one line to the start of the next." = "负责我们推荐系统的团队最近一直在试验一些新算法，其表现十分令人期待，我们计划在下个月向读者推出。长段落最能展现阅读字体的风采与特质：行间流淌的韵律、疏密有致的间距，以及视线从行末折返到下一行行首时的自然落点。";
-"Nothing you change here reaches your open documents until you tap the check mark, so try a few faces and spacings, then close with the cross to leave everything exactly as you found it. The sample keeps going past the bottom of this panel, the way a page would, so the measure and the margins have somewhere to show themselves before you commit to them." = "在此处进行的任何更改，只有在点按勾选标记后才会应用到已打开的文稿中。您可以尽情尝试不同的字体和间距，点按叉号关闭即可完全保留原样。样例文本会像真实页面一样延伸至面板底部之外，让您在确认应用之前，能够充分预览行宽与页边距的排版效果。";
-
-/* Share popover word count */
-"%ld words" = "%ld 个词";
-
-/* Project navigator filter bar */
-"Filter" = "过滤";
-"Show Only Recent Files" = "仅显示最近使用的文件";
-"Add" = "添加";
-"New Empty File" = "新建空白文件";
-"New File from Clipboard" = "从剪贴板新建文件";
-"New Folder" = "新建文件夹";
-"Add Files to “%@”…" = "将文件添加到“%@”…";
-"New File in “%@”" = "在“%@”中新建文件";
-"New Folder in “%@”" = "在“%@”中新建文件夹";
-"Allow Taro to make files in “%@”." = "允许 Taro 在“%@”中创建文件。";
-
-"Favorite Folders" = "收藏文件夹";
-"Add folders you use often, and switch between them here." = "将常用文件夹添加到收藏，并在此处快速切换。";
-
-/* Edit menu and reader context menu */
-"Copy as Plain Text" = "拷贝为纯文本";
-
-/* Editor context menu in Markdown source: submenu with the places that show the open file */
-"Navigate" = "导航";
-/* Editor context menu, Navigate submenu: show the open file in the sidebar's file tree */
-"Reveal in Project Navigator" = "在项目导航器中显示";
-/* Editor context menu: make the paragraph a code block without a language */
-"Plain Text Block" = "纯文本块";
-/* Editor context menu: submenu with the languages for a fenced code block */
-"Code Block" = "代码块";
-/* Editor context menu: insert a Markdown table */
-"Insert Table" = "插入表格";
-/* Label of the alternative text field in the image popover */
-"Description" = "描述";
-/* Label of the file name in the image popover */
-"File" = "文件";
-/* Button that chooses another file for the image, in the image popover */
-"Replace…" = "替换…";
-/* Button that removes the image from the document, in the image popover */
-"Remove" = "移除";
-/* Message of the file chooser that replaces an image of the document */
-"Choose an image to show in place of this one." = "选择一张图片以替换当前图片。";
-/* Message of the folder chooser when a replaced image cannot be saved */
-"Choose the folder containing this Markdown file to save the image." = "选择包含此 Markdown 文件的文件夹以保存图片。";
-
-/* TipTap editor modes and commands */
-"Rich Text" = "所见即所得";
-"Read Mode" = "纯阅读";
-"Markdown Source" = "Markdown 源码";
-"Editing Mode" = "编辑模式";
-"Toggle Markdown Source" = "切换 Markdown 源码";
-"Insert Link" = "插入链接";
-"Insert" = "插入";
-"Heading 4" = "标题 4";
-"Heading 5" = "标题 5";
-"Heading 6" = "标题 6";
-"Horizontal Rule" = "分割线";
-"The Markdown editor could not load." = "无法载入 Markdown 编辑器。";

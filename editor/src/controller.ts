@@ -20,11 +20,10 @@ import type {
   TaroEditorBridge,
 } from './bridge/protocol.ts'
 import { postToNative } from './bridge/protocol.ts'
-import { createEditor, validateRoundtrip } from './editor.ts'
+import { createEditor } from './editor.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
 import { markdownImageDestination } from './raw-nodes.ts'
 import {
-  hasUnsafeSourceEdges,
   parseMarkdownEnvelope,
   serializeMarkdownEnvelope,
   type MarkdownEnvelope,
@@ -92,7 +91,6 @@ export class TaroEditorController implements TaroEditorBridge {
   private dirty = false
   private composing = false
   private compositionSequence = 0
-  private roundtripSafe = true
   private baseUrl = ''
   private sourceEntryMarkdown = ''
   private sourceEntryRaw = ''
@@ -283,7 +281,6 @@ export class TaroEditorController implements TaroEditorBridge {
       this.recreateEditor('', false)
       this.cleanModelSnapshot = this.modelSnapshot()
       this.savedModelSnapshot = null
-      this.roundtripSafe = false
       this.elements.source.value = markdown
       this.sourceEntryMarkdown = this.elements.source.value
       this.lastOutlineJSON = ''
@@ -301,9 +298,6 @@ export class TaroEditorController implements TaroEditorBridge {
     this.cleanModelSnapshot = this.modelSnapshot()
     this.savedModelSnapshot = hasDraft ? null : this.cleanModelSnapshot
     this.setDirty(hasDraft)
-    this.roundtripSafe = !this.envelope.hasUnclosedFrontmatter
-      && !hasUnsafeSourceEdges(this.envelope.body)
-      && validateRoundtrip(this.currentEditor)
     this.elements.source.value = markdown
     this.sourceEntryMarkdown = this.elements.source.value
     this.lastOutlineJSON = ''
@@ -331,7 +325,7 @@ export class TaroEditorController implements TaroEditorBridge {
       return { applied: false, reason: 'version-mismatch' }
     }
     if (this.composing) return { applied: false, reason: 'composing' }
-    if (this.dirty && !request.force) return { applied: false, reason: 'dirty' }
+    if (this.dirty) return { applied: false, reason: 'dirty' }
     const { editor, source } = this.elements
     const top = window.scrollY
     const sourceTop = source.scrollTop
@@ -380,10 +374,6 @@ export class TaroEditorController implements TaroEditorBridge {
       isComposing: this.composing,
       formattingState: this.formattingState(),
       selectionText: this.selectionText(),
-      canRoundtripSafely: this.roundtripSafe,
-      frontmatter: this.mode === 'source' && this.dirty
-        ? this.sourceEnvelope().frontmatter
-        : this.envelope.frontmatter,
     }
   }
 
@@ -508,7 +498,6 @@ export class TaroEditorController implements TaroEditorBridge {
           this.recreateEditor(nextEnvelope.body, mode === 'wysiwyg')
         } catch (error) {
           this.envelope = nextEnvelope
-          this.roundtripSafe = false
           this.setDirty(
             serializeMarkdownEnvelope(nextEnvelope, nextEnvelope.body)
               !== this.diskEnvelope.rawDiskMarkdown,
@@ -518,9 +507,6 @@ export class TaroEditorController implements TaroEditorBridge {
           return this.getState()
         }
         this.envelope = nextEnvelope
-        this.roundtripSafe = !nextEnvelope.hasUnclosedFrontmatter
-          && !hasUnsafeSourceEdges(nextEnvelope.body)
-          && validateRoundtrip(this.currentEditor)
         this.cleanModelSnapshot = this.modelSnapshot()
         this.cleanModelMarkdown = nextMarkdown
         this.savedModelSnapshot = nextMarkdown === this.savedMarkdown ? this.cleanModelSnapshot : null

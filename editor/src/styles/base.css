@@ -113,7 +113,7 @@ html, body { margin: 0; padding: 0; background: transparent; }
 }
 
 body {
-  background: var(--mdp-editor-bg, var(--mdp-page-bg, transparent));
+  background: var(--mdp-page-bg, transparent);
   color: var(--text);
   font-family: var(--mdp-doc-font);
   font-size: 15px;

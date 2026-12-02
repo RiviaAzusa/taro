@@ -13,9 +13,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>one</key>
-			<string>%ld Wort</string>
+			<string>%ld 个词</string>
 			<key>other</key>
-			<string>%ld Wörter</string>
+			<string>%ld 个词</string>
 		</dict>
 	</dict>
 </dict>

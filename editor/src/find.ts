@@ -50,9 +50,8 @@ function makeDecorations(doc: ProseMirrorNode, ranges: FindRange[], activeIndex:
 }
 
 function findMatcher(query: string, options: FindOptions): RegExp {
-  const start = options.wholeWord || options.beginsWith ? '(?<![\\p{L}\\p{N}_])' : ''
-  const end = options.wholeWord ? '(?![\\p{L}\\p{N}_])' : ''
-  return new RegExp(`${start}${escapeRegExp(query)}${end}`, options.caseSensitive ? 'gu' : 'giu')
+  const start = options.beginsWith ? '(?<![\\p{L}\\p{N}_])' : ''
+  return new RegExp(`${start}${escapeRegExp(query)}`, 'giu')
 }
 
 export function findTextRanges(text: string, query: string, options: FindOptions): FindRange[] {

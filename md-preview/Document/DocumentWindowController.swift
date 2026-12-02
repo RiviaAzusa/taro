@@ -620,28 +620,49 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         startWatching(newURL)
     }
 
-    static let didOfferDefaultHandlerKey = "MarkdownPreview.didOfferAsDefaultHandler"
-
     private func offerToBecomeDefaultHandlerIfNeeded() {
-        let key = Self.didOfferDefaultHandlerKey
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-
         guard let markdownType = UTType("net.daringfireball.markdown")
                 ?? UTType(filenameExtension: "md") else { return }
 
-        let currentDefaultID = NSWorkspace.shared.urlForApplication(toOpen: markdownType)
+        let defaults = UserDefaults.standard
+        let asked = defaults.bool(forKey: DefaultHandlerPrompt.didAskKey)
+        let currentHandlerID = NSWorkspace.shared.urlForApplication(toOpen: markdownType)
             .flatMap { Bundle(url: $0)?.bundleIdentifier }
-        if currentDefaultID == Bundle.main.bundleIdentifier {
-            UserDefaults.standard.set(true, forKey: key)
-            return
+        switch DefaultHandlerPrompt.decision(hasAsked: asked,
+                                             currentHandlerBundleID: currentHandlerID,
+                                             ownBundleID: Bundle.main.bundleIdentifier) {
+        case .skip:
+            // Being the default already answers the question.
+            if !asked { DefaultHandlerPrompt.markAsked(in: defaults) }
+        case .ask:
+            askToBecomeDefaultHandler(for: markdownType, in: defaults)
         }
+    }
 
-        UserDefaults.standard.set(true, forKey: key)
-        Task { @concurrent in
-            try? await NSWorkspace.shared.setDefaultApplication(
-                at: Bundle.main.bundleURL,
-                toOpen: markdownType
-            )
+    /// The reader chooses; nothing changes behind their back.
+    private func askToBecomeDefaultHandler(for markdownType: UTType, in defaults: UserDefaults) {
+        guard documentWindow.isVisible, documentWindow.attachedSheet == nil else { return }
+
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString(
+            "Set Taro as the default app for Markdown files?",
+            comment: "Default handler question"
+        )
+        alert.informativeText = NSLocalizedString(
+            "Taro will open .md files when you double-click them in Finder. You can change this later in Finder.",
+            comment: "Default handler question"
+        )
+        alert.addButton(withTitle: NSLocalizedString("Set as Default", comment: "Default handler answer"))
+        alert.addButton(withTitle: NSLocalizedString("Not Now", comment: "Default handler answer"))
+        DefaultHandlerPrompt.markAsked(in: defaults)
+        alert.beginSheetModal(for: documentWindow) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            Task { @concurrent in
+                try? await NSWorkspace.shared.setDefaultApplication(
+                    at: Bundle.main.bundleURL,
+                    toOpen: markdownType
+                )
+            }
         }
     }
 

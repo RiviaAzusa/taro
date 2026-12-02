@@ -748,29 +748,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let goTitle = L("Go")
         let menu = NSMenu(title: goTitle)
 
-        menu.addItem(makeItem("Up",
-                              action: #selector(NSResponder.scrollLineUp(_:)),
-                              keyEquivalent: arrow(NSUpArrowFunctionKey),
-                              modifiers: [],
-                              symbol: "arrow.up"))
-        menu.addItem(makeItem("Down",
-                              action: #selector(NSResponder.scrollLineDown(_:)),
-                              keyEquivalent: arrow(NSDownArrowFunctionKey),
-                              modifiers: [],
-                              symbol: "arrow.down"))
-        menu.addItem(makeItem("Page Up",
-                              action: #selector(NSResponder.scrollPageUp(_:)),
-                              keyEquivalent: arrow(NSPageUpFunctionKey),
-                              modifiers: [],
-                              symbol: "chevron.up.square"))
-        menu.addItem(makeItem("Page Down",
-                              action: #selector(NSResponder.scrollPageDown(_:)),
-                              keyEquivalent: arrow(NSPageDownFunctionKey),
-                              modifiers: [],
-                              symbol: "chevron.down.square"))
-
-        menu.addItem(.separator())
-
         menu.addItem(makeItem("Previous Item",
                               action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),
                               keyEquivalent: arrow(NSUpArrowFunctionKey),
@@ -781,19 +758,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                               keyEquivalent: arrow(NSDownArrowFunctionKey),
                               modifiers: .option,
                               symbol: "arrow.down.document"))
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeItem("Top of Document",
-                              action: #selector(NSResponder.scrollToBeginningOfDocument(_:)),
-                              keyEquivalent: arrow(NSUpArrowFunctionKey),
-                              modifiers: .command,
-                              symbol: "arrow.up.to.line"))
-        menu.addItem(makeItem("Bottom of Document",
-                              action: #selector(NSResponder.scrollToEndOfDocument(_:)),
-                              keyEquivalent: arrow(NSDownArrowFunctionKey),
-                              modifiers: .command,
-                              symbol: "arrow.down.to.line"))
 
         let goItem = NSMenuItem(title: goTitle, action: nil, keyEquivalent: "")
         goItem.submenu = menu
@@ -1028,11 +992,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func installEditorModeMenu() {
         guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles) else { return }
+        // No key equivalents: ⌘E belonged to Read Mode alone and made
+        // returning to Rich Text a second press of the same shortcut.
         let root = NSMenuItem(title: L("Editing Mode"), action: nil, keyEquivalent: "")
         let modes = NSMenu()
         for mode in EditorMode.allCases {
             let item = NSMenuItem(title: mode.title, action: #selector(selectEditorModeFromMenu(_:)),
-                                  keyEquivalent: mode == .readonly ? "e" : "")
+                                  keyEquivalent: "")
             item.target = self
             item.representedObject = mode.rawValue
             modes.addItem(item)
@@ -1042,8 +1008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         viewMenu.insertItem(root, at: index)
 
         let source = NSMenuItem(title: L("Toggle Markdown Source"),
-                                action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "e")
-        source.keyEquivalentModifierMask = [.command, .shift]
+                                action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "")
         source.target = self
         viewMenu.insertItem(source, at: index + 1)
         viewMenu.insertItem(.separator(), at: index + 2)
@@ -1051,8 +1016,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc private func selectEditorModeFromMenu(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = EditorMode(rawValue: raw) else { return }
-        let controller = activeDocumentWindowController
-        controller?.setEditorMode(mode == .readonly && controller?.editorMode == .readonly ? .wysiwyg : mode)
+        // Every mode switch lands on the mode that was clicked; the check mark
+        // next to the current mode is the whole feedback.
+        activeDocumentWindowController?.setEditorMode(mode)
     }
 
     @objc private func toggleEditorSourceModeFromMenu(_ sender: Any?) {
