@@ -85,11 +85,18 @@ extension DocumentWindowController {
                  textView: NSTextView,
                  doCommandBy commandSelector: Selector) -> Bool {
         guard control === searchField,
-              commandSelector == #selector(NSResponder.insertNewline(_:)) else {
+              let command = FindSearchCommand.forSelector(
+                commandSelector,
+                modifierFlags: NSEvent.modifierFlags
+              ) else {
             return false
         }
-        let backwards = NSEvent.modifierFlags.contains(.shift)
-        findFromToolbar(backwards: backwards)
+        switch command {
+        case .step(let backwards):
+            findFromToolbar(backwards: backwards)
+        case .dismiss:
+            dismissFindBar()
+        }
         return true
     }
 
@@ -127,9 +134,9 @@ extension DocumentWindowController {
         bar.onModeChanged = { [weak self] mode in self?.searchModeDidChange(mode) }
         self.findBar = bar
 
-        let container = EditAccessoryContainerView()
-        // The find bar shows over the preview, whose backdrop follows the
-        // window background, not the editor color.
+        let container = EditAccessoryContainerView(overlayBackdrop: true)
+        // The find bar floats over the top of the web view below the
+        // formatting slot, using its own backdrop and bottom hairline.
         bar.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(bar)
         NSLayoutConstraint.activate([
@@ -139,18 +146,15 @@ extension DocumentWindowController {
             bar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             bar.heightAnchor.constraint(equalToConstant: FindBar.preferredHeight),
         ])
-        // macOS 27 supplies the native header edge in both read and edit modes.
-        if #unavailable(macOS 27.0) {
-            let hairline = NSBox()
-            hairline.boxType = .separator
-            hairline.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(hairline)
-            NSLayoutConstraint.activate([
-                hairline.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                hairline.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                hairline.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
-        }
+        let hairline = NSBox()
+        hairline.boxType = .separator
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(hairline)
+        NSLayoutConstraint.activate([
+            hairline.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            hairline.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
         container.isHidden = true
         mainSplit?.installFindOverlay(container)
         findBarOverlay = container
@@ -158,11 +162,17 @@ extension DocumentWindowController {
 
     private func dismissFindBar() {
         searchField?.stringValue = ""
-        if let editor = searchField?.currentEditor(),
-           documentWindow.firstResponder === editor {
+        if FindSearchCommand.isResponderInFindChrome(
+            documentWindow.firstResponder,
+            searchField: searchField,
+            overlay: findBarOverlay
+        ) {
             documentWindow.makeFirstResponder(nil)
         }
         runFind(query: "")
+        if !isShowingEmptyState {
+            mainSplit?.editorViewController.focusEditor()
+        }
     }
 
     @IBAction func performFindPanelAction(_ sender: Any?) {

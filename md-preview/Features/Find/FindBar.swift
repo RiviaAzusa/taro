@@ -5,6 +5,38 @@
 
 import Cocoa
 
+/// Maps toolbar search field command selectors to find bar actions.
+enum FindSearchCommand: Equatable {
+    case step(backwards: Bool)
+    case dismiss
+
+    static func forSelector(_ selector: Selector, modifierFlags: NSEvent.ModifierFlags) -> Self? {
+        if selector == #selector(NSResponder.insertNewline(_:)) {
+            return .step(backwards: modifierFlags.contains(.shift))
+        }
+        if selector == #selector(NSResponder.cancelOperation(_:)) {
+            return .dismiss
+        }
+        return nil
+    }
+
+    @MainActor
+    static func isResponderInFindChrome(
+        _ responder: NSResponder?,
+        searchField: NSView?,
+        overlay: NSView?
+    ) -> Bool {
+        guard let view = responder as? NSView else { return false }
+        if let searchField, view === searchField || view.isDescendant(of: searchField) {
+            return true
+        }
+        if let overlay, view === overlay || view.isDescendant(of: overlay) {
+            return true
+        }
+        return false
+    }
+}
+
 /// Slim bar shown beneath the toolbar while searching: match count,
 /// previous / next chevrons, and a Done button.
 final class FindBar: NSView {
@@ -97,10 +129,9 @@ final class FindBar: NSView {
         trailingStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(trailingStack)
 
-        // No separator of its own: the bar lives in a chrome-overlay
-        // container (DocumentWindowController.installFindBar) that draws
-        // the same NSBox hairline the formatting bar uses — drawing one
-        // here as well doubled the line.
+        // No separator of its own: the bar lives in an overlay container
+        // (DocumentWindowController.installFindBar) that draws the bottom
+        // NSBox hairline — drawing one here as well doubled the line.
 
         NSLayoutConstraint.activate([
             leadingStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
@@ -166,6 +197,10 @@ final class FindBar: NSView {
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: Self.preferredHeight)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onDone?()
     }
 
     @objc private func navigationTapped(_ sender: NSSegmentedControl) {

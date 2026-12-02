@@ -1,0 +1,240 @@
+import AppKit
+import XCTest
+@testable import MarkdownHelpers
+
+@MainActor
+final class ProjectNavigatorKeyboardTests: XCTestCase {
+    private final class StubDataSource: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+        let items = ["Alpha.md", "Folder", "Beta.md"]
+        var directories: Set<Int> = [1]
+
+        func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+            item == nil ? items.count : 0
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+            items[index] as NSString
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+            false
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+            let cell = NSTableCellView()
+            let label = NSTextField(string: (item as? NSString as String?) ?? "")
+            label.isBordered = false
+            label.drawsBackground = false
+            label.isEditable = false
+            label.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(label)
+            cell.textField = label
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+            return cell
+        }
+    }
+
+    private func makeKeyEvent(
+        type: NSEvent.EventType = .keyDown,
+        characters: String,
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags = []
+    ) -> NSEvent {
+        NSEvent.keyEvent(
+            with: type,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: keyCode
+        )!
+    }
+
+    private func makeWindowWithOutline() -> (NSWindow, NavigatorOutlineView, StubDataSource) {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 320),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 320))
+        window.contentView = content
+
+        let outline = NavigatorOutlineView(frame: NSRect(x: 0, y: 0, width: 320, height: 320))
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("file"))
+        outline.addTableColumn(column)
+        outline.outlineTableColumn = column
+        let source = StubDataSource()
+        outline.dataSource = source
+        outline.delegate = source
+        content.addSubview(outline)
+        outline.reloadData()
+        window.layoutIfNeeded()
+        return (window, outline, source)
+    }
+
+    func testSelectionPolicyAllowsKeyboardEventsButKeepsMouseAntiBounce() {
+        let currentURL = URL(fileURLWithPath: "/tmp/docs/current.md")
+        let otherURL = URL(fileURLWithPath: "/tmp/docs/other.md")
+        let folderURL = URL(fileURLWithPath: "/tmp/docs/subfolder")
+        let currentPlaceholder = UUID()
+        let otherPlaceholder = UUID()
+
+        // Mouse clicks block selecting a different file (anti-bounce).
+        XCTAssertFalse(ProjectNavigatorSelectionPolicy.shouldSelectItem(
+            eventType: .leftMouseDown,
+            isDirectory: false,
+            placeholderID: nil,
+            currentPendingDocumentID: nil,
+            itemURL: otherURL,
+            currentFileURL: currentURL
+        ))
+        XCTAssertTrue(ProjectNavigatorSelectionPolicy.shouldSelectItem(
+            eventType: .leftMouseDown,
+            isDirectory: false,
+            placeholderID: nil,
+            currentPendingDocumentID: nil,
+            itemURL: currentURL,
+            currentFileURL: currentURL
+        ))
+        XCTAssertTrue(ProjectNavigatorSelectionPolicy.shouldSelectItem(
+            eventType: .leftMouseDown,
+            isDirectory: true,
+            placeholderID: nil,
+            currentPendingDocumentID: nil,
+            itemURL: folderURL,
+            currentFileURL: currentURL
+        ))
+        XCTAssertFalse(ProjectNavigatorSelectionPolicy.shouldSelectItem(
+            eventType: .leftMouseDown,
+            isDirectory: false,
+            placeholderID: otherPlaceholder,
+            currentPendingDocumentID: currentPlaceholder,
+            itemURL: otherURL,
+            currentFileURL: currentURL
+        ))
+
+        // Keyboard arrow navigation allows moving selection to any row.
+        for eventType in [NSEvent.EventType.keyDown, .keyUp] {
+            XCTAssertTrue(ProjectNavigatorSelectionPolicy.shouldSelectItem(
+                eventType: eventType,
+                isDirectory: false,
+                placeholderID: nil,
+                currentPendingDocumentID: nil,
+                itemURL: otherURL,
+                currentFileURL: currentURL
+            ))
+            XCTAssertTrue(ProjectNavigatorSelectionPolicy.shouldSelectItem(
+                eventType: eventType,
+                isDirectory: false,
+                placeholderID: otherPlaceholder,
+                currentPendingDocumentID: currentPlaceholder,
+                itemURL: otherURL,
+                currentFileURL: currentURL
+            ))
+        }
+    }
+
+    func testReturnAndEnterActivateSelectedRowWhileSpaceTogglesDirectoriesOnly() {
+        let (window, outline, _) = makeWindowWithOutline()
+        XCTAssertFalse(outline.refusesFirstResponder)
+        XCTAssertTrue(outline.acceptsFirstResponder)
+        XCTAssertTrue(window.makeFirstResponder(outline))
+
+        var activatedRows: [Int] = []
+        var toggledDirectories: [Int] = []
+        outline.onActivateRow = { activatedRows.append($0) }
+        outline.canToggleDirectoryAtRow = { $0 == 1 }
+        outline.onToggleDirectoryAtRow = { toggledDirectories.append($0) }
+
+        outline.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
+        outline.keyDown(with: makeKeyEvent(characters: "\u{03}", keyCode: 76, modifiers: [.numericPad]))
+        outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
+        XCTAssertEqual(activatedRows, [0, 0])
+        XCTAssertTrue(toggledDirectories.isEmpty)
+
+        // Modified Return must not activate.
+        outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36, modifiers: [.command]))
+        XCTAssertEqual(activatedRows, [0, 0])
+
+        // Directory row toggles on Space and activates on Return.
+        outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
+        outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
+        XCTAssertEqual(toggledDirectories, [1])
+        XCTAssertEqual(activatedRows, [0, 0, 1])
+    }
+
+    func testPerformKeyEquivalentBeatsDefaultButtonOnlyWhenOutlineIsFocused() {
+        let (window, outline, _) = makeWindowWithOutline()
+        var defaultButtonTriggered = false
+        let target = ClosureButtonTarget { defaultButtonTriggered = true }
+        let defaultButton = NSButton(title: "New Document", target: target, action: #selector(ClosureButtonTarget.invoke))
+        defaultButton.keyEquivalent = "\r"
+        window.contentView?.addSubview(defaultButton)
+
+        var activatedRows: [Int] = []
+        outline.onActivateRow = { activatedRows.append($0) }
+        outline.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+
+        // Focused outline consumes Return in performKeyEquivalent ahead of the default button.
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        let returnEvent = makeKeyEvent(characters: "\r", keyCode: 36)
+        XCTAssertTrue(window.contentView?.performKeyEquivalent(with: returnEvent) == true)
+        XCTAssertEqual(activatedRows, [2])
+        XCTAssertFalse(defaultButtonTriggered)
+
+        // When outline is not first responder, the default button still handles Return.
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(window.contentView?.performKeyEquivalent(with: returnEvent) == true)
+        XCTAssertEqual(activatedRows, [2])
+        XCTAssertTrue(defaultButtonTriggered)
+    }
+
+    func testInlineRenamePreventsOutlineReturnAndSpaceInterception() throws {
+        let (window, outline, _) = makeWindowWithOutline()
+        var activatedRows: [Int] = []
+        var toggledDirectories: [Int] = []
+        var renaming = false
+        outline.isEditingRowLabel = { renaming }
+        outline.onActivateRow = { activatedRows.append($0) }
+        outline.canToggleDirectoryAtRow = { _ in true }
+        outline.onToggleDirectoryAtRow = { toggledDirectories.append($0) }
+        outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+
+        // Guarded via callback even if outline is first responder.
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        renaming = true
+        outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
+        outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
+        XCTAssertTrue(activatedRows.isEmpty)
+        XCTAssertTrue(toggledDirectories.isEmpty)
+
+        // Also guarded when a descendant text field's field editor is first responder.
+        renaming = false
+        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: 1, makeIfNecessary: true) as? NSTableCellView)
+        let label = try XCTUnwrap(cell.textField)
+        label.isEditable = true
+        label.isSelectable = true
+        XCTAssertTrue(window.makeFirstResponder(label))
+        outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
+        outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
+        XCTAssertTrue(activatedRows.isEmpty)
+        XCTAssertTrue(toggledDirectories.isEmpty)
+    }
+}
+
+private final class ClosureButtonTarget: NSObject {
+    let handler: () -> Void
+    init(_ handler: @escaping () -> Void) { self.handler = handler }
+    @objc func invoke() { handler() }
+}

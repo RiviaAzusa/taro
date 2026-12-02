@@ -141,9 +141,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// shares the launch turn with the first frame.
     var deferredToolbarMenuBuilders: [ObjectIdentifier: () -> NSMenu] = [:]
     private(set) var isToolbarAttached = false
-    /// Container for the find bar. A content overlay like editBar — not a
-    /// titlebar accessory — so showing it never pushes the tab bar down.
-    /// Mounted once at setup and toggled via isHidden.
+    /// Container for the find bar. Pinned as an overlay over the top of the
+    /// web view below the formatting slot, so showing it never pushes the tab
+    /// bar or reflows the document. Mounted on first search and toggled via
+    /// isHidden.
     weak var findBarOverlay: NSView?
     var searchMode: SearchMode = .contains
     var pendingFindWork: DispatchWorkItem?
@@ -745,6 +746,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// around its native Liquid Glass groups.
     final class EditAccessoryContainerView: NSView {
         private let usesFloatingGlass: Bool
+        private let usesOverlayBackdrop: Bool
         weak var cursorContentView: NSView?
 
         private var cursorRegion: NSRect {
@@ -761,54 +763,68 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         private var fullscreenBackdrop: NSVisualEffectView?
         private var fullscreenThemeFill: NSView?
 
-        convenience init(floatingGlass: Bool = false) {
-            self.init(frame: .zero, floatingGlass: floatingGlass)
+        convenience init(floatingGlass: Bool = false, overlayBackdrop: Bool = false) {
+            self.init(frame: .zero, floatingGlass: floatingGlass, overlayBackdrop: overlayBackdrop)
         }
 
-        private init(frame frameRect: NSRect, floatingGlass: Bool) {
+        private init(frame frameRect: NSRect, floatingGlass: Bool, overlayBackdrop: Bool) {
             usesFloatingGlass = floatingGlass
+            usesOverlayBackdrop = overlayBackdrop
             super.init(frame: frameRect)
-            installLegacyBackdropIfNeeded()
+            installBackdropIfNeeded()
         }
 
         /// Full screen on macOS 26 and later draws the toolbar on an opaque
         /// native strip instead of frosting the page, so the rows below it
         /// use the same solid theme color as the toolbar workaround. Without a
         /// custom background, retain the native titlebar material.
+        ///
+        /// Overlay containers (the find bar over the web view) also use this
+        /// backdrop in windowed mode so scrolling content does not bleed through.
         func updateFullscreenBackground() {
-            guard #available(macOS 26.0, *) else { return }
             guard !usesFloatingGlass else { return }
+            if usesOverlayBackdrop {
+                applyThemeOrMaterialBackdrop(material: .headerView)
+                return
+            }
+            guard #available(macOS 26.0, *) else { return }
             if window?.styleMask.contains(.fullScreen) == true {
-                let scheme: ThemeColorScheme = effectiveAppearance
-                    .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
-                if let color = ThemeColorsSetting.current.color(.windowBackground, scheme) {
-                    if fullscreenThemeFill == nil {
-                        let fill = NSView(frame: bounds)
-                        fill.wantsLayer = true
-                        fill.autoresizingMask = [.width, .height]
-                        addSubview(fill, positioned: .below, relativeTo: subviews.first)
-                        fullscreenThemeFill = fill
-                    }
-                    fullscreenThemeFill?.layer?.backgroundColor = color.cgColor
-                    fullscreenThemeFill?.isHidden = false
-                    fullscreenBackdrop?.isHidden = true
-                    return
-                }
-                fullscreenThemeFill?.isHidden = true
-                if fullscreenBackdrop == nil {
-                    let backdrop = NSVisualEffectView(frame: bounds)
-                    backdrop.material = .titlebar
-                    backdrop.blendingMode = .withinWindow
-                    backdrop.state = .followsWindowActiveState
-                    backdrop.autoresizingMask = [.width, .height]
-                    addSubview(backdrop, positioned: .below, relativeTo: subviews.first)
-                    fullscreenBackdrop = backdrop
-                }
-                fullscreenBackdrop?.isHidden = false
+                applyThemeOrMaterialBackdrop(material: .titlebar)
             } else {
                 fullscreenBackdrop?.isHidden = true
                 fullscreenThemeFill?.isHidden = true
             }
+        }
+
+        private func applyThemeOrMaterialBackdrop(material: NSVisualEffectView.Material) {
+            let scheme: ThemeColorScheme = effectiveAppearance
+                .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+            if let color = ThemeColorsSetting.current.color(.windowBackground, scheme) {
+                if fullscreenThemeFill == nil {
+                    let fill = NSView(frame: bounds)
+                    fill.wantsLayer = true
+                    fill.autoresizingMask = [.width, .height]
+                    addSubview(fill, positioned: .below, relativeTo: subviews.first)
+                    fullscreenThemeFill = fill
+                }
+                fullscreenThemeFill?.layer?.backgroundColor = color.cgColor
+                fullscreenThemeFill?.isHidden = false
+                fullscreenBackdrop?.isHidden = true
+                return
+            }
+            fullscreenThemeFill?.isHidden = true
+            if fullscreenBackdrop == nil {
+                let backdrop = NSVisualEffectView(frame: bounds)
+                backdrop.material = material
+                backdrop.blendingMode = .withinWindow
+                backdrop.state = .followsWindowActiveState
+                backdrop.autoresizingMask = [.width, .height]
+                addSubview(backdrop, positioned: .below, relativeTo: subviews.first)
+                fullscreenBackdrop = backdrop
+            } else {
+                fullscreenBackdrop?.material = material
+            }
+            fullscreenBackdrop?.isHidden = false
         }
 
         override func viewDidChangeEffectiveAppearance() {
@@ -818,17 +834,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
         override init(frame frameRect: NSRect) {
             usesFloatingGlass = false
+            usesOverlayBackdrop = false
             super.init(frame: frameRect)
-            installLegacyBackdropIfNeeded()
+            installBackdropIfNeeded()
         }
 
         required init?(coder: NSCoder) {
             usesFloatingGlass = false
+            usesOverlayBackdrop = false
             super.init(coder: coder)
-            installLegacyBackdropIfNeeded()
+            installBackdropIfNeeded()
         }
 
-        private func installLegacyBackdropIfNeeded() {
+        private func installBackdropIfNeeded() {
+            if usesOverlayBackdrop {
+                updateFullscreenBackground()
+                return
+            }
             if #unavailable(macOS 26.0), fullscreenBackdrop == nil {
                 let backdrop = NSVisualEffectView(frame: bounds)
                 backdrop.material = .titlebar
@@ -836,6 +858,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                 backdrop.state = .followsWindowActiveState
                 backdrop.autoresizingMask = [.width, .height]
                 addSubview(backdrop)
+                fullscreenBackdrop = backdrop
             }
         }
 

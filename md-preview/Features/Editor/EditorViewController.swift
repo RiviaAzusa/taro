@@ -25,6 +25,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private let chrome = NSStackView()
     private let formattingSlot = FormattingBarSlot()
     private var chromeTop: NSLayoutConstraint?
+    private weak var findOverlay: NSView?
     private var loadError: NSTextField?
     private var imagePasteInProgress = false
     private var pasteHint: NSTextField?
@@ -113,8 +114,17 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         refreshActiveHeading()
     }
 
-    func installChrome(_ bar: NSView, at index: Int) {
-        chrome.insertArrangedSubview(bar, at: min(index, chrome.arrangedSubviews.count))
+    func installFindOverlay(_ overlay: NSView) {
+        loadViewIfNeeded()
+        if findOverlay === overlay { return }
+        findOverlay?.removeFromSuperview()
+        findOverlay = overlay
+        EditorOverlayLayout.pinFindOverlay(
+            overlay,
+            in: view,
+            above: emptyStatePage ?? webView,
+            topAnchorView: webView
+        )
     }
 
     func installFormattingBar(_ bar: NSView) {
@@ -223,7 +233,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         } else {
             page = EmptyDocumentStateView()
             page.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(page)
+            if let findOverlay {
+                view.addSubview(page, positioned: .below, relativeTo: findOverlay)
+            } else {
+                view.addSubview(page, positioned: .above, relativeTo: webView)
+            }
             NSLayoutConstraint.activate([
                 page.topAnchor.constraint(equalTo: chrome.bottomAnchor),
                 page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -297,7 +311,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func focusEditor() {
-        guard hasLoadedDocument, mode != .readonly else { return }
+        guard hasLoadedDocument, !canvas.isEmpty, mode != .readonly else { return }
         view.window?.makeFirstResponder(webView)
         call("document.querySelector('#source:not([hidden]), #editor:not([hidden]) .tiptap')?.focus({ preventScroll: true })")
     }
