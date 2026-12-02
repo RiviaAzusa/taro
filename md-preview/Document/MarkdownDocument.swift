@@ -15,7 +15,7 @@ final class MarkdownDocument: NSDocument {
         markdownStorage.withLock { $0 }
     }
 
-    private var folderURL: URL? {
+    var folderURL: URL? {
         folderStorage.withLock { $0 }
     }
 
@@ -43,20 +43,29 @@ final class MarkdownDocument: NSDocument {
     override func makeWindowControllers() {
         let signpost = LaunchSignposts.begin("makeWindowController")
         defer { LaunchSignposts.end(signpost) }
+        let workspace = folderURL ?? (fileURL == nil ? newDocumentWorkspace : nil)
+        let tabHost = newDocumentTabHost
+        newDocumentWorkspace = nil
+        newDocumentTabHost = nil
+
         let controller = DocumentWindowController()
         addWindowController(controller)
-        if let workspace = folderURL ?? (fileURL == nil ? newDocumentWorkspace : nil) {
+        if let workspace {
             controller.pendingNewDocument = PendingNewDocument(workspaceRoot: workspace)
-            controller.display(markdown: "", fileURL: nil, tabHost: newDocumentTabHost)
+            controller.display(markdown: "", fileURL: nil, tabHost: tabHost)
         } else {
             controller.display(markdown: markdown, fileURL: fileURL)
         }
     }
 
+    nonisolated func prepareFolderWindow(_ folder: URL) {
+        folderStorage.withLock { $0 = folder.standardizedFileURL }
+        markdownStorage.withLock { $0 = "" }
+    }
+
     override nonisolated func read(from url: URL, ofType typeName: String) throws {
         if url.isExistingDirectory {
-            folderStorage.withLock { $0 = url.standardizedFileURL }
-            markdownStorage.withLock { $0 = "" }
+            prepareFolderWindow(url)
             return
         }
 

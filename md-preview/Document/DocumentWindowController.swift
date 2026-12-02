@@ -435,7 +435,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         if fileURL == nil {
             stopAutoSaveTimer()
         }
-        documentWindow.title = MarkdownDocument.displayName(for: fileURL)
+        documentWindow.title = MarkdownDocument.displayName(for: fileURL ?? markdownDocument?.folderURL)
         updateWindowSubtitle()
         shouldFocusEditor = fileURL != nil || isPendingNewDocument
         connectEditor()

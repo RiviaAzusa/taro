@@ -638,7 +638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         guard let documents = NSDocumentController.shared as? MarkdownDocumentController else { return }
         do {
-            _ = try documents.openPendingDocument(in: url)
+            try documents.openFolderWindow(url)
         } catch {
             NSApp.presentError(error)
         }

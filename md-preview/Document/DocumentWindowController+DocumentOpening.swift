@@ -60,7 +60,7 @@ extension DocumentWindowController {
 
     func openFolder(_ folderURL: URL) {
         let folderURL = folderURL.standardizedFileURL
-        if currentFileURL == nil && !isPendingNewDocument {
+        if currentFileURL == nil && markdownDocument?.folderURL != nil {
             documentWindow.title = folderURL.lastPathComponent
             updateWindowSubtitle()
         }
