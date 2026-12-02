@@ -65,7 +65,6 @@ extension DocumentWindowController {
         reloadSession.move(to: url)
         markdownDocument?.replaceContents(markdown: body, fileURL: url)
         documentWindow.title = MarkdownDocument.displayName(for: url)
-        resetAutoSaveFeedback()
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         mainSplit?.pendingDocumentDidMaterialize(url)
         refreshOpenWithItem()

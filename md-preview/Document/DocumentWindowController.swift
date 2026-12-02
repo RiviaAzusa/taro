@@ -42,11 +42,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         case cancel
     }
 
-    enum AutoSaveFeedback: Equatable {
-        case none
-        case failed
-    }
-
     struct HistoryEntry {
         let url: URL
         /// Scroll offset when the user navigated away; restored on back/forward.
@@ -61,6 +56,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     weak var navigationItem: NSToolbarItemGroup?
     private var fileWatcher: FileWatcher?
     private let fullscreenToolbarTheme = FullscreenToolbarTheme()
+    private var chromeAppearanceObservation: NSKeyValueObservation?
+    private var chromeTabCount = 1
     var isInspectorToggleSelected = false
     weak var openActionsItem: NSMenuToolbarItem?
     weak var openWithItem: NSMenuToolbarItem?
@@ -95,7 +92,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var autoSaveTimerID: UUID?
     var isPerformingAutomaticSave = false
     var autoSaveSession = AutoSaveSession()
-    var autoSaveFeedback = AutoSaveFeedback.none {
+    var saveFeedback = DocumentSaveFeedback() {
         didSet { updateWindowSubtitle() }
     }
     /// Drives the native titlebar subtitle while the editor contains changes
@@ -242,7 +239,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         documentWindow.setContentSize(NSSize(width: 1100, height: 720))
         documentWindow.center()
         documentWindow.setFrameAutosaveName("MainWindow")
-        applyWindowBackgroundTheme()
+        applyChromeTheme(refreshBackground: true)
+        chromeAppearanceObservation = documentWindow.observe(\.effectiveAppearance) { [weak self] _, _ in
+            // Let AppKit propagate inherited appearance to the other tabs first.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.chromeAppearanceObservation != nil else { return }
+                self.applyChromeTheme()
+            }
+        }
     }
 
     /// The toolbar is attached by `display(markdown:fileURL:)`, after the
@@ -282,7 +286,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// new windows start themed.
 
     func applyThemeColorsSetting() {
-        applyWindowBackgroundTheme()
+        applyChromeTheme(refreshBackground: true)
         mainSplit?.applyThemeColors()
         // The bars paint the page backgrounds; a theme edit changes those
         // colors without an appearance flip, so force a redraw.
@@ -290,31 +294,40 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         findBarOverlay?.needsDisplay = true
     }
 
-    /// Tint the window using the current theme while preserving native chrome.
-    private func applyWindowBackgroundTheme() {
-        // This colors the document window. AppKit moves the full-screen
-        // toolbar to a separate window, which needs its own theme treatment.
-        documentWindow.backgroundColor = NSColor(name: nil) { appearance in
+    private func applyWindowBackgroundTheme(to window: NSWindow) {
+        // The window background shows through the transparent titlebar and tab bar.
+        window.backgroundColor = NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             return ThemeColorsSetting.current.color(
                 .windowBackground, isDark ? .dark : .light
             ) ?? ThemeColorsSetting.defaultColor(.windowBackground, isDark ? .dark : .light)
         }
-        // Preserve native titlebar backing so WebKit can supply the scroll
-        // edge on macOS 26+. Earlier systems also use native window chrome.
-        documentWindow.titlebarSeparatorStyle = .automatic
-        documentWindow.titlebarAppearsTransparent = false
-        if #available(macOS 26.0, *) {
-            if #unavailable(macOS 27.0) {
-                documentWindow.titlebarAppearsTransparent = true
+    }
+
+    private func applyChromeTheme(refreshBackground: Bool = false) {
+        let tabGroup = documentWindow.tabGroup
+        let windows = tabGroup?.windows ?? [documentWindow]
+        let selected = tabGroup?.selectedWindow ?? documentWindow
+        chromeTabCount = windows.count
+        let colors = ThemeColorsSetting.current
+        for window in windows {
+            if refreshBackground { applyWindowBackgroundTheme(to: window) }
+            DocumentTitlebarTheme.apply(to: window, colors: colors)
+            if window !== selected {
+                // Release the old tint before the selected toolbar can adopt its host.
+                (window.windowController as? DocumentWindowController)?.fullscreenToolbarTheme.restore()
             }
         }
         (editBar as? EditAccessoryContainerView)?.updateFullscreenBackground()
         (findBarOverlay as? EditAccessoryContainerView)?.updateFullscreenBackground()
-        updateFullscreenToolbarTheme()
+        (selected.windowController as? DocumentWindowController)?.updateFullscreenToolbarTheme()
     }
 
     private func updateFullscreenToolbarTheme() {
+        guard documentWindow.styleMask.contains(.fullScreen) else {
+            fullscreenToolbarTheme.restore()
+            return
+        }
         let scheme: ThemeColorScheme = documentWindow.effectiveAppearance
             .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         fullscreenToolbarTheme.update(
@@ -324,9 +337,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowDidUpdate(_ notification: Notification) {
+        // AppKit has no tab-count notification. This is a fallback for changes
+        // outside explicit tab attachment and key/main window notifications.
+        if chromeTabCount != (documentWindow.tabGroup?.windows.count ?? 1) {
+            applyChromeTheme()
+            return
+        }
         // AppKit can create or replace the detached toolbar after the full-screen
         // notification. Refresh at window updates, with no timer or global scan.
         updateFullscreenToolbarTheme()
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        applyChromeTheme()
+    }
+
+    func windowDidBecomeMain(_ notification: Notification) {
+        applyChromeTheme()
     }
 
     /// `NSDocument.showWindows()` calls this after `display(markdown:fileURL:)`
@@ -354,6 +381,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         if let preferredHost,
            preferredHost.isVisible || preferredHost.tabGroup?.windows.contains(where: \.isVisible) == true {
             preferredHost.addTabbedWindow(documentWindow, ordered: .above)
+            applyChromeTheme()
             return
         }
         guard !documentWindow.isVisible,
@@ -387,6 +415,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             hostIsFullScreen: host.styleMask.contains(.fullScreen)
         ) else { return }
         host.addTabbedWindow(documentWindow, ordered: .above)
+        applyChromeTheme()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -409,6 +438,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         navigationRequestID = nil
         replaceReloadSession(with: DocumentReloadSession())
         cancelFileLoadIndicator()
+        chromeAppearanceObservation = nil
         fullscreenToolbarTheme.restore()
         fileWatcher?.cancel()
         fileWatcher = nil
@@ -423,18 +453,17 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     func windowDidEnterFullScreen(_ notification: Notification) {
         // The toolbar now has a separate AppKit host window.
-        applyWindowBackgroundTheme()
+        applyChromeTheme()
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         applyAlwaysOnTopLevel(isFullScreen: false)
         // Back to the themed chrome.
-        applyWindowBackgroundTheme()
+        applyChromeTheme()
     }
 
     func display(markdown: String, fileURL: URL?, tabHost: NSWindow? = nil) {
         replaceReloadSession(with: DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown))
-        resetAutoSaveFeedback()
         if fileURL == nil {
             stopAutoSaveTimer()
         }
@@ -527,8 +556,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         resetDocumentFind()
         markdownDocument?.replaceFileURL(url)
         documentWindow.title = MarkdownDocument.displayName(for: url)
-        resetAutoSaveFeedback()
-        updateWindowSubtitle()
         split?.clearContent()
         documentWindow.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -602,9 +629,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     private func replaceReloadSession(with session: DocumentReloadSession) {
+        let reloadCompletions = reloadSession.replace(with: session)
+        // Invalidate the old commit before its callbacks can see the new session.
+        let commitCompletions = pendingCommitCompletions
+        pendingCommitCompletions.removeAll()
+        pendingEditorCommitRequested = false
+        isEditorCommitInFlight = false
+        isPerformingAutomaticSave = false
+        stopAutoSaveTimer()
         autoSaveSession = AutoSaveSession()
-        let completions = reloadSession.replace(with: session)
-        completions.forEach { $0(false) }
+        saveFeedback.reset()
+        commitCompletions.forEach { $0(.failed) }
+        reloadCompletions.forEach { $0(false) }
     }
 
     func startWatching(_ url: URL) {

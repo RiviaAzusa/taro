@@ -435,9 +435,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// window — native backgrounds plus the loaded preview/editor pages.
     /// Cheap enough to run on every color-well tick.
     func applyThemeColorsSetting() {
-        NSDocumentController.shared.documents
-            .flatMap(\.windowControllers)
-            .compactMap { $0 as? DocumentWindowController }
+        NSApp.windows
+            .compactMap { $0.windowController as? DocumentWindowController }
             .forEach { $0.applyThemeColorsSetting() }
     }
 
