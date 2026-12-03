@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { focusDocumentEnd } from '../src/end-of-document.ts'
 import { appendToLastTextblock, controllerFixture } from './helpers.ts'
 
-const markdown = '\uFEFFOriginal paragraph\r\n'
+const markdown = '\uFEFFOriginal paragraph\r\n\r\n---\r\n'
 
 it('虚拟文末选区参与映射与 JSON 往返，点击保持原始字节', () => {
   const { controller } = controllerFixture(markdown)
@@ -15,7 +15,7 @@ it('虚拟文末选区参与映射与 JSON 往返，点击保持原始字节', (
   expect(selection.empty).toBe(true)
   expect(selection.head).toBe(doc.content.size)
   expect(Selection.fromJSON(doc, selection.toJSON()).eq(selection)).toBe(true)
-  expect(TextSelection.create(doc, doc.content.size - 1).eq(selection)).toBe(false)
+  expect(Selection.atEnd(doc).eq(selection)).toBe(false)
   expect(view.dom.querySelector('.taro-end-caret')?.contains(document.getSelection()!.anchorNode)).toBe(true)
   expect(controller.getMarkdown()).toBe(markdown)
   expect(controller.getState().dirty).toBe(false)
@@ -26,8 +26,28 @@ it('虚拟文末选区参与映射与 JSON 往返，点击保持原始字节', (
   expect(edited.selection.toJSON()).toEqual(selection.toJSON())
 
   const appended = view.state.tr.insert(doc.content.size, view.state.schema.nodes.paragraph!.create())
-  expect(appended.selection).toBeInstanceOf(TextSelection)
-  expect(appended.selection.head).toBe(doc.content.size - 1)
+  expect(appended.selection.eq(Selection.near(appended.doc.resolve(doc.content.size), -1))).toBe(true)
+})
+
+it.each([
+  ['Last paragraph', 'paragraph'],
+  ['## Last heading', 'heading'],
+  ['```txt\nLast code\n```', 'codeBlock'],
+  ['- Last list item', 'paragraph'],
+  ['> Last quote', 'paragraph'],
+])('点击 %s 下方将选区放在末尾文本块', (markdown, type) => {
+  const { controller } = controllerFixture(markdown)
+  const { view } = controller.editor
+  focusDocumentEnd(view)
+  const { selection } = view.state
+  expect(selection).toBeInstanceOf(TextSelection)
+  expect(selection.$head.parent.type.name).toBe(type)
+  expect(selection.$head.parentOffset).toBe(selection.$head.parent.content.size)
+  expect(view.dom.querySelector('.taro-end-caret')).toBeNull()
+  const blocks = view.state.doc.childCount
+  view.dispatch(view.state.tr.insertText('!'))
+  expect(view.state.doc.childCount).toBe(blocks)
+  expect(view.state.doc.textContent).toMatch(/!$/)
 })
 
 it('文末已有空段落时复用文本选区', () => {

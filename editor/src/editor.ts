@@ -1,4 +1,4 @@
-import { Editor, Extension, mergeAttributes, type JSONContent } from '@tiptap/core'
+import { Editor, Extension, markInputRule, mergeAttributes, nodeInputRule, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
 import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
 import { Plugin } from '@tiptap/pm/state'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
@@ -9,9 +9,9 @@ import { common, createLowlight } from 'lowlight'
 import { copyPlainText, MarkdownClipboard } from './clipboard.ts'
 import { EndOfDocument } from './end-of-document.ts'
 import { Find } from './find.ts'
-import { InlineCode, MarkdownWithCodeSpans } from './inline-code.ts'
+import { InlineCode, MarkdownWithCodeSpans, escapeParagraphBlockMarkers, exitMarkToRight } from './inline-code.ts'
 import { editorStrings, localizeCodeCopyButton } from './language.ts'
-import { ListComposition } from './list-composition.ts'
+import { BlockComposition } from './block-composition.ts'
 import { isMermaidFence } from './mermaid/fence.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
@@ -22,13 +22,25 @@ const IMEKeyGuard = Extension.create({
   priority: 1400,
 
   addProseMirrorPlugins() {
+    let endedAt = -Infinity
     return [new Plugin({
       props: {
         handleDOMEvents: {
+          compositionstart() {
+            endedAt = -Infinity
+            return false
+          },
+          compositionend() {
+            endedAt = performance.now()
+            return false
+          },
           keydown(view, event) {
-            if (event.key !== 'Enter' && event.key !== 'Tab') return false
-            // WebKit can emit keyCode 229 after compositionend for an IME-handled key.
-            if (!view.editable || (!event.isComposing && event.keyCode !== 229)) return false
+            const confirmsComposition = event.isComposing || (event.keyCode === 229 &&
+              (view.composing || performance.now() - endedAt < 500))
+            endedAt = -Infinity
+            if (!view.editable || !confirmsComposition || (event.key !== 'Enter' && event.key !== 'Tab')) {
+              return false
+            }
             event.preventDefault()
             return true
           },
@@ -39,6 +51,8 @@ const IMEKeyGuard = Extension.create({
 })
 
 const lowlight = createLowlight(common)
+
+const thematicBreakInput = /^(?:(?:-{3,}|\*{3,}|_{3,})[ \t]|—-)$/
 
 const nativeRichTextFormatting = new Set([
   'formatBold', 'formatItalic', 'formatUnderline', 'formatStrikeThrough',
@@ -56,6 +70,43 @@ const NativeMenuStarterKit = StarterKit.extend({
       switch (extension.name) {
         case 'bold':
         case 'italic':
+          return (extension as Mark).extend({
+            addKeyboardShortcuts: () => ({}),
+            addInputRules() {
+              const find = extension.name === 'bold'
+                ? /(?<![\\*])\*\*((?!\s)[^*]*[^*\s])\*\*$/u
+                : /(?<![\\*])\*((?!\s)[^*]*[^*\s])\*$/u
+              const [, underscore] = this.parent?.() ?? []
+              const star = markInputRule({ find, type: this.type })
+              return underscore ? [star, underscore] : [star]
+            },
+          })
+        case 'horizontalRule':
+          return (extension as TiptapNode).extend({
+            addInputRules() {
+              return [nodeInputRule({ find: thematicBreakInput, type: this.type })]
+            },
+            addKeyboardShortcuts() {
+              return {
+                Enter: () => {
+                  const { state, view } = this.editor
+                  const { empty, $head } = state.selection
+                  if (!empty || $head.parent.type !== state.schema.nodes.paragraph || $head.nodeAfter ||
+                      !thematicBreakInput.test(`${$head.parent.textContent} `)) return false
+                  const { pos } = $head
+                  return Boolean(view.someProp('handleTextInput', handle =>
+                    handle(view, pos, pos, ' ', () => state.tr.insertText(' '))))
+                },
+              }
+            },
+          })
+        case 'link':
+          return (extension as Mark).extend({
+            exitable: false,
+            addKeyboardShortcuts() {
+              return { ...this.parent?.(), ArrowRight: () => exitMarkToRight(this.editor, this.type) }
+            },
+          })
         case 'strike':
         case 'heading':
         case 'bulletList':
@@ -259,8 +310,7 @@ export const MarkdownParagraph = Paragraph.extend({
   },
   renderMarkdown(node, helpers, context) {
     const markdown = this.parent?.(node, helpers, context) ?? ''
-    // Four leading spaces would turn the paragraph into an indented code block.
-    return markdown.replace(/^ +/, spaces => '&#32;'.repeat(spaces.length))
+    return escapeParagraphBlockMarkers(markdown).replace(/^ +/, spaces => '&#32;'.repeat(spaces.length))
   },
 })
 
@@ -364,16 +414,14 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
         dom: pre,
         contentDOM: code,
         update: updatedNode => {
-          if (updatedNode.type !== this.type) return false
+          if (updatedNode.type !== this.type || pre.childNodes.length !== 2 ||
+              pre.firstChild !== toolbar || pre.lastChild !== code) return false
           syncLanguage(updatedNode)
           return true
         },
         stopEvent: event => event.target instanceof Node && copy.contains(event.target),
-        ignoreMutation: mutation => {
-          if (toolbar.contains(mutation.target)) return true
-          if (code.contains(mutation.target)) return mutation.type === 'attributes'
-          return true
-        },
+        ignoreMutation: mutation => toolbar.contains(mutation.target) ||
+          (mutation.type === 'attributes' && (mutation.target === pre || mutation.target === code)),
         destroy: () => {
           destroyed = true
           clearTimeout(copyTimer)
@@ -434,7 +482,7 @@ export function createEditor(
       InlineCode,
       FencedCodeBlock.configure({ lowlight, onCopyCode: options.onCopyCode }),
       MarkdownListItem,
-      ListComposition,
+      BlockComposition,
       CommonMarkOrderedList,
       TableKit.configure({ table: false }),
       MarkdownTable,

@@ -1109,14 +1109,16 @@ export class TaroEditorController implements TaroEditorBridge {
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {
     if (this.mode !== 'wysiwyg') return false
     const editor = this.currentEditor
+    const focused = document.activeElement
+    const auxiliaryInput = focused?.matches('input, textarea, select') && editor.view.dom.contains(focused)
     if (command === 'undo' || command === 'redo') {
-      const focused = document.activeElement
-      if (focused?.matches('textarea[data-mermaid-source]') && editor.view.dom.contains(focused)) {
+      if (auxiliaryInput && focused?.matches('textarea[data-mermaid-source]')) {
         // Route the native Undo/Redo menus to WKWebView's textarea history.
         return document.execCommand(command)
       }
       return editor.commands[command]()
     }
+    if (auxiliaryInput) return false
     if (command === 'clearList') return this.clearList()
     const chain = editor.chain().focus()
     switch (command) {
@@ -1126,6 +1128,7 @@ export class TaroEditorController implements TaroEditorBridge {
       case 'inlineCode': return chain.toggleCode().run()
       case 'heading': {
         const level = payload.level
+        if (level === 0) return chain.setParagraph().run()
         if (!level || level < 1 || level > 6) return false
         return chain.toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()
       }

@@ -332,6 +332,24 @@ export const MarkdownImage = Node.create({
     type: 'image',
     attrs: { src: token.href ?? '', alt: token.text ?? '', title: token.title ?? null },
   }),
+  addNodeView() {
+    return ({ HTMLAttributes }) => {
+      const dom = document.createElement('span')
+      const image = document.createElement('img')
+      const mask = document.createElement('span')
+      dom.className = 'image-block'
+      dom.draggable = true
+      image.loading = 'lazy'
+      image.draggable = false
+      for (const [name, value] of Object.entries(HTMLAttributes)) {
+        if (value != null) image.setAttribute(name, String(value))
+      }
+      mask.className = 'image-mask'
+      mask.setAttribute('aria-hidden', 'true')
+      dom.append(image, mask)
+      return { dom }
+    }
+  },
   renderHTML: ({ HTMLAttributes }) => ['img', mergeAttributes(HTMLAttributes, { loading: 'lazy' })],
   renderMarkdown: node => {
     const alt = String(node.attrs?.alt ?? '').replace(/([\\\]])/g, '\\$1')
