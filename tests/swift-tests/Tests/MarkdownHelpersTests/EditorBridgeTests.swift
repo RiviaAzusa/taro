@@ -139,6 +139,20 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertEqual(viewport.appKitRect(viewHeight: 500, isFlipped: true), NSRect(x: 20, y: 30, width: 48, height: 20))
     }
 
+    func testMermaidEditEventDecodesSourceAndDocumentVersion() throws {
+        let source = "graph LR\nA[\"Draft\"] --> B"
+        let event = try decode([
+            "type": "mermaidEditClicked",
+            "payload": ["docVersion": 56, "pos": 12, "source": source],
+        ])
+        XCTAssertEqual(event.type, .mermaidEditClicked)
+        XCTAssertEqual(event.payload.pos, 12)
+        XCTAssertEqual(event.payload.source, source)
+        XCTAssertNil(event.payload.rect)
+        XCTAssertTrue(event.applies(to: 56))
+        XCTAssertFalse(event.applies(to: 55))
+    }
+
     func testSearchIndexUsesNativeOneBasedDisplay() throws {
         let results = try XCTUnwrap(EditorBridgeEvent.decode(["activeIndex": 2, "total": 5], as: FindResult.self))
         XCTAssertEqual(results.index, 3)

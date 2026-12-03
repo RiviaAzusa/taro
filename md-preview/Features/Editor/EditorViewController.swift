@@ -22,6 +22,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var revision = 0
     private var loadingOverlay: DocumentLoadingOverlayView?
     private var codeLanguagePopover: CodeLanguagePopoverController?
+    private var mermaidEditorSheet: MermaidEditorSheetController?
     private let chrome = NSStackView()
     private let formattingSlot = FormattingBarSlot()
     private var chromeTop: NSLayoutConstraint?
@@ -168,6 +169,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
         docVersion = issueDocVersion()
+        mermaidEditorSheet?.cancel(nil)
         pendingReloadVersion = nil
         queuedReloadEvents.removeAll()
         hasLoadedDocument = false
@@ -298,11 +300,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func applyMode(_ mode: EditorMode) {
+        self.mode = mode
         if mode != .wysiwyg {
             codeLanguagePopover?.close()
             codeLanguagePopover = nil
+            mermaidEditorSheet?.cancel(nil)
         }
-        self.mode = mode
         onModeChange?()
     }
 
@@ -722,6 +725,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard mode == .wysiwyg, let pos = payload.pos, let language = payload.language,
                   let rect = payload.rect else { return }
             showCodeLanguagePopover(pos: pos, language: language, viewportRect: rect)
+        case .mermaidEditClicked:
+            guard mode == .wysiwyg, let pos = payload.pos, let source = payload.source else { return }
+            showMermaidEditor(pos: pos, source: source)
         case .copyCode:
             guard mode != .source else { return }
             event.copyCode(to: .general)
@@ -755,6 +761,30 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard let self, self.docVersion == version else { return }
             if result as? Bool != true { NSSound.beep() }
         }
+    }
+
+    private func showMermaidEditor(pos: Int, source: String) {
+        guard hasLoadedDocument, mermaidEditorSheet == nil,
+              let parent = view.window, parent.attachedSheet == nil else { return }
+        codeLanguagePopover?.close()
+        let sheet = MermaidEditorSheetController(source: source)
+        let version = docVersion
+        let revision = revision
+        sheet.onClose = { [weak self] updatedSource in
+            guard let self else { return }
+            self.mermaidEditorSheet = nil
+            guard self.hasLoadedDocument, self.mode == .wysiwyg else { return }
+            self.focusEditor()
+            guard let updatedSource else { return }
+            guard self.docVersion == version, self.revision == revision else { NSSound.beep(); return }
+            self.call("return window.__taroEditor.setMermaidSource(docVersion, pos, source)",
+                      ["docVersion": version, "pos": pos, "source": updatedSource]) { [weak self] result in
+                guard self?.docVersion == version else { return }
+                if result as? Bool != true { NSSound.beep() }
+            }
+        }
+        mermaidEditorSheet = sheet
+        sheet.show(for: parent)
     }
 
     private func openLink(_ href: String, resolvedHref: String?, openInNewTab: Bool) {

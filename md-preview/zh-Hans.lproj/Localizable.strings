@@ -177,6 +177,9 @@
 "Your changes to %@ will be lost if you don’t save them." = "如果不存储，对 %@ 所做的更改将丢失。";
 "Save" = "存储";
 "Cancel" = "取消";
+"Apply" = "应用";
+"Edit Mermaid Diagram" = "编辑 Mermaid 图表";
+"Mermaid Source" = "Mermaid 源码";
 "Don’t Save" = "不存储";
 "The file was removed while it was open." = "文件在打开期间被移除。";
 "Recreate File" = "重新创建文件";
