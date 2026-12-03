@@ -1,4 +1,15 @@
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+
+const snapshotDir = resolve(process.env.TARO_EDITOR_SNAPSHOT_DIR
+  ?? fileURLToPath(new URL('../../build/editor-snapshots', import.meta.url)))
+
+async function screenshot(page: Page, name: string) {
+  await mkdir(snapshotDir, { recursive: true })
+  await page.screenshot({ path: resolve(snapshotDir, `${name}.png`), animations: 'disabled' })
+}
 
 async function openMarkdown(page: Page, markdown: string, mode: 'wysiwyg' | 'source' = 'wysiwyg') {
   const baseURL = process.env.TARO_EDITOR_BASE_URL
@@ -17,10 +28,11 @@ async function expectClean(page: Page, markdown: string) {
   }))).toEqual({ markdown, dirty: false })
 }
 
-async function clickBelowLastBlock(page: Page) {
-  const lastBlock = await page.locator('.tiptap > :last-child').boundingBox()
+async function clickBelowLastBlock(page: Page, far = false) {
+  const lastBlock = await page.locator('.tiptap > :not(.taro-end-caret)').last().boundingBox()
   if (!lastBlock) throw new Error('Last document block is unavailable')
-  await page.mouse.click(lastBlock.x + lastBlock.width / 2, lastBlock.y + lastBlock.height + 28)
+  const y = far ? page.viewportSize()!.height - 8 : lastBlock.y + lastBlock.height + 28
+  await page.mouse.click(lastBlock.x + lastBlock.width / 2, y)
 }
 
 test('切换编辑模式保留选区与视口，原样保留 BOM、CRLF 和 Markdown 标记', async ({ page }) => {
@@ -69,44 +81,245 @@ test('切换编辑模式保留选区与视口，原样保留 BOM、CRLF 和 Mark
   await expect(page.getByText('Revised paragraph!', { exact: true })).toBeVisible()
 })
 
-test('点击文末段落下的空白将光标移到段末，readonly 保持只读', async ({ page }) => {
-  const markdown = 'First paragraph\n\nLast paragraph'
-  await openMarkdown(page, markdown)
-  await clickBelowLastBlock(page)
-  await expect(page.locator('.tiptap')).toBeFocused()
-  await expectClean(page, markdown)
-  await page.keyboard.insertText(' finishes here')
-  await expect(page.locator('.tiptap > p').last()).toHaveText('Last paragraph finishes here')
-
-  await page.evaluate(() => window.__taroEditor.setMode('readonly'))
-  await clickBelowLastBlock(page)
-  await page.keyboard.insertText(' ignored')
-  await expect(page.locator('.tiptap')).toHaveAttribute('contenteditable', 'false')
-  await expect(page.locator('.tiptap > p').last()).toHaveText('Last paragraph finishes here')
-})
-
-for (const [name, markdown, key] of [
-  ['代码块', '```\nconsole.log(1)\n```', 'text'],
+const endCases = [
+  ['普通段落', 'First paragraph\n\nLast paragraph', 'insertText'],
+  ['列表', '- One\n- Two', 'paste'],
+  ['代码块', '```\nconsole.log(1)\n```', 'insertText'],
   ['分割线', 'Text before divider\n\n---', 'Enter'],
-  ['表格', '| Name | Value |\n| --- | --- |\n| One | Two |', 'text'],
-] as const) {
-  test(`点击${name}后的空白仅移动光标，输入后新增段落`, async ({ page }) => {
+  ['表格', '| Name | Value |\n| --- | --- |\n| One | Two |', 'composition'],
+  ['引用', '> Last quote', 'insertText'],
+  ['标题', '## Last heading', 'insertText'],
+] as const
+
+for (const [name, markdown, input] of endCases) {
+  test(`点击${name}后的空白显示竖线光标，输入新段落可一次撤销`, async ({ page }) => {
     await openMarkdown(page, markdown)
-    await clickBelowLastBlock(page)
-    await expect(page.locator('.tiptap')).toBeFocused()
-    await expect(page.locator('.tiptap > .ProseMirror-gapcursor')).toBeVisible()
+    const editor = page.locator('.tiptap')
+    const caret = editor.locator('> .taro-end-caret')
+    const lastBlock = editor.locator('> :not(.taro-end-caret)').last()
+    await clickBelowLastBlock(page, name === '普通段落')
+    await expect(editor).toBeFocused()
+    await expect(editor.locator('.ProseMirror-gapcursor')).toHaveCount(0)
+    await expect(caret).toBeVisible()
+    expect(await caret.locator('span').evaluate(node => {
+      const style = getComputedStyle(node, '::before')
+      return {
+        width: style.width,
+        blinking: style.animationName === 'taro-caret-blink',
+        nativeInsertionPoint: node.contains(document.getSelection()?.anchorNode ?? null),
+      }
+    })).toEqual({ width: '1px', blinking: true, nativeInsertionPoint: true })
+    const lastBounds = (await lastBlock.boundingBox())!
+    const caretBounds = (await caret.boundingBox())!
+    expect(caretBounds.y).toBeGreaterThan(lastBounds.y + lastBounds.height)
+    expect(caretBounds.x).toBeCloseTo(lastBounds.x)
     await expectClean(page, markdown)
-    if (key === 'Enter') {
-      await page.keyboard.press('Enter')
-      await expect(page.locator('.tiptap > p').last()).toHaveText('')
+
+    if (name === '普通段落') {
+      await screenshot(page, 'issue-66-end-caret')
     }
-    await page.keyboard.insertText('After the block')
-    await expect(page.locator('.tiptap > p').last()).toHaveText('After the block')
+    if (name === '普通段落' || name === '分割线') {
+      const previousText = editor.locator('> p:not(.taro-end-caret)').last()
+      for (const key of ['Backspace', 'ArrowUp']) {
+        await page.keyboard.press(key)
+        await expect(caret).toHaveCount(0)
+        expect(await previousText.evaluate(node => {
+          const selection = document.getSelection()!
+          return selection.anchorNode === node.lastChild && selection.anchorOffset === node.textContent!.length
+        })).toBe(true)
+        await expectClean(page, markdown)
+        await clickBelowLastBlock(page, true)
+        await expect(caret).toBeVisible()
+      }
+    }
+
+    let content = 'After the block'
+    if (input === 'Enter') {
+      await page.keyboard.press('Enter')
+      await expect(editor.locator('> p').last()).toHaveText('')
+      expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(true)
+    } else if (input === 'paste') {
+      await editor.evaluate((node, text) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData('text/plain', text)
+        node.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+      }, content)
+    } else if (input === 'composition') {
+      content = '你好'
+      await editor.evaluate((node, text) => {
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        const paragraph = node.lastElementChild!
+        const preedit = document.createTextNode('ni hao')
+        paragraph.prepend(preedit)
+        document.getSelection()!.collapse(preedit, preedit.length)
+        node.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: preedit.data }))
+        preedit.data = text
+        document.getSelection()!.collapse(preedit, text.length)
+        node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }))
+      }, content)
+    } else {
+      await page.keyboard.insertText(content)
+    }
+    await expect(caret).toHaveCount(0)
+    await expect(editor.locator('> :last-child')).toHaveText(input === 'Enter' ? '' : content)
     expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(true)
-    expect(await page.evaluate(() => window.__taroEditor.execCommand('undo'))).toBe(true)
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
     await expectClean(page, markdown)
   })
 }
+
+test('点击空段落下方复用原段落，readonly 点击空白保持只读', async ({ page }) => {
+  await openMarkdown(page, '')
+  const editor = page.locator('.tiptap')
+  await clickBelowLastBlock(page, true)
+  await expect(editor).toBeFocused()
+  await expect(editor.locator('> p')).toHaveCount(1)
+  await expect(editor.locator('.taro-end-caret, .ProseMirror-gapcursor')).toHaveCount(0)
+  await expectClean(page, '')
+  await page.keyboard.insertText('First line')
+  await expect(editor.locator('> p')).toHaveCount(1)
+  await expect(editor.locator('> p')).toHaveText('First line')
+
+  await page.evaluate(() => window.__taroEditor.loadDocument({
+    markdown: 'Read only', mode: 'readonly', docVersion: 3,
+  }))
+  await clickBelowLastBlock(page, true)
+  await expect(editor).not.toBeFocused()
+  await expect(editor).toHaveAttribute('contenteditable', 'false')
+  await expectClean(page, 'Read only')
+})
+
+test('无语言代码标签位于右上角并避开短行和长行', async ({ page }) => {
+  const longLine = 'const value = ' + '1234567890'.repeat(30)
+  await openMarkdown(page, ['```', 'short()', '```', '', '```', longLine, '```'].join('\n'))
+  const blocks = page.locator('.tiptap pre')
+  for (const [index, line] of ['short()', longLine].entries()) {
+    const block = blocks.nth(index)
+    const label = block.locator('.code-language')
+    await block.hover()
+    await expect(label).toHaveCSS('opacity', '1')
+    expect(await label.evaluate(node => {
+      const pre = node.parentElement!
+      const code = pre.querySelector('code')!
+      const rect = node.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      const text = range.getBoundingClientRect()
+      const overflow = text.right > code.getBoundingClientRect().right
+      const visibleTextRight = Math.min(text.right, code.getBoundingClientRect().right)
+      const preRect = pre.getBoundingClientRect()
+      return {
+        right: preRect.right - rect.right,
+        top: rect.top - preRect.top,
+        separated: visibleTextRight <= rect.left,
+        overflow,
+      }
+    })).toEqual({
+      right: expect.closeTo(8.5, 0),
+      top: expect.closeTo(4.5, 0),
+      separated: true,
+      overflow: line === longLine,
+    })
+
+    const background = await label.evaluate(node => getComputedStyle(node).backgroundColor)
+    await label.hover()
+    await expect.poll(() => label.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(background)
+  }
+  await screenshot(page, 'issue-66-plain-text')
+})
+
+for (const [name, markdown, selector, after] of [
+  ['段落', 'ni h', '.tiptap > p', '.tiptap > p:nth-child(2)'],
+  ['列表', '- ni h', '.tiptap li > p', '.tiptap li:nth-child(2) > p'],
+  ['标题', '## ni h', '.tiptap h2', '.tiptap > p'],
+  ['代码块', '```\nni h\n```', '.tiptap pre code', '.tiptap pre code'],
+  ['表格', '| ni h | Next |\n| --- | --- |\n| One | Two |', '.tiptap th:first-child p', '.tiptap th:nth-child(2) p'],
+] as const) {
+  test(`${name}只拦截 IME 确认键，紧接的普通 Enter 正常执行`, async ({ page }) => {
+    await openMarkdown(page, markdown)
+    const text = page.locator(selector)
+    await text.click()
+    const events = await text.evaluate(node => {
+      document.getSelection()!.collapse(node.firstChild, node.textContent!.length)
+      const initial = document.querySelector('.tiptap')!.innerHTML
+      const keydown = (keyCode: number, isComposing = false) => node.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', keyCode, isComposing, bubbles: true, cancelable: true }),
+      )
+      node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      node.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'ni h' }))
+      const composingKey = keydown(13, true)
+      node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'ni h' }))
+      const confirmationKey = keydown(229)
+      const unchanged = document.querySelector('.tiptap')!.innerHTML === initial
+      keydown(13)
+      return { composingKey, confirmationKey, unchanged }
+    })
+    expect(events).toEqual({ composingKey: false, confirmationKey: false, unchanged: true })
+    const destination = page.locator(after)
+    if (name === '代码块') {
+      expect(await destination.textContent()).toBe('ni h\n')
+    } else {
+      await expect(destination).toBeVisible()
+      expect(await destination.evaluate(node => node.contains(document.getSelection()?.anchorNode ?? null))).toBe(true)
+    }
+  })
+}
+
+test('输入法选词提交后直接按普通 Enter 仍创建新段落', async ({ page }) => {
+  await openMarkdown(page, '你好')
+  const paragraph = page.locator('.tiptap > p')
+  await paragraph.click()
+  await paragraph.evaluate(node => {
+    document.getSelection()!.collapse(node.firstChild, node.textContent!.length)
+    node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你好' }))
+    node.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', keyCode: 13, bubbles: true, cancelable: true,
+    }))
+  })
+  await expect(paragraph).toHaveCount(2)
+  await expect(paragraph.first()).toHaveText('你好')
+  await expect(paragraph.last()).toHaveText('')
+})
+
+test('正文和源码越过滚动阈值时横坐标保持稳定', async ({ page }) => {
+  await openMarkdown(page, 'Short')
+  const root = page.locator('html')
+  const workspace = page.locator('.workspace')
+  const source = page.locator('#source')
+  await expect(root).toHaveCSS('scrollbar-gutter', 'stable')
+  await expect(source).toHaveCSS('scrollbar-gutter', 'stable')
+  const before = (await workspace.boundingBox())!
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeLessThanOrEqual(900)
+  const long = Array.from({ length: 70 }, (_, i) => `Paragraph ${i}`).join('\n\n')
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({ markdown, mode: 'wysiwyg', docVersion: 3 }), long)
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeGreaterThan(900)
+  expect((await workspace.boundingBox())!.x).toBe(before.x)
+  expect(await page.evaluate(() => {
+    window.scrollTo(0, 300)
+    return [window.scrollY, document.scrollingElement!.scrollTop]
+  })).toEqual([300, 300])
+
+  await page.evaluate(() => window.__taroEditor.loadDocument({
+    markdown: 'Short', mode: 'source', docVersion: 4,
+  }))
+  const sourceBefore = await source.evaluate(node => ({
+    x: node.getBoundingClientRect().x,
+    width: node.clientWidth,
+    scrollHeight: node.scrollHeight,
+    height: node.clientHeight,
+  }))
+  expect(sourceBefore.scrollHeight).toBe(sourceBefore.height)
+  await source.fill(long)
+  const sourceAfter = await source.evaluate(node => ({
+    x: node.getBoundingClientRect().x,
+    width: node.clientWidth,
+    scrollHeight: node.scrollHeight,
+  }))
+  expect(sourceAfter.scrollHeight).toBeGreaterThan(sourceBefore.height)
+  expect(sourceAfter.x).toBe(sourceBefore.x)
+  expect(sourceAfter.width).toBe(sourceBefore.width)
+})
 
 test('源码区下方和画布空白可以聚焦并继续输入', async ({ page }) => {
   await openMarkdown(page, 'First line\nLast line', 'source')

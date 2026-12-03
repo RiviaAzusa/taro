@@ -1,5 +1,6 @@
-import { Editor, mergeAttributes } from '@tiptap/core'
+import { Editor, Extension, mergeAttributes } from '@tiptap/core'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { Plugin } from '@tiptap/pm/state'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { TableKit } from '@tiptap/extension-table'
@@ -14,6 +15,25 @@ import { ListComposition } from './list-composition.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
 import { TabIndent } from './tab-indent.ts'
+
+const IMEKeyGuard = Extension.create({
+  name: 'imeKeyGuard',
+  priority: 1400,
+
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        handleDOMEvents: {
+          keydown(view, event) {
+            if (!view.editable || (!event.isComposing && event.keyCode !== 229)) return false
+            event.preventDefault()
+            return true
+          },
+        },
+      },
+    })]
+  },
+})
 
 const lowlight = createLowlight(common)
 
@@ -249,6 +269,7 @@ export function createEditor(
         trailingNode: false,
       }),
       MarkdownParagraph,
+      IMEKeyGuard,
       EndOfDocument,
       InlineCode,
       FencedCodeBlock.configure({ lowlight }),
