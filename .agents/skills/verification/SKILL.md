@@ -18,7 +18,7 @@ Taro 的正文由 TipTap 在 WKWebView 中绘制，菜单、工具栏和窗口�
 | Markdown 往返、Frontmatter、TipTap 命令与撤销 | `npm --prefix editor test`，需要浏览器交互时补相关 e2e | Markdown、序列化结果或命令状态断言 |
 | CSS、表格、选区、光标或浏览器侧组字 | `TARO_EDITOR_BROWSER=webkit npm --prefix editor run test:e2e` | 同引擎前后截图、元素几何或选区断言 |
 | Swift 逻辑或 AppKit 控件 | `swift test --package-path tests/swift-tests --filter '<Class>'` | 策略结果，或真实控件的 `frame`、`isHidden`、`tintColor`、辅助功能值 |
-| 菜单顺序、快捷键、勾选或可用状态 | 直接测试菜单校验逻辑，有运行实例时用 `axmenu` | AX 树差异和全菜单快捷键扫描 |
+| 菜单顺序、快捷键、勾选或可用状态 | 直接测试菜单校验逻辑，用 `keyroute` 验证编辑器聚焦时的快捷键，有运行实例时用 `axmenu` | 路由 JSON 矩阵、AX 树差异和全菜单快捷键扫描 |
 | Swift 与 WKWebView 的桥接协议、原生键盘、中文提交 | 定向跑 Swift 桥接单测，以 `bridge-probe` 加载真实 bundle | 带 `docVersion` 的事件序列和最终 Markdown |
 | 含标题栏、工具栏与玻璃材质的整窗成品外观 | 按 [headless-ui-test](../headless-ui-test/SKILL.md) 探测权限、锁屏状态和虚拟显示器，再采集整窗截图 | 同场景的完整窗口图 |
 
@@ -33,11 +33,14 @@ verify=.agents/skills/verification/scripts
 "$verify/render" editor/dist samples/full.md /tmp/taro-full.png readonly dark 1000 1200
 "$verify/bridge-probe" editor/dist --markdown samples/full.md \
   --key 6 z --ime zhong 中 --eval 'window.__taroEditor.getState().isComposing'
+"$verify/keyroute" editor/dist
 "$verify/axmenu" --pid "$TARO_PID"
 "$verify/axmenu" --pid "$TARO_PID" --check-shortcuts
 ```
 
 `render` 的尺寸参数以点为单位。无窗口截图直接等待字体就绪并运行主循环，不依赖 `requestAnimationFrame`。`bridge-probe` 按命令行顺序执行动作，可用 `--script` 运行返回结果的 JS 函数体，用 `--snapshot` 导出正文 PNG。检查 JSON 的 `events`、`state` 与 `markdown`，例如组字开始与结束的 `compositionChanged` 和包含已提交文字的 `contentChanged`。探针直接加载 bundle，Swift 宿主的协议处理仍由桥接单测验证。
+
+`keyroute` 在未锁屏的 macOS 图形登录会话中短暂激活一个离屏窗口，用 `NSEvent` 和 `NSApp.sendEvent` 向聚焦的 WKWebView 投递按键。每条按键记录包含窗口状态、菜单动作、DOM 按键与最终 Markdown。矩阵覆盖默认格式键、保存、撤销与重做，以及粗体的改键、解绑和模式限制。任一断言失败时退出码为非零。切换编辑模式可用原生菜单里的「富文本」「阅读模式」「Markdown 源码」，也可在「快捷键」设置中为模式命令绑定按键。
 
 `axmenu` 默认读取运行中的 Taro，多实例时用 `--pid` 指定进程。授权辅助功能后可从后台读树，无需展开菜单。查重按键与修饰符归组，有冲突时列出菜单路径并以非零状态退出。
 

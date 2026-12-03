@@ -14,9 +14,98 @@ final class ShortcutTests: XCTestCase {
             XCTAssertEqual(store.validate(.restoreDefault, for: command.id), .allowed, command.id)
         }
         for id in ["mode.wysiwyg", "mode.readonly", "mode.source", "toggleSource", "appearance.light",
-                   "width.fullWidth", "codeBlock", "horizontalRule", "insertTable"] {
+                   "width.fullWidth", "horizontalRule", "insertTable"] {
             XCTAssertEqual(ShortcutRegistry.byID[id]?.defaults, [], id)
         }
+        XCTAssertEqual(ShortcutRegistry.byID["codeBlock"]?.defaults, [.init("c", [.command, .option])])
+    }
+
+    @MainActor
+    func testFormatMenuBindsEveryRegistryCommand() async {
+        let bindings = ShortcutMenuBindings(store: makeStore())
+        let target = MenuTarget()
+        let menu = bindings.makeFormatMenu(action: #selector(MenuTarget.invoke(_:)), target: target)
+        let commands = ShortcutRegistry.commands.filter { $0.group == .format }
+        let items = menu.items.filter { !$0.isSeparatorItem }
+        XCTAssertEqual(items.compactMap { $0.representedObject as? String }, commands.map(\.id))
+        var assigned = Set<ShortcutBinding>()
+        for (item, command) in zip(items, commands) {
+            XCTAssertEqual(item.keyEquivalent, command.defaults.first?.key ?? "", command.id)
+            XCTAssertEqual(item.keyEquivalentModifierMask, command.defaults.first?.modifiers ?? [], command.id)
+            if !item.keyEquivalent.isEmpty {
+                let binding = ShortcutBinding(item.keyEquivalent, item.keyEquivalentModifierMask)
+                XCTAssertTrue(assigned.insert(binding).inserted, command.id)
+            }
+        }
+    }
+
+    @MainActor
+    func testEditorSurfaceRoutesCurrentMenuKeysAndRespectsValidation() async throws {
+        let app = NSApplication.shared
+        let original = app.mainMenu
+        defer { app.mainMenu = original }
+
+        let store = makeStore()
+        let bindings = ShortcutMenuBindings(store: store)
+        let target = MenuTarget()
+        let menu = bindings.makeFormatMenu(action: #selector(MenuTarget.invoke(_:)), target: target)
+        let root = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        root.submenu = menu
+        let mainMenu = NSMenu()
+        mainMenu.addItem(root)
+        let edit = NSMenu(title: "Edit")
+        let editRoot = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        editRoot.submenu = edit
+        mainMenu.addItem(editRoot)
+        let standard: [(String, String, UInt16, NSEvent.ModifierFlags)] = [
+            ("cut:", "x", 7, .command), ("copy:", "c", 8, .command), ("paste:", "v", 9, .command),
+            ("selectAll:", "a", 0, .command), ("undo:", "z", 6, .command),
+            ("redo:", "z", 6, [.command, .shift]), ("pasteAsPlainText:", "v", 9, [.command, .option]),
+        ]
+        for (selector, _, _, _) in standard {
+            let item = NSMenuItem(title: selector, action: #selector(MenuTarget.invoke(_:)), keyEquivalent: "")
+            item.target = target
+            edit.addItem(item)
+            bindings.attach(item, to: "system.\(selector)")
+        }
+        app.mainMenu = mainMenu
+
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        let surface = EditorSurfaceView()
+        let editor = NSView()
+        let other = NSTextView()
+        surface.addSubview(editor)
+        surface.addSubview(other)
+        surface.editorView = editor
+        window.contentView = surface
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertTrue(surface.ownsEditorFocus)
+        for (_, key, code, flags) in standard {
+            XCTAssertFalse(surface.performKeyEquivalent(with: try event(key, flags: flags, keyCode: code)))
+        }
+        surface.pasteImageShortcut = { true }
+        XCTAssertTrue(surface.performKeyEquivalent(with: try event("v", flags: .command, keyCode: 9)))
+
+        let bold = try event("b", flags: .command, keyCode: 11)
+        let italic = try event("i", flags: .command, keyCode: 34)
+        let shiftedBold = try event("B", flags: [.command, .shift], keyCode: 11)
+        XCTAssertTrue(surface.performKeyEquivalent(with: bold))
+        XCTAssertTrue(surface.performKeyEquivalent(with: italic))
+
+        XCTAssertEqual(store.apply(.binding(.init("b", [.command, .shift])), to: "bold"), .allowed)
+        XCTAssertFalse(surface.performKeyEquivalent(with: bold))
+        XCTAssertTrue(surface.performKeyEquivalent(with: shiftedBold))
+        XCTAssertEqual(store.apply(.unbound, to: "bold"), .allowed)
+        XCTAssertFalse(surface.performKeyEquivalent(with: shiftedBold))
+        XCTAssertFalse(surface.performKeyEquivalent(with: bold))
+
+        target.allowsActions = false
+        XCTAssertFalse(surface.performKeyEquivalent(with: italic))
+        XCTAssertFalse(try XCTUnwrap(menu.item(withTitle: "Italic")).isEnabled)
+        target.allowsActions = true
+        XCTAssertTrue(window.makeFirstResponder(other))
+        XCTAssertFalse(surface.performKeyEquivalent(with: italic))
+        XCTAssertEqual(target.titles, ["Bold", "Italic", "Bold"])
     }
 
     @MainActor
@@ -244,8 +333,11 @@ final class ShortcutTests: XCTestCase {
 }
 
 @MainActor
-private final class MenuTarget: NSObject {
+private final class MenuTarget: NSObject, NSMenuItemValidation {
     private(set) var titles: [String] = []
+    var allowsActions = true
 
     @objc func invoke(_ sender: NSMenuItem) { titles.append(sender.title) }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { allowsActions }
 }

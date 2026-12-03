@@ -18,12 +18,12 @@ final class WebEditor: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     private(set) var events: [[String: Any]] = []
     private var navigationError: Error?
 
-    init(viewport: Viewport, theme: String) throws {
+    init(viewport: Viewport, theme: String, activationPolicy: NSApplication.ActivationPolicy = .accessory) throws {
         guard theme == "light" || theme == "dark" else {
             throw ProbeError("Theme must be light or dark")
         }
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(activationPolicy)
         let appearance = NSAppearance(named: theme == "dark" ? .darkAqua : .aqua)
         app.appearance = appearance
 

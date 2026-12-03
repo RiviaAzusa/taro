@@ -1153,42 +1153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard let mainMenu = NSApp.mainMenu,
               topLevelMenuItem(matching: Self.formatMenuTitles) == nil else { return }
 
-        func item(_ command: String, title: String? = nil) -> NSMenuItem {
-            let item = NSMenuItem(title: L(title ?? ShortcutRegistry.byID[command]?.titleKey ?? ""),
-                                  action: #selector(formatMarkdownFromMenu(_:)),
-                                  keyEquivalent: "")
-            item.target = self
-            item.representedObject = command
-            shortcutMenuBindings.attach(item, to: command)
-            return item
-        }
-
-        let formatTitle = L("Format")
-        let menu = NSMenu(title: formatTitle)
-        menu.addItem(item("h0"))
-        menu.addItem(item("h1"))
-        menu.addItem(item("h2"))
-        menu.addItem(item("h3"))
-        menu.addItem(item("h4"))
-        menu.addItem(item("h5"))
-        menu.addItem(item("h6"))
-        menu.addItem(.separator())
-        menu.addItem(item("bold"))
-        menu.addItem(item("italic"))
-        menu.addItem(item("strikethrough"))
-        menu.addItem(item("code"))
-        menu.addItem(item("link", title: "Link"))
-        menu.addItem(.separator())
-        menu.addItem(item("bulletList"))
-        menu.addItem(item("orderedList"))
-        menu.addItem(item("taskList"))
-        menu.addItem(item("quote"))
-
-        menu.addItem(item("codeBlock"))
-        menu.addItem(item("horizontalRule"))
-        menu.addItem(item("insertTable"))
-
-        let rootItem = NSMenuItem(title: formatTitle, action: nil, keyEquivalent: "")
+        let menu = shortcutMenuBindings.makeFormatMenu(action: #selector(formatMarkdownFromMenu(_:)), target: self)
+        let rootItem = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
         rootItem.submenu = menu
         let insertIndex = mainMenu.items.firstIndex(where: {
             Self.viewMenuTitles.contains($0.title)
