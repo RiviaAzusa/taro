@@ -36,6 +36,7 @@ import { requestMermaidEdit } from './mermaid/node-view.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
 import { markdownImageDestination, MermaidOrMathFence } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
+import { SourceLineNumbers } from './source-line-numbers.ts'
 import {
   parseMarkdownEnvelope,
   serializeMarkdownEnvelope,
@@ -52,6 +53,7 @@ function frontmatterValue(value: unknown): string {
 export interface EditorElements {
   editor: HTMLElement
   source: HTMLTextAreaElement
+  sourceGutter: HTMLElement
   frontmatter?: HTMLElement
 }
 
@@ -160,6 +162,8 @@ export class TaroEditorController implements TaroEditorBridge {
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
   private sourceHeadingCache: { source: string; entries: HeadingEntry[] } | null = null
   private readonly sourceLayout: SourceLayout
+  private readonly sourceLineNumbers: SourceLineNumbers
+  private showSourceLineNumbers = true
   private lastOutlineJSON = ''
   private headingRows: HeadingRow[] = []
   private headingRowsDirty = true
@@ -176,6 +180,7 @@ export class TaroEditorController implements TaroEditorBridge {
     private readonly sendEvent: (event: NativeEvent) => boolean | void = postToNative,
   ) {
     this.sourceLayout = new SourceLayout(elements.source)
+    this.sourceLineNumbers = new SourceLineNumbers(elements.source, elements.sourceGutter, this.sourceLayout)
     this.currentEditor = createEditor('', elements.editor, { editable: false })
     this.cleanModelSnapshot = this.modelSnapshot()
     this.bindDOMEvents()
@@ -314,6 +319,7 @@ export class TaroEditorController implements TaroEditorBridge {
     }, { signal })
     this.elements.source.addEventListener('input', event => {
       if (this.mode !== 'source') return
+      this.sourceLineNumbers.schedule()
       this.envelope = this.sourceEnvelope()
       this.publishContentChange()
       this.publishOutline()
@@ -321,7 +327,11 @@ export class TaroEditorController implements TaroEditorBridge {
       recoverCompositionEnd(event)
     }, { signal })
     window.addEventListener('scroll', () => this.scheduleActiveHeading(), { passive: true, signal })
-    this.elements.source.addEventListener('scroll', () => this.scheduleActiveHeading(), { passive: true, signal })
+    this.elements.source.addEventListener('scroll', () => {
+      this.sourceLineNumbers.schedule()
+      this.scheduleActiveHeading()
+    }, { passive: true, signal })
+    this.elements.source.addEventListener('selectionchange', () => this.sourceLineNumbers.schedule(), { signal })
     for (const eventName of ['wheel', 'touchmove']) {
       window.addEventListener(eventName, () => this.interruptHeadingJump(), { passive: true, signal })
     }
@@ -342,10 +352,16 @@ export class TaroEditorController implements TaroEditorBridge {
     document.addEventListener('click', event => this.focusCanvasEnd(event), { signal })
     const updateSourceLayout = () => {
       this.sourceLayout.invalidate()
+      this.sourceLineNumbers.schedule()
       this.scheduleActiveHeading()
     }
     window.addEventListener('resize', updateSourceLayout, { signal })
     document.fonts?.addEventListener('loadingdone', updateSourceLayout, { signal })
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateSourceLayout)
+      observer.observe(this.elements.source)
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
   }
 
   private focusCanvasEnd(event: MouseEvent): void {
@@ -357,6 +373,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const { view, state } = this.currentEditor
     const target = event.target
     if (target !== editor && target !== view.dom && target !== editor.parentElement &&
+        target !== source.parentElement &&
         target !== document.body && target !== document.documentElement) return
     // A drag that starts on the text area and releases outside it must keep its selection.
     if (event.detail !== 0 && this.pointerDownInCanvas && target !== view.dom) return
@@ -510,6 +527,9 @@ export class TaroEditorController implements TaroEditorBridge {
     this.sourceEntryEnvelope = this.envelope
     this.sourceFind = null
     this.mode = request.mode ?? 'wysiwyg'
+    if (request.showSourceLineNumbers !== undefined) {
+      this.showSourceLineNumbers = request.showSourceLineNumbers
+    }
     this.compositionSequence += 1
     this.composing = false
     try {
@@ -647,6 +667,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private publishSelection(): void {
+    this.sourceLineNumbers.schedule()
     this.sendEvent({
       type: 'selectionChanged',
       payload: {
@@ -713,6 +734,8 @@ export class TaroEditorController implements TaroEditorBridge {
     const sourceMode = this.mode === 'source'
     this.elements.editor.hidden = sourceMode
     this.elements.source.hidden = !sourceMode
+    this.sourceLineNumbers.setVisible(sourceMode && this.showSourceLineNumbers)
+    this.sourceLineNumbers.schedule()
     this.currentEditor.setEditable(this.mode === 'wysiwyg', false)
     this.elements.editor.dataset.mode = this.mode
     this.elements.source.dataset.mode = this.mode
@@ -880,6 +903,20 @@ export class TaroEditorController implements TaroEditorBridge {
     this.zoomFactor = zoom
     document.documentElement.style.setProperty('--editor-zoom', String(zoom))
     this.sourceLayout.invalidate()
+    this.sourceLineNumbers.schedule()
+    this.scheduleActiveHeading()
+  }
+
+  setSourceLineNumbers(visible: boolean): void {
+    if (this.showSourceLineNumbers === visible) return
+    this.showSourceLineNumbers = visible
+    if (this.mode !== 'source') return
+    const source = this.elements.source
+    const top = source.scrollTop
+    const anchor = top > 0 ? this.sourceLayout.offsetAtOrBelow(top) : 0
+    const oldAnchorTop = this.sourceLayout.topAt(anchor)
+    this.sourceLineNumbers.setVisible(visible)
+    source.scrollTop = top + this.sourceLayout.topAt(anchor) - oldAnchorTop
     this.scheduleActiveHeading()
   }
 
@@ -1372,6 +1409,7 @@ export class TaroEditorController implements TaroEditorBridge {
   destroy(): void {
     this.resetActiveHeadingTracking()
     this.abortController.abort()
+    this.sourceLineNumbers.destroy()
     this.sourceLayout.destroy()
     this.currentEditor.destroy()
   }

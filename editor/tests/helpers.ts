@@ -8,11 +8,12 @@ export function controllerFixture(
 ) {
   const editor = document.createElement('div')
   const source = document.createElement('textarea')
+  const sourceGutter = document.createElement('div')
   const frontmatter = document.createElement('section')
-  document.body.append(frontmatter, editor, source)
+  document.body.append(frontmatter, editor, sourceGutter, source)
   const events: NativeEvent[] = []
   const controller = new TaroEditorController(
-    { editor, source, frontmatter },
+    { editor, source, sourceGutter, frontmatter },
     event => { events.push(event) },
   )
   if (markdown !== null) {
@@ -28,6 +29,7 @@ export function controllerFixture(
     frontmatter.remove()
     editor.remove()
     source.remove()
+    sourceGutter.remove()
   })
   return { controller, editor, source, frontmatter, events }
 }

@@ -51,10 +51,12 @@ final class EditorBridgeTests: XCTestCase {
     func testLoadPayloadUsesDocumentFolderAndRetainsMarkdownBytes() throws {
         let file = URL(fileURLWithPath: "/tmp/A Folder/文档.md")
         let markdown = "\u{FEFF}# Heading\r\n\r\n![A](images/photo.png)\r\n"
-        let request = EditorBridgeDocument(markdown: markdown, fileURL: file, mode: .wysiwyg, docVersion: 7)
+        let request = EditorBridgeDocument(markdown: markdown, fileURL: file, mode: .wysiwyg, docVersion: 7,
+                                           showSourceLineNumbers: false)
         let arguments = request.arguments
         XCTAssertEqual(arguments["docVersion"] as? Int, 7)
         XCTAssertEqual(arguments["mode"] as? String, "wysiwyg")
+        XCTAssertEqual(arguments["showSourceLineNumbers"] as? Bool, false)
         XCTAssertEqual(Array(try XCTUnwrap(arguments["markdown"] as? String).utf8), Array(markdown.utf8))
         let base = try XCTUnwrap(URL(string: XCTUnwrap(arguments["baseUrl"] as? String)))
         XCTAssertTrue(base.absoluteString.contains("A%20Folder/"))

@@ -74,6 +74,13 @@ final class SettingsModel {
         }
     }
 
+    var showSourceLineNumbers: Bool {
+        didSet {
+            guard !isRestoringExternalValues, showSourceLineNumbers != oldValue else { return }
+            appDelegate?.applySourceLineNumberSetting(showSourceLineNumbers)
+        }
+    }
+
     var autoSaveIntervalMinutes: Int {
         didSet {
             let normalized = AutoSaveSetting.clampedMinutes(autoSaveIntervalMinutes)
@@ -252,6 +259,7 @@ final class SettingsModel {
         appLanguage = AppLanguageSetting.selection()
         appearance = AppearanceMode.current
         contentWidth = ContentWidthSetting.current
+        showSourceLineNumbers = SourceLineNumberSetting.current
         autoSaveIntervalMinutes = AutoSaveSetting.currentMinutes
         textSize = TextSizeSetting.current
         documentFont = DocumentFontSetting.current
@@ -286,6 +294,7 @@ final class SettingsModel {
         appLanguage = AppLanguageSetting.selection()
         appearance = AppearanceMode.current
         contentWidth = ContentWidthSetting.current
+        showSourceLineNumbers = SourceLineNumberSetting.current
         autoSaveIntervalMinutes = AutoSaveSetting.currentMinutes
         textSize = TextSizeSetting.current
         documentFont = DocumentFontSetting.current

@@ -14,7 +14,10 @@
     <main id="app" class="workspace">
       <section id="frontmatter" class="md-frontmatter" hidden></section>
       <div id="editor" class="editor-mount"></div>
-      <textarea id="source" class="source-editor" aria-label="Markdown source" spellcheck="false" wrap="soft" hidden></textarea>
+      <div class="source-pane">
+        <div id="source-gutter" class="source-gutter" aria-hidden="true" hidden></div>
+        <textarea id="source" class="source-editor" aria-label="Markdown source" spellcheck="false" wrap="soft" hidden></textarea>
+      </div>
     </main>
   </body>
 </html>

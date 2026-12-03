@@ -25,6 +25,7 @@ struct ReadingSettingsView: View {
                 }
             }
             .fixedSize()
+            Toggle(columnLabel("Show Line Numbers in Source Mode"), isOn: $model.showSourceLineNumbers)
             SettingsCaption(L("Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover."))
                 .settingsGroupGap()
         }

@@ -320,6 +320,7 @@
 "More Formatting" = "更多格式";
 "None" = "无";
 "Text alignment" = "文本对齐";
+"Show Line Numbers in Source Mode" = "源码模式显示行号";
 "Left" = "左对齐";
 "Center" = "居中";
 "Right" = "右对齐";

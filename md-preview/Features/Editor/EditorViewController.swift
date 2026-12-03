@@ -181,7 +181,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         guard needsDocumentLoad, let knownMarkdown else { return }
         needsDocumentLoad = false
         let request = EditorBridgeDocument(markdown: knownMarkdown, draftMarkdown: knownDraft, fileURL: sourceURL,
-                                           mode: mode, docVersion: docVersion)
+                                           mode: mode, docVersion: docVersion,
+                                           showSourceLineNumbers: SourceLineNumberSetting.current)
         applyAppearance()
         call("return window.__taroEditor.loadDocument(request)", ["request": request.arguments]) { [weak self] result in
             guard let self, self.docVersion == request.docVersion else { return }
@@ -460,8 +461,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         window.__taroEditor.setTheme(scheme);
         window.__taroEditor.setZoom(zoom);
         window.__taroEditor.setLanguage(language);
+        window.__taroEditor.setSourceLineNumbers(showSourceLineNumbers);
         """, ["themeCSS": colors.editorOverrideCSS, "layoutCSS": layout, "scheme": scheme.rawValue,
-              "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage()])
+              "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage(),
+              "showSourceLineNumbers": SourceLineNumberSetting.current])
     }
 
     func setZoom(_ factor: CGFloat, persist: Bool) {
