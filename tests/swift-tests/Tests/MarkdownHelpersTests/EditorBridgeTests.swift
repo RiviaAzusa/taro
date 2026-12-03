@@ -1,8 +1,28 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import MarkdownHelpers
 
 final class EditorBridgeTests: XCTestCase {
+    @MainActor
+    func testCopyCodeEventWritesPlainTextToPasteboard() throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let text = "  let 你好 = \"✓\"\n\n\tkeep trailing spaces  "
+        let event = try decode(["type": "copyCode", "payload": ["docVersion": 69, "text": text]])
+        XCTAssertEqual(event.type, .copyCode)
+        XCTAssertTrue(event.applies(to: 69))
+        XCTAssertFalse(event.applies(to: 70))
+        pasteboard.setString("<b>old</b>", forType: .html)
+        event.copyCode(to: pasteboard)
+        XCTAssertNil(pasteboard.string(forType: .html))
+        XCTAssertEqual(pasteboard.string(forType: .string), text)
+
+        let missingText = try decode(["type": "copyCode", "payload": ["docVersion": 69]])
+        missingText.copyCode(to: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), text)
+    }
+
     func testLoadPayloadUsesDocumentFolderAndRetainsMarkdownBytes() throws {
         let file = URL(fileURLWithPath: "/tmp/A Folder/文档.md")
         let markdown = "\u{FEFF}# Heading\r\n\r\n![A](images/photo.png)\r\n"

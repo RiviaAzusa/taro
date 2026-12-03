@@ -13,7 +13,7 @@ export function controllerFixture(
   const events: NativeEvent[] = []
   const controller = new TaroEditorController(
     { editor, source, frontmatter },
-    event => events.push(event),
+    event => { events.push(event) },
   )
   if (markdown !== null) {
     controller.loadDocument({

@@ -737,6 +737,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard mode == .wysiwyg, let pos = payload.pos, let language = payload.language,
                   let rect = payload.rect else { return }
             showCodeLanguagePopover(pos: pos, language: language, viewportRect: rect)
+        case .copyCode:
+            guard mode != .source else { return }
+            event.copyCode(to: .general)
         case .contentError:
             logger.error("TipTap returned to source mode: \(payload.message ?? "Unknown error", privacy: .private)")
         }

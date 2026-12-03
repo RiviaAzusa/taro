@@ -161,6 +161,7 @@ export interface NativeEventPayloads {
     language: string
     rect: { x: number; y: number; width: number; height: number }
   }
+  copyCode: { docVersion: number; text: string }
   contentError: { docVersion: number; mode: 'source'; message: string }
 }
 
@@ -175,6 +176,9 @@ declare global {
   }
 }
 
-export function postToNative(message: NativeEvent): void {
-  window.webkit?.messageHandlers?.taroEditor?.postMessage(message)
+export function postToNative(message: NativeEvent): boolean {
+  const host = window.webkit?.messageHandlers?.taroEditor
+  if (!host) return false
+  host.postMessage(message)
+  return true
 }

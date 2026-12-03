@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -135,7 +136,7 @@ nonisolated struct EditorViewportRect: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, contentError
+        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, copyCode, contentError
     }
 
     struct Payload: Decodable {
@@ -155,6 +156,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let pos: Int?
         let language: String?
         let rect: EditorViewportRect?
+        let text: String?
         let message: String?
     }
 
@@ -163,6 +165,13 @@ nonisolated struct EditorBridgeEvent: Decodable {
 
     func applies(to docVersion: Int) -> Bool {
         type == .ready ? payload.version == 1 : payload.docVersion == docVersion
+    }
+
+    @MainActor
+    func copyCode(to pasteboard: NSPasteboard) {
+        guard type == .copyCode, let text = payload.text else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 
     static func linkTarget(href: String, resolvedHref: String?, assetBase: URL?) -> MarkdownLinkTarget? {

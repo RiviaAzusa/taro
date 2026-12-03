@@ -275,7 +275,7 @@ test('旧格式快捷键不改变正文，原生菜单仍可执行格式命令',
   await loadMarkdown(page, 'Text')
   await placeCaret(page.locator('.tiptap > p'), 4)
 
-  for (const chord of ['Meta+b', 'Meta+i', 'Meta+u', 'Meta+e', 'Meta+Shift+8']) {
+  for (const chord of ['Meta+b', 'Meta+i', 'Meta+u', 'Meta+e', 'Meta+Shift+8', 'Meta+Shift+9']) {
     await page.keyboard.press(chord)
   }
   await page.keyboard.insertText(' more')

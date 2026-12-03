@@ -25,7 +25,7 @@ import { postToNative } from './bridge/protocol.ts'
 import { createEditor } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
-import { editorLanguage, editorStrings } from './language.ts'
+import { editorLanguage, editorStrings, localizeCodeCopyButton } from './language.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
 import { markdownImageDestination } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
@@ -150,7 +150,7 @@ export class TaroEditorController implements TaroEditorBridge {
 
   constructor(
     private readonly elements: EditorElements,
-    private readonly sendEvent: (event: NativeEvent) => void = postToNative,
+    private readonly sendEvent: (event: NativeEvent) => boolean | void = postToNative,
   ) {
     this.sourceLayout = new SourceLayout(elements.source)
     this.currentEditor = createEditor('', elements.editor, { editable: false })
@@ -319,6 +319,10 @@ export class TaroEditorController implements TaroEditorBridge {
     let ready = false
     const next = createEditor(body, null, {
       editable,
+      onCopyCode: text => this.sendEvent({
+        type: 'copyCode',
+        payload: { docVersion: this.docVersion, text },
+      }) !== false,
       onUpdate: () => {
         if (!ready) return
         this.headingRowsDirty = true
@@ -800,6 +804,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.editor.querySelectorAll('[data-code-language-trigger]').forEach(trigger => {
       trigger.setAttribute('aria-label', labels.setCodeLanguage)
     })
+    this.elements.editor.querySelectorAll<HTMLButtonElement>('.code-copy').forEach(localizeCodeCopyButton)
     this.renderFrontmatter()
   }
 

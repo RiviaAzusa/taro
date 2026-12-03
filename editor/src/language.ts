@@ -8,6 +8,8 @@ const strings = {
     diagramSource: 'Mermaid source',
     cancel: 'Cancel',
     apply: 'Apply',
+    copyCode: 'Copy code',
+    codeCopied: 'Copied',
   },
   'zh-CN': {
     editor: 'Markdown 编辑器',
@@ -18,6 +20,8 @@ const strings = {
     diagramSource: 'Mermaid 源码',
     cancel: '取消',
     apply: '应用',
+    copyCode: '复制代码',
+    codeCopied: '已复制',
   },
 }
 
@@ -27,4 +31,11 @@ export function editorLanguage(language: string): keyof typeof strings {
 
 export function editorStrings() {
   return strings[editorLanguage(document.documentElement.lang)]
+}
+
+export function localizeCodeCopyButton(button: HTMLButtonElement): void {
+  const labels = editorStrings()
+  const label = button.dataset.copied ? labels.codeCopied : labels.copyCode
+  button.setAttribute('aria-label', label)
+  button.title = label
 }

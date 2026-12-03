@@ -1,18 +1,18 @@
-import { Editor, Extension, mergeAttributes } from '@tiptap/core'
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { Editor, Extension, mergeAttributes, type JSONContent } from '@tiptap/core'
+import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
 import { Plugin } from '@tiptap/pm/state'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { TableKit } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 import { common, createLowlight } from 'lowlight'
-import { MarkdownClipboard } from './clipboard.ts'
+import { copyPlainText, MarkdownClipboard } from './clipboard.ts'
 import { EndOfDocument } from './end-of-document.ts'
 import { Find } from './find.ts'
 import { InlineCode, MarkdownWithCodeSpans } from './inline-code.ts'
-import { editorStrings } from './language.ts'
-import { isMermaidFence } from './mermaid/fence.ts'
+import { editorStrings, localizeCodeCopyButton } from './language.ts'
 import { ListComposition } from './list-composition.ts'
+import { isMermaidFence } from './mermaid/fence.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
 import { TabIndent } from './tab-indent.ts'
@@ -100,6 +100,69 @@ export const CommonMarkOrderedList = OrderedList.extend({
       attrs: { start: token.start ?? 1 },
       content: helpers.parseChildren(token.items ?? []),
     }
+  },
+})
+
+const MarkdownTaskList = TaskList.extend({
+  addKeyboardShortcuts: () => ({}),
+  // Run ahead of the default list handlers (priority 100) to split mixed GFM
+  // list tokens into task and bullet lists before BulletList claims them.
+  priority: 110,
+  markdownTokenName: 'list',
+  markdownTokenizer: {
+    name: 'taskList',
+    level: 'block',
+    start: () => -1,
+    tokenize: () => undefined,
+  },
+  parseMarkdown(token, helpers) {
+    if (token.ordered || !token.items?.length) return []
+
+    const items = token.items.map(item => {
+      if (item.task) return { item, checked: Boolean(item.checked), prefix: '' }
+
+      // Marked only sets `task` if the checkbox is followed by non-blank text.
+      const inlines = item.tokens?.[0]?.tokens
+      const first = inlines?.[0]
+      const marker = first?.type === 'text' ? /^\[([ xX])\](?:[ \t]+|$)/.exec(first.raw ?? '') : null
+      if (!marker || (marker[0].endsWith(']') && inlines?.length !== 1)) {
+        return { item, checked: null, prefix: '' }
+      }
+      return { item, checked: marker[1]?.toLowerCase() === 'x', prefix: marker[0] }
+    })
+    if (items.every(({ checked }) => checked === null)) return []
+
+    const lists: { type: 'taskList' | 'bulletList'; content: JSONContent[] }[] = []
+    for (const { item, checked, prefix } of items) {
+      const type = checked === null ? 'bulletList' : 'taskList'
+      let list = lists.at(-1)
+      if (list?.type !== type) {
+        list = { type, content: [] }
+        lists.push(list)
+      }
+      if (checked === null) {
+        list.content.push(...helpers.parseChildren([item]))
+        continue
+      }
+
+      // Marked puts the checkbox inside the leading paragraph for loose lists,
+      // and before the leading text block for tight lists.
+      const blocks = (item.tokens ?? []).filter(block => block.type !== 'checkbox').map((block, index) => {
+        if (block.type !== 'paragraph' && block.type !== 'text') return block
+        const tokens = block.tokens?.filter(inline => inline.type !== 'checkbox')
+        const first = tokens?.[0]
+        if (index === 0 && prefix && tokens && first) {
+          const text = first.text?.slice(prefix.length)
+          if (text) tokens[0] = { ...first, text, raw: first.raw?.slice(prefix.length) }
+          else tokens.shift()
+        }
+        return { ...block, type: 'paragraph', tokens }
+      })
+      const content = helpers.parseChildren(blocks)
+      if (content[0]?.type !== 'paragraph') content.unshift({ type: 'paragraph' })
+      list.content.push({ type: 'taskItem', attrs: { checked }, content })
+    }
+    return lists
   },
 })
 
@@ -201,7 +264,16 @@ export const MarkdownParagraph = Paragraph.extend({
   },
 })
 
-export const FencedCodeBlock = CodeBlockLowlight.extend({
+const codeCopyIcons = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
+  stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g class="code-copy-icon"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>
+    <path d="M10.5 3H4.5A1.5 1.5 0 0 0 3 4.5v6"/></g>
+  <path class="code-copied-icon" d="m3.5 8 3 3 6-6"/>
+</svg>`
+
+export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions & {
+  onCopyCode?: (text: string) => boolean
+}>({
   addKeyboardShortcuts() {
     const shortcuts = { ...this.parent?.() }
     delete shortcuts['Mod-Alt-c']
@@ -234,10 +306,14 @@ export const FencedCodeBlock = CodeBlockLowlight.extend({
     ]
   },
   addNodeView() {
-    return ({ node, HTMLAttributes }) => {
+    return ({ node, HTMLAttributes, getPos, editor }) => {
       const pre = document.createElement('pre')
+      const toolbar = document.createElement('div')
       const trigger = document.createElement('span')
+      const copy = document.createElement('button')
       const code = document.createElement('code')
+      let copyTimer: ReturnType<typeof setTimeout> | undefined
+      let destroyed = false
 
       Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)).forEach(([name, value]) => {
         if (value !== null && value !== undefined) pre.setAttribute(name, String(value))
@@ -245,7 +321,33 @@ export const FencedCodeBlock = CodeBlockLowlight.extend({
       trigger.setAttribute('data-code-language-trigger', '')
       trigger.setAttribute('contenteditable', 'false')
       trigger.setAttribute('aria-label', editorStrings().setCodeLanguage)
-      pre.append(trigger, code)
+      toolbar.className = 'code-toolbar'
+      toolbar.contentEditable = 'false'
+      copy.type = 'button'
+      copy.className = 'code-copy'
+      copy.innerHTML = codeCopyIcons
+      localizeCodeCopyButton(copy)
+      copy.addEventListener('mousedown', event => event.preventDefault())
+      copy.addEventListener('click', async () => {
+        try {
+          const pos = getPos()
+          if (typeof pos !== 'number') return
+          const current = editor.state.doc.nodeAt(pos)
+          if (current?.type !== this.type) return
+          if (!await copyPlainText(current.textContent, this.options.onCopyCode) || destroyed) return
+          clearTimeout(copyTimer)
+          copy.dataset.copied = 'true'
+          localizeCodeCopyButton(copy)
+          copyTimer = setTimeout(() => {
+            delete copy.dataset.copied
+            localizeCodeCopyButton(copy)
+          }, 1500)
+        } catch {
+          // Clipboard and host failures leave the copy button available to retry.
+        }
+      })
+      toolbar.append(trigger, copy)
+      pre.append(toolbar, code)
 
       const syncLanguage = (currentNode: typeof node) => {
         const language = typeof currentNode.attrs.language === 'string' ? currentNode.attrs.language : ''
@@ -266,10 +368,15 @@ export const FencedCodeBlock = CodeBlockLowlight.extend({
           syncLanguage(updatedNode)
           return true
         },
+        stopEvent: event => event.target instanceof Node && copy.contains(event.target),
         ignoreMutation: mutation => {
-          if (trigger.contains(mutation.target)) return true
+          if (toolbar.contains(mutation.target)) return true
           if (code.contains(mutation.target)) return mutation.type === 'attributes'
           return true
+        },
+        destroy: () => {
+          destroyed = true
+          clearTimeout(copyTimer)
         },
       }
     }
@@ -291,6 +398,7 @@ export interface CreateEditorOptions {
   onSelectionUpdate?: (editor: Editor) => void
   onTransaction?: (editor: Editor) => void
   onContentError?: (error: Error) => void
+  onCopyCode?: (text: string) => boolean
 }
 
 export function createEditor(
@@ -324,7 +432,7 @@ export function createEditor(
       IMEKeyGuard,
       EndOfDocument,
       InlineCode,
-      FencedCodeBlock.configure({ lowlight }),
+      FencedCodeBlock.configure({ lowlight, onCopyCode: options.onCopyCode }),
       MarkdownListItem,
       ListComposition,
       CommonMarkOrderedList,
@@ -332,7 +440,7 @@ export function createEditor(
       MarkdownTable,
       TableUX,
       TabIndent,
-      TaskList.extend({ addKeyboardShortcuts: () => ({}) }),
+      MarkdownTaskList,
       TaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions,
       Find,

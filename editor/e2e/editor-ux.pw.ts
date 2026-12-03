@@ -228,7 +228,7 @@ test('取消文末组字后回到干净的虚拟空行，可以继续输入替�
   await expect(editor.locator('> p').last()).toHaveText('你好')
 })
 
-test('无语言代码标签位于右上角并避开短行和长行', async ({ page }) => {
+test('无语言代码标签位于复制按钮左侧并避开短行和长行', async ({ page }) => {
   const longLine = 'const value = ' + '1234567890'.repeat(30)
   await openMarkdown(page, ['```', 'short()', '```', '', '```', longLine, '```'].join('\n'))
   const blocks = page.locator('.tiptap pre')
@@ -238,26 +238,27 @@ test('无语言代码标签位于右上角并避开短行和长行', async ({ pa
     await block.hover()
     await expect(label).toHaveCSS('opacity', '1')
     const geometry = await label.evaluate(node => {
-      const pre = node.parentElement!
+      const pre = node.closest('pre')!
       const code = pre.querySelector('code')!
       const rect = node.getBoundingClientRect()
+      const button = pre.querySelector('.code-copy')!.getBoundingClientRect()
       const range = document.createRange()
       range.selectNodeContents(code)
       const text = range.getBoundingClientRect()
-      const overflow = text.right > code.getBoundingClientRect().right
-      const visibleTextRight = Math.min(text.right, code.getBoundingClientRect().right)
       const preRect = pre.getBoundingClientRect()
       return {
-        right: preRect.right - rect.right,
+        right: preRect.right - button.right,
         top: rect.top - preRect.top,
-        separated: visibleTextRight <= rect.left,
-        overflow,
+        gap: button.left - rect.right,
+        separated: Math.max(rect.bottom, button.bottom) <= text.top,
+        overflow: code.scrollWidth > code.clientWidth,
       }
     })
     expect(geometry.right).toBeGreaterThanOrEqual(7)
     expect(geometry.right).toBeLessThanOrEqual(10)
     expect(geometry.top).toBeGreaterThanOrEqual(3)
-    expect(geometry.top).toBeLessThanOrEqual(6)
+    expect(geometry.top).toBeLessThanOrEqual(7)
+    expect(geometry.gap).toBeGreaterThanOrEqual(4)
     expect(geometry.separated).toBe(true)
     expect(geometry.overflow).toBe(line === longLine)
 
@@ -269,6 +270,7 @@ test('无语言代码标签位于右上角并避开短行和长行', async ({ pa
   await page.evaluate(() => window.__taroEditor.setMode('readonly'))
   await blocks.last().hover()
   await expect(blocks.last().locator('.code-language')).toBeHidden()
+  await expect(blocks.last().locator('.code-copy')).toHaveCSS('opacity', '1')
 })
 
 for (const [name, markdown, selector, after] of [
