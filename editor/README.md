@@ -21,7 +21,9 @@ WebView 内只有 Frontmatter 属性面板、TipTap 文档和源码 textarea，�
 
 样式使用 Markdown Preview 的 `:root`、`data-mdp-color-scheme` 和系统暗色媒体查询三桶变量。Swift 可向 `#mdp-theme-overrides` 与 `#mdp-reader-layout` 注入覆盖样式；运行时会把这两个槽放在基础 CSS 之后。
 
-构建产物是单个 IIFE JS，使用 `<script defer src="./...">` 加载，不依赖 `type="module"` 或 `crossorigin`。E2E 会直接通过 `file://` 打开 `dist/index.html` 验证离线加载。
+主编辑器使用 classic IIFE，打开含 Mermaid 围栏的文档时按需加载同目录的 `mermaid.js`。两份脚本均可从 `file://` 离线加载，E2E 覆盖此路径。
+
+流程图布局与 SVG 后处理移植自 [mermaid-beautified](https://github.com/RiviaAzusa/mermaid-beautified)，随构建产物分发 [MIT 许可](public/mermaid-LICENSE.txt)。布局适配依赖 Mermaid 和 ELK 的内部绘图结构，升级锁定版本时需验证判断框、标签与箭头。
 
 ## 数据保真
 
@@ -57,6 +59,7 @@ WebView 内只有 Frontmatter 属性面板、TipTap 文档和源码 textarea，�
 | `src/frontmatter.ts` | 文档信封：BOM、Frontmatter、行尾和末尾换行 |
 | `src/editor.ts` | TipTap 扩展与往返稳定性校验 |
 | `src/raw-nodes.ts` | TeX、Mermaid、HTML、脚注和图片保源节点 |
+| `src/mermaid/` | Mermaid 按需加载、图表渲染、主题和源码编辑 |
 | `src/controller.ts` | 三态、双基线、大纲、查找和完整桥接实现 |
 | `src/find.ts` | ProseMirror Decoration 查找高亮 |
 | `src/bridge/protocol.ts` | Swift ↔ JS 类型契约 |

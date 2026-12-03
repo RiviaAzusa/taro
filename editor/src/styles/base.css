@@ -471,3 +471,72 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   * { scroll-behavior: auto !important; }
   .tiptap.ProseMirror-focused .taro-end-caret > span::before { animation: none; }
 }
+
+.mermaid-measure {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.mermaid-block {
+  position: relative;
+  min-width: 0;
+  margin: 12px 0 0;
+}
+.mermaid-preview {
+  overflow-x: auto;
+  padding: 12px 0;
+}
+.mermaid-preview > svg {
+  display: block;
+  width: auto;
+  max-width: none;
+  margin-inline: auto;
+}
+.mermaid-preview a { pointer-events: none; }
+.tiptap .mermaid-error {
+  margin-top: 4px;
+  color: light-dark(#a94442, #e29896);
+  font-size: 0.82em;
+}
+.mermaid-block button {
+  padding: 2px 7px;
+  border: 1px solid var(--grid);
+  border-radius: 5px;
+  background: var(--code-bg);
+  color: var(--secondary);
+  font: inherit;
+  font-size: 0.75em;
+  cursor: pointer;
+}
+.mermaid-block button:hover { color: var(--text); }
+.mermaid-edit {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  opacity: 0;
+}
+.mermaid-block:hover > .mermaid-edit,
+.mermaid-block.ProseMirror-selectednode > .mermaid-edit,
+.mermaid-edit:focus-visible { opacity: 1; }
+.editor-mount:not([data-mode="wysiwyg"]) .mermaid-edit,
+.editor-mount:not([data-mode="wysiwyg"]) .mermaid-source { display: none; }
+.mermaid-source { margin-top: 6px; }
+.mermaid-source textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  resize: vertical;
+  border: 1px solid var(--code-border);
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text);
+  font: 0.875em/1.5 var(--mdp-code-font);
+}
+.mermaid-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}

@@ -11,7 +11,7 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS 原生 Markdown 写作与阅读应用（
   - `Features/Editor/`：Swift ↔ JS 桥接（`EditorBridge.swift`、`EditorViewController.swift`）；其余子目录按功能组织（侧栏、大纲、查找、Inspector、设置）；
   - `Rendering/`：相对资源协议与路径工具（`MarkdownAssetResolution.swift`）、Frontmatter、字号与版式设置；
   - `Theme/`：9 套内置主题与自定义色板覆盖注入。
-- `editor/`：独立前端工程（Vite + TypeScript + TipTap 3），产出单文件离线 classic IIFE bundle，由 `scripts/embed-editor.sh` 在构建时拷入 `Taro.app/Contents/Resources/EditorBundle/`（产物不入库）。关键入口：`src/bridge/protocol.ts`、`src/controller.ts`、`src/editor.ts`、`src/frontmatter.ts`、`src/raw-nodes.ts`、`src/styles/base.css`。
+- `editor/`：独立前端工程（Vite + TypeScript + TipTap 3），产出离线 classic IIFE 主包（由 `dist/index.html` 加载 `assets/` 中的脚本）以及与入口 HTML 同目录、按需加载的 `mermaid.js`。`scripts/embed-editor.sh` 在构建时将产物拷入 `Taro.app/Contents/Resources/EditorBundle/`（产物不入库）。关键入口包括 `src/bridge/protocol.ts`、`src/controller.ts`、`src/editor.ts`、`src/frontmatter.ts`、`src/raw-nodes.ts`、`src/mermaid/` 和 `src/styles/base.css`。
 - `tests/swift-tests/`：SwiftPM 单元测试包。纯 Swift 逻辑通过相对软链引入（`Sources/MarkdownHelpers/<File>.swift -> ../../../../md-preview/...`），新增单测目标文件时按同模式建软链即可。
 - `scripts/`：`build.sh`（本地构建）、`check.sh`（全量门禁）、`embed-editor.sh`（同步前端产物）、`pr-image`（上传 PR 截图至 `pr-assets`）。
 
@@ -20,7 +20,7 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS 原生 Markdown 写作与阅读应用（
 1. **单层纯画布与原生边界**：主窗口只有单个透明 `WKWebView`（打开默认进入 `wysiwyg`，原生切换 `wysiwyg` / `readonly` / `source`）。WebView 内必须是纯文档画布，禁止自绘顶栏、浮窗或外层卡片；样式严格复用现有 CSS 变量及 `#mdp-theme-overrides` / `#mdp-reader-layout` 注入槽，窗口级控件一律由 AppKit 实现。
 2. **Swift ↔ JS 桥接与版本守卫**：唯一桥接契约为 `editor/src/bridge/protocol.ts`（`window.__taroEditor`）↔ `EditorBridge.swift`。跨边界异步写操作（保存回执、外部重载、异步面板回填）必须校验 `docVersion`；跨原生弹窗的选区操作复用 `captureSelectionBookmark` / `applyAtBookmark`。
 3. **双基线与并发热重载**：严格分离「已提交磁盘原文（UTF-8 字节级）」与「编辑模型基线」；禁止用固定时间窗口丢弃 `FileWatcher` 事件。写盘、自写消重、IME 组字保护与外部重载统一收敛在 `EditSession` + `DocumentReloadSession`。
-4. **纯离线打包与资源安全**：`editor/` 产物必须离线单文件 classic IIFE 可直接被 `WKWebView` 加载，禁止引入在线 CDN 或依赖 `file://` CORS 的 ES module；本地相对资源统一经 `md-asset://` 与 `setAssetBaseUrl` 解析，序列化不得篡改 Markdown 原始相对路径。
+4. **纯离线打包与资源安全**：`editor/` 的主包和按需加载的 `mermaid.js` 均须为可由 `WKWebView` 直接从 `file://` 加载的离线 classic IIFE。禁止引入在线 CDN 或依赖 `file://` CORS 的 ES module。本地相对资源统一经 `md-asset://` 与 `setAssetBaseUrl` 解析，序列化不得篡改 Markdown 原始相对路径。
 
 ## 构建、测试与隔离
 

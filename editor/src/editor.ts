@@ -11,6 +11,7 @@ import { EndOfDocument } from './end-of-document.ts'
 import { Find } from './find.ts'
 import { InlineCode, MarkdownWithCodeSpans } from './inline-code.ts'
 import { editorStrings } from './language.ts'
+import { isMermaidFence } from './mermaid/fence.ts'
 import { ListComposition } from './list-composition.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
@@ -127,11 +128,13 @@ export const MarkdownListItem = ListItem.extend({
   renderMarkdown(node, helpers, context) {
     let output = this.parent?.(node, helpers, context) ?? ''
     const hasLeadingText = Boolean(node.content?.[0]?.content?.length)
-    const hasCodeBlock = node.content?.[1]?.type === 'codeBlock'
-    if (hasLeadingText && hasCodeBlock) {
-      output = output.replace(/\n(?=[ \t]+`{3,})/, '\n\n')
+    const next = node.content?.[1]
+    const hasCodeBlock = next?.type === 'codeBlock'
+      || (next?.type === 'mermaidOrMathFence' && isMermaidFence(String(next.attrs?.raw)))
+    if (hasLeadingText && next?.type === 'codeBlock') {
+      output = output.replace(/\n(?=[ \t]+(?:`{3,}|~{3,}))/, '\n\n')
     } else if (!hasLeadingText && hasCodeBlock) {
-      output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,})/, '$1 ')
+      output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,}|~{3,})/, '$1 ')
     }
     return trimBlankLinesOutsideFences(output)
   },
