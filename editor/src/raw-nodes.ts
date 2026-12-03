@@ -336,7 +336,6 @@ export const MarkdownImage = Node.create({
     return ({ HTMLAttributes }) => {
       const dom = document.createElement('span')
       const image = document.createElement('img')
-      const mask = document.createElement('span')
       dom.className = 'image-block'
       dom.draggable = true
       image.loading = 'lazy'
@@ -344,9 +343,7 @@ export const MarkdownImage = Node.create({
       for (const [name, value] of Object.entries(HTMLAttributes)) {
         if (value != null) image.setAttribute(name, String(value))
       }
-      mask.className = 'image-mask'
-      mask.setAttribute('aria-hidden', 'true')
-      dom.append(image, mask)
+      dom.append(image)
       return { dom }
     }
   },
