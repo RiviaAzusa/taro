@@ -298,6 +298,61 @@ final class SidebarTrashHistoryTests: XCTestCase {
         XCTAssertNil(histories.existingHistory(for: busy))
     }
 
+    func testAFreshHistoryIsNotEvictedByItsOwnInsertion() throws {
+        let histories = SidebarTrashHistories(limit: 1)
+        let window = makeWindow()
+        let busy = try makeFolder()
+        let fresh = try makeFolder()
+        let busyHistory = histories.history(for: busy)
+        let operation = try XCTUnwrap(busyHistory.begin(.trash, in: window))
+
+        // The open sheet keeps the other workspace, so getting back under the
+        // limit must not drop the history that was just asked for.
+        let history = histories.history(for: fresh)
+        XCTAssertTrue(histories.existingHistory(for: fresh) === history)
+        busyHistory.cancel(operation)
+    }
+
+    func testResumingAWorkspaceHistoryMakesItRecent() throws {
+        let histories = SidebarTrashHistories(limit: 2)
+        let window = makeWindow()
+        let folders = try (0..<3).map { _ in try makeFolder() }
+        let first = histories.history(for: folders[0])
+        let removed = try writeFile("note", to: folders[0].appendingPathComponent("note.md"))
+        let trashing = try XCTUnwrap(first.begin(.trash, in: window))
+        first.didTrash(try trash(removed, in: folders[0]), for: trashing)
+        _ = histories.history(for: folders[1])
+
+        let undo = try XCTUnwrap(histories.begin(.undo, for: folders[0], in: window))
+        XCTAssertTrue(undo.history === first)
+        _ = histories.history(for: folders[2])
+
+        // Undo made the first project recent, so the second is the one gone.
+        XCTAssertTrue(histories.existingHistory(for: folders[0]) === first)
+        XCTAssertNil(histories.existingHistory(for: folders[1]))
+        try XCTUnwrap(first.currentItem(for: undo.id)).putBack()
+        first.didRestore(undo.id)
+    }
+
+    func testReadOnlyQueriesDoNotRefreshRecency() throws {
+        let histories = SidebarTrashHistories(limit: 2)
+        let window = makeWindow()
+        let folders = try (0..<3).map { _ in try makeFolder() }
+        let first = histories.history(for: folders[0])
+        let removed = try writeFile("note", to: folders[0].appendingPathComponent("note.md"))
+        let trashing = try XCTUnwrap(first.begin(.trash, in: window))
+        first.didTrash(try trash(removed, in: folders[0]), for: trashing)
+        _ = histories.history(for: folders[1])
+
+        // The menu asking about Undo is not the reader using it.
+        XCTAssertTrue(histories.canPerform(.undo, for: folders[0]))
+        XCTAssertFalse(histories.canPerform(.redo, for: folders[0]))
+        _ = histories.history(for: folders[2])
+
+        XCTAssertNil(histories.existingHistory(for: folders[0]))
+        XCTAssertNotNil(histories.existingHistory(for: folders[1]))
+    }
+
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
                               styleMask: [.titled], backing: .buffered, defer: false)

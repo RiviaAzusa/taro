@@ -97,8 +97,22 @@ final class SidebarTrashHistories {
         let history = histories[path] ?? SidebarTrashHistory()
         histories[path] = history
         touch(path)
-        evictLeastRecentlyUsed()
+        evictLeastRecentlyUsed(keeping: path)
         return history
+    }
+
+    /// Starts `operation` on the history `root` already has, and makes that
+    /// workspace the most recent one. Undo and redo allocate nothing: a
+    /// project that never trashed an item has no stack to work on.
+    func begin(
+        _ operation: SidebarTrashHistory.Operation,
+        for root: URL,
+        in window: NSWindow
+    ) -> (history: SidebarTrashHistory, id: UUID)? {
+        let path = Self.path(of: root)
+        guard let history = histories[path], let id = history.begin(operation, in: window) else { return nil }
+        touch(path)
+        return (history, id)
     }
 
     /// Whether `root` can perform `operation`. A project that never recorded
@@ -117,12 +131,12 @@ final class SidebarTrashHistories {
         recency.append(path)
     }
 
-    /// Bounds the projects kept in memory. A history whose sheet is still
-    /// open belongs to that window and is left for a later eviction.
-    private func evictLeastRecentlyUsed() {
+    /// Bounds the projects kept in memory. The workspace just asked for and
+    /// any history whose sheet is still open belong to a window and stay.
+    private func evictLeastRecentlyUsed(keeping current: String) {
         let order = recency
         for path in order where histories.count > limit {
-            guard histories[path]?.isIdle == true else { continue }
+            guard path != current, histories[path]?.isIdle == true else { continue }
             histories[path] = nil
             recency.removeAll { $0 == path }
         }

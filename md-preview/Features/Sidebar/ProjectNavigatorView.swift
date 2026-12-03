@@ -1004,8 +1004,10 @@ final class ProjectNavigatorView: NSView {
 
     func performTrashHistory(_ direction: SidebarTrashHistory.Operation) {
         guard let window, let projectRoot = rootNode?.url,
-              let history = SidebarTrashHistories.shared.existingHistory(for: projectRoot) else { return }
-        guard let operation = history.begin(direction, in: window) else { return }
+              let started = SidebarTrashHistories.shared.begin(direction, for: projectRoot, in: window)
+        else { return }
+        let history = started.history
+        let operation = started.id
         guard let item = history.currentItem(for: operation) else { history.cancel(operation); return }
         if direction == .redo {
             trash(item.originalURL, projectRoot: projectRoot, history: history, operation: operation, redoing: item)
