@@ -242,6 +242,62 @@ final class SidebarTrashHistoryTests: XCTestCase {
         XCTAssertTrue(history.canPerform(.redo))
     }
 
+    func testReadOnlyQueriesLeaveNoHistoryBehind() throws {
+        let root = try makeFolder()
+        let histories = SidebarTrashHistories()
+
+        // Menu validation and keyboard routing can still trash a project
+        // that never recorded an operation, without making one.
+        XCTAssertTrue(histories.canPerform(.trash, for: root))
+        XCTAssertFalse(histories.canPerform(.undo, for: root))
+        XCTAssertFalse(histories.canPerform(.redo, for: root))
+        XCTAssertNil(histories.existingHistory(for: root))
+    }
+
+    func testRecordedOperationsAreAnsweredByProjectsSharingOneHistory() throws {
+        let root = try makeFolder()
+        let histories = SidebarTrashHistories()
+        let history = histories.history(for: root)
+        let original = try writeFile("note", to: root.appendingPathComponent("note.md"))
+        let operation = try XCTUnwrap(history.begin(.trash, in: makeWindow()))
+        history.didTrash(try trash(original, in: root), for: operation)
+
+        let otherTab = histories.history(for: root.appendingPathComponent("."))
+        XCTAssertTrue(otherTab === history)
+        XCTAssertTrue(histories.canPerform(.undo, for: root))
+    }
+
+    func testWorkspaceHistoriesAreCappedAndEvictTheLeastRecentlyUsed() throws {
+        let histories = SidebarTrashHistories(limit: 2)
+        let folders = try (0..<3).map { _ in try makeFolder() }
+
+        let first = histories.history(for: folders[0])
+        let second = histories.history(for: folders[1])
+        // Asking for the first again makes the second the least recent.
+        XCTAssertTrue(histories.history(for: folders[0]) === first)
+        _ = histories.history(for: folders[2])
+
+        XCTAssertNil(histories.existingHistory(for: folders[1]))
+        XCTAssertTrue(histories.existingHistory(for: folders[0]) === first)
+        XCTAssertTrue(histories.existingHistory(for: folders[2]) !== second)
+    }
+
+    func testAHistoryWithAnOpenSheetIsNotEvicted() throws {
+        let histories = SidebarTrashHistories(limit: 1)
+        let busy = try makeFolder()
+        let next = try makeFolder()
+        let window = makeWindow()
+
+        let history = histories.history(for: busy)
+        let operation = try XCTUnwrap(history.begin(.trash, in: window))
+        _ = histories.history(for: next)
+
+        XCTAssertTrue(histories.existingHistory(for: busy) === history)
+        history.cancel(operation)
+        _ = histories.history(for: next)
+        XCTAssertNil(histories.existingHistory(for: busy))
+    }
+
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
                               styleMask: [.titled], backing: .buffered, defer: false)

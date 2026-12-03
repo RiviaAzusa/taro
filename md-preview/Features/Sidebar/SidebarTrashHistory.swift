@@ -76,13 +76,56 @@ final class SidebarTrashHistories {
     static let shared = SidebarTrashHistories()
 
     private var histories: [String: SidebarTrashHistory] = [:]
+    /// Paths of the retained histories, least recently used first.
+    private var recency: [String] = []
+    private let limit: Int
 
+    init(limit: Int = 20) {
+        self.limit = limit
+    }
+
+    /// The history already kept for `root`, without making one. Read-only
+    /// queries use this so browsing and menu validation leave no state.
+    func existingHistory(for root: URL) -> SidebarTrashHistory? {
+        histories[Self.path(of: root)]
+    }
+
+    /// The history shared by the tabs showing `root`, made on first use.
+    /// Only a real trash operation should ask for one.
     func history(for root: URL) -> SidebarTrashHistory {
-        let path = root.standardizedFileURL.path
-        if let history = histories[path] { return history }
-        let history = SidebarTrashHistory()
+        let path = Self.path(of: root)
+        let history = histories[path] ?? SidebarTrashHistory()
         histories[path] = history
+        touch(path)
+        evictLeastRecentlyUsed()
         return history
+    }
+
+    /// Whether `root` can perform `operation`. A project that never recorded
+    /// one can still move items to the Trash.
+    func canPerform(_ operation: SidebarTrashHistory.Operation, for root: URL) -> Bool {
+        guard let history = existingHistory(for: root) else { return operation == .trash }
+        return history.canPerform(operation)
+    }
+
+    private static func path(of root: URL) -> String {
+        root.standardizedFileURL.path
+    }
+
+    private func touch(_ path: String) {
+        recency.removeAll { $0 == path }
+        recency.append(path)
+    }
+
+    /// Bounds the projects kept in memory. A history whose sheet is still
+    /// open belongs to that window and is left for a later eviction.
+    private func evictLeastRecentlyUsed() {
+        let order = recency
+        for path in order where histories.count > limit {
+            guard histories[path]?.isIdle == true else { continue }
+            histories[path] = nil
+            recency.removeAll { $0 == path }
+        }
     }
 }
 
@@ -101,6 +144,10 @@ final class SidebarTrashHistory: NSObject {
     private var pending: (operation: Operation, id: UUID)?
     private weak var operationWindow: NSWindow?
     private static let limit = 50
+
+    /// No operation is waiting on a window, so the history can be released
+    /// when its project is no longer among the retained ones.
+    var isIdle: Bool { pending == nil }
 
     func canPerform(_ operation: Operation) -> Bool {
         if operationWindow == nil, let id = pending?.id { cancel(id) }

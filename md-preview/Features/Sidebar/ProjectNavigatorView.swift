@@ -1024,12 +1024,12 @@ final class ProjectNavigatorView: NSView {
 
     func canPerformTrashHistory(_ operation: SidebarTrashHistory.Operation) -> Bool {
         guard let projectRoot = rootNode?.url else { return false }
-        return SidebarTrashHistories.shared.history(for: projectRoot).canPerform(operation)
+        return SidebarTrashHistories.shared.canPerform(operation, for: projectRoot)
     }
 
     func performTrashHistory(_ direction: SidebarTrashHistory.Operation) {
-        guard let window, let projectRoot = rootNode?.url else { return }
-        let history = SidebarTrashHistories.shared.history(for: projectRoot)
+        guard let window, let projectRoot = rootNode?.url,
+              let history = SidebarTrashHistories.shared.existingHistory(for: projectRoot) else { return }
         guard let operation = history.begin(direction, in: window) else { return }
         guard let item = history.currentItem(for: operation) else { history.cancel(operation); return }
         if direction == .redo {
