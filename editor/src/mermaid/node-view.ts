@@ -1,10 +1,15 @@
 import type { NodeViewRenderer } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
 import { editorStrings } from '../language.ts'
 import { loadMermaid } from './bundle.ts'
 import { mermaidFence } from './fence.ts'
 
 export const openMermaidSource = 'taro-open-mermaid-source'
+export const requestMermaidEdit = 'taro-request-mermaid-edit'
+
+export function localizeMermaidEditButton(button: HTMLButtonElement): void {
+  button.title = editorStrings().editDiagram
+  button.setAttribute('aria-label', button.title)
+}
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string) {
   const result = document.createElement(tag)
@@ -18,7 +23,7 @@ function errorMessage(error: unknown): string {
   return first.replace(/:\s*$/, '').slice(0, 180)
 }
 
-export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }) => {
+export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
   let current = node
   let raw = String(node.attrs.raw)
   let fence = mermaidFence(raw)
@@ -37,19 +42,13 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }
   const error = element('p', 'mermaid-error')
   error.setAttribute('role', 'status')
   const edit = element('button', 'mermaid-edit')
-  const panel = element('div', 'mermaid-source')
-  const input = document.createElement('textarea')
-  input.dataset.mermaidSource = ''
-  input.spellcheck = false
-  input.rows = 7
-  const actions = element('div', 'mermaid-actions')
-  const cancel = document.createElement('button')
-  const apply = document.createElement('button')
-  edit.type = cancel.type = apply.type = 'button'
-  actions.append(cancel, apply)
-  panel.append(input, actions)
-  dom.append(preview, fallback, error, edit, panel)
-  preview.hidden = error.hidden = panel.hidden = true
+  edit.type = 'button'
+  edit.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 5H5v14h14v-7M10 14l1-4 8-8 3 3-8 8-4 1z"/>
+  </svg>`
+  dom.append(preview, fallback, error, edit)
+  preview.hidden = error.hidden = true
 
   let mode: string | undefined
   let render: AbortController | undefined
@@ -81,54 +80,18 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }
       })
   }
 
-  function updateLabels() {
-    const labels = editorStrings()
-    edit.textContent = labels.editDiagram
-    input.setAttribute('aria-label', labels.diagramSource)
-    cancel.textContent = labels.cancel
-    apply.textContent = labels.apply
-  }
-
-  function showSource(): void {
-    if (!editor.isEditable || !fence || !panel.hidden) return
-    input.value = fence.source
-    panel.hidden = false
-    edit.hidden = true
-    input.focus()
-  }
-
-  function closeSource(focusEditor = true): void {
-    panel.hidden = true
-    edit.hidden = false
-    if (focusEditor) view.focus()
-  }
-
-  function applySource(): void {
+  function requestEdit(): void {
     const pos = getPos()
-    if (!editor.isEditable || panel.hidden || !fence || pos === undefined || view.state.doc.nodeAt(pos) !== current) return
-    const next = fence.replaceSource(input.value)
-    closeSource()
-    if (next !== raw) {
-      view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, raw: next })))
-    }
+    if (!editor.isEditable || pos === undefined) return
+    dom.dispatchEvent(new CustomEvent(requestMermaidEdit, { bubbles: true, detail: pos }))
   }
 
-  edit.addEventListener('click', showSource)
-  cancel.addEventListener('click', () => closeSource())
-  apply.addEventListener('click', applySource)
-  input.addEventListener('keydown', event => {
-    if (event.isComposing) return
-    if (event.key === 'Escape') closeSource()
-    else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) applySource()
-    else return
-    event.preventDefault()
-    event.stopPropagation()
-  })
-  dom.addEventListener(openMermaidSource, showSource)
+  edit.addEventListener('click', requestEdit)
+  dom.addEventListener(openMermaidSource, requestEdit)
   dom.addEventListener('dblclick', event => {
-    if (panel.contains(event.target as Node)) return
-    if (editor.isEditable) event.preventDefault()
-    showSource()
+    if (!editor.isEditable || edit.contains(event.target as Node)) return
+    event.preventDefault()
+    requestEdit()
   })
   preview.addEventListener('click', event => {
     if (!(event.target as Element).closest('a')) return
@@ -136,15 +99,12 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }
     event.stopPropagation()
   })
 
-  updateLabels()
+  localizeMermaidEditButton(edit)
   let mount: HTMLElement | null = null
   const observer = new MutationObserver(records => {
     const previousMode = mode
     mode = mount?.dataset.mode
-    if (!editor.isEditable && !panel.hidden) closeSource(false)
-    if (records.some(record => record.attributeName === 'lang')) updateLabels()
-    if (previousMode === 'source' || mode === 'source' || records.some(record =>
-      record.target !== mount && record.attributeName !== 'lang')) queueRender()
+    if (previousMode === 'source' || mode === 'source' || records.some(record => record.target !== mount)) queueRender()
   })
   let destroyed = false
   queueMicrotask(() => {
@@ -152,7 +112,7 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }
     mount = dom.closest('.editor-mount')
     mode = mount?.dataset.mode
     if (mount) observer.observe(mount, { attributes: true, attributeFilter: ['data-mode'] })
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mdp-color-scheme', 'lang'] })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mdp-color-scheme'] })
     const overrides = document.getElementById('mdp-theme-overrides')
     if (overrides) observer.observe(overrides, { childList: true, characterData: true, subtree: true })
     queueRender()
@@ -170,12 +130,11 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }
       raw = updatedRaw
       fence = updatedFence
       code.textContent = raw
-      if (!panel.hidden) closeSource(false)
       queueRender()
       return true
     },
-    stopEvent: event => edit.contains(event.target as Node) || panel.contains(event.target as Node),
-    ignoreMutation: mutation => mutation.type !== 'selection' || panel.contains(mutation.target),
+    stopEvent: event => edit.contains(event.target as Node),
+    ignoreMutation: mutation => mutation.type !== 'selection',
     destroy() {
       destroyed = true
       render?.abort()

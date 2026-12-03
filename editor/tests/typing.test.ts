@@ -57,7 +57,8 @@ it('图片是可拖动的行内原子节点，节点选区不带遮挡层', () =
   const wrapper = editor.querySelector<HTMLSpanElement>('.image-block')!
   const image = wrapper.querySelector('img')!
   expect(wrapper.draggable).toBe(true)
-  expect(wrapper.childElementCount).toBe(1)
+  expect(wrapper.querySelector('.image-mask')).toBeNull()
+  expect(wrapper.querySelectorAll(':scope > img')).toHaveLength(1)
   expect(image.draggable).toBe(false)
   expect(wrapper.classList.contains('ProseMirror-selectednode')).toBe(false)
   expect(view.state.doc.nodeAt(1)?.isInline).toBe(true)

@@ -1,3 +1,4 @@
+import { NodeSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mermaidFence } from '../src/mermaid/fence.ts'
 import { usesBeautifiedLayout } from '../src/mermaid/render.ts'
@@ -62,12 +63,18 @@ describe('Mermaid fences', () => {
   it('replaces only the edited block and undoes the replacement in one step', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
     const markdown = 'Before\r\n\r\n~~~~mermaid\r\ngraph LR\r\nA --> B\r\n~~~~\r\n\r\nAfter\r\n'
-    const { editor, controller } = controllerFixture(markdown)
+    const { editor, controller, events } = controllerFixture(markdown)
     editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
-    const input = editor.querySelector('textarea')!
-    expect(input.value).toBe('graph LR\nA --> B')
-    input.value = 'graph LR\nA --> C'
-    editor.querySelector<HTMLButtonElement>('.mermaid-actions button:last-child')!.click()
+    const event = events.find(event => event.type === 'mermaidEditClicked')!
+    const { docVersion, pos, source } = event.payload
+    expect(source).toBe('graph LR\nA --> B')
+    expect(controller.setMermaidSource(docVersion, pos, source)).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(controller.getState().dirty).toBe(false)
+    expect(events.some(event => event.type === 'contentChanged')).toBe(false)
+    expect(controller.execCommand('undo')).toBe(false)
+
+    expect(controller.setMermaidSource(docVersion, pos, 'graph LR\nA --> C')).toBe(true)
     expect(controller.getMarkdown()).toBe(markdown.replace('A --> B', 'A --> C'))
     expect(controller.getState().dirty).toBe(true)
     expect(controller.execCommand('undo')).toBe(true)
@@ -75,18 +82,57 @@ describe('Mermaid fences', () => {
     expect(controller.getState().dirty).toBe(false)
   })
 
-  it('Mermaid 源码框有焦点时格式命令不会修改正文或移走焦点', () => {
+  it('guards Mermaid changes by document version, mode and node position', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
-    const markdown = '# Before\n\n```mermaid\ngraph LR\nA --> B\n```'
-    const { editor, controller } = controllerFixture(markdown)
+    const markdown = 'Before\n\n```mermaid\ngraph LR\nA --> B\n```\n\n```math\nx\n```'
+    const { editor, controller, events } = controllerFixture(markdown, { docVersion: 7 })
     editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
-    const input = editor.querySelector('textarea[data-mermaid-source]')!
-    expect(document.activeElement).toBe(input)
-
-    expect(controller.execCommand('heading', { level: 0 })).toBe(false)
-    expect(controller.execCommand('horizontalRule')).toBe(false)
+    const { pos } = events.find(event => event.type === 'mermaidEditClicked')!.payload
+    const changed = 'graph LR\nA --> C'
+    expect(controller.setMermaidSource(6, pos, changed)).toBe(false)
+    for (const invalid of [-1, 0, pos + 0.5, pos + 1, Infinity, 1000]) {
+      expect(controller.setMermaidSource(7, invalid, changed)).toBe(false)
+    }
+    for (const mode of ['readonly', 'source'] as const) {
+      controller.setMode(mode)
+      expect(controller.setMermaidSource(7, pos, changed)).toBe(false)
+      editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    }
     expect(controller.getMarkdown()).toBe(markdown)
-    expect(document.activeElement).toBe(input)
+    expect(controller.getState().dirty).toBe(false)
+    expect(events.filter(event => event.type === 'mermaidEditClicked')).toHaveLength(1)
+  })
+
+  it('routes the localized icon, double click and selection shortcut to the same edit event', () => {
+    window.__taroMermaid = { render: async () => '<svg></svg>' }
+    const markdown = '> - ```mermaid\n>   graph LR\n>   A --> B\n>   ```'
+    const { editor, controller, events } = controllerFixture(markdown, { docVersion: 9 })
+    controller.setLanguage('en')
+    const block = editor.querySelector('.mermaid-block')!
+    const button = block.querySelector<HTMLButtonElement>('.mermaid-edit')!
+    expect(button.textContent?.trim()).toBe('')
+    expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(button.title).toBe('Edit')
+    expect(button.getAttribute('aria-label')).toBe('Edit')
+    controller.setLanguage('zh-Hans')
+    expect(button.title).toBe('编辑')
+    expect(button.getAttribute('aria-label')).toBe('编辑')
+    controller.setLanguage('en')
+
+    button.click()
+    block.querySelector('.mermaid-preview')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    const { view } = controller.editor
+    const pos = view.posAtDOM(block, 0)
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+    const apple = /Mac|iP(hone|[oa]d)/.test(navigator.platform)
+    const key = new KeyboardEvent('keydown', { key: 'Enter', metaKey: apple, ctrlKey: !apple, bubbles: true })
+    view.dom.dispatchEvent(key)
+    expect(events.filter(event => event.type === 'mermaidEditClicked')).toEqual(
+      Array(3).fill({ type: 'mermaidEditClicked', payload: { docVersion: 9, pos, source: 'graph LR\nA --> B' } }),
+    )
+    expect(block.querySelector('.mermaid-source, textarea')).toBeNull()
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(controller.getState().dirty).toBe(false)
   })
 
   it('keeps a Mermaid fence directly after list item text when editing elsewhere', () => {

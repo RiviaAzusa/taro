@@ -86,6 +86,7 @@ export type EditorCommand =
   | 'horizontalRule'
   | 'link'
   | 'insertTable'
+  | 'addFrontmatter'
   | 'undo'
   | 'redo'
 
@@ -129,6 +130,8 @@ export interface TaroEditorBridge {
   findPrev(): FindResult
   clearFind(): FindResult
   setCodeBlockLanguage(docVersion: number, pos: number, language: string): boolean
+  setImageWidth(docVersion: number, pos: number, width: number | null): boolean
+  setMermaidSource(docVersion: number, pos: number, source: string): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
   captureSelectionBookmark(): SelectionBookmark
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean
@@ -160,6 +163,19 @@ export interface NativeEventPayloads {
     pos: number
     language: string
     rect: { x: number; y: number; width: number; height: number }
+  }
+  imageSizeClicked: {
+    docVersion: number
+    pos: number
+    width: number | null
+    naturalWidth: number
+    rect: { x: number; y: number; width: number; height: number }
+  }
+  mermaidEditClicked: {
+    docVersion: number
+    pos: number
+    source: string
+    rect?: { x: number; y: number; width: number; height: number }
   }
   copyCode: { docVersion: number; text: string }
   contentError: { docVersion: number; mode: 'source'; message: string }

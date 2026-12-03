@@ -136,7 +136,7 @@ nonisolated struct EditorViewportRect: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, copyCode, contentError
+        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, contentError
     }
 
     struct Payload: Decodable {
@@ -155,7 +155,10 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let openInNewTab: Bool?
         let pos: Int?
         let language: String?
+        let source: String?
         let rect: EditorViewportRect?
+        let width: Int?
+        let naturalWidth: Int?
         let text: String?
         let message: String?
     }

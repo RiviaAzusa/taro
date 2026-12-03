@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { NativeEventPayloads } from '../src/bridge/protocol.ts'
 
 const editorRoot = fileURLToPath(new URL('..', import.meta.url))
 const snapshots = process.env.TARO_EDITOR_SNAPSHOT_DIR ?? resolve(editorRoot, '../build/editor-snapshots')
@@ -102,40 +103,72 @@ test('beautified flowchart and official sequence diagram use live theme colors',
   expect(requests.filter(url => new URL(url).origin !== base.origin)).toEqual([])
 })
 
-test('diagram edits commit once, undo, and retain the last valid preview on errors', async ({ page }) => {
+test('diagram editing routes all entries to the bridge, commits once and retains the last valid preview', async ({ page }) => {
   await openEditor(page)
-  const markdown = 'Before\r\n\r\n' + fence(flowchart).replaceAll('\n', '\r\n') + '\r\n\r\nAfter\r\n'
+  type EditRequest = NativeEventPayloads['mermaidEditClicked']
+  const requests: EditRequest[] = []
+  await page.exposeFunction('recordMermaidEdit', (event: EditRequest) => requests.push(event))
+  await page.evaluate(() => {
+    delete window.webkit
+    window.addEventListener('mermaidEditClicked', event => {
+      void (window as Window & { recordMermaidEdit?: (payload: EditRequest) => Promise<number> })
+        .recordMermaidEdit?.((event as CustomEvent<EditRequest>).detail)
+    })
+  })
+  const markdown = 'Before\r\n\r\n' + fence(flowchart).replaceAll('\n', '\r\n') + '\r\n\r\n```js\r\n1\r\n```\r\n'
   await loadMarkdown(page, markdown)
 
   const block = page.locator('.mermaid-block')
   const svg = block.locator('.mermaid-preview svg')
-  const source = page.getByRole('textbox', { name: 'Mermaid source' })
+  const edit = block.getByRole('button', { name: 'Edit' })
+  const copy = page.locator('.code-copy')
   await expect(svg.getByText('Draft')).toBeVisible()
-  await svg.dblclick()
-  await expect(source).toBeFocused()
-  await expect(source).toHaveValue(flowchart)
-  await source.evaluate((input: HTMLTextAreaElement) => {
-    input.setSelectionRange(input.value.length, input.value.length)
-    document.execCommand('insertText', false, ' draft')
+  await expect(edit).toHaveCSS('opacity', '0')
+  await expect(edit).toHaveText('')
+  await expect(edit.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+  await expect(edit).toHaveAttribute('title', 'Edit')
+  const style = (button: typeof edit) => button.evaluate(node => {
+    const { width, height, borderRadius, borderColor, backgroundColor, color } = getComputedStyle(node)
+    return { width, height, borderRadius, borderColor, backgroundColor, color }
   })
-  await expect(source).toHaveValue(flowchart + ' draft')
-  expect(await page.evaluate(() => window.__taroEditor.execCommand('undo'))).toBe(true)
-  await expect(source).toHaveValue(flowchart)
+  expect(await style(edit)).toEqual(await style(copy))
+  await copy.locator('xpath=ancestor::pre').hover()
+  await copy.hover()
+  const hoveredCopy = await style(copy)
+  await block.hover()
+  await expect(edit).toHaveCSS('opacity', '1')
+  await edit.hover()
+  expect(await style(edit)).toEqual(hoveredCopy)
+  await page.mouse.move(0, 0)
+  await expect(edit).toHaveCSS('opacity', '0')
+  await page.evaluate(() => window.__taroEditor.setLanguage('zh-Hans'))
+  await expect(block.getByRole('button', { name: '编辑' })).toHaveAttribute('title', '编辑')
+  await page.evaluate(() => window.__taroEditor.setLanguage('en'))
+
+  await edit.focus()
+  await expect(edit).toHaveCSS('opacity', '1')
+  await edit.click()
+  await expect.poll(() => requests.length).toBe(1)
+  const request = requests[0]!
+  expect(request).toEqual({ docVersion: 1, pos: expect.any(Number), source: flowchart })
+  const apply = (source: string) => page.evaluate(({ docVersion, pos, source }) =>
+    window.__taroEditor.setMermaidSource(docVersion, pos, source), { ...request, source })
+  expect(await apply(flowchart)).toBe(true)
   await expectClean(page, markdown)
-  await source.fill(flowchart.replace('Draft', 'Prepare'))
-  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(block.locator('.mermaid-source, textarea')).toHaveCount(0)
+  expect(await apply(flowchart.replace('Draft', 'Prepare'))).toBe(true)
   await expect(svg.getByText('Prepare')).toBeVisible()
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown.replace('Draft', 'Prepare'))
   await page.keyboard.press('Meta+z')
   await expect(svg.getByText('Draft')).toBeVisible()
   await expectClean(page, markdown)
 
-  await block.hover()
-  await expect(block.getByRole('button', { name: 'Edit' })).toHaveCSS('opacity', '1')
-  await block.getByRole('button', { name: 'Edit' }).click()
-  await source.fill('flowchart LR\n  A --> [')
+  await svg.dblclick()
+  await expect.poll(() => requests.length).toBe(2)
+  expect(requests[1]).toEqual(request)
+  const invalid = 'flowchart LR\n  A --> ['
   const previousId = await svg.getAttribute('id')
-  await source.press('Meta+Enter')
+  expect(await apply(invalid)).toBe(true)
   await expect(block.getByRole('status')).toContainText(/line \d+/i)
   await expect(svg).toHaveAttribute('id', previousId!)
   await expect(svg.getByText('Draft')).toBeVisible()
@@ -144,10 +177,16 @@ test('diagram edits commit once, undo, and retain the last valid preview on erro
 
   await svg.click()
   await expect(block).toHaveClass(/ProseMirror-selectednode/)
+  await page.mouse.move(0, 0)
+  await expect(edit).toHaveCSS('opacity', '1')
   await page.keyboard.press('Meta+Enter')
-  await expect(source).toHaveValue('flowchart LR\n  A --> [')
-  await source.press('Escape')
-  await expect(source).toBeHidden()
+  await expect.poll(() => requests.length).toBe(3)
+  expect(requests[2]).toEqual({ ...request, source: invalid })
+  await page.evaluate(() => window.__taroEditor.setMode('readonly'))
+  await expect(edit).toBeHidden()
+  await svg.dblclick()
+  expect(await apply(flowchart)).toBe(false)
+  expect(requests).toHaveLength(3)
 })
 
 test('file URL renders offline, allows horizontal scrolling and shows initial errors as source', async ({ page }) => {

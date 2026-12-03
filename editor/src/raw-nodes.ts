@@ -1,7 +1,10 @@
 import { mergeAttributes, Node, type MarkdownToken } from '@tiptap/core'
 import { HardBreak } from '@tiptap/extension-hard-break'
 import { NodeSelection } from '@tiptap/pm/state'
+import { MarkdownImage } from './image.ts'
 import { mermaidNodeView, openMermaidSource } from './mermaid/node-view.ts'
+
+export { MarkdownImage, markdownImageDestination } from './image.ts'
 
 function withoutTrailingLineEndings(raw: string): string {
   return raw.replace(/(?:\r\n|\r|\n)+$/g, '')
@@ -220,142 +223,6 @@ export const FootnoteReference = rawInlineNode('footnoteReference', 'footnoteRef
       const match = /^\[\^[^\]\s]+\]/.exec(src)
       return match ? { type: 'footnoteReference', raw: match[0] } : undefined
     },
-  },
-})
-
-function parseImageDestination(source: string): { href: string; title: string | null } {
-  const input = source.trim()
-  if (input.startsWith('<')) {
-    const match = /^<([\s\S]*?)>([\s\S]*)$/.exec(input)
-    if (match) {
-      const rest = match[2]!.trim()
-      const title = /^(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))$/.exec(rest)
-      return {
-        href: match[1]!,
-        title: rest ? (title?.[1] ?? title?.[2] ?? title?.[3] ?? null) : null,
-      }
-    }
-  }
-  const title = /\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))\s*$/.exec(input)
-  if (!title) return { href: input, title: null }
-  return {
-    href: input.slice(0, title.index).trim(),
-    title: title[1] ?? title[2] ?? title[3] ?? null,
-  }
-}
-
-function tokenizeImage(src: string): MarkdownToken | undefined {
-  if (!src.startsWith('![')) return undefined
-  let altEnd = -1
-  for (let index = 2; index < src.length; index += 1) {
-    if (src[index] === '\\') {
-      index += 1
-    } else if (src[index] === ']') {
-      altEnd = index
-      break
-    }
-  }
-  if (altEnd < 0 || src[altEnd + 1] !== '(') return undefined
-
-  const destinationStart = altEnd + 2
-  let depth = 1
-  let quote = ''
-  let angle = false
-  for (let index = destinationStart; index < src.length; index += 1) {
-    const character = src[index]!
-    if (character === '\\') {
-      index += 1
-      continue
-    }
-    if (quote) {
-      if (character === quote) quote = ''
-      continue
-    }
-    if ((character === '"' || character === "'") && /\s/.test(src[index - 1] ?? '')) {
-      quote = character
-      continue
-    }
-    if (character === '<') angle = true
-    if (character === '>') angle = false
-    if (angle) continue
-    if (character === '(') depth += 1
-    if (character === ')') {
-      depth -= 1
-      if (depth === 0) {
-        const destination = parseImageDestination(src.slice(destinationStart, index))
-        return {
-          type: 'image',
-          raw: src.slice(0, index + 1),
-          text: src.slice(2, altEnd),
-          href: destination.href,
-          title: destination.title,
-        }
-      }
-    }
-  }
-  return undefined
-}
-
-export function markdownImageDestination(source: string): string {
-  return /[\s()]/.test(source) ? `<${source.replace(/([<>])/g, '\\$1')}>` : source
-}
-
-export const MarkdownImage = Node.create({
-  name: 'image',
-  inline: true,
-  group: 'inline',
-  atom: true,
-  draggable: true,
-  markdownTokenName: 'image',
-  markdownTokenizer: {
-    name: 'image',
-    level: 'inline',
-    start: src => src.indexOf('!['),
-    tokenize: src => tokenizeImage(src),
-  },
-  addAttributes() {
-    return {
-      src: { default: '' },
-      alt: { default: '' },
-      title: { default: null },
-    }
-  },
-  parseHTML: () => [{
-    tag: 'img[src]',
-    getAttrs: element => ({
-      src: element.getAttribute('src'),
-      alt: element.getAttribute('alt'),
-      title: element.getAttribute('title'),
-    }),
-  }],
-  parseMarkdown: token => ({
-    type: 'image',
-    attrs: { src: token.href ?? '', alt: token.text ?? '', title: token.title ?? null },
-  }),
-  addNodeView() {
-    return ({ HTMLAttributes }) => {
-      const dom = document.createElement('span')
-      const image = document.createElement('img')
-      dom.className = 'image-block'
-      dom.draggable = true
-      image.loading = 'lazy'
-      image.draggable = false
-      for (const [name, value] of Object.entries(HTMLAttributes)) {
-        if (value != null) image.setAttribute(name, String(value))
-      }
-      dom.append(image)
-      return { dom }
-    }
-  },
-  renderHTML: ({ HTMLAttributes }) => ['img', mergeAttributes(HTMLAttributes, { loading: 'lazy' })],
-  renderMarkdown: node => {
-    const alt = String(node.attrs?.alt ?? '').replace(/([\\\]])/g, '\\$1')
-    const originalSource = String(node.attrs?.src ?? '')
-    const source = markdownImageDestination(originalSource)
-    const title = node.attrs?.title == null
-      ? ''
-      : ` "${String(node.attrs.title).replace(/(["\\])/g, '\\$1')}"`
-    return `![${alt}](${source}${title})`
   },
 })
 

@@ -215,6 +215,14 @@ final class MarkdownAssetResolutionTests: XCTestCase {
         )
     }
 
+    func testReplacingImagePathPreservesAuthoredDimensions() {
+        let markdown = "![Alt|221](old.png)\n\n![|221x140](old.png \"Title\")\n"
+        XCTAssertEqual(
+            MarkdownAssetResolution.replacingImagePath(in: markdown, from: "old.png", to: "new.png"),
+            "![Alt|221](new.png)\n\n![|221x140](new.png \"Title\")\n"
+        )
+    }
+
     func testReplacingImagePathOnlyChangesInlineImageDestinations() {
         let markdown = "![one](notes-pictures/1.png)\n\n`notes-pictures/1.png`"
         XCTAssertEqual(

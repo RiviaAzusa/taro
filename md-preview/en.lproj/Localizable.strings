@@ -150,6 +150,7 @@
 /* Inspector */
 "Inspector tab" = "Inspector tab";
 "Document" = "Document";
+"Add Properties" = "Add Properties";
 "Properties" = "Properties";
 "File Name" = "File Name";
 "Full Path" = "Full Path";
@@ -167,6 +168,11 @@
 "No frontmatter" = "No frontmatter";
 "Untitled" = "Untitled";
 
+/* Image size popover */
+"Image Width" = "Image Width";
+"Reset to Original" = "Reset to Original";
+"Original width: %lld px" = "Original width: %lld px";
+
 /* Document state and save dialogs */
 "Edited" = "Edited";
 "Edited · Auto-save off" = "Edited · Auto-save off";
@@ -178,6 +184,9 @@
 "Your changes to %@ will be lost if you don’t save them." = "Your changes to %@ will be lost if you don’t save them.";
 "Save" = "Save";
 "Cancel" = "Cancel";
+"Apply" = "Apply";
+"Edit Mermaid Diagram" = "Edit Mermaid Diagram";
+"Mermaid Source" = "Mermaid Source";
 "Don’t Save" = "Don’t Save";
 "The file was removed while it was open." = "The file was removed while it was open.";
 "Recreate File" = "Recreate File";

@@ -22,6 +22,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var revision = 0
     private var loadingOverlay: DocumentLoadingOverlayView?
     private var codeLanguagePopover: CodeLanguagePopoverController?
+    private var imageSizePopover: ImageSizePopoverController?
+    private var mermaidEditorSheet: MermaidEditorSheetController?
     private let chrome = NSStackView()
     private let formattingSlot = FormattingBarSlot()
     private var chromeTop: NSLayoutConstraint?
@@ -167,7 +169,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private func invalidateDocument() {
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
+        imageSizePopover?.close()
+        imageSizePopover = nil
         docVersion = issueDocVersion()
+        mermaidEditorSheet?.cancel(nil)
         pendingReloadVersion = nil
         queuedReloadEvents.removeAll()
         hasLoadedDocument = false
@@ -298,11 +303,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func applyMode(_ mode: EditorMode) {
+        self.mode = mode
         if mode != .wysiwyg {
             codeLanguagePopover?.close()
             codeLanguagePopover = nil
+            imageSizePopover?.close()
+            imageSizePopover = nil
+            mermaidEditorSheet?.cancel(nil)
         }
-        self.mode = mode
         onModeChange?()
     }
 
@@ -410,6 +418,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 return
             }
             self.docVersion = next
+            self.imageSizePopover?.close()
             self.activeHeadingIndex = -1
             self.onActiveHeadingChange?(-1)
             self.knownMarkdown = markdown
@@ -499,6 +508,29 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let (command, payload) = EditorCommandMapping.translate(nativeCommand)
         call("return window.__taroEditor.execCommand(command, payload)", ["command": command, "payload": payload]) { [weak self] _ in
             self?.focusEditor()
+        }
+    }
+
+    func addFrontmatter() {
+        guard hasLoadedDocument, mode == .wysiwyg else { return }
+        view.window?.makeFirstResponder(webView)
+        call("""
+        const editor = window.__taroEditor;
+        return editor.getState().docVersion === version && editor.execCommand('addFrontmatter');
+        """, ["version": docVersion])
+    }
+
+    func checkFrontmatterFocus(handling command: String, completion: @escaping (Bool?) -> Void) {
+        let version = docVersion
+        call("""
+        const editor = window.__taroEditor;
+        if (editor.getState().docVersion !== version) return;
+        if (!document.getElementById('frontmatter').contains(document.activeElement)) return false;
+        if (command) editor.execCommand(command);
+        return true;
+        """, ["command": command, "version": version]) { [weak self] result in
+            guard self?.docVersion == version else { completion(nil); return }
+            completion(result as? Bool)
         }
     }
 
@@ -722,6 +754,13 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard mode == .wysiwyg, let pos = payload.pos, let language = payload.language,
                   let rect = payload.rect else { return }
             showCodeLanguagePopover(pos: pos, language: language, viewportRect: rect)
+        case .imageSizeClicked:
+            guard mode == .wysiwyg, let pos = payload.pos, let rect = payload.rect,
+                  let naturalWidth = payload.naturalWidth else { return }
+            showImageSizePopover(pos: pos, width: payload.width, naturalWidth: naturalWidth, viewportRect: rect)
+        case .mermaidEditClicked:
+            guard mode == .wysiwyg, let pos = payload.pos, let source = payload.source else { return }
+            showMermaidEditor(pos: pos, source: source)
         case .copyCode:
             guard mode != .source else { return }
             event.copyCode(to: .general)
@@ -755,6 +794,57 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard let self, self.docVersion == version else { return }
             if result as? Bool != true { NSSound.beep() }
         }
+    }
+
+    private func showImageSizePopover(pos: Int, width: Int?, naturalWidth: Int, viewportRect: EditorViewportRect) {
+        guard hasLoadedDocument, webView.window != nil, pendingReloadVersion == nil else { return }
+        codeLanguagePopover?.close()
+        imageSizePopover?.close()
+        let picker = ImageSizePopoverController(width: width, naturalWidth: naturalWidth)
+        let version = docVersion
+        let revision = revision
+        let anchor = viewportRect.appKitRect(viewHeight: webView.bounds.height, isFlipped: webView.isFlipped)
+        picker.onApply = { [weak self] width in
+            guard let self, self.hasLoadedDocument, self.mode == .wysiwyg else { return }
+            guard self.docVersion == version, self.revision == revision,
+                  self.pendingReloadVersion == nil else { NSSound.beep(); return }
+            self.call("return window.__taroEditor.setImageWidth(docVersion, pos, width)",
+                      ["docVersion": version, "pos": pos, "width": width.map { $0 as Any } ?? NSNull()]) { [weak self] result in
+                guard self?.docVersion == version else { return }
+                if result as? Bool != true { NSSound.beep() }
+            }
+        }
+        picker.onClose = { [weak self, weak picker] in
+            guard let self, self.imageSizePopover === picker else { return }
+            self.imageSizePopover = nil
+            self.focusEditor()
+        }
+        imageSizePopover = picker
+        picker.show(relativeTo: anchor, of: webView)
+    }
+
+    private func showMermaidEditor(pos: Int, source: String) {
+        guard hasLoadedDocument, mermaidEditorSheet == nil,
+              let parent = view.window, parent.attachedSheet == nil else { return }
+        codeLanguagePopover?.close()
+        let sheet = MermaidEditorSheetController(source: source)
+        let version = docVersion
+        let revision = revision
+        sheet.onClose = { [weak self] updatedSource in
+            guard let self else { return }
+            self.mermaidEditorSheet = nil
+            guard self.hasLoadedDocument, self.mode == .wysiwyg else { return }
+            self.focusEditor()
+            guard let updatedSource else { return }
+            guard self.docVersion == version, self.revision == revision else { NSSound.beep(); return }
+            self.call("return window.__taroEditor.setMermaidSource(docVersion, pos, source)",
+                      ["docVersion": version, "pos": pos, "source": updatedSource]) { [weak self] result in
+                guard self?.docVersion == version else { return }
+                if result as? Bool != true { NSSound.beep() }
+            }
+        }
+        mermaidEditorSheet = sheet
+        sheet.show(for: parent)
     }
 
     private func openLink(_ href: String, resolvedHref: String?, openInNewTab: Bool) {

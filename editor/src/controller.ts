@@ -17,6 +17,7 @@ import type {
   FormattingState,
   LoadDocumentRequest,
   NativeEvent,
+  NativeEventPayloads,
   Outline,
   SelectionBookmark,
   TaroEditorBridge,
@@ -25,13 +26,21 @@ import { postToNative } from './bridge/protocol.ts'
 import { createEditor } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
+import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings, localizeCodeCopyButton } from './language.ts'
+import { FrontmatterEditor } from './frontmatter-editor.ts'
+import { mermaidFence } from './mermaid/fence.ts'
+import { localizeMermaidEditButton, requestMermaidEdit } from './mermaid/node-view.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
-import { markdownImageDestination } from './raw-nodes.ts'
+import { markdownImageDestination, MermaidOrMathFence } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
 import {
+  editableFrontmatter,
   parseMarkdownEnvelope,
+  rawMarkdownBody,
   serializeMarkdownEnvelope,
+  updateFrontmatter,
+  wrapMarkdownBody,
   type MarkdownEnvelope,
 } from './frontmatter.ts'
 
@@ -39,6 +48,15 @@ export interface EditorElements {
   editor: HTMLElement
   source: HTMLTextAreaElement
   frontmatter?: HTMLElement
+}
+
+interface ModelSnapshot {
+  body: string
+  frontmatter: string
+}
+
+function sameModel(model: ModelSnapshot, baseline: ModelSnapshot | null): boolean {
+  return model.body === baseline?.body && model.frontmatter === baseline.frontmatter
 }
 
 const emptyFormattingState: FormattingState = {
@@ -121,10 +139,11 @@ export class TaroEditorController implements TaroEditorBridge {
   private currentEditor: Editor
   private diskEnvelope: MarkdownEnvelope = parseMarkdownEnvelope('')
   private envelope: MarkdownEnvelope = this.diskEnvelope
-  private cleanModelSnapshot = ''
+  private cleanModelSnapshot: ModelSnapshot
   private cleanModelMarkdown = ''
   private savedMarkdown = ''
-  private savedModelSnapshot: string | null = null
+  private savedModelSnapshot: ModelSnapshot | null = null
+  private readonly properties?: FrontmatterEditor
   private mode: EditorMode = 'wysiwyg'
   private docVersion = 0
   private contentRevision = 0
@@ -155,7 +174,11 @@ export class TaroEditorController implements TaroEditorBridge {
   ) {
     this.sourceLayout = new SourceLayout(elements.source)
     this.currentEditor = createEditor('', elements.editor, { editable: false })
-    this.cleanModelSnapshot = JSON.stringify(this.currentEditor.getJSON())
+    this.cleanModelSnapshot = this.modelSnapshot()
+    if (elements.frontmatter) {
+      this.properties = new FrontmatterEditor(elements.frontmatter,
+        entries => this.setFrontmatter(entries), this.abortController.signal)
+    }
     this.bindDOMEvents()
     this.setLanguage(document.documentElement.lang)
     this.applyModeVisibility()
@@ -175,7 +198,9 @@ export class TaroEditorController implements TaroEditorBridge {
         if (!signal.aborted && sequence === this.compositionSequence) this.setComposing(false)
       }, 0)
     }
-    for (const element of [this.elements.editor, this.elements.source]) {
+    const compositionElements = [this.elements.editor, this.elements.source, this.elements.frontmatter]
+    for (const element of compositionElements) {
+      if (!element) continue
       element.addEventListener('compositionstart', () => {
         this.compositionSequence += 1
         this.setComposing(true)
@@ -191,6 +216,7 @@ export class TaroEditorController implements TaroEditorBridge {
     }
     for (const eventName of ['beforeinput', 'input', 'keydown']) {
       this.elements.editor.addEventListener(eventName, recoverCompositionEnd, { signal })
+      this.elements.frontmatter?.addEventListener(eventName, recoverCompositionEnd, { signal })
     }
     const codeLanguageTrigger = (event: Event) => (event.target as Element | null)
       ?.closest<HTMLElement>('[data-code-language-trigger]')
@@ -229,6 +255,37 @@ export class TaroEditorController implements TaroEditorBridge {
         },
       })
     }, { signal, capture: true })
+    this.elements.editor.addEventListener(requestImageSize, event => {
+      if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
+      const pos = event.detail as number
+      const { view, state } = this.currentEditor
+      if (!Number.isInteger(pos) || pos < 0 || pos >= state.doc.content.size) return
+      const node = state.doc.nodeAt(pos)
+      const block = view.nodeDOM(pos)
+      if (node?.type.name !== 'image' || !(block instanceof HTMLElement) || block !== event.target) return
+      const image = block.querySelector('img')
+      if (!image) return
+      const { x, y, width, height } = image.getBoundingClientRect()
+      this.sendEvent({
+        type: 'imageSizeClicked',
+        payload: {
+          docVersion: this.docVersion, pos, width: node.attrs.width, naturalWidth: image.naturalWidth,
+          rect: { x, y, width, height },
+        },
+      })
+    }, { signal })
+    this.elements.editor.addEventListener(requestMermaidEdit, event => {
+      if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
+      const pos = event.detail as number
+      const target = this.mermaidAt(pos)
+      if (!target || this.currentEditor.view.nodeDOM(pos) !== event.target) return
+      const payload: NativeEventPayloads['mermaidEditClicked'] = {
+        docVersion: this.docVersion, pos, source: target.fence.source,
+      }
+      if (this.sendEvent({ type: 'mermaidEditClicked', payload }) === false) {
+        window.dispatchEvent(new CustomEvent('mermaidEditClicked', { detail: payload }))
+      }
+    }, { signal })
     this.elements.editor.addEventListener('click', event => {
       const target = event.target as Element | null
       const anchor = target?.closest('a[href]')
@@ -359,15 +416,18 @@ export class TaroEditorController implements TaroEditorBridge {
     const model = this.mode === 'source' ? null : this.modelSnapshot()
     const markdown = model === null ? this.getMarkdown() : this.markdownForModel(model)
     const dirty = model !== null && this.savedModelSnapshot !== null
-      ? model !== this.savedModelSnapshot
+      ? !sameModel(model, this.savedModelSnapshot)
       : markdown !== this.savedMarkdown
     this.setDirty(dirty)
     const payload = { docVersion: this.docVersion, dirty }
     this.sendEvent({ type: 'contentChanged', payload: dirty ? { ...payload, markdown } : payload })
   }
 
-  private modelSnapshot(): string {
-    return JSON.stringify(this.currentEditor.getJSON())
+  private modelSnapshot(): ModelSnapshot {
+    return {
+      body: JSON.stringify(this.currentEditor.getJSON()),
+      frontmatter: (this.envelope.frontmatter?.raw ?? '') + this.envelope.frontmatterSeparator,
+    }
   }
 
   private setComposing(isComposing: boolean): void {
@@ -436,6 +496,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.setBaseUrl(request.baseUrl)
     this.diskEnvelope = parseMarkdownEnvelope(request.markdown)
     this.envelope = hasDraft ? parseMarkdownEnvelope(markdown) : this.diskEnvelope
+    this.properties?.reset()
     this.cleanModelMarkdown = markdown
     this.savedMarkdown = request.markdown
     this.sourceEntryRaw = markdown
@@ -470,7 +531,6 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.source.value = markdown
     this.sourceEntryMarkdown = this.elements.source.value
     this.lastOutlineJSON = ''
-    this.renderFrontmatter()
     this.applyModeVisibility()
     this.publishOutline()
     this.publishSelection()
@@ -520,9 +580,15 @@ export class TaroEditorController implements TaroEditorBridge {
     return this.markdownForModel(this.modelSnapshot())
   }
 
-  private markdownForModel(model: string): string {
-    if (model === this.savedModelSnapshot) return this.savedMarkdown
-    if (model === this.cleanModelSnapshot) return this.cleanModelMarkdown
+  private markdownForModel(model: ModelSnapshot): string {
+    if (sameModel(model, this.savedModelSnapshot)) return this.savedMarkdown
+    if (sameModel(model, this.cleanModelSnapshot)) return this.cleanModelMarkdown
+    if (model.body === this.savedModelSnapshot?.body) {
+      return wrapMarkdownBody(this.envelope, rawMarkdownBody(this.savedMarkdown))
+    }
+    if (model.body === this.cleanModelSnapshot.body) {
+      return wrapMarkdownBody(this.envelope, rawMarkdownBody(this.cleanModelMarkdown))
+    }
     return serializeMarkdownEnvelope(this.envelope, this.currentEditor.getMarkdown())
   }
 
@@ -617,42 +683,26 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private renderFrontmatter(): void {
-    const container = this.elements.frontmatter
-    if (!container) return
-    container.replaceChildren()
-    const frontmatter = this.envelope.frontmatter
-    container.hidden = !frontmatter || this.mode === 'source'
-    if (!frontmatter) return
+    this.properties?.render(this.envelope, this.mode)
+  }
 
-    const table = document.createElement('table')
-    const body = document.createElement('tbody')
-    const entries = Object.entries(frontmatter.data ?? {})
-    if (frontmatter.error) entries.push([editorStrings().parseError, frontmatter.error])
-    if (!entries.length) entries.push([frontmatter.format.toUpperCase(), null])
-
-    for (const [key, value] of entries) {
-      const row = document.createElement('tr')
-      const heading = document.createElement('th')
-      const cell = document.createElement('td')
-      heading.scope = 'row'
-      heading.textContent = key
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          const pill = document.createElement('span')
-          pill.className = 'md-fm-pill'
-          pill.textContent = typeof item === 'string' ? item : JSON.stringify(item)
-          cell.append(pill)
-        }
-      } else if (value === null || value === undefined) {
-        cell.className = 'md-fm-empty'
-      } else {
-        cell.textContent = typeof value === 'object' ? JSON.stringify(value) : String(value)
-      }
-      row.append(heading, cell)
-      body.append(row)
+  private setFrontmatter(entries: [string, unknown][]) {
+    const envelope = updateFrontmatter(this.envelope, entries)
+    if (envelope.frontmatter?.raw !== this.envelope.frontmatter?.raw) {
+      this.envelope = envelope
+      this.publishContentChange()
     }
-    table.append(body)
-    container.append(table)
+    return this.envelope.frontmatter
+  }
+
+  private addFrontmatter(): boolean {
+    if (!this.properties || this.composing || !editableFrontmatter(this.envelope)) return false
+    if (!this.envelope.frontmatter) {
+      this.setFrontmatter([])
+      this.renderFrontmatter()
+    }
+    this.properties.addProperty()
+    return true
   }
 
   private applyModeVisibility(): void {
@@ -812,6 +862,7 @@ export class TaroEditorController implements TaroEditorBridge {
       trigger.textContent = trigger.dataset.codeLanguage ?? labels.plainText
     })
     this.elements.editor.querySelectorAll<HTMLButtonElement>('.code-copy').forEach(localizeCodeCopyButton)
+    this.elements.editor.querySelectorAll<HTMLButtonElement>('.mermaid-edit').forEach(localizeMermaidEditButton)
     this.renderFrontmatter()
   }
 
@@ -1113,18 +1164,45 @@ export class TaroEditorController implements TaroEditorBridge {
     }).run()
   }
 
+  setImageWidth(docVersion: number, pos: number, width: number | null): boolean {
+    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
+    return updateImageWidth(this.currentEditor.view, pos, width)
+  }
+
+  private mermaidAt(pos: number) {
+    const { doc } = this.currentEditor.state
+    if (!Number.isInteger(pos) || pos < 0 || pos >= doc.content.size) return null
+    const node = doc.nodeAt(pos)
+    if (node?.type.name !== MermaidOrMathFence.name) return null
+    const fence = mermaidFence(node.attrs.raw)
+    return fence ? { node, fence } : null
+  }
+
+  setMermaidSource(docVersion: number, pos: number, source: string): boolean {
+    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
+    const target = this.mermaidAt(pos)
+    if (!target) return false
+    const { node, fence } = target
+    if (source === fence.source) return true
+
+    const { view } = this.currentEditor
+    const raw = fence.replaceSource(source)
+    view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw })))
+    view.focus()
+    return true
+  }
+
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {
     if (this.mode !== 'wysiwyg') return false
+    if (command === 'addFrontmatter') return this.addFrontmatter()
+    if (this.properties?.focused) {
+      if (command === 'undo' || command === 'redo') return document.execCommand?.(command) ?? false
+      return false
+    }
     const editor = this.currentEditor
     const focused = document.activeElement
     const auxiliaryInput = focused?.matches('input, textarea, select') && editor.view.dom.contains(focused)
-    if (command === 'undo' || command === 'redo') {
-      if (auxiliaryInput && focused?.matches('textarea[data-mermaid-source]')) {
-        // Route the native Undo/Redo menus to WKWebView's textarea history.
-        return document.execCommand(command)
-      }
-      return editor.commands[command]()
-    }
+    if (command === 'undo' || command === 'redo') return editor.commands[command]()
     if (auxiliaryInput) return false
     if (command === 'clearList') return this.clearList()
     const chain = editor.chain().focus()
@@ -1217,7 +1295,11 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   captureSelectionBookmark(): SelectionBookmark {
-    const context = { docVersion: this.docVersion, contentRevision: this.contentRevision, mode: this.mode }
+    const context = {
+      docVersion: this.docVersion,
+      contentRevision: this.properties?.focused ? -1 : this.contentRevision,
+      mode: this.mode,
+    }
     if (this.mode === 'source') {
       return {
         ...context,
@@ -1230,7 +1312,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean {
-    if (this.mode === 'readonly' || this.composing || bookmark.docVersion !== this.docVersion
+    if (this.mode === 'readonly' || this.composing || this.properties?.focused || bookmark.docVersion !== this.docVersion
       || bookmark.contentRevision !== this.contentRevision || bookmark.mode !== this.mode) return false
     if (this.mode === 'source') {
       const source = this.elements.source

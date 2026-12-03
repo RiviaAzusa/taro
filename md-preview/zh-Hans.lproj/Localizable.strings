@@ -150,6 +150,7 @@
 /* Inspector */
 "Inspector tab" = "检查器标签页";
 "Document" = "文稿";
+"Add Properties" = "添加笔记属性";
 "Properties" = "属性";
 "File Name" = "文件名";
 "Full Path" = "完整路径";
@@ -167,6 +168,11 @@
 "No frontmatter" = "无前置元数据";
 "Untitled" = "未命名";
 
+/* Image size popover */
+"Image Width" = "图像宽度";
+"Reset to Original" = "重置原始大小";
+"Original width: %lld px" = "原始宽度：%lld px";
+
 /* Document state and save dialogs */
 "Edited" = "已编辑";
 "Edited · Auto-save off" = "已编辑 · 自动保存已关闭";
@@ -178,6 +184,9 @@
 "Your changes to %@ will be lost if you don’t save them." = "如果不存储，对 %@ 所做的更改将丢失。";
 "Save" = "存储";
 "Cancel" = "取消";
+"Apply" = "应用";
+"Edit Mermaid Diagram" = "编辑 Mermaid 图表";
+"Mermaid Source" = "Mermaid 源码";
 "Don’t Save" = "不存储";
 "The file was removed while it was open." = "文件在打开期间被移除。";
 "Recreate File" = "重新创建文件";

@@ -107,6 +107,25 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertNil(target("https://example.test", resolved: "file:///tmp/notes/one.md"))
     }
 
+    func testImageSizeEventDecodesAuthoredSizeNaturalSizeAndAnchor() throws {
+        let payload: [String: Any] = [
+            "docVersion": 56, "pos": 8, "width": 221, "naturalWidth": 1600,
+            "rect": ["x": 10.5, "y": 20.25, "width": 331.5, "height": 210],
+        ]
+        let event = try decode(["type": "imageSizeClicked", "payload": payload])
+        XCTAssertEqual(event.type, .imageSizeClicked)
+        XCTAssertTrue(event.applies(to: 56))
+        XCTAssertFalse(event.applies(to: 57))
+        XCTAssertEqual(event.payload.pos, 8)
+        XCTAssertEqual(event.payload.width, 221)
+        XCTAssertEqual(event.payload.naturalWidth, 1600)
+        let anchor = try XCTUnwrap(event.payload.rect).appKitRect(viewHeight: 500)
+        XCTAssertEqual(anchor, NSRect(x: 10.5, y: 269.75, width: 331.5, height: 210))
+
+        let unsized = try decode(["type": "imageSizeClicked", "payload": payload.merging(["width": NSNull()]) { _, value in value }])
+        XCTAssertNil(unsized.payload.width)
+    }
+
     func testLinkAndCodeLanguageEventsDecodeInteractionPayloads() throws {
         let link = try decode([
             "type": "linkClicked",
@@ -137,6 +156,20 @@ final class EditorBridgeTests: XCTestCase {
         let viewport = try XCTUnwrap(language.payload.rect)
         XCTAssertEqual(viewport.appKitRect(viewHeight: 500), NSRect(x: 20, y: 450, width: 48, height: 20))
         XCTAssertEqual(viewport.appKitRect(viewHeight: 500, isFlipped: true), NSRect(x: 20, y: 30, width: 48, height: 20))
+    }
+
+    func testMermaidEditEventDecodesSourceAndDocumentVersion() throws {
+        let source = "graph LR\nA[\"Draft\"] --> B"
+        let event = try decode([
+            "type": "mermaidEditClicked",
+            "payload": ["docVersion": 56, "pos": 12, "source": source],
+        ])
+        XCTAssertEqual(event.type, .mermaidEditClicked)
+        XCTAssertEqual(event.payload.pos, 12)
+        XCTAssertEqual(event.payload.source, source)
+        XCTAssertNil(event.payload.rect)
+        XCTAssertTrue(event.applies(to: 56))
+        XCTAssertFalse(event.applies(to: 55))
     }
 
     func testSearchIndexUsesNativeOneBasedDisplay() throws {
