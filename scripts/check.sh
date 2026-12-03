@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd -- "$(dirname -- "$0")/.."
 
+uv run --no-project python tests/test-pr-image.py
+
 npm --prefix editor run typecheck
 npm --prefix editor test
 npm --prefix editor run build

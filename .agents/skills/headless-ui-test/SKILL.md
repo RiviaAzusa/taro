@@ -1,9 +1,12 @@
 ---
 name: headless-ui-test
-description: Run and check the app on a hidden virtual display, so UI checks do not take over the user's screen, mouse, keyboard, or focus. Load when you need screenshots or keyboard input for a runtime check while the user keeps working, or when the user asks for a background, headless, or "fake monitor" UI test.
+description: Verify the finished appearance of a complete Taro window on a virtual display.
 ---
 
 # Headless UI test
+
+仅用于整窗外观成品验收。日常功能、排版、原生状态验证请优先使用
+[verification](../verification/SKILL.md) 技能。
 
 The app runs on a virtual display that the user cannot see. You read it with
 `screencapture` and drive it with events sent to the app's PID. The user's
@@ -29,6 +32,21 @@ cursor, keyboard, frontmost app, and Dock do not change.
   window, `activate`). If a check needs one of these, tell the user that the
   app will come to the front.
 
+## Preflight
+
+Check that the graphical session is unlocked and the terminal or runner has
+Screen Recording and Accessibility access before creating the display or
+launching the app. From the same runner, check both permissions:
+
+```bash
+swift -e 'import ApplicationServices; print("Screen Recording:", CGPreflightScreenCaptureAccess()); print("Accessibility:", AXIsProcessTrusted())'
+```
+
+Both must be true. Once the tool creates the virtual display, verify the
+reported origin and query its current index before moving a window or
+capturing. If preflight fails, record the condition and use the structural
+checks in [verification](../verification/SKILL.md).
+
 ## Steps
 
 Use a scratch folder (`$OUT`) for the binary, the app build, and the
@@ -39,7 +57,7 @@ screenshots. Start the app build (step 3) in the background first: steps 1 and
 
    ```bash
    clang -fobjc-arc -framework Foundation -framework CoreGraphics \
-     .claude/skills/headless-ui-test/vdisplay.m -o "$OUT/vdisplay"
+     .agents/skills/headless-ui-test/vdisplay.m -o "$OUT/vdisplay"
    ```
 
 2. Remove the files of an earlier run in your own shell first, so the wait

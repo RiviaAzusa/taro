@@ -34,13 +34,15 @@ npm --prefix editor run test:e2e   # 改动 editor/ 时必跑
 ```
 
 - `build.sh` 产出无签名本地应用 `build/DerivedData/Build/Products/Debug/Taro.app`。
-- `check.sh` 依次运行前端 typecheck / Vitest / 生产构建、Swift 全量单元测试以及无签名 Debug 构建，提交 PR 前必跑全绿。
+- `check.sh` 运行 PR 图片校验单测（需 `uv`）、前端 typecheck / Vitest / 生产构建、Swift 全量单元测试以及无签名 Debug 构建，提交 PR 前必跑全绿。
 - 并行任务或子智能体使用独立 `git worktree`：在各自 worktree 内执行 `npm --prefix editor ci` 与构建（产物落当前 `build/`），禁止软链其他 worktree 的 `node_modules`，临时产物留在 Git 之外。
 
 ## UI 验收与截图
 
-- **前端排版/交互**：跑 `npm --prefix editor run test:e2e`（使用本机 Chrome，无需 `playwright install`），明暗截图默认输出至 `build/editor-snapshots/`。
-- **原生窗口/菜单/工具栏**：启动本地 `Taro.app` 同场景对照基线与候选版本并截图；无干扰虚拟显示器方案可直接复用 `.claude/skills/headless-ui-test/`。
+按改动所在层选择验证命令与证据，见 [verification](.agents/skills/verification/SKILL.md)。
+
+- **前端排版与输入**：编辑器改动跑 `npm --prefix editor run test:e2e`。排版、选区、光标和 IME 用 `TARO_EDITOR_BROWSER=webkit npm --prefix editor run test:e2e` 判定。WebKit 优先复用 `~/Library/Caches/ms-playwright/` 中匹配的缓存，缺少时在 `editor/` 运行 `npx playwright install webkit`。明暗截图默认输出至 `build/editor-snapshots/`。
+- **原生窗口、菜单、工具栏**：用真实 AppKit 类的离屏单测断言几何、材质属性和状态，需检查运行实例时附 AX 菜单树。整窗成品外观按 [.agents/skills/headless-ui-test/](.agents/skills/headless-ui-test/SKILL.md) 探测权限和显示器后再截图。
 - **上传与红线**：用 `./scripts/pr-image [-l 说明] <截图.png> [...]` 上传至 `pr-assets` 分支并填入 PR 模板（需已登录 `gh` 与 `uv`）。禁止将验收截图或设计参考图提交进代码分支。
 
 ## 底线约束
