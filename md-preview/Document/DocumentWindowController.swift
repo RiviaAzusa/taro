@@ -64,7 +64,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     weak var openInLLMItem: NSMenuToolbarItem?
     weak var inspectorButton: NSButton?
     weak var alwaysOnTopButton: NSButton?
-    weak var editorModeItem: NSMenuToolbarItem?
+    weak var editorModeItem: NSToolbarItem?
+    weak var editorModeButton: EditorModeButton?
     var shouldFocusEditor = false
     var lastKnownEditorMode: EditorMode = .wysiwyg
     var editorChangeRevision = 0
