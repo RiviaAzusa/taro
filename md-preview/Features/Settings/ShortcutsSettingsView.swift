@@ -1,0 +1,295 @@
+import AppKit
+import SwiftUI
+
+struct ShortcutsSettingsView: View {
+    enum Filter: String, CaseIterable {
+        case all = "All"
+        case customized = "Customized"
+        case editable = "Customizable"
+    }
+
+    @ObservedObject var store: ShortcutStore = .shared
+    @State private var query = ""
+    @State private var filter: Filter = .all
+    @State private var recording = ShortcutRecording()
+    @State private var confirmReset = false
+
+    private var results: [ShortcutDescriptor] {
+        ShortcutRegistry.all.filter { descriptor in
+            switch filter {
+            case .all: break
+            case .customized: guard store.isCustomized(descriptor.id) else { return false }
+            case .editable: guard descriptor.category == .customizable else { return false }
+            }
+            return ShortcutSearch.matches(query, descriptor: descriptor, bindings: store.bindings(for: descriptor))
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            TextField(text: $query, prompt: Text(localized("Search shortcuts"))) {
+                Text(localized("Search shortcuts"))
+            }
+            .textFieldStyle(.roundedBorder)
+
+            HStack {
+                Picker(localized("Shortcut Filter"), selection: $filter) {
+                    ForEach(Filter.allCases, id: \.self) { option in
+                        Text(localized(option.rawValue)).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
+
+                Spacer()
+                Button(localized("Restore All Defaults")) {
+                    recording.cancel()
+                    confirmReset = true
+                }
+                .disabled(!ShortcutRegistry.commands.contains { store.isCustomized($0.id) })
+            }
+
+            let visible = results
+            if visible.isEmpty {
+                ContentUnavailableView(localized("No Matching Shortcuts"), systemImage: "magnifyingglass")
+                    .frame(maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(ShortcutDescriptor.Group.allCases, id: \.self) { group in
+                        let commands = visible.filter { $0.group == group }
+                        if !commands.isEmpty {
+                            Section(localized(group.rawValue)) {
+                                ForEach(commands) { descriptor in
+                                    row(descriptor)
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+                .border(.quaternary)
+            }
+        }
+        .frame(height: 440)
+        .background {
+            if recording.id != nil {
+                ShortcutKeyCapture { event in recording.handle(event, store: store) }
+            }
+        }
+        .onChange(of: query) { recording.cancel() }
+        .onChange(of: filter) { recording.cancel() }
+        .onDisappear { recording.cancel() }
+        .alert(localized("Restore all default shortcuts?"), isPresented: $confirmReset) {
+            Button(localized("Cancel"), role: .cancel) {}
+            Button(localized("Restore All Defaults"), role: .destructive) { store.resetAll() }
+        }
+    }
+
+    private func row(_ descriptor: ShortcutDescriptor) -> some View {
+        let id = descriptor.id
+        let title = localized(descriptor.titleKey)
+        let selected = recording.id == id
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(scope(of: descriptor))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if descriptor.category == .customizable {
+                    Button {
+                        if selected { recording.cancel() } else { recording.start(id) }
+                    } label: {
+                        if selected && recording.pending == nil {
+                            Text(localized("Press keys…"))
+                                .foregroundStyle(Color.accentColor)
+                        } else {
+                            keycaps(for: descriptor)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(title + ", " + accessibleBindings(for: descriptor))
+                    .accessibilityHint(localized("Record shortcut"))
+
+                    Menu {
+                        Button(localized("Clear Binding")) { recording.apply(.unbound, to: id, store: store) }
+                            .disabled(store.bindings(for: descriptor).isEmpty)
+                        Button(localized("Restore Default")) { recording.apply(.restoreDefault, to: id, store: store) }
+                            .disabled(!store.isCustomized(id))
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel(localized("Shortcut Actions"))
+                } else {
+                    keycaps(for: descriptor)
+                }
+            }
+            if selected {
+                if let error = recording.validation.map(message) {
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Color.red)
+                        .font(.callout)
+                }
+                HStack {
+                    if let pending = recording.pending {
+                        Button(localized("Replace Binding")) {
+                            recording.apply(pending, to: id, store: store, replacing: recording.conflicts)
+                        }
+                    } else {
+                        Text(localized("Press Esc to cancel"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(localized("Cancel")) { recording.cancel() }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func keycaps(for descriptor: ShortcutDescriptor) -> some View {
+        let bindings = store.bindings(for: descriptor)
+        return HStack(spacing: 4) {
+            if bindings.isEmpty {
+                Text(localized("Unassigned"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(bindings, id: \.self) { binding in
+                    Text(binding.display)
+                        .font(.system(.callout, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibleBindings(for: descriptor))
+    }
+
+    private func accessibleBindings(for descriptor: ShortcutDescriptor) -> String {
+        let bindings = store.bindings(for: descriptor)
+        return bindings.isEmpty ? localized("Unassigned") : bindings.map(\.display).joined(separator: ", ")
+    }
+
+    private func scope(of descriptor: ShortcutDescriptor) -> String {
+        switch descriptor.category {
+        case .system: localized("System · Read Only")
+        case .contextual: localized("In Context · Read Only")
+        case .customizable:
+            switch descriptor.group {
+            case .format: localized("Rich Text")
+            case .file where descriptor.id == "settings": localized("Application")
+            case .view where descriptor.id.hasPrefix("appearance.") || descriptor.id.hasPrefix("width."):
+                localized("Application")
+            default: localized("Document Window")
+            }
+        }
+    }
+
+    private func message(_ validation: ShortcutStore.Validation) -> String {
+        switch validation {
+        case .allowed:
+            return ""
+        case .invalid:
+            return localized("Use Command or Control with a key, or press a function key.")
+        case .reserved(let owner):
+            let title = ShortcutRegistry.byID[owner].map { localized($0.titleKey) } ?? owner
+            return String(format: localized("Reserved for %@."), title)
+        case .conflict(let conflicts):
+            let names = conflicts.compactMap { ShortcutRegistry.byID[$0].map { localized($0.titleKey) } }
+            return String(format: localized("Already assigned to %@."), ListFormatter.localizedString(byJoining: names))
+        }
+    }
+
+    private func localized(_ key: String) -> String {
+        NSLocalizedString(key, comment: "Shortcut settings")
+    }
+}
+
+@MainActor
+struct ShortcutRecording {
+    private(set) var id: String?
+    private(set) var validation: ShortcutStore.Validation?
+    private(set) var pending: ShortcutStore.Change?
+
+    var conflicts: [String] {
+        if case .conflict(let owners) = validation { return owners }
+        return []
+    }
+
+    mutating func start(_ id: String) {
+        cancel()
+        self.id = id
+    }
+
+    mutating func cancel() {
+        self = ShortcutRecording()
+    }
+
+    mutating func handle(_ event: NSEvent, store: ShortcutStore) -> Bool {
+        guard let id else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.keyCode == 53 && modifiers.isEmpty {
+            cancel()
+            return true
+        }
+        guard pending == nil else { return false }
+        if !event.isARepeat {
+            apply(.binding(ShortcutBinding(event: event)), to: id, store: store)
+        }
+        return true
+    }
+
+    mutating func apply(_ change: ShortcutStore.Change, to id: String, store: ShortcutStore, replacing owners: [String] = []) {
+        start(id)
+        let result = store.apply(change, to: id, replacing: owners)
+        switch result {
+        case .allowed:
+            cancel()
+        case .conflict:
+            pending = change
+            validation = result
+        default:
+            validation = result
+        }
+    }
+}
+
+private struct ShortcutKeyCapture: NSViewRepresentable {
+    let handle: (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> CaptureView { CaptureView() }
+
+    func updateNSView(_ view: CaptureView, context: Context) { view.handle = handle }
+
+    static func dismantleNSView(_ view: CaptureView, coordinator: Void) { view.stop() }
+
+    final class CaptureView: NSView {
+        var handle: ((NSEvent) -> Bool)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, window.isKeyWindow, event.window === window,
+                      let handle = self.handle else { return event }
+                return handle(event) ? nil : event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}

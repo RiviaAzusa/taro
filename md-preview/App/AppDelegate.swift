@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
+    private let shortcutMenuBindings = ShortcutMenuBindings(store: .shared)
     private var settingsWindowController: SettingsWindowController?
     /// Non-zero while `withCoalescedEditorAppearanceUpdates` is deferring updates.
     private var coalescedAppearanceDepth = 0
@@ -98,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if appearanceMode != storedAppearance { AppearanceMode.current = appearanceMode }
         applyAppearanceMode(appearanceMode, refreshEditorAppearance: false)
         launchLook = SharedLook.current()
+        installStaticMenuShortcuts()
         installAppearanceMenuItems()
         installContentWidthMenuItems()
         installThemesMenuItems()
@@ -296,6 +298,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         true
     }
 
+    private func installStaticMenuShortcuts() {
+        for descriptor in ShortcutRegistry.commands + ShortcutRegistry.system {
+            guard let action = descriptor.xibAction,
+                  let item = NSApp.mainMenu?.firstItem(where: {
+                      $0.action == NSSelectorFromString(action) && $0.tag == descriptor.xibTag
+                  }) else { continue }
+            shortcutMenuBindings.attach(item, to: descriptor.id)
+        }
+    }
+
     // MARK: - Settings
 
     /// Places Settings after the About group in the application menu.
@@ -309,8 +321,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let item = NSMenuItem(title: L("Settings…"),
                               action: #selector(showSettingsWindow(_:)),
-                              keyEquivalent: ",")
-        item.keyEquivalentModifierMask = [.command]
+                              keyEquivalent: "")
+        shortcutMenuBindings.attach(item, to: "settings")
         item.target = self
         let aboutIndex = appMenu.items.firstIndex {
             $0.action == #selector(NSApplication.orderFrontStandardAboutPanel(_:))
@@ -706,9 +718,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         // Hidden, as in Safari: ⌘1–⌘8 select that tab and ⌘9 the last one.
         for number in 1...9 {
-            let item = NSMenuItem(title: "Select Tab \(number)",
+            let item = NSMenuItem(title: L(ShortcutRegistry.byID["tab.\(number)"]?.titleKey ?? ""),
                                   action: #selector(selectTabFromMenu(_:)),
-                                  keyEquivalent: String(number))
+                                  keyEquivalent: "")
+            shortcutMenuBindings.attach(item, to: "tab.\(number)")
             item.tag = number
             item.target = self
             item.isHidden = true
@@ -738,8 +751,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // the responder chain when there is a project to search.
         let item = NSMenuItem(title: L("Search for Document…"),
                               action: #selector(DocumentWindowController.searchForDocument(_:)),
-                              keyEquivalent: "o")
-        item.keyEquivalentModifierMask = [.command, .shift]
+                              keyEquivalent: "")
+        shortcutMenuBindings.attach(item, to: "searchDocument")
         let openIndex = fileMenu.items
             .firstIndex { $0.action == #selector(openDocument(_:)) }
         fileMenu.insertItem(item, at: openIndex.map { $0 + 1 } ?? 0)
@@ -756,20 +769,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard let mainMenu = NSApp.mainMenu,
               topLevelMenuItem(matching: Self.goMenuTitles) == nil else { return }
 
-        func arrow(_ functionKey: Int) -> String {
-            UnicodeScalar(functionKey).map { String(Character($0)) } ?? ""
-        }
-
         let symbolConfig = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
 
         func makeItem(_ titleKey: String,
                       action: Selector,
-                      keyEquivalent: String,
-                      modifiers: NSEvent.ModifierFlags,
+                      shortcut: String,
                       symbol: String) -> NSMenuItem {
             let title = L(titleKey)
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
-            item.keyEquivalentModifierMask = modifiers
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            shortcutMenuBindings.attach(item, to: shortcut)
             setSymbolImage(symbol, on: item, configuration: symbolConfig)
             return item
         }
@@ -779,13 +787,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         menu.addItem(makeItem("Previous Item",
                               action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),
-                              keyEquivalent: arrow(NSUpArrowFunctionKey),
-                              modifiers: .option,
+                              shortcut: "previousHeading",
                               symbol: "arrow.up.document"))
         menu.addItem(makeItem("Next Item",
                               action: #selector(EditorViewController.mdScrollNextHeading(_:)),
-                              keyEquivalent: arrow(NSDownArrowFunctionKey),
-                              modifiers: .option,
+                              shortcut: "nextHeading",
                               symbol: "arrow.down.document"))
 
         let goItem = NSMenuItem(title: goTitle, action: nil, keyEquivalent: "")
@@ -871,6 +877,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                   keyEquivalent: "")
             item.target = self
             item.representedObject = mode.rawValue
+            shortcutMenuBindings.attach(item, to: "appearance.\(mode.rawValue)")
             submenu.addItem(item)
 
             switch mode {
@@ -905,6 +912,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                   keyEquivalent: "")
             item.target = self
             item.representedObject = setting.rawValue
+            shortcutMenuBindings.attach(item, to: "width.\(setting.rawValue)")
             submenu.addItem(item)
 
             switch setting {
@@ -1024,27 +1032,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let insertIndex = (viewMenu.items.firstIndex(where: { $0.isSeparatorItem }) ?? -1) + 1
 
-        // Plain ⌘L: the panes below stay on ⌃⌘, and ⌘B — the chord this
-        // would otherwise want — belongs to Format › Bold, which swallows it
-        // even while disabled instead of falling through to this menu.
         let toggle = makeViewMenuItem(title: ViewMenuToggle.sidebar.title(isVisible: false),
                                       symbol: ViewMenuToggle.sidebar.symbolName,
-                                      keyEquivalent: "l",
-                                      modifiers: [.command],
+                                      shortcut: "sidebar",
                                       action: #selector(toggleSidebarFromMenu(_:)))
         viewMenu.insertItem(toggle, at: insertIndex)
         sidebarToggleMenuItem = toggle
 
         let outline = makeViewMenuItem(title: L("Table of Contents"),
                                        symbol: "list.bullet.indent",
-                                       keyEquivalent: "2",
+                                       shortcut: "outline",
                                        action: #selector(selectOutlineMode(_:)))
         viewMenu.insertItem(outline, at: insertIndex + 1)
         outlineMenuItem = outline
 
         let files = makeViewMenuItem(title: L("Project Navigator"),
                                      symbol: "folder",
-                                     keyEquivalent: "3",
+                                     shortcut: "navigator",
                                      action: #selector(selectFilesMode(_:)))
         viewMenu.insertItem(files, at: insertIndex + 2)
         filesMenuItem = files
@@ -1054,8 +1058,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // document window titles it — see `DocumentWindowController`.
         let inspector = makeViewMenuItem(title: ViewMenuToggle.inspector.title(isVisible: false),
                                          symbol: ViewMenuToggle.inspector.symbolName,
-                                         keyEquivalent: "i",
-                                         modifiers: [.option, .command],
+                                         shortcut: "inspector",
                                          action: #selector(DocumentWindowController.toggleInspector(_:)))
         inspector.target = nil
         viewMenu.insertItem(inspector, at: insertIndex + 3)
@@ -1065,8 +1068,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func installEditorModeMenu() {
         guard let viewMenu = topLevelSubmenu(matching: Self.viewMenuTitles) else { return }
-        // No key equivalents: ⌘E belonged to Read Mode alone and made
-        // returning to Rich Text a second press of the same shortcut.
         let root = NSMenuItem(title: L("Editing Mode"), action: nil, keyEquivalent: "")
         let modes = NSMenu()
         for mode in EditorMode.allCases {
@@ -1074,6 +1075,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                   keyEquivalent: "")
             item.target = self
             item.representedObject = mode.rawValue
+            shortcutMenuBindings.attach(item, to: "mode.\(mode.rawValue)")
             modes.addItem(item)
         }
         root.submenu = modes
@@ -1083,6 +1085,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let source = NSMenuItem(title: L("Toggle Markdown Source"),
                                 action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "")
         source.target = self
+        shortcutMenuBindings.attach(source, to: "toggleSource")
         viewMenu.insertItem(source, at: index + 1)
         viewMenu.insertItem(.separator(), at: index + 2)
     }
@@ -1147,46 +1150,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard let mainMenu = NSApp.mainMenu,
               topLevelMenuItem(matching: Self.formatMenuTitles) == nil else { return }
 
-        func item(_ titleKey: String,
-                  command: String,
-                  key: String = "",
-                  modifiers: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
-            let item = NSMenuItem(title: L(titleKey),
+        func item(_ command: String, title: String? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: L(title ?? ShortcutRegistry.byID[command]?.titleKey ?? ""),
                                   action: #selector(formatMarkdownFromMenu(_:)),
-                                  keyEquivalent: key)
+                                  keyEquivalent: "")
             item.target = self
             item.representedObject = command
-            item.keyEquivalentModifierMask = modifiers
+            shortcutMenuBindings.attach(item, to: command)
             return item
         }
 
         let formatTitle = L("Format")
         let menu = NSMenu(title: formatTitle)
-        // ⇧⌘3/4/5 are captured system-wide for screenshots and ⌘` cycles
-        // app windows (HIG), so headings live on ⌥⌘ and inline code on
-        // ⇧⌘M — Apple Notes' Monostyled shortcut.
-        menu.addItem(item("Body", command: "h0", key: "0", modifiers: [.option, .command]))
-        menu.addItem(item("Heading 1", command: "h1", key: "1", modifiers: [.option, .command]))
-        menu.addItem(item("Heading 2", command: "h2", key: "2", modifiers: [.option, .command]))
-        menu.addItem(item("Heading 3", command: "h3", key: "3", modifiers: [.option, .command]))
-        menu.addItem(item("Heading 4", command: "h4", key: "4", modifiers: [.option, .command]))
-        menu.addItem(item("Heading 5", command: "h5", key: "5", modifiers: [.option, .command]))
-        menu.addItem(item("Heading 6", command: "h6", key: "6", modifiers: [.option, .command]))
+        menu.addItem(item("h0"))
+        menu.addItem(item("h1"))
+        menu.addItem(item("h2"))
+        menu.addItem(item("h3"))
+        menu.addItem(item("h4"))
+        menu.addItem(item("h5"))
+        menu.addItem(item("h6"))
         menu.addItem(.separator())
-        menu.addItem(item("Bold", command: "bold", key: "b"))
-        menu.addItem(item("Italic", command: "italic", key: "i"))
-        menu.addItem(item("Strikethrough", command: "strikethrough", key: "x", modifiers: [.shift, .command]))
-        menu.addItem(item("Inline Code", command: "code", key: "m", modifiers: [.shift, .command]))
-        menu.addItem(item("Link", command: "link", key: "k"))
+        menu.addItem(item("bold"))
+        menu.addItem(item("italic"))
+        menu.addItem(item("strikethrough"))
+        menu.addItem(item("code"))
+        menu.addItem(item("link", title: "Link"))
         menu.addItem(.separator())
-        menu.addItem(item("Bulleted List", command: "bulletList", key: "7", modifiers: [.shift, .command]))
-        menu.addItem(item("Numbered List", command: "orderedList", key: "9", modifiers: [.shift, .command]))
-        menu.addItem(item("Checklist", command: "taskList", key: "l", modifiers: [.shift, .command]))
-        menu.addItem(item("Block Quote", command: "quote", key: "'"))
+        menu.addItem(item("bulletList"))
+        menu.addItem(item("orderedList"))
+        menu.addItem(item("taskList"))
+        menu.addItem(item("quote"))
 
-        menu.addItem(item("Code Block", command: "codeBlock"))
-        menu.addItem(item("Horizontal Rule", command: "horizontalRule"))
-        menu.addItem(item("Insert Table", command: "insertTable"))
+        menu.addItem(item("codeBlock"))
+        menu.addItem(item("horizontalRule"))
+        menu.addItem(item("insertTable"))
 
         let rootItem = NSMenuItem(title: formatTitle, action: nil, keyEquivalent: "")
         rootItem.submenu = menu
@@ -1203,12 +1200,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func makeViewMenuItem(title: String,
                                   symbol: String,
-                                  keyEquivalent: String,
-                                  modifiers: NSEvent.ModifierFlags = [.control, .command],
+                                  shortcut: String,
                                   action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
-        // ⌃⌘ like Safari's sidebar panes; ⌥⌘1–3 belong to Format headings.
-        item.keyEquivalentModifierMask = modifiers
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        shortcutMenuBindings.attach(item, to: shortcut)
         item.target = self
         setSymbolImage(symbol, on: item)
         return item

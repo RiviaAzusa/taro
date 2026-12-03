@@ -5,7 +5,7 @@
 //  The Settings window, laid out like Safari's and Xcode's: toolbar tabs with
 //  a symbol and a name, and a window that changes height to fit each pane.
 //  Each pane is a SwiftUI form in a hosting controller. It holds the general
-//  and reading preferences; themes and the reading look live in the toolbar's
+//  and reading preferences and keyboard shortcuts; themes and the reading look live in the toolbar's
 //  "aA" popover, and About in the app menu.
 //
 
@@ -17,6 +17,7 @@ import SwiftUI
 enum SettingsPane: String, CaseIterable {
     case general = "General"
     case reading = "Reading"
+    case shortcuts = "Shortcuts"
 
     var title: String { NSLocalizedString(rawValue, comment: "Settings pane") }
 
@@ -24,6 +25,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: "gearshape"
         case .reading: "book"
+        case .shortcuts: "keyboard"
         }
     }
 
@@ -32,6 +34,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: GeneralSettingsView()
         case .reading: ReadingSettingsView()
+        case .shortcuts: ShortcutsSettingsView()
         }
     }
 }

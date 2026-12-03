@@ -44,7 +44,6 @@ function codeSpanEndingAtCursor(text: string) {
 export const InlineCode = Code.extend({
   addKeyboardShortcuts() {
     return {
-      ...this.parent?.(),
       ArrowRight: () => {
         const { state, view } = this.editor
         const { empty, $head } = state.selection
