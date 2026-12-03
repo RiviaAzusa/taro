@@ -6,9 +6,10 @@ export interface MarkdownEnvelope {
   rawDiskMarkdown: string
   bom: string
   body: string
+  rawBody: string
   frontmatter: FrontmatterState | null
   frontmatterSeparator: string
-  lineEnding: '\n' | '\r\n'
+  lineEnding: '\n' | '\r\n' | '\r'
   trailingNewline: boolean
   hasUnclosedFrontmatter: boolean
 }
@@ -107,6 +108,64 @@ export function parseFrontmatter(
   return { frontmatter: null, separator: '', body: source, unclosed: true }
 }
 
+export function normalizeLineEndings(source: string): string {
+  return source.replace(/\r\n?/g, '\n')
+}
+
+function dominantLineEnding(source: string): MarkdownEnvelope['lineEnding'] {
+  const counts = new Map<MarkdownEnvelope['lineEnding'], number>()
+  for (const ending of source.match(/\r\n|\r|\n/g) ?? []) {
+    const style = ending as MarkdownEnvelope['lineEnding']
+    counts.set(style, (counts.get(style) ?? 0) + 1)
+  }
+  let dominant: MarkdownEnvelope['lineEnding'] = '\n'
+  let count = 0
+  // In a tie, use the first authored newline.
+  for (const [ending, occurrences] of counts) {
+    if (occurrences <= count) continue
+    dominant = ending
+    count = occurrences
+  }
+  return dominant
+}
+
+export function rawOffsetAt(source: string, offset: number, start = 0): number {
+  while (offset > 0 && start < source.length) {
+    start += source[start] === '\r' && source[start + 1] === '\n' ? 2 : 1
+    offset -= 1
+  }
+  return start
+}
+
+export function applySourceEdit(
+  raw: string,
+  value: string,
+  lineEnding: MarkdownEnvelope['lineEnding'],
+  selection?: readonly [number, number],
+): string {
+  const previous = normalizeLineEndings(raw)
+  value = normalizeLineEndings(value)
+  let start = 0
+  let oldEnd = previous.length
+  let newEnd = value.length
+  if (selection && value.startsWith(previous.slice(0, selection[0])) &&
+      value.endsWith(previous.slice(selection[1])) &&
+      value.length >= selection[0] + previous.length - selection[1]) {
+    start = selection[0]
+    oldEnd = selection[1]
+    newEnd -= previous.length - oldEnd
+  } else {
+    while (start < oldEnd && start < newEnd && previous[start] === value[start]) start += 1
+    while (oldEnd > start && newEnd > start && previous[oldEnd - 1] === value[newEnd - 1]) {
+      oldEnd -= 1
+      newEnd -= 1
+    }
+  }
+  const from = rawOffsetAt(raw, start)
+  const to = rawOffsetAt(raw, oldEnd - start, from)
+  return raw.slice(0, from) + value.slice(start, newEnd).replaceAll('\n', lineEnding) + raw.slice(to)
+}
+
 export function parseMarkdownEnvelope(markdown: string): MarkdownEnvelope {
   const bom = markdown.startsWith('\uFEFF') ? '\uFEFF' : ''
   const withoutBom = bom ? markdown.slice(1) : markdown
@@ -114,16 +173,17 @@ export function parseMarkdownEnvelope(markdown: string): MarkdownEnvelope {
   return {
     rawDiskMarkdown: markdown,
     bom,
-    body: body.replace(/\r\n?/g, '\n'),
+    body: normalizeLineEndings(body),
+    rawBody: body,
     frontmatter,
     frontmatterSeparator: separator,
-    lineEnding: /\r\n/.test(markdown) ? '\r\n' : '\n',
+    lineEnding: dominantLineEnding(markdown),
     trailingNewline: /(?:\r\n|\r|\n)$/.test(markdown),
     hasUnclosedFrontmatter: unclosed,
   }
 }
 
-function wrapMarkdownBody(envelope: MarkdownEnvelope, body: string): string {
+export function wrapMarkdownBody(envelope: MarkdownEnvelope, body: string): string {
   const raw = envelope.frontmatter?.raw ?? ''
   const separator = envelope.frontmatterSeparator
     || (body && raw && !/[\r\n]$/.test(raw) ? envelope.lineEnding : '')
@@ -138,7 +198,7 @@ export function serializeMarkdownEnvelope(envelope: MarkdownEnvelope, bodyMarkdo
   } else {
     body = body.replace(/\n$/, '')
   }
-  if (envelope.lineEnding === '\r\n') body = body.replace(/\n/g, '\r\n')
+  body = body.replaceAll('\n', envelope.lineEnding)
   return wrapMarkdownBody(envelope, body)
 }
 

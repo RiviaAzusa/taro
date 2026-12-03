@@ -19,6 +19,8 @@ import type {
   LoadDocumentRequest,
   NativeEvent,
   NativeEventPayloads,
+  NodeTarget,
+  NodeTargetAction,
   Outline,
   SelectionBookmark,
   TaroEditorBridge,
@@ -26,11 +28,12 @@ import type {
 import { postToNative } from './bridge/protocol.ts'
 import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
-import { createEditor } from './editor.ts'
+import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings } from './language.ts'
+import { MarkdownSource } from './markdown-source.ts'
 import { mermaidFence } from './mermaid/fence.ts'
 import { requestMermaidEdit } from './mermaid/node-view.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
@@ -38,8 +41,10 @@ import { markdownImageDestination, MermaidOrMathFence } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
 import { SourceLineNumbers } from './source-line-numbers.ts'
 import {
+  applySourceEdit,
+  normalizeLineEndings,
   parseMarkdownEnvelope,
-  serializeMarkdownEnvelope,
+  wrapMarkdownBody,
   type MarkdownEnvelope,
 } from './frontmatter.ts'
 
@@ -144,8 +149,7 @@ function selectedListName(selection: Selection): string | undefined {
 
 export class TaroEditorController implements TaroEditorBridge {
   private currentEditor: Editor
-  private diskEnvelope: MarkdownEnvelope = parseMarkdownEnvelope('')
-  private envelope: MarkdownEnvelope = this.diskEnvelope
+  private envelope: MarkdownEnvelope = parseMarkdownEnvelope('')
   private cleanModelSnapshot: ModelSnapshot
   private cleanModelMarkdown = ''
   private savedMarkdown = ''
@@ -157,8 +161,10 @@ export class TaroEditorController implements TaroEditorBridge {
   private composing = false
   private compositionSequence = 0
   private baseUrl = ''
+  private richEnvelope = this.envelope
+  private markdownSource: MarkdownSource | null = null
   private sourceEntryMarkdown = ''
-  private sourceEntryEnvelope = this.diskEnvelope
+  private sourceLineEnding: MarkdownEnvelope['lineEnding'] = '\n'
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
   private sourceHeadingCache: { source: string; entries: HeadingEntry[] } | null = null
   private readonly sourceLayout: SourceLayout
@@ -220,58 +226,37 @@ export class TaroEditorController implements TaroEditorBridge {
     for (const eventName of ['beforeinput', 'input', 'keydown']) {
       this.elements.editor.addEventListener(eventName, recoverCompositionEnd, { signal })
     }
-    const codeLanguageTrigger = (event: Event) => (event.target as Element | null)
-      ?.closest<HTMLElement>('[data-code-language-trigger]')
-    this.elements.editor.addEventListener('mousedown', event => {
-      if (this.mode === 'wysiwyg' && codeLanguageTrigger(event)) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    }, { signal, capture: true })
-    this.elements.editor.addEventListener('click', event => {
-      const trigger = codeLanguageTrigger(event)
-      if (!trigger) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (this.mode !== 'wysiwyg') return
-      const pre = trigger.closest('pre')
-      if (!pre) return
-      let position: number | undefined
-      let language = ''
-      this.currentEditor.state.doc.descendants((node, pos) => {
-        if (position !== undefined || node.type.name !== 'codeBlock') return
-        if (this.currentEditor.view.nodeDOM(pos) === pre) {
-          position = pos
-          language = typeof node.attrs.language === 'string' ? node.attrs.language : ''
-        }
-      })
-      if (position === undefined) return
-      const bounds = trigger.getBoundingClientRect()
+    this.elements.editor.addEventListener(requestCodeLanguage, event => {
+      if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent) || !(event.target instanceof HTMLElement)) return
+      const pos = event.detail as number
+      const node = this.nodeAt(pos)
+      if (node?.type.name !== 'codeBlock') return
+      const { x, y, width, height } = event.target.getBoundingClientRect()
       this.sendEvent({
         type: 'codeLanguageClicked',
         payload: {
           docVersion: this.docVersion,
-          pos: position,
-          language,
-          rect: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+          target: this.nodeTarget(pos, 'codeBlock'),
+          language: node.attrs.language ?? '',
+          rect: { x, y, width, height },
         },
       })
-    }, { signal, capture: true })
+    }, { signal })
     this.elements.editor.addEventListener(requestImageSize, event => {
       if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
       const pos = event.detail as number
-      const { view, state } = this.currentEditor
-      if (!Number.isInteger(pos) || pos < 0 || pos >= state.doc.content.size) return
-      const node = state.doc.nodeAt(pos)
-      const block = view.nodeDOM(pos)
-      if (node?.type.name !== 'image' || !(block instanceof HTMLElement) || block !== event.target) return
+      const node = this.nodeAt(pos)
+      if (node?.type.name !== 'image') return
+      const block = this.currentEditor.view.nodeDOM(pos)
+      if (!(block instanceof HTMLElement) || block !== event.target) return
       const image = block.querySelector('img')
       if (!image) return
       const { x, y, width, height } = image.getBoundingClientRect()
       this.sendEvent({
         type: 'imageSizeClicked',
         payload: {
-          docVersion: this.docVersion, pos, width: node.attrs.width, naturalWidth: image.naturalWidth,
+          docVersion: this.docVersion, target: this.nodeTarget(pos, 'image'),
+          width: node.attrs.width, naturalWidth: image.naturalWidth,
           rect: { x, y, width, height },
         },
       })
@@ -279,10 +264,11 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.editor.addEventListener(requestMermaidEdit, event => {
       if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
       const pos = event.detail as number
-      const target = this.mermaidAt(pos)
-      if (!target || this.currentEditor.view.nodeDOM(pos) !== event.target) return
+      const node = this.nodeAt(pos)
+      const fence = node?.type.name === MermaidOrMathFence.name ? mermaidFence(node.attrs.raw) : null
+      if (!fence || this.currentEditor.view.nodeDOM(pos) !== event.target) return
       const payload: NativeEventPayloads['mermaidEditClicked'] = {
-        docVersion: this.docVersion, pos, source: target.fence.source,
+        docVersion: this.docVersion, target: this.nodeTarget(pos, 'mermaid'), source: fence.source,
       }
       if (this.sendEvent({ type: 'mermaidEditClicked', payload }) === false) {
         window.dispatchEvent(new CustomEvent('mermaidEditClicked', { detail: payload }))
@@ -317,10 +303,37 @@ export class TaroEditorController implements TaroEditorBridge {
         source.dispatchEvent(new Event('input', { bubbles: true }))
       }
     }, { signal })
+    let sourceEdit: { start: number; end: number; length: number; type: string } | undefined
+    this.elements.source.addEventListener('beforeinput', event => {
+      if (this.mode !== 'source') return
+      const { selectionStart, selectionEnd, value } = this.elements.source
+      sourceEdit = { start: selectionStart, end: selectionEnd, length: value.length, type: event.inputType }
+    }, { signal })
     this.elements.source.addEventListener('input', event => {
       if (this.mode !== 'source') return
       this.sourceLineNumbers.schedule()
-      this.envelope = this.sourceEnvelope()
+      const edit = sourceEdit
+      sourceEdit = undefined
+      const value = this.elements.source.value
+      const previous = this.envelope.rawDiskMarkdown
+      let selection: [number, number] | undefined
+      if (edit?.type.startsWith('insert')) {
+        selection = [edit.start, edit.end]
+      } else if (edit?.type.startsWith('delete')) {
+        const removed = edit.length - value.length
+        if (edit.start !== edit.end) selection = [edit.start, edit.end]
+        else if (edit.type.endsWith('Backward')) selection = [Math.max(0, edit.start - removed), edit.end]
+        else if (edit.type.endsWith('Forward')) selection = [edit.start, edit.end + removed]
+      }
+      const raw = (event as InputEvent).inputType === 'historyUndo' &&
+        value === normalizeLineEndings(this.sourceEntryMarkdown)
+        ? this.sourceEntryMarkdown
+        : applySourceEdit(previous, value, this.sourceLineEnding, selection)
+      if (raw === previous) {
+        recoverCompositionEnd(event)
+        return
+      }
+      this.envelope = parseMarkdownEnvelope(raw)
       this.publishContentChange()
       this.publishOutline()
       this.renderFrontmatter()
@@ -390,11 +403,12 @@ export class TaroEditorController implements TaroEditorBridge {
     focusDocumentEnd(view)
   }
 
-  private recreateEditor(body: string, editable: boolean): void {
+  private recreateEditor(envelope: MarkdownEnvelope | null, editable: boolean): void {
     this.headingRowsDirty = true
     this.lastActiveHeading = -2
     let ready = false
-    const next = createEditor(body, null, {
+    let observedDoc: typeof this.currentEditor.state.doc
+    const next = createEditor(envelope?.body ?? '', null, {
       editable,
       onCopyCode: text => this.sendEvent({
         type: 'copyCode',
@@ -407,8 +421,9 @@ export class TaroEditorController implements TaroEditorBridge {
         if (docVersion !== this.docVersion || this.mode === 'source') return false
         return this.sendEvent({ type: 'copyImage', payload: { docVersion, png: data } }) !== false
       },
-      onUpdate: () => {
-        if (!ready) return
+      onTransaction: ({ state }) => {
+        if (!ready || this.mode === 'source' || observedDoc.eq(state.doc)) return
+        observedDoc = state.doc
         this.headingRowsDirty = true
         this.publishContentChange()
         this.publishSelection()
@@ -419,8 +434,10 @@ export class TaroEditorController implements TaroEditorBridge {
       },
     })
     const staging = document.createElement('div')
+    let markdownSource: MarkdownSource | null
     try {
       next.mount(staging)
+      markdownSource = envelope && new MarkdownSource(next, envelope)
     } catch (error) {
       next.destroy()
       throw error
@@ -429,6 +446,8 @@ export class TaroEditorController implements TaroEditorBridge {
     this.currentEditor = next
     previous.destroy()
     this.elements.editor.replaceChildren(...Array.from(staging.childNodes))
+    this.markdownSource = markdownSource
+    observedDoc = next.state.doc
     ready = true
   }
 
@@ -492,39 +511,18 @@ export class TaroEditorController implements TaroEditorBridge {
     })
   }
 
-  private sourceEnvelope(): MarkdownEnvelope {
-    const envelope = parseMarkdownEnvelope(this.elements.source.value)
-    envelope.lineEnding = this.diskEnvelope.lineEnding
-    envelope.trailingNewline = this.diskEnvelope.trailingNewline
-    envelope.bom = this.diskEnvelope.bom
-    if (!envelope.frontmatter) return envelope
-
-    // Textareas normalize line endings even when only the body has changed.
-    const original = this.sourceEntryEnvelope
-    const normalize = (value: string) => value.replace(/\r\n?/g, '\n')
-    const restoreLineEndings = (value: string) => normalize(value).replaceAll('\n', envelope.lineEnding)
-    if (original.frontmatter && envelope.frontmatter.raw === normalize(original.frontmatter.raw)) {
-      envelope.frontmatter = original.frontmatter
-    } else {
-      envelope.frontmatter.raw = restoreLineEndings(envelope.frontmatter.raw)
-    }
-    envelope.frontmatterSeparator = envelope.frontmatterSeparator === normalize(original.frontmatterSeparator)
-      ? original.frontmatterSeparator
-      : restoreLineEndings(envelope.frontmatterSeparator)
-    return envelope
-  }
-
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot {
     const markdown = request.draftMarkdown ?? request.markdown
     const hasDraft = markdown !== request.markdown
     this.resetActiveHeadingTracking()
     this.docVersion = request.docVersion
     this.setBaseUrl(request.baseUrl)
-    this.diskEnvelope = parseMarkdownEnvelope(request.markdown)
-    this.envelope = hasDraft ? parseMarkdownEnvelope(markdown) : this.diskEnvelope
+    this.envelope = parseMarkdownEnvelope(markdown)
+    this.richEnvelope = this.envelope
     this.cleanModelMarkdown = markdown
     this.savedMarkdown = request.markdown
-    this.sourceEntryEnvelope = this.envelope
+    this.sourceEntryMarkdown = markdown
+    this.sourceLineEnding = this.envelope.lineEnding
     this.sourceFind = null
     this.mode = request.mode ?? 'wysiwyg'
     if (request.showSourceLineNumbers !== undefined) {
@@ -533,14 +531,13 @@ export class TaroEditorController implements TaroEditorBridge {
     this.compositionSequence += 1
     this.composing = false
     try {
-      this.recreateEditor(this.envelope.body, this.mode === 'wysiwyg')
+      this.recreateEditor(this.envelope, this.mode === 'wysiwyg')
     } catch (error) {
       this.mode = 'source'
-      this.recreateEditor('', false)
+      this.recreateEditor(null, false)
       this.cleanModelSnapshot = this.modelSnapshot()
       this.savedModelSnapshot = null
       this.elements.source.value = markdown
-      this.sourceEntryMarkdown = this.elements.source.value
       this.lastOutlineJSON = ''
       this.setDirty(hasDraft)
       this.applyModeVisibility()
@@ -557,7 +554,6 @@ export class TaroEditorController implements TaroEditorBridge {
     this.savedModelSnapshot = hasDraft ? null : this.cleanModelSnapshot
     this.setDirty(hasDraft)
     this.elements.source.value = markdown
-    this.sourceEntryMarkdown = this.elements.source.value
     this.lastOutlineJSON = ''
     this.applyModeVisibility()
     this.publishOutline()
@@ -600,18 +596,14 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   getMarkdown(): string {
-    if (this.mode === 'source') {
-      if (this.elements.source.value === this.sourceEntryMarkdown) return this.sourceEntryEnvelope.rawDiskMarkdown
-      const envelope = this.sourceEnvelope()
-      return serializeMarkdownEnvelope(envelope, envelope.body)
-    }
+    if (this.mode === 'source') return this.envelope.rawDiskMarkdown
     return this.markdownForModel(this.modelSnapshot())
   }
 
   private markdownForModel(model: ModelSnapshot): string {
     if (sameModel(model, this.savedModelSnapshot)) return this.savedMarkdown
     if (sameModel(model, this.cleanModelSnapshot)) return this.cleanModelMarkdown
-    return serializeMarkdownEnvelope(this.envelope, this.currentEditor.getMarkdown())
+    return this.markdownSource ? wrapMarkdownBody(this.envelope, this.markdownSource.serialize()) : this.cleanModelMarkdown
   }
 
   markSaved(markdown: string, docVersion: number): boolean {
@@ -619,7 +611,12 @@ export class TaroEditorController implements TaroEditorBridge {
     const latest = this.getMarkdown()
     this.savedMarkdown = markdown
     this.savedModelSnapshot = this.mode !== 'source' && latest === markdown ? this.modelSnapshot() : null
-    this.publishContentChange()
+    const dirty = latest !== markdown
+    this.setDirty(dirty)
+    this.sendEvent({
+      type: 'saveConfirmed',
+      payload: dirty ? { docVersion, dirty, markdown: latest } : { docVersion, dirty },
+    })
     return true
   }
 
@@ -750,9 +747,10 @@ export class TaroEditorController implements TaroEditorBridge {
 
     if (mode === 'source') {
       clearFind(this.currentEditor)
-      this.sourceEntryEnvelope = parseMarkdownEnvelope(this.getMarkdown())
-      this.elements.source.value = this.sourceEntryEnvelope.rawDiskMarkdown
-      this.sourceEntryMarkdown = this.elements.source.value
+      this.sourceEntryMarkdown = this.getMarkdown()
+      this.envelope = parseMarkdownEnvelope(this.sourceEntryMarkdown)
+      this.sourceLineEnding = this.envelope.lineEnding
+      this.elements.source.value = this.sourceEntryMarkdown
       const position = this.positionForSource()
       this.mode = 'source'
       this.applyModeVisibility()
@@ -770,27 +768,23 @@ export class TaroEditorController implements TaroEditorBridge {
           source.clientHeight,
         ),
       }
-      if (this.elements.source.value !== this.sourceEntryMarkdown) {
-        const nextEnvelope = this.sourceEnvelope()
-        const nextMarkdown = this.getMarkdown()
+      const nextMarkdown = this.getMarkdown()
+      if (nextMarkdown !== this.sourceEntryMarkdown || this.markdownSource === null) {
+        const nextEnvelope = this.envelope
         try {
-          this.recreateEditor(nextEnvelope.body, mode === 'wysiwyg')
+          this.recreateEditor(nextEnvelope, mode === 'wysiwyg')
         } catch (error) {
-          this.envelope = nextEnvelope
-          this.setDirty(
-            serializeMarkdownEnvelope(nextEnvelope, nextEnvelope.body)
-              !== this.diskEnvelope.rawDiskMarkdown,
-          )
           this.notifyContentError(error)
           this.publishSelection()
           return this.getState()
         }
-        this.envelope = nextEnvelope
+        this.richEnvelope = nextEnvelope
         this.cleanModelSnapshot = this.modelSnapshot()
         this.cleanModelMarkdown = nextMarkdown
         this.savedModelSnapshot = nextMarkdown === this.savedMarkdown ? this.cleanModelSnapshot : null
         this.lastOutlineJSON = ''
       }
+      this.envelope = this.richEnvelope
       this.mode = mode
       this.applyModeVisibility()
       this.restoreEditorPosition(position)
@@ -1191,42 +1185,36 @@ export class TaroEditorController implements TaroEditorBridge {
     source.scrollTop = Math.max(0, this.sourceLayout.topAt(from) - offset)
   }
 
-  setCodeBlockLanguage(docVersion: number, pos: number, language: string): boolean {
-    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion || !Number.isInteger(pos)) return false
-    const node = pos >= 0 && pos <= this.currentEditor.state.doc.content.size
-      ? this.currentEditor.state.doc.nodeAt(pos)
-      : null
-    if (node?.type.name !== 'codeBlock') return false
-    const normalized = language.trim()
-    return this.currentEditor.chain().command(({ tr }) => {
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, language: normalized || null })
-      return true
-    }).run()
-  }
-
-  setImageWidth(docVersion: number, pos: number, width: number | null): boolean {
-    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
-    return updateImageWidth(this.currentEditor.view, pos, width)
-  }
-
-  private mermaidAt(pos: number) {
+  private nodeAt(pos: number) {
     const { doc } = this.currentEditor.state
-    if (!Number.isInteger(pos) || pos < 0 || pos >= doc.content.size) return null
-    const node = doc.nodeAt(pos)
-    if (node?.type.name !== MermaidOrMathFence.name) return null
-    const fence = mermaidFence(node.attrs.raw)
-    return fence ? { node, fence } : null
+    return Number.isInteger(pos) && pos >= 0 && pos < doc.content.size ? doc.nodeAt(pos) : null
   }
 
-  setMermaidSource(docVersion: number, pos: number, source: string): boolean {
-    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
-    const target = this.mermaidAt(pos)
-    if (!target) return false
-    const { node, fence } = target
-    if (source === fence.source) return true
+  private nodeTarget(pos: number, kind: NodeTarget['kind']): NodeTarget {
+    return { docVersion: this.docVersion, contentRevision: this.contentRevision, pos, kind }
+  }
 
+  applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean {
+    if (this.mode !== 'wysiwyg' || !target || target.docVersion !== this.docVersion ||
+        target.contentRevision !== this.contentRevision || target.kind !== action.kind) return false
+    const { pos } = target
+    const node = this.nodeAt(pos)
     const { view } = this.currentEditor
-    const raw = fence.replaceSource(source)
+    if (action.kind === 'image') {
+      return node?.type.name === 'image' && updateImageWidth(view, pos, action.width)
+    }
+    if (action.kind === 'codeBlock') {
+      if (node?.type.name !== 'codeBlock') return false
+      const language = action.language.trim() || null
+      if (node.attrs.language === language) return true
+      view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, language })))
+      return true
+    }
+    if (node?.type.name !== MermaidOrMathFence.name) return false
+    const fence = mermaidFence(node.attrs.raw)
+    if (!fence) return false
+    if (action.source === fence.source) return true
+    const raw = fence.replaceSource(action.source)
     view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw })))
     view.focus()
     return true

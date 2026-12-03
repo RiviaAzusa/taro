@@ -55,13 +55,11 @@ test('代码语言标签上报原生锚点并支持自定义语言、清除和�
     return event.payload
   })
   expect(clicked.docVersion).toBe(56)
-  expect(clicked.pos).toBe(0)
+  expect(clicked.target).toEqual({ docVersion: 56, contentRevision: 0, pos: 0, kind: 'codeBlock' })
   expect(clicked.language).toBe('python')
   expect(clicked.rect.width).toBeGreaterThan(0)
   expect(clicked.rect.height).toBeGreaterThan(0)
-  expect(await page.evaluate(payload => window.__taroEditor.setCodeBlockLanguage(
-    payload.docVersion, payload.pos, '  rust  ',
-  ), clicked)).toBe(true)
+  expect(await page.evaluate(payload => window.__taroEditor.applyAtNodeTarget(payload.target, { kind: 'codeBlock', language: '  rust  ' }), clicked)).toBe(true)
   await expect(python).toHaveText('rust')
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown()))
     .toBe('```rust\nprint("hello")\n```\n\n```\nplain\n```')
@@ -75,12 +73,16 @@ test('代码语言标签上报原生锚点并支持自定义语言、清除和�
     const event = (window as unknown as EventWindow).__issue56Events
       .filter(event => event.type === 'codeLanguageClicked').at(-1)
     if (event?.type !== 'codeLanguageClicked') throw new Error('Missing plain text event')
-    return window.__taroEditor.setCodeBlockLanguage(
-      event.payload.docVersion, event.payload.pos, 'custom-language',
-    )
+    return window.__taroEditor.applyAtNodeTarget(event.payload.target, { kind: 'codeBlock', language: 'custom-language' })
   })).toBe(true)
   await expect(plain).toHaveText('custom-language')
-  expect(await page.evaluate(() => window.__taroEditor.setCodeBlockLanguage(56, 0, ''))).toBe(true)
+  await python.click()
+  expect(await page.evaluate(() => {
+    const event = (window as unknown as EventWindow).__issue56Events
+      .filter(event => event.type === 'codeLanguageClicked').at(-1)
+    if (event?.type !== 'codeLanguageClicked') throw new Error('Missing code language event')
+    return window.__taroEditor.applyAtNodeTarget(event.payload.target, { kind: 'codeBlock', language: '' })
+  })).toBe(true)
   await expect(python).toHaveText('Plain Text')
 
   const countBeforeReadonly = await page.evaluate(() => (

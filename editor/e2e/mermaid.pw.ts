@@ -160,9 +160,12 @@ test('diagram editing routes all entries to the bridge, commits once and retains
   await edit.click()
   await expect.poll(() => requests.length).toBe(1)
   const request = requests[0]!
-  expect(request).toEqual({ docVersion: 1, pos: expect.any(Number), source: flowchart })
-  const apply = (source: string) => page.evaluate(({ docVersion, pos, source }) =>
-    window.__taroEditor.setMermaidSource(docVersion, pos, source), { ...request, source })
+  expect(request).toEqual({
+    docVersion: 1, target: { docVersion: 1, contentRevision: 0, pos: expect.any(Number), kind: 'mermaid' },
+    source: flowchart,
+  })
+  const apply = (source: string, target = request.target) => page.evaluate(({ target, source }) =>
+    window.__taroEditor.applyAtNodeTarget(target, { kind: 'mermaid', source }), { target, source })
   expect(await apply(flowchart)).toBe(true)
   await expectClean(page, markdown)
   await expect(block.locator('.mermaid-source, textarea')).toHaveCount(0)
@@ -175,10 +178,11 @@ test('diagram editing routes all entries to the bridge, commits once and retains
 
   await svg.dblclick()
   await expect.poll(() => requests.length).toBe(2)
-  expect(requests[1]).toEqual(request)
+  expect(requests[1]?.source).toBe(flowchart)
+  expect(requests[1]?.target.contentRevision).toBe(2)
   const invalid = 'flowchart LR\n  A --> ['
   const previousId = await svg.getAttribute('id')
-  expect(await apply(invalid)).toBe(true)
+  expect(await apply(invalid, requests[1]!.target)).toBe(true)
   await expect(block.getByRole('status')).toContainText(/line \d+/i)
   await expect(svg).toHaveAttribute('id', previousId!)
   await expect(svg.getByText('Draft')).toBeVisible()
@@ -191,11 +195,11 @@ test('diagram editing routes all entries to the bridge, commits once and retains
   await expect(actions).toHaveCSS('opacity', '1')
   await page.keyboard.press('Meta+Enter')
   await expect.poll(() => requests.length).toBe(3)
-  expect(requests[2]).toEqual({ ...request, source: invalid })
+  expect(requests[2]?.source).toBe(invalid)
   await page.evaluate(() => window.__taroEditor.setMode('readonly'))
   await expect(edit).toBeHidden()
   await svg.dblclick()
-  expect(await apply(flowchart)).toBe(false)
+  expect(await apply(flowchart, requests[2]!.target)).toBe(false)
   expect(requests).toHaveLength(3)
 })
 

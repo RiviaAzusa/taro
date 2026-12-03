@@ -138,9 +138,24 @@ nonisolated struct EditorViewportRect: Decodable {
     }
 }
 
+nonisolated struct EditorNodeTarget: Decodable {
+    enum Kind: String, Decodable {
+        case codeBlock, image, mermaid
+    }
+
+    let docVersion: Int
+    let contentRevision: Int
+    let pos: Int
+    let kind: Kind
+
+    var arguments: [String: Any] {
+        ["docVersion": docVersion, "contentRevision": contentRevision, "pos": pos, "kind": kind.rawValue]
+    }
+}
+
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, copyImage, contentError
+        case ready, dirtyChanged, contentChanged, saveConfirmed, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, copyImage, contentError
     }
 
     struct Payload: Decodable {
@@ -157,7 +172,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let href: String?
         let resolvedHref: String?
         let openInNewTab: Bool?
-        let pos: Int?
+        let target: EditorNodeTarget?
         let language: String?
         let source: String?
         let rect: EditorViewportRect?
@@ -173,6 +188,12 @@ nonisolated struct EditorBridgeEvent: Decodable {
 
     func applies(to docVersion: Int) -> Bool {
         type == .ready ? payload.version == 1 : payload.docVersion == docVersion
+    }
+
+    func nodeTarget(for kind: EditorNodeTarget.Kind) -> EditorNodeTarget? {
+        guard let target = payload.target, target.kind == kind, target.docVersion == payload.docVersion,
+              target.pos >= 0, target.contentRevision >= 0 else { return nil }
+        return target
     }
 
     @MainActor

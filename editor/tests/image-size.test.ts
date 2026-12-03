@@ -11,21 +11,21 @@ function imagePosition(controller: ReturnType<typeof controllerFixture>['control
 
 describe('image size', () => {
   it.each([
-    ['alt|221', 'alt', 221, null, 'alt|221'],
-    ['|10000', '', 10000, null, '|10000'],
-    ['alt|221x140', 'alt', 221, 140, 'alt|221x140'],
-    ['alt|1x10000', 'alt', 1, 10000, 'alt|1x10000'],
-    ['alt|221X140', 'alt|221X140', null, null, 'alt|221X140'],
-    ['alt|0', 'alt|0', null, null, String.raw`alt\|0`],
-    ['alt|0221', 'alt|0221', null, null, String.raw`alt\|0221`],
-    ['alt|221x10001', 'alt|221x10001', null, null, String.raw`alt\|221x10001`],
-    ['a|b', 'a|b', null, null, 'a|b'],
-    ['a|b|221', 'a|b', 221, null, String.raw`a\|b|221`],
-    [String.raw`a\|221`, 'a|221', null, null, String.raw`a\|221`],
-    [String.raw`a\|221x140`, 'a|221x140', null, null, String.raw`a\|221x140`],
-    [String.raw`a\]b`, 'a]b', null, null, String.raw`a\]b`],
-    [String.raw`a\\|221`, 'a\\', 221, null, String.raw`a\\|221`],
-  ])('round-trips the label %s', (label, alt, width, height, savedLabel) => {
+    ['alt|221', 'alt', 221, null],
+    ['|10000', '', 10000, null],
+    ['alt|221x140', 'alt', 221, 140],
+    ['alt|1x10000', 'alt', 1, 10000],
+    ['alt|221X140', 'alt|221X140', null, null],
+    ['alt|0', 'alt|0', null, null],
+    ['alt|0221', 'alt|0221', null, null],
+    ['alt|221x10001', 'alt|221x10001', null, null],
+    ['a|b', 'a|b', null, null],
+    ['a|b|221', 'a|b', 221, null],
+    [String.raw`a\|221`, 'a|221', null, null],
+    [String.raw`a\|221x140`, 'a|221x140', null, null],
+    [String.raw`a\]b`, 'a]b', null, null],
+    [String.raw`a\\|221`, 'a\\', 221, null],
+  ])('round-trips the label %s', (label, alt, width, height) => {
     const markdown = `![${label}](<img (1).png> "Title")\n\nBody`
     const { controller, editor } = controllerFixture(markdown)
     const pos = imagePosition(controller)
@@ -37,7 +37,7 @@ describe('image size', () => {
     expect(controller.getMarkdown()).toBe(markdown)
 
     appendToLastTextblock(controller, '!')
-    const saved = `![${savedLabel}](<img (1).png> "Title")\n\nBody!`
+    const saved = markdown + '!'
     expect(controller.getMarkdown()).toBe(saved)
     controller.loadDocument({ markdown: saved, mode: 'wysiwyg', docVersion: 2 })
     expect(controller.editor.state.doc.nodeAt(pos)?.attrs).toEqual(attrs)
@@ -85,20 +85,24 @@ describe('image size', () => {
     const image = editor.querySelector<HTMLImageElement>('.image-block > img')!
     expect(image.getAttribute('srcset')).toBe('https://example.test/docs/p.png')
     events.length = 0
+    const changeWidth = (docVersion: number, pos: number, width: number | null) =>
+      controller.applyAtNodeTarget({
+        docVersion, pos, contentRevision: controller.captureSelectionBookmark().contentRevision, kind: 'image',
+      }, { kind: 'image', width })
     for (const [version, position, width] of [
       [0, pos, 300], [1, -1, 300], [1, pos + 0.5, 300], [1, 0, 300],
       [1, pos, 0], [1, pos, 10001], [1, pos, NaN], [1, pos, 100.5],
-    ] as const) expect(controller.setImageWidth(version, position, width)).toBe(false)
-    expect(controller.setImageWidth(1, pos, 221)).toBe(true)
+    ] as const) expect(changeWidth(version, position, width)).toBe(false)
+    expect(changeWidth(1, pos, 221)).toBe(true)
     expect(events.filter(event => event.type === 'contentChanged')).toHaveLength(0)
     expect(controller.getMarkdown()).toBe(markdown)
 
-    expect(controller.setImageWidth(1, pos, 300)).toBe(true)
+    expect(changeWidth(1, pos, 300)).toBe(true)
     expect(controller.getMarkdown()).toBe('![a|300](p.png)\n\nBody')
     expect(editor.querySelector('.image-block > img')).toBe(image)
     expect(image.getAttribute('srcset')).toBe('https://example.test/docs/p.png')
     expect(image.style.height).toBe('')
-    expect(controller.setImageWidth(1, pos, null)).toBe(true)
+    expect(changeWidth(1, pos, null)).toBe(true)
     expect(controller.getMarkdown()).toBe('![a](p.png)\n\nBody')
     expect(controller.execCommand('undo')).toBe(true)
     expect(controller.getMarkdown()).toBe('![a|300](p.png)\n\nBody')
@@ -106,7 +110,7 @@ describe('image size', () => {
     expect(controller.getMarkdown()).toBe(markdown)
     for (const mode of ['readonly', 'source'] as const) {
       controller.setMode(mode)
-      expect(controller.setImageWidth(1, pos, 300)).toBe(false)
+      expect(changeWidth(1, pos, 300)).toBe(false)
     }
   })
 

@@ -24,3 +24,24 @@ test('Frontmatter 在正文画布内只读显示并随源码更新', async ({ pa
   await expect(panel.getByRole('cell').first()).toHaveText('Review')
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown.replace('Draft', 'Review'))
 })
+
+test('源码键盘编辑保留混合换行并提交增删的末尾换行', async ({ page }) => {
+  await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+  await page.waitForFunction(() => window.__taroEditor)
+  const edit = async (markdown: string, keys: string[], expected: string) => {
+    await page.evaluate(markdown => window.__taroEditor.loadDocument({ markdown, docVersion: 44, mode: 'source' }), markdown)
+    const source = page.locator('#source')
+    await source.focus()
+    await source.evaluate(node => {
+      const textarea = node as HTMLTextAreaElement
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+    })
+    for (const key of keys) await page.keyboard.press(key)
+    expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(true)
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(expected)
+  }
+
+  await edit('abc', ['Enter'], 'abc\n')
+  await edit('abc\n', ['Backspace'], 'abc')
+  await edit('a\r\nb\nc', ['Backspace', 'Shift+C'], 'a\r\nb\nC')
+})
