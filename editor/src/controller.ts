@@ -331,7 +331,7 @@ export class TaroEditorController implements TaroEditorBridge {
       this.sourceLineNumbers.schedule()
       this.scheduleActiveHeading()
     }, { passive: true, signal })
-    this.elements.source.addEventListener('selectionchange', () => this.sourceLineNumbers.schedule(), { signal })
+    this.elements.source.addEventListener('selectionchange', () => this.sourceLineNumbers.scheduleSelection(), { signal })
     for (const eventName of ['wheel', 'touchmove']) {
       window.addEventListener(eventName, () => this.interruptHeadingJump(), { passive: true, signal })
     }
@@ -667,7 +667,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private publishSelection(): void {
-    this.sourceLineNumbers.schedule()
+    this.sourceLineNumbers.scheduleSelection()
     this.sendEvent({
       type: 'selectionChanged',
       payload: {

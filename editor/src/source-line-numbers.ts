@@ -4,6 +4,9 @@ export class SourceLineNumbers {
   private frame = 0
   private value: string | null = null
   private starts: number[] = []
+  private geometryDirty = true
+  private firstVisible = 0
+  private active: Element | null = null
 
   constructor(
     private readonly source: HTMLTextAreaElement,
@@ -20,10 +23,17 @@ export class SourceLineNumbers {
   }
 
   schedule(): void {
+    this.geometryDirty = true
+    this.scheduleSelection()
+  }
+
+  scheduleSelection(): void {
     if (this.frame || this.gutter.hidden) return
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
-      if (!this.gutter.hidden) this.render()
+      if (this.gutter.hidden) return
+      if (this.geometryDirty) this.render()
+      this.updateActive()
     })
   }
 
@@ -41,8 +51,8 @@ export class SourceLineNumbers {
 
   private render(): void {
     this.updateStarts()
-    const { selectionStart, selectionEnd, selectionDirection, scrollTop, clientHeight } = this.source
-    const head = selectionDirection === 'backward' ? selectionStart : selectionEnd
+    this.geometryDirty = false
+    const { scrollTop, clientHeight } = this.source
     const bottom = scrollTop + clientHeight
     const numbers = document.createDocumentFragment()
 
@@ -54,17 +64,35 @@ export class SourceLineNumbers {
       if (this.layout.topAt(this.starts[middle]!) < scrollTop) low = middle + 1
       else high = middle
     }
-    for (let index = Math.max(0, low - 1); index < this.starts.length; index += 1) {
+    this.firstVisible = Math.max(0, low - 1)
+    for (let index = this.firstVisible; index < this.starts.length; index += 1) {
       const offset = this.starts[index]!
       const top = this.layout.topAt(offset)
       if (top >= bottom) break
       const number = document.createElement('span')
       number.textContent = String(index + 1)
       number.style.top = `${top - scrollTop}px`
-      number.classList.toggle('is-active', offset <= head && head < (this.starts[index + 1] ?? Infinity))
       numbers.append(number)
     }
     this.gutter.replaceChildren(numbers)
+    this.active = null
+  }
+
+  private updateActive(): void {
+    const { selectionDirection, selectionStart, selectionEnd } = this.source
+    const head = selectionDirection === 'backward' ? selectionStart : selectionEnd
+    let low = 0
+    let high = this.starts.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (this.starts[middle]! <= head) low = middle + 1
+      else high = middle
+    }
+    const active = this.gutter.children.item(low - 1 - this.firstVisible)
+    if (active === this.active) return
+    this.active?.classList.remove('is-active')
+    active?.classList.add('is-active')
+    this.active = active
   }
 
   destroy(): void {
