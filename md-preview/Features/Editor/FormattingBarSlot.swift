@@ -66,3 +66,31 @@ final class FormattingBarSlot: NSView {
         bar == nil ? nil : super.hitTest(point)
     }
 }
+
+@MainActor
+enum EditorChromeLayout {
+    static func install(in container: NSView, chrome: NSStackView, slot: FormattingBarSlot,
+                        editor: NSView) -> NSLayoutConstraint {
+        editor.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(editor)
+
+        chrome.orientation = .vertical
+        chrome.alignment = .width
+        chrome.spacing = 0
+        chrome.addArrangedSubview(slot)
+        chrome.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(chrome)
+
+        let chromeTop = chrome.topAnchor.constraint(equalTo: container.topAnchor)
+        NSLayoutConstraint.activate([
+            chromeTop,
+            chrome.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            chrome.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            editor.topAnchor.constraint(equalTo: chrome.bottomAnchor),
+            editor.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            editor.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            editor.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        return chromeTop
+    }
+}

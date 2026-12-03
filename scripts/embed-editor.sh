@@ -12,3 +12,4 @@ resource_dir="$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/EditorBundl
 test -f "$source_dir/index.html"
 mkdir -p "$resource_dir"
 /usr/bin/rsync -a --delete "$source_dir/" "$resource_dir/"
+node scripts/verify-editor-bundle.mjs "$resource_dir"

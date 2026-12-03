@@ -79,30 +79,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         container.editorView = webView
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(webView)
-
-        chrome.orientation = .vertical
-        chrome.alignment = .width
-        chrome.spacing = 0
-        // The formatting row is reserved up front and stays in the stack in
-        // every mode, so switching modes never resizes the chrome and never
-        // moves the page top.
-        chrome.addArrangedSubview(formattingSlot)
-        chrome.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(chrome)
-        let chromeTop = chrome.topAnchor.constraint(equalTo: container.topAnchor)
-        self.chromeTop = chromeTop
-        let editorTop = webView.topAnchor.constraint(equalTo: chrome.bottomAnchor)
-        NSLayoutConstraint.activate([
-            chromeTop,
-            chrome.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            chrome.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            editorTop,
-            webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
+        chromeTop = EditorChromeLayout.install(in: container, chrome: chrome, slot: formattingSlot, editor: webView)
     }
 
     override func viewWillAppear() {
