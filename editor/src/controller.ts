@@ -3,6 +3,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { liftListItem } from '@tiptap/pm/schema-list'
 import { AllSelection, EditorState, TextSelection, type Selection } from '@tiptap/pm/state'
+import { stringify } from 'yaml'
 import type {
   BookmarkAction,
   CommandPayload,
@@ -23,26 +24,30 @@ import type {
   TaroEditorBridge,
 } from './bridge/protocol.ts'
 import { postToNative } from './bridge/protocol.ts'
+import { localizeBlockActions } from './block-actions.ts'
+import { copyPNG, pngBase64 } from './clipboard.ts'
 import { createEditor } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
-import { editorLanguage, editorStrings, localizeCodeCopyButton } from './language.ts'
-import { FrontmatterEditor } from './frontmatter-editor.ts'
+import { editorLanguage, editorStrings } from './language.ts'
 import { mermaidFence } from './mermaid/fence.ts'
-import { localizeMermaidEditButton, requestMermaidEdit } from './mermaid/node-view.ts'
+import { requestMermaidEdit } from './mermaid/node-view.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
 import { markdownImageDestination, MermaidOrMathFence } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
 import {
-  editableFrontmatter,
   parseMarkdownEnvelope,
-  rawMarkdownBody,
   serializeMarkdownEnvelope,
-  updateFrontmatter,
-  wrapMarkdownBody,
   type MarkdownEnvelope,
 } from './frontmatter.ts'
+
+function frontmatterValue(value: unknown): string {
+  if (value == null) return '—'
+  return typeof value === 'object'
+    ? stringify(value, { collectionStyle: 'flow', lineWidth: 0 }).trimEnd()
+    : String(value)
+}
 
 export interface EditorElements {
   editor: HTMLElement
@@ -143,7 +148,6 @@ export class TaroEditorController implements TaroEditorBridge {
   private cleanModelMarkdown = ''
   private savedMarkdown = ''
   private savedModelSnapshot: ModelSnapshot | null = null
-  private readonly properties?: FrontmatterEditor
   private mode: EditorMode = 'wysiwyg'
   private docVersion = 0
   private contentRevision = 0
@@ -152,14 +156,13 @@ export class TaroEditorController implements TaroEditorBridge {
   private compositionSequence = 0
   private baseUrl = ''
   private sourceEntryMarkdown = ''
-  private sourceEntryRaw = ''
+  private sourceEntryEnvelope = this.diskEnvelope
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
   private sourceHeadingCache: { source: string; entries: HeadingEntry[] } | null = null
   private readonly sourceLayout: SourceLayout
   private lastOutlineJSON = ''
   private headingRows: HeadingRow[] = []
   private headingRowsDirty = true
-  private activeCodeBlock: HTMLElement | null = null
   private scrollFrame = 0
   private lastActiveHeading = -2
   private jumpGuardUntil = 0
@@ -175,10 +178,6 @@ export class TaroEditorController implements TaroEditorBridge {
     this.sourceLayout = new SourceLayout(elements.source)
     this.currentEditor = createEditor('', elements.editor, { editable: false })
     this.cleanModelSnapshot = this.modelSnapshot()
-    if (elements.frontmatter) {
-      this.properties = new FrontmatterEditor(elements.frontmatter,
-        entries => this.setFrontmatter(entries), this.abortController.signal)
-    }
     this.bindDOMEvents()
     this.setLanguage(document.documentElement.lang)
     this.applyModeVisibility()
@@ -198,9 +197,8 @@ export class TaroEditorController implements TaroEditorBridge {
         if (!signal.aborted && sequence === this.compositionSequence) this.setComposing(false)
       }, 0)
     }
-    const compositionElements = [this.elements.editor, this.elements.source, this.elements.frontmatter]
+    const compositionElements = [this.elements.editor, this.elements.source]
     for (const element of compositionElements) {
-      if (!element) continue
       element.addEventListener('compositionstart', () => {
         this.compositionSequence += 1
         this.setComposing(true)
@@ -216,7 +214,6 @@ export class TaroEditorController implements TaroEditorBridge {
     }
     for (const eventName of ['beforeinput', 'input', 'keydown']) {
       this.elements.editor.addEventListener(eventName, recoverCompositionEnd, { signal })
-      this.elements.frontmatter?.addEventListener(eventName, recoverCompositionEnd, { signal })
     }
     const codeLanguageTrigger = (event: Event) => (event.target as Element | null)
       ?.closest<HTMLElement>('[data-code-language-trigger]')
@@ -386,6 +383,13 @@ export class TaroEditorController implements TaroEditorBridge {
         type: 'copyCode',
         payload: { docVersion: this.docVersion, text },
       }) !== false,
+      onCopyImage: async png => {
+        if (!window.webkit?.messageHandlers?.taroEditor) return copyPNG(png)
+        const docVersion = this.docVersion
+        const data = await pngBase64(await png)
+        if (docVersion !== this.docVersion || this.mode === 'source') return false
+        return this.sendEvent({ type: 'copyImage', payload: { docVersion, png: data } }) !== false
+      },
       onUpdate: () => {
         if (!ready) return
         this.headingRowsDirty = true
@@ -476,15 +480,20 @@ export class TaroEditorController implements TaroEditorBridge {
     envelope.lineEnding = this.diskEnvelope.lineEnding
     envelope.trailingNewline = this.diskEnvelope.trailingNewline
     envelope.bom = this.diskEnvelope.bom
-    if (envelope.lineEnding === '\r\n') {
-      envelope.frontmatterSeparator = envelope.frontmatterSeparator
-        .replace(/\r\n?/g, '\n')
-        .replace(/\n/g, '\r\n')
+    if (!envelope.frontmatter) return envelope
+
+    // Textareas normalize line endings even when only the body has changed.
+    const original = this.sourceEntryEnvelope
+    const normalize = (value: string) => value.replace(/\r\n?/g, '\n')
+    const restoreLineEndings = (value: string) => normalize(value).replaceAll('\n', envelope.lineEnding)
+    if (original.frontmatter && envelope.frontmatter.raw === normalize(original.frontmatter.raw)) {
+      envelope.frontmatter = original.frontmatter
+    } else {
+      envelope.frontmatter.raw = restoreLineEndings(envelope.frontmatter.raw)
     }
-    if (envelope.frontmatter && envelope.lineEnding === '\r\n') {
-      const raw = envelope.frontmatter.raw.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n')
-      envelope.frontmatter = { ...envelope.frontmatter, raw }
-    }
+    envelope.frontmatterSeparator = envelope.frontmatterSeparator === normalize(original.frontmatterSeparator)
+      ? original.frontmatterSeparator
+      : restoreLineEndings(envelope.frontmatterSeparator)
     return envelope
   }
 
@@ -496,10 +505,9 @@ export class TaroEditorController implements TaroEditorBridge {
     this.setBaseUrl(request.baseUrl)
     this.diskEnvelope = parseMarkdownEnvelope(request.markdown)
     this.envelope = hasDraft ? parseMarkdownEnvelope(markdown) : this.diskEnvelope
-    this.properties?.reset()
     this.cleanModelMarkdown = markdown
     this.savedMarkdown = request.markdown
-    this.sourceEntryRaw = markdown
+    this.sourceEntryEnvelope = this.envelope
     this.sourceFind = null
     this.mode = request.mode ?? 'wysiwyg'
     this.compositionSequence += 1
@@ -573,7 +581,7 @@ export class TaroEditorController implements TaroEditorBridge {
 
   getMarkdown(): string {
     if (this.mode === 'source') {
-      if (this.elements.source.value === this.sourceEntryMarkdown) return this.sourceEntryRaw
+      if (this.elements.source.value === this.sourceEntryMarkdown) return this.sourceEntryEnvelope.rawDiskMarkdown
       const envelope = this.sourceEnvelope()
       return serializeMarkdownEnvelope(envelope, envelope.body)
     }
@@ -583,12 +591,6 @@ export class TaroEditorController implements TaroEditorBridge {
   private markdownForModel(model: ModelSnapshot): string {
     if (sameModel(model, this.savedModelSnapshot)) return this.savedMarkdown
     if (sameModel(model, this.cleanModelSnapshot)) return this.cleanModelMarkdown
-    if (model.body === this.savedModelSnapshot?.body) {
-      return wrapMarkdownBody(this.envelope, rawMarkdownBody(this.savedMarkdown))
-    }
-    if (model.body === this.cleanModelSnapshot.body) {
-      return wrapMarkdownBody(this.envelope, rawMarkdownBody(this.cleanModelMarkdown))
-    }
     return serializeMarkdownEnvelope(this.envelope, this.currentEditor.getMarkdown())
   }
 
@@ -645,7 +647,6 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private publishSelection(): void {
-    this.updateActiveCodeBlock()
     this.sendEvent({
       type: 'selectionChanged',
       payload: {
@@ -654,23 +655,6 @@ export class TaroEditorController implements TaroEditorBridge {
         formattingState: this.formattingState(),
       },
     })
-  }
-
-  private updateActiveCodeBlock(): void {
-    let next: HTMLElement | null = null
-    if (this.mode === 'wysiwyg') {
-      const { $from } = this.currentEditor.state.selection
-      for (let depth = $from.depth; depth > 0; depth -= 1) {
-        if ($from.node(depth).type.name !== 'codeBlock') continue
-        const dom = this.currentEditor.view.nodeDOM($from.before(depth))
-        if (dom instanceof HTMLElement) next = dom
-        break
-      }
-    }
-    if (next === this.activeCodeBlock) return
-    this.activeCodeBlock?.removeAttribute('data-code-active')
-    next?.setAttribute('data-code-active', 'true')
-    this.activeCodeBlock = next
   }
 
   private publishOutline(): void {
@@ -683,26 +667,46 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private renderFrontmatter(): void {
-    this.properties?.render(this.envelope, this.mode)
-  }
+    const container = this.elements.frontmatter
+    if (!container) return
+    container.replaceChildren()
+    const frontmatter = this.envelope.frontmatter
+    container.hidden = !frontmatter || this.mode === 'source'
+    if (container.hidden || !frontmatter) return
 
-  private setFrontmatter(entries: [string, unknown][]) {
-    const envelope = updateFrontmatter(this.envelope, entries)
-    if (envelope.frontmatter?.raw !== this.envelope.frontmatter?.raw) {
-      this.envelope = envelope
-      this.publishContentChange()
+    const entries = Object.entries(frontmatter.data ?? {})
+    if (frontmatter.error) entries.push([editorStrings().parseError, frontmatter.error])
+    if (!entries.length) {
+      container.hidden = true
+      return
     }
-    return this.envelope.frontmatter
-  }
 
-  private addFrontmatter(): boolean {
-    if (!this.properties || this.composing || !editableFrontmatter(this.envelope)) return false
-    if (!this.envelope.frontmatter) {
-      this.setFrontmatter([])
-      this.renderFrontmatter()
+    const table = document.createElement('table')
+    const body = document.createElement('tbody')
+    for (const [key, value] of entries) {
+      const row = document.createElement('tr')
+      const heading = document.createElement('th')
+      const cell = document.createElement('td')
+      heading.scope = 'row'
+      heading.textContent = key
+      if (Array.isArray(value) && value.length) {
+        for (const item of value) {
+          const pill = document.createElement('span')
+          pill.className = 'md-fm-pill'
+          pill.textContent = frontmatterValue(item)
+          cell.append(pill)
+        }
+      } else if (value == null || value === '' || Array.isArray(value)) {
+        cell.className = 'md-fm-empty'
+        cell.textContent = '—'
+      } else {
+        cell.textContent = frontmatterValue(value)
+      }
+      row.append(heading, cell)
+      body.append(row)
     }
-    this.properties.addProperty()
-    return true
+    table.append(body)
+    container.append(table)
   }
 
   private applyModeVisibility(): void {
@@ -723,8 +727,8 @@ export class TaroEditorController implements TaroEditorBridge {
 
     if (mode === 'source') {
       clearFind(this.currentEditor)
-      this.sourceEntryRaw = this.getMarkdown()
-      this.elements.source.value = this.sourceEntryRaw
+      this.sourceEntryEnvelope = parseMarkdownEnvelope(this.getMarkdown())
+      this.elements.source.value = this.sourceEntryEnvelope.rawDiskMarkdown
       this.sourceEntryMarkdown = this.elements.source.value
       const position = this.positionForSource()
       this.mode = 'source'
@@ -861,8 +865,7 @@ export class TaroEditorController implements TaroEditorBridge {
       trigger.setAttribute('aria-label', labels.setCodeLanguage)
       trigger.textContent = trigger.dataset.codeLanguage ?? labels.plainText
     })
-    this.elements.editor.querySelectorAll<HTMLButtonElement>('.code-copy').forEach(localizeCodeCopyButton)
-    this.elements.editor.querySelectorAll<HTMLButtonElement>('.mermaid-edit').forEach(localizeMermaidEditButton)
+    localizeBlockActions(this.elements.editor)
     this.renderFrontmatter()
   }
 
@@ -1194,11 +1197,6 @@ export class TaroEditorController implements TaroEditorBridge {
 
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {
     if (this.mode !== 'wysiwyg') return false
-    if (command === 'addFrontmatter') return this.addFrontmatter()
-    if (this.properties?.focused) {
-      if (command === 'undo' || command === 'redo') return document.execCommand?.(command) ?? false
-      return false
-    }
     const editor = this.currentEditor
     const focused = document.activeElement
     const auxiliaryInput = focused?.matches('input, textarea, select') && editor.view.dom.contains(focused)
@@ -1297,7 +1295,7 @@ export class TaroEditorController implements TaroEditorBridge {
   captureSelectionBookmark(): SelectionBookmark {
     const context = {
       docVersion: this.docVersion,
-      contentRevision: this.properties?.focused ? -1 : this.contentRevision,
+      contentRevision: this.contentRevision,
       mode: this.mode,
     }
     if (this.mode === 'source') {
@@ -1312,7 +1310,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean {
-    if (this.mode === 'readonly' || this.composing || this.properties?.focused || bookmark.docVersion !== this.docVersion
+    if (this.mode === 'readonly' || this.composing || bookmark.docVersion !== this.docVersion
       || bookmark.contentRevision !== this.contentRevision || bookmark.mode !== this.mode) return false
     if (this.mode === 'source') {
       const source = this.elements.source

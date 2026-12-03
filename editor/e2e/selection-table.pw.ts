@@ -203,7 +203,7 @@ test('代码块局部拖选、外壳点击聚焦与长行横向滚动保持可�
   })).toBe(true)
 
   for (const y of [preBox.y + 8, preBox.y + preBox.height - 4]) {
-    await page.mouse.click(preBox.x + preBox.width - 24, y)
+    await page.mouse.click(preBox.x + preBox.width - 90, y)
     await expect(page.locator('.tiptap')).toHaveClass(/ProseMirror-focused/)
     expect(await page.evaluate(() => {
       const anchor = window.getSelection()?.anchorNode
@@ -414,6 +414,13 @@ test('空表头与连续空行保持列界、点击区和活跃单元格清晰',
     expect(box.width).toBeGreaterThanOrEqual(80)
     expect(box.height).toBeGreaterThanOrEqual(38)
   }
+  await expect(table).toHaveCSS('border-collapse', 'separate')
+  await expect(table).toHaveCSS('border-spacing', '0px')
+  await expect(headers.first()).toHaveCSS('border-top-width', '1px')
+  await expect(headers.first()).toHaveCSS('border-bottom-width', '0px')
+  await expect(headers.first()).toHaveCSS('border-inline-start-width', '0px')
+  await expect(headers.last()).toHaveCSS('border-inline-end-width', '0px')
+  await expect(cells.last()).toHaveCSS('border-bottom-width', '1px')
   const boundary = await headers.first().evaluate(cell => ({
     border: getComputedStyle(cell).borderInlineEndWidth,
     color: getComputedStyle(cell).borderInlineEndColor,

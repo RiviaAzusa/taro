@@ -278,8 +278,8 @@ test('无语言代码标签位于复制按钮左侧并避开短行和长行', as
     expect(geometry.left).toBeLessThanOrEqual(20)
     expect(geometry.right).toBeGreaterThanOrEqual(7)
     expect(geometry.right).toBeLessThanOrEqual(10)
-    expect(geometry.top).toBeGreaterThanOrEqual(3)
-    expect(geometry.top).toBeLessThanOrEqual(7)
+    expect(geometry.top).toBeGreaterThanOrEqual(10)
+    expect(geometry.top).toBeLessThanOrEqual(13)
     expect(geometry.gap).toBeGreaterThanOrEqual(4)
     expect(geometry.separated).toBe(true)
     expect(geometry.overflow).toBe(line === longLine)
@@ -292,7 +292,7 @@ test('无语言代码标签位于复制按钮左侧并避开短行和长行', as
   await page.evaluate(() => window.__taroEditor.setMode('readonly'))
   await blocks.last().hover()
   await expect(blocks.last().locator('.code-language')).toBeHidden()
-  await expect(blocks.last().locator('.code-copy')).toHaveCSS('opacity', '1')
+  await expect(blocks.last().locator('.block-actions')).toHaveCSS('opacity', '1')
 })
 
 for (const [name, markdown, selector, after] of [
@@ -634,7 +634,7 @@ test('桥接同步中英文，包括重建编辑器后的无语言代码块', as
   const markdown = '---\ntitle: [\n---\n\n```\nexample\n```'
   await openMarkdown(page, markdown)
   const codeLanguage = page.locator('[data-code-language-trigger]')
-  const propertiesStatus = page.locator('#frontmatter').getByRole('status')
+  const propertiesStatus = page.locator('#frontmatter').getByRole('rowheader')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.getByRole('textbox', { name: 'Markdown editor' })).toBeVisible()
   await expect(propertiesStatus).toContainText('Parse Error')
@@ -690,6 +690,7 @@ for (const theme of ['light', 'dark'] as const) {
     expect(spacing.above).toBeLessThan(14)
     expect(spacing.below).toBeCloseTo(spacing.above, 0)
 
+    const unselectedLine = await divider.evaluate(node => getComputedStyle(node).backgroundColor)
     const lineY = box.y + box.height / 2
     for (const offset of [-6, -3, 0, 5]) {
       // 远距离点击重置多击计数，保证每次都是单击
@@ -699,10 +700,10 @@ for (const theme of ['light', 'dark'] as const) {
     }
     const highlight = await divider.evaluate(node => {
       const style = getComputedStyle(node)
-      return { image: style.backgroundImage, color: style.backgroundColor }
+      return { line: style.backgroundColor, backdrop: style.borderBlockStartColor }
     })
-    expect(highlight.image).toContain('linear-gradient')
-    expect(highlight.color).not.toBe('rgba(0, 0, 0, 0)')
+    expect(highlight.line).toBe(unselectedLine)
+    expect(highlight.backdrop).not.toBe('rgba(0, 0, 0, 0)')
     await screenshot(page, `divider-selection-${theme}`)
 
     await page.keyboard.press('Backspace')
@@ -722,7 +723,7 @@ test('文本选区跨过分隔线时分隔线稳定高亮', async ({ page }) => 
   await page.keyboard.press('End')
   await page.keyboard.press('Shift+ArrowDown')
   expect(await spanned()).toEqual([true, false])
-  expect(await dividers.first().evaluate(node => getComputedStyle(node).backgroundImage)).toContain('linear-gradient')
+  expect(await dividers.first().evaluate(node => getComputedStyle(node).borderBlockStartColor)).not.toBe('rgba(0, 0, 0, 0)')
   await screenshot(page, 'divider-spanned-selection')
 
   await page.keyboard.press('Shift+ArrowDown')

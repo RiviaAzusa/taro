@@ -41,20 +41,17 @@ describe('代码块语言选择桥接', () => {
     expect(controller.editor.getHTML()).not.toContain('>python</span>')
   })
 
-  it('无语言代码块提供 Plain Text 入口，光标进入时显示', () => {
+  it('无语言代码块提供 Plain Text 入口', () => {
     const { controller, editor } = controllerFixture('```\nplain text\n```')
     const pre = editor.querySelector('pre')!
     const trigger = pre.querySelector<HTMLElement>('[data-code-language-trigger]')!
 
     expect(trigger.textContent).toBe('Plain Text')
     expect(trigger.classList.contains('is-empty')).toBe(true)
-    controller.editor.commands.setTextSelection(2)
-    expect(pre.getAttribute('data-code-active')).toBe('true')
 
     controller.setMode('readonly')
     trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     expect(controller.getMarkdown()).toBe('```\nplain text\n```')
-    expect(pre.hasAttribute('data-code-active')).toBe(false)
   })
 
   it('无语言标签跟随界面语言切换，已有语言保持不变', () => {

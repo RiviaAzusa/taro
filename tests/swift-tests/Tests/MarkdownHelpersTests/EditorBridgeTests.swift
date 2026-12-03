@@ -23,6 +23,31 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), text)
     }
 
+    @MainActor
+    func testCopyImageEventWritesPNGAndImageRepresentations() throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        bitmap.setColor(.red, atX: 0, y: 0)
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let event = try decode(["type": "copyImage", "payload": ["docVersion": 69, "png": png.base64EncodedString()]])
+        XCTAssertTrue(event.applies(to: 69))
+        XCTAssertFalse(event.applies(to: 70))
+
+        event.copyImage(to: pasteboard)
+        XCTAssertEqual(pasteboard.data(forType: .png), png)
+        XCTAssertNotNil(NSImage(pasteboard: pasteboard))
+        XCTAssertNotNil(pasteboard.data(forType: .tiff))
+
+        let invalid = try decode(["type": "copyImage", "payload": ["docVersion": 69, "png": "invalid"]])
+        invalid.copyImage(to: pasteboard)
+        XCTAssertEqual(pasteboard.data(forType: .png), png)
+    }
+
     func testLoadPayloadUsesDocumentFolderAndRetainsMarkdownBytes() throws {
         let file = URL(fileURLWithPath: "/tmp/A Folder/文档.md")
         let markdown = "\u{FEFF}# Heading\r\n\r\n![A](images/photo.png)\r\n"

@@ -22,7 +22,7 @@ nonisolated enum ThemeColorSlot: String, CaseIterable, Codable, Sendable {
     /// behind the rendered page, and the gutters beside the centered column.
     case windowBackground
     /// Code blocks, inline code, and the surfaces that derive from
-    /// `--code-bg` (mermaid figures, frontmatter card).
+    /// `--code-bg` (code and diagram surfaces).
     case codeBlockBackground
     /// Body text in the preview and the editor — the `--text` variable.
     /// Headings and secondary text derive from it; syntax highlighting

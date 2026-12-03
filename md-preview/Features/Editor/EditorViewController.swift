@@ -496,29 +496,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
-    func addFrontmatter() {
-        guard hasLoadedDocument, mode == .wysiwyg else { return }
-        view.window?.makeFirstResponder(webView)
-        call("""
-        const editor = window.__taroEditor;
-        return editor.getState().docVersion === version && editor.execCommand('addFrontmatter');
-        """, ["version": docVersion])
-    }
-
-    func checkFrontmatterFocus(handling command: String, completion: @escaping (Bool?) -> Void) {
-        let version = docVersion
-        call("""
-        const editor = window.__taroEditor;
-        if (editor.getState().docVersion !== version) return;
-        if (!document.getElementById('frontmatter').contains(document.activeElement)) return false;
-        if (command) editor.execCommand(command);
-        return true;
-        """, ["command": command, "version": version]) { [weak self] result in
-            guard self?.docVersion == version else { completion(nil); return }
-            completion(result as? Bool)
-        }
-    }
-
     struct LinkSelection {
         let bookmark: [String: Any]
         let text: String
@@ -757,6 +734,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case .copyCode:
             guard mode != .source else { return }
             event.copyCode(to: .general)
+        case .copyImage:
+            guard mode != .source else { return }
+            event.copyImage(to: .general)
         case .contentError:
             logger.error("TipTap returned to source mode: \(payload.message ?? "Unknown error", privacy: .private)")
         }

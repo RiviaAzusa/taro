@@ -8,7 +8,7 @@ const editorRoot = fileURLToPath(new URL('..', import.meta.url))
 const snapshots = process.env.TARO_EDITOR_SNAPSHOT_DIR ?? resolve(editorRoot, '../build/editor-snapshots')
 const flowchart = [
   'flowchart TD',
-  '  A[Draft] --> B{Ready?}',
+  '  S([Start]) --> A[Draft] --> B{Ready?}',
   '  B -->|Yes| C[Publish]',
   '  B -->|Review| D[Revise]',
 ].join('\n')
@@ -61,7 +61,16 @@ test('beautified flowchart and official sequence diagram use live theme colors',
   const flow = diagrams.nth(0)
   const seq = diagrams.nth(1)
   await expect(diagrams).toHaveCount(2)
-  await expect(flow.locator('.beautified-decision > rect.label-container')).toBeVisible()
+  const decision = flow.locator('.beautified-decision > rect.label-container')
+  await expect(decision).toBeVisible()
+  await expect(decision).toHaveCSS('stroke-dasharray', '2px, 2px')
+  const stadium = flow.locator('.node .label-container > path[fill="none"]').first()
+  await expect(stadium).toBeVisible()
+  await expect(stadium).toHaveCSS('fill', 'none')
+  await expect(flow.locator('.node .label-container > path[stroke="none"]').first()).toHaveCSS('stroke', 'none')
+  for (const shape of await flow.locator('.node :is(rect, path, polygon, circle, ellipse, .label-container)').all()) {
+    await expect(shape).toHaveCSS('stroke-width', '1px')
+  }
   await expect(flow.locator('.edgeLabel rect.background').first()).toHaveCSS('rx', '8px')
   await expect(flow.locator('marker[id$="-pointEnd"] path').first()).toHaveCSS('fill', 'none')
   await expect(seq.locator('.actor').first()).toBeVisible()
@@ -121,9 +130,10 @@ test('diagram editing routes all entries to the bridge, commits once and retains
   const block = page.locator('.mermaid-block')
   const svg = block.locator('.mermaid-preview svg')
   const edit = block.getByRole('button', { name: 'Edit' })
+  const actions = block.locator('.block-actions')
   const copy = page.locator('.code-copy')
   await expect(svg.getByText('Draft')).toBeVisible()
-  await expect(edit).toHaveCSS('opacity', '0')
+  await expect(actions).toHaveCSS('opacity', '0')
   await expect(edit).toHaveText('')
   await expect(edit.locator('svg')).toHaveAttribute('aria-hidden', 'true')
   await expect(edit).toHaveAttribute('title', 'Edit')
@@ -131,22 +141,22 @@ test('diagram editing routes all entries to the bridge, commits once and retains
     const { width, height, borderRadius, borderColor, backgroundColor, color } = getComputedStyle(node)
     return { width, height, borderRadius, borderColor, backgroundColor, color }
   })
-  expect(await style(edit)).toEqual(await style(copy))
+  expect(await style(actions)).toEqual(await style(page.locator('pre .block-actions')))
   await copy.locator('xpath=ancestor::pre').hover()
   await copy.hover()
   const hoveredCopy = await style(copy)
   await block.hover()
-  await expect(edit).toHaveCSS('opacity', '1')
+  await expect(actions).toHaveCSS('opacity', '1')
   await edit.hover()
   expect(await style(edit)).toEqual(hoveredCopy)
   await page.mouse.move(0, 0)
-  await expect(edit).toHaveCSS('opacity', '0')
+  await expect(actions).toHaveCSS('opacity', '0')
   await page.evaluate(() => window.__taroEditor.setLanguage('zh-Hans'))
   await expect(block.getByRole('button', { name: '编辑' })).toHaveAttribute('title', '编辑')
   await page.evaluate(() => window.__taroEditor.setLanguage('en'))
 
   await edit.focus()
-  await expect(edit).toHaveCSS('opacity', '1')
+  await expect(actions).toHaveCSS('opacity', '1')
   await edit.click()
   await expect.poll(() => requests.length).toBe(1)
   const request = requests[0]!
@@ -178,7 +188,7 @@ test('diagram editing routes all entries to the bridge, commits once and retains
   await svg.click()
   await expect(block).toHaveClass(/ProseMirror-selectednode/)
   await page.mouse.move(0, 0)
-  await expect(edit).toHaveCSS('opacity', '1')
+  await expect(actions).toHaveCSS('opacity', '1')
   await page.keyboard.press('Meta+Enter')
   await expect.poll(() => requests.length).toBe(3)
   expect(requests[2]).toEqual({ ...request, source: invalid })
@@ -252,4 +262,85 @@ test('class, ER, state, Gantt and pie retain their official renderers', async ({
   await expect(page.locator('.mermaid-preview svg').first()).toContainText('Bird')
   await expect(page.locator('.mermaid-preview svg').last()).toContainText('Reviewed')
   await expectClean(page, markdown)
+})
+
+test('Copy image in file WebKit writes a padded 2x PNG of the displayed dark diagram', async ({ page }) => {
+  type CopyRequest = NativeEventPayloads['copyImage']
+  const copies: CopyRequest[] = []
+  await page.exposeFunction('recordCopy', (image: CopyRequest) => copies.push(image))
+  await page.addInitScript(() => {
+    window.webkit = { messageHandlers: { taroEditor: { postMessage(event) {
+      if (event.type === 'copyImage') void (window as Window & {
+        recordCopy?: (image: CopyRequest) => Promise<number>
+      }).recordCopy?.(event.payload)
+    } } } }
+  })
+  await page.goto(pathToFileURL(resolve(editorRoot, 'dist/index.html')).href)
+  await page.waitForFunction(() => window.__taroEditor)
+  await page.evaluate(() => {
+    window.__taroEditor.setTheme('dark')
+    document.querySelector('#mdp-theme-overrides')!.textContent = ':root { --mdp-page-bg: #302d28; }'
+  })
+  const markdown = 'Review workflow\n\n' + fence(flowchart)
+  await loadMarkdown(page, markdown, 'readonly')
+  const block = page.locator('.mermaid-block')
+  const diagram = block.locator('svg[id]')
+  await expect(diagram).toBeVisible()
+  const size = await diagram.evaluate((svg: SVGSVGElement) => {
+    const { width, height } = svg.viewBox.baseVal
+    return [(Math.ceil(width) + 24) * 2, (Math.ceil(height) + 24) * 2]
+  })
+  await expect(block.locator('.block-actions')).toHaveCSS('opacity', '0')
+  await block.hover()
+  await expect(block.getByRole('button', { name: 'Edit' })).toBeHidden()
+  const copy = block.getByRole('button', { name: 'Copy image' })
+  await copy.click()
+  await page.mouse.move(0, 0)
+  await expect(block.getByRole('button', { name: 'Copied' })).toBeVisible()
+  await expect(block.locator('.block-actions')).toHaveCSS('opacity', '1')
+  await expect.poll(() => copies.length).toBe(1)
+  expect(copies[0]!.docVersion).toBe(1)
+  const png = Buffer.from(copies[0]!.png, 'base64')
+  expect(png.subarray(1, 4).toString()).toBe('PNG')
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(size)
+  const pixels = await page.evaluate(async base64 => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + base64
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, image.width, image.height)
+    return {
+      background: [...data.slice(0, 4)],
+      hasDiagram: data.some((channel, index) => channel !== data[index % 4]),
+    }
+  }, copies[0]!.png)
+  expect(pixels).toEqual({ background: [48, 45, 40, 255], hasDiagram: true })
+  await expect(copy).toHaveAttribute('title', 'Copy image')
+  await page.mouse.click(0, 0)
+  await expect(block.locator('.block-actions')).toHaveCSS('opacity', '0')
+  await expectClean(page, markdown)
+})
+
+test('Copy image uses the browser PNG clipboard item outside the host', async ({ page }) => {
+  await openEditor(page)
+  await page.evaluate(() => {
+    delete window.webkit
+    Object.defineProperty(navigator.clipboard, 'write', {
+      value: async ([item]: ClipboardItem[]) => {
+        const png = await item!.getType('image/png')
+        document.body.dataset.clipboardType = png.type
+      },
+    })
+  })
+  const block = page.locator('.mermaid-block')
+  await loadMarkdown(page, fence(sequence))
+  await expect(block.locator('.mermaid-preview svg')).toBeVisible()
+  await block.hover()
+  await block.getByRole('button', { name: 'Copy image' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-clipboard-type', 'image/png')
+  await expect(block.getByRole('button', { name: 'Copied' })).toBeVisible()
 })
