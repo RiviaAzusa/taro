@@ -54,7 +54,7 @@ const IMEKeyGuard = Extension.create({
 
 const lowlight = createLowlight(common)
 
-// Text selections skip atom blocks, so mark the ones they span to keep the feedback stable.
+// WebKit does not paint a text selection over every kind of atom.
 const SpannedBlockHighlight = Extension.create({
   name: 'spannedBlockHighlight',
 
@@ -67,7 +67,7 @@ const SpannedBlockHighlight = Extension.create({
           const nodeSelection = state.selection instanceof NodeSelection ? state.selection.from : -1
           const decorations: Decoration[] = []
           state.doc.nodesBetween(from, to, (node, position) => {
-            if (node.isAtom && !node.isInline && position !== nodeSelection) {
+            if (node.isAtom && (!node.isInline || node.type.name === 'image') && position !== nodeSelection) {
               decorations.push(Decoration.node(position, position + node.nodeSize, {
                 class: 'taro-selected-block',
               }))

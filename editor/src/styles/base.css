@@ -182,14 +182,17 @@ body {
   border-radius: 8px;
 }
 .tiptap .image-block > img { display: block; user-select: none; }
-.tiptap.ProseMirror-focused .image-block.ProseMirror-selectednode::after {
+.tiptap.ProseMirror-focused .image-block:is(.ProseMirror-selectednode, .taro-selected-block)::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  background: color-mix(in srgb, var(--link) 24%, transparent);
+  pointer-events: none;
+}
+.tiptap.ProseMirror-focused .image-block.ProseMirror-selectednode::after {
   background: color-mix(in srgb, var(--link) 16%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 65%, transparent);
-  pointer-events: none;
 }
 .tiptap .image-resize-handle {
   display: none;
