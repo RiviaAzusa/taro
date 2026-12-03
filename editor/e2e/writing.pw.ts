@@ -270,3 +270,18 @@ test('复制输出完整 Markdown 并保留可以原样粘贴的 HTML', async ({
   await expect(page.locator('.tiptap pre code')).toHaveText('const n = 1\n\n  n;', { useInnerText: true })
   await expect(page.locator('.tiptap table')).toHaveCount(1)
 })
+
+test('旧格式快捷键不改变正文，原生菜单仍可执行格式命令', async ({ page }) => {
+  await loadMarkdown(page, 'Text')
+  await placeCaret(page.locator('.tiptap > p'), 4)
+
+  for (const chord of ['Meta+b', 'Meta+i', 'Meta+u', 'Meta+e', 'Meta+Shift+8']) {
+    await page.keyboard.press(chord)
+  }
+  await page.keyboard.insertText(' more')
+  await expect.poll(() => page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('Text more')
+
+  await page.keyboard.press('Meta+a')
+  await page.evaluate(() => window.__taroEditor.execCommand('bold'))
+  await expect.poll(() => page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('**Text more**')
+})

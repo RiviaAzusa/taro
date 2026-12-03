@@ -40,9 +40,53 @@ const IMEKeyGuard = Extension.create({
 
 const lowlight = createLowlight(common)
 
+const nativeRichTextFormatting = new Set([
+  'formatBold', 'formatItalic', 'formatUnderline', 'formatStrikeThrough',
+  'formatSuperscript', 'formatSubscript',
+  'formatJustifyFull', 'formatJustifyCenter', 'formatJustifyRight', 'formatJustifyLeft',
+  'formatFontColor', 'formatFontName', 'formatBackColor', 'formatRemove',
+  'formatSetBlockTextDirection', 'formatSetInlineTextDirection',
+])
+
+// Format commands are dispatched by the native menu. Keep the schema,
+// commands and input rules, and leave structural editing keys in place.
+const NativeMenuStarterKit = StarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map(extension => {
+      switch (extension.name) {
+        case 'bold':
+        case 'italic':
+        case 'strike':
+        case 'heading':
+        case 'bulletList':
+          return extension.extend({ addKeyboardShortcuts: () => ({}) })
+        case 'blockquote':
+          return extension.extend({
+            addKeyboardShortcuts() {
+              const shortcuts = { ...this.parent?.() }
+              delete shortcuts['Mod-Shift-b']
+              return shortcuts
+            },
+          })
+        case 'undoRedo':
+          return extension.extend({
+            addKeyboardShortcuts() {
+              const shortcuts = { ...this.parent?.() }
+              delete shortcuts['Mod-y']
+              return shortcuts
+            },
+          })
+        default:
+          return extension
+      }
+    })
+  },
+})
+
 // Tiptap's lettered-list tokenizer adds one space to fenced code on each parse.
 // CommonMark's numeric lists already cover the document format supported here.
 export const CommonMarkOrderedList = OrderedList.extend({
+  addKeyboardShortcuts: () => ({}),
   markdownTokenizer: {
     name: 'orderedList',
     level: 'block',
@@ -159,8 +203,10 @@ export const MarkdownParagraph = Paragraph.extend({
 
 export const FencedCodeBlock = CodeBlockLowlight.extend({
   addKeyboardShortcuts() {
+    const shortcuts = { ...this.parent?.() }
+    delete shortcuts['Mod-Alt-c']
     return {
-      ...this.parent?.(),
+      ...shortcuts,
       Backspace: () => {
         const { empty, $head } = this.editor.state.selection
         if (!empty || $head.parent.type !== this.type || $head.parentOffset !== 0) return false
@@ -263,7 +309,7 @@ export function createEditor(
     editable: options.editable ?? true,
     enableContentCheck: true,
     extensions: [
-      StarterKit.configure({
+      NativeMenuStarterKit.configure({
         code: false,
         codeBlock: false,
         hardBreak: false,
@@ -272,6 +318,7 @@ export function createEditor(
         listItem: false,
         link: { openOnClick: false },
         trailingNode: false,
+        underline: false,
       }),
       MarkdownParagraph,
       IMEKeyGuard,
@@ -285,7 +332,7 @@ export function createEditor(
       MarkdownTable,
       TableUX,
       TabIndent,
-      TaskList,
+      TaskList.extend({ addKeyboardShortcuts: () => ({}) }),
       TaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions,
       Find,
@@ -293,6 +340,14 @@ export function createEditor(
       MarkdownClipboard,
     ],
     editorProps: {
+      handleDOMEvents: {
+        // WebKit can apply rich-text formatting without a ProseMirror keymap.
+        beforeinput: (_view, event) => {
+          if (!nativeRichTextFormatting.has(event.inputType)) return false
+          event.preventDefault()
+          return true
+        },
+      },
       attributes: {
         'aria-label': editorStrings().editor,
         'aria-multiline': 'true',
