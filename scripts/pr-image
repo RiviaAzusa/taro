@@ -2,8 +2,9 @@
 set -euo pipefail
 
 usage() {
-    printf '%s\n' '用法: scripts/pr-image [-r owner/repo] [-l 说明] 截图.png [更多截图.png ...]' \
-        '默认写入当前仓库的 pr-assets 分支。可用 PR_ASSETS_REPO 或 -r 指定仓库。'
+    printf '%s\n' '用法: scripts/pr-image [-r owner/repo] [-l 说明] [--allow-blank] [--check-only] 截图.png [更多截图.png ...]' \
+        '默认写入当前仓库的 pr-assets 分支。可用 PR_ASSETS_REPO 或 -r 指定仓库。' \
+        '--check-only 只在本机检查图片。--allow-blank 允许上传纯色或双色截图。'
 }
 
 fail() {
@@ -13,11 +14,21 @@ fail() {
 
 repo=${PR_ASSETS_REPO:-}
 label=
-while getopts ':r:l:h' option; do
+allow_blank=false
+check_only=false
+while getopts ':r:l:h-:' option; do
     case "$option" in
         r) repo=$OPTARG ;;
         l) label=$OPTARG ;;
         h) usage; exit 0 ;;
+        -)
+            case "$OPTARG" in
+                allow-blank) allow_blank=true ;;
+                check-only) check_only=true ;;
+                help) usage; exit 0 ;;
+                *) fail "未知参数 --$OPTARG" ;;
+            esac
+            ;;
         :) fail "参数 -$OPTARG 缺少值" ;;
         \?) fail "未知参数 -$OPTARG" ;;
     esac
@@ -29,11 +40,32 @@ if [ "$#" -eq 0 ]; then
 fi
 [[ "$label" != *$'\n'* && "$label" != *$'\r'* ]] || fail '图片说明必须是单行'
 
+digests=()
+images=()
 for image in "$@"; do
     [[ "$image" == *.png && -f "$image" && -r "$image" ]] || fail "需要可读的 .png 文件：$image"
     signature=$(od -An -N8 -tx1 < "$image" | tr -d '[:space:]')
     [ "$signature" = 89504e470d0a1a0a ] || fail "文件不是 PNG：$image"
+    digest=$(shasum -a 256 < "$image")
+    digest=${digest%% *}
+    for index in "${!digests[@]}"; do
+        if [ "${digests[index]}" = "$digest" ]; then
+            printf 'warning: 重复截图（SHA256 相同）：%s 和 %s，可能是不同场景截到了同一帧。\n' \
+                "${images[index]}" "$image" >&2
+            break
+        fi
+    done
+    digests+=("$digest")
+    images+=("$image")
 done
+
+if ! $allow_blank; then
+    scripts_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+    "$scripts_dir/../.agents/skills/verification/scripts/run-swift" check-png "$@"
+fi
+if $check_only; then
+    exit 0
+fi
 
 [ -n "$repo" ] || repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]] || fail "无效的 GitHub 仓库：$repo"
@@ -67,11 +99,12 @@ else
 fi
 
 month=$(date +%Y-%m)
-for image in "$@"; do
+for index in "${!images[@]}"; do
+    image=${images[index]}
     filename=${image##*/}
     stem=${filename%.png}
     safe_name=$(printf '%s' "$stem" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-')
-    digest=$(shasum -a 256 < "$image")
+    digest=${digests[index]}
     path="assets/$month/${digest:0:8}-${safe_name:-screenshot}.png"
     endpoint="$api/contents/$path"
     blob=$(git hash-object --stdin < "$image")
