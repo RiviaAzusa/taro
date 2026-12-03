@@ -30,7 +30,7 @@ function setInvalid(control: HTMLInputElement, message: string): void {
   else control.removeAttribute('aria-invalid')
 }
 
-function onInput(control: HTMLInputElement, change: () => void): void {
+function onInput(control: HTMLInputElement | HTMLTextAreaElement, change: () => void): void {
   control.addEventListener('input', event => {
     if (!(event as InputEvent).isComposing) change()
   })
@@ -184,7 +184,9 @@ export class FrontmatterEditor {
     key.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return
       event.preventDefault()
-      if (property.key !== null && key.reportValidity()) value.querySelector('input')?.focus()
+      if (property.key !== null && key.reportValidity()) {
+        value.querySelector<HTMLElement>('input, textarea')?.focus()
+      }
     })
     this.renderValue(value, property, true)
     return row
@@ -261,6 +263,15 @@ export class FrontmatterEditor {
     }
     if (!editable) {
       cell.textContent = String(value ?? '—')
+      return
+    }
+    if (typeof value === 'string' && value.includes('\n')) {
+      const control = document.createElement('textarea')
+      control.setAttribute('aria-label', labels.value)
+      control.rows = Math.min(6, value.split('\n').length)
+      control.value = value
+      onInput(control, () => this.setValue(property, control.value))
+      cell.append(control)
       return
     }
     const control = input(labels.value, String(value ?? ''))

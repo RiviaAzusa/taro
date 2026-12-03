@@ -457,7 +457,7 @@ body {
   min-height: 2.35em;
   border-radius: 5px;
 }
-.md-fm-row:has(input):is(:hover, :focus-within) {
+.md-fm-row:has(input, textarea):is(:hover, :focus-within) {
   background: color-mix(in srgb, var(--grid) 35%, transparent);
 }
 .md-fm-name, .md-fm-value {
@@ -469,19 +469,21 @@ body {
 }
 .md-fm-name { color: var(--secondary); }
 .md-fm-value { flex-wrap: wrap; padding: 0.2em 0.35em; white-space: pre-wrap; }
-.md-frontmatter :is(input, button) {
+.md-frontmatter :is(input, textarea, button) {
   font: inherit;
   color: inherit;
   border: 0;
   border-radius: 4px;
   background: transparent;
 }
-.md-frontmatter input:not([type="checkbox"]) {
+.md-frontmatter :is(input:not([type="checkbox"]), textarea) {
   width: 100%;
   min-width: 0;
   padding: 0.25em 0.35em;
 }
-.md-frontmatter input:focus-visible, .md-frontmatter button:focus-visible {
+.md-frontmatter input[type="number"] { width: 9em; max-width: 100%; }
+.md-frontmatter textarea { resize: vertical; }
+.md-frontmatter :is(input, textarea, button):focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }

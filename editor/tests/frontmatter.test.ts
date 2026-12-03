@@ -3,7 +3,7 @@ import { parse } from 'yaml'
 import { inferPropertyType, parseMarkdownEnvelope } from '../src/frontmatter.ts'
 import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
 
-function setInput(input: HTMLInputElement, value: string): void {
+function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   input.value = value
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
@@ -65,6 +65,18 @@ describe('笔记属性', () => {
       options: new Map<unknown, string>([['0', 'a'], [0, 'b']]),
     })
     expect(yaml.raw).toContain('when: 2026-12-03 13:45:59')
+  })
+
+  it('多行文本使用保留换行的编辑框，修改后按原值往返', () => {
+    const markdown = '---\nnote: |\n  First line\n  Second line\n---\n'
+    const { controller, frontmatter } = controllerFixture(markdown)
+    const textarea = frontmatter.querySelector<HTMLTextAreaElement>('.md-fm-value textarea')!
+    expect(textarea.value).toBe('First line\nSecond line\n')
+    expect(controller.getMarkdown()).toBe(markdown)
+
+    setInput(textarea, 'First line\n\nRevised line\n')
+    expect(data(controller.getMarkdown())).toEqual({ note: 'First line\n\nRevised line\n' })
+    expect(controller.getState().dirty).toBe(true)
   })
 
   it('新增、重命名、切换类型和删除属性，阻止同名覆盖', () => {
