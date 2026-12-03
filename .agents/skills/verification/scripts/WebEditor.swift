@@ -104,7 +104,7 @@ final class WebEditor: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         return bitmap
     }
 
-    func snapshot(to path: String) throws -> String {
+    func snapshot(to path: String, allowBlank: Bool) throws -> String {
         _ = try evaluate("await document.fonts.ready;")
         let config = WKSnapshotConfiguration()
         config.rect = view.bounds
@@ -122,12 +122,15 @@ final class WebEditor: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             throw ProbeError("WKWebView could not produce a \(width)×\(height) snapshot")
         }
         guard let image = bitmap.cgImage else { throw ProbeError("Cannot read snapshot pixels") }
-        let colors = try distinctColors(in: image)
-        guard colors > 2 else { throw ProbeError("Blank snapshot: distinctColors=\(colors)") }
+        let colors = try distinctColors(in: image, limit: 3)
+        guard allowBlank || colors > 2 else {
+            throw ProbeError("Blank snapshot: distinctColors=\(colors). Use --allow-blank if this is intentional.")
+        }
         guard let png = bitmap.representation(using: .png, properties: [:]) else {
             throw ProbeError("Cannot encode snapshot as PNG")
         }
         try png.write(to: URL(fileURLWithPath: path), options: .atomic)
-        return "\(path) \(width)x\(height) distinctColors=\(colors)"
+        let colorCount = colors == 3 ? ">=3" : "=\(colors)"
+        return "\(path) \(width)x\(height) distinctColors\(colorCount)"
     }
 }

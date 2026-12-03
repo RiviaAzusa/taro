@@ -7,9 +7,9 @@ description: Choose and run Taro verification for TypeScript and TipTap, Swift a
 
 Taro 的正文由 TipTap 在 WKWebView 中绘制，菜单、工具栏和窗口材质由 AppKit 管理。验证先看改动发生在哪一层，再决定需要测试断言、桥接事件、AX（辅助功能）树还是截图。以下离屏路径在 macOS 图形登录会话中可用于亮屏和熄屏场景。
 
-同一编辑器 bundle 和视口下，Playwright WebKit 的正文排版与系统 WKWebView 接近。实测 20 个正文块的几何差异只有滚动条宽度造成的固定横向偏移，校正后仅 28 个设备像素不同。Chromium 在同一场景累计出现 8 pt 的纵向偏移。排版、选区、光标和浏览器侧的组字行为用 WebKit 判定。涉及原生输入或消息传递时，再用系统 WKWebView 验证。
+在同一编辑器 bundle 和视口下，Playwright WebKit 与系统 WKWebView 的正文排版一致，滚动条占位会带来固定的横向偏移。Chromium 在同一场景出现了累积的纵向偏移。排版、选区、光标和浏览器侧的组字行为用 WebKit 判定。涉及原生输入或消息传递时，再用系统 WKWebView 验证。
 
-系统 WKWebView 的 `takeSnapshot` 可以直接取得正文像素。实测无窗口加载约 0.4 秒，可输出 2× 图，不需要录屏权限。原生按键和组字则需要一条 AppKit 响应链，可以在从未展示的 `NSWindow` 上向 WKWebView 送入事件。AppKit 控件与 Liquid Glass 的完整像素依赖窗口合成，离屏位图路径实测拿不到。原生状态与布局用真实类的离屏单测和 AX 树断言。
+系统 WKWebView 的 `takeSnapshot` 可以直接取得正文像素。无窗口时也能输出 2× 图，截图由 WebKit 渲染，无需屏幕录制权限。原生按键和组字则需要一条 AppKit 响应链，可以在从未展示的 `NSWindow` 上向 WKWebView 送入事件。AppKit 控件与 Liquid Glass 的完整像素依赖窗口合成，离屏位图路径实测拿不到。原生状态与布局用真实类的离屏单测和 AX 树断言。
 
 ## 按改动选择验证
 
@@ -37,12 +37,12 @@ verify=.agents/skills/verification/scripts
 "$verify/axmenu" --pid "$TARO_PID" --check-shortcuts
 ```
 
-`render` 的尺寸参数以点为单位。截图等待字体就绪并检查有效颜色数，无窗口时无需等待不会触发的 `requestAnimationFrame`。`bridge-probe` 按命令行顺序执行动作，可用 `--script` 运行返回结果的 JS 函数体，用 `--snapshot` 导出正文 PNG。检查 JSON 的 `events`、`state` 与 `markdown`，例如组字开始与结束的 `compositionChanged` 和包含已提交文字的 `contentChanged`。探针直接加载 bundle，Swift 宿主的协议处理仍由桥接单测验证。
+`render` 的尺寸参数以点为单位。无窗口截图直接等待字体就绪并运行主循环，不依赖 `requestAnimationFrame`。`bridge-probe` 按命令行顺序执行动作，可用 `--script` 运行返回结果的 JS 函数体，用 `--snapshot` 导出正文 PNG。检查 JSON 的 `events`、`state` 与 `markdown`，例如组字开始与结束的 `compositionChanged` 和包含已提交文字的 `contentChanged`。探针直接加载 bundle，Swift 宿主的协议处理仍由桥接单测验证。
 
 `axmenu` 默认读取运行中的 Taro，多实例时用 `--pid` 指定进程。授权辅助功能后可从后台读树，无需展开菜单。查重按键与修饰符归组，有冲突时列出菜单路径并以非零状态退出。
 
 ## 证据与边界
 
-前后对照记录两侧 commit、场景、引擎、模式、主题和视口。截图前先断言目标状态已到达。通过 `./scripts/pr-image --check-only before.png after.png` 检查整批图，确认后用原有上传命令取得 PR 图片链接。脚本拒绝有效颜色数不超过 2 的图，并在同批 SHA256 相同时告警。若预期画面有变化，遇到告警应复查场景和产物路径。验收截图放在 Git 之外。
+前后对照记录两侧 commit、场景、引擎、模式、主题和视口。截图前先断言目标状态已到达。通过 `./scripts/pr-image --check-only before.png after.png` 检查整批图，确认后用原有上传命令取得 PR 图片链接。空白检测以有效颜色数不超过 2 为阈值，用于拦截明显空帧。确需验收空白态时，`render`、`bridge-probe` 和 `pr-image` 均可加 `--allow-blank`。同批 SHA256 相同时，`pr-image` 会告警。若预期画面有变化，遇到告警应复查场景和产物路径。验收截图放在 Git 之外。
 
 离屏 AppKit 和 WKWebView 探针依赖 macOS 图形登录会话。组字探针覆盖标记文本与提交语义，系统输入法候选窗需在实际输入上下文中观察。菜单弹出、popover、sheet 与拖拽依赖活动窗口，离屏可直接调用相应 action 并断言状态。整窗截图依赖屏幕录制、辅助功能、未锁屏的会话和可用的虚拟显示器。探测失败时记录原因与复测条件，原生状态继续用真实类和 AX 断言。

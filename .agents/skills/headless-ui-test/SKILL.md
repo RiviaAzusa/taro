@@ -1,12 +1,12 @@
 ---
 name: headless-ui-test
-description: Verify the finished appearance of a complete Taro window on a virtual display.
+description: Use when a Taro change needs a screenshot of the complete window, including native chrome, on a virtual display without interrupting the user.
 ---
 
 # Headless UI test
 
-仅用于整窗外观成品验收。日常功能、排版、原生状态验证请优先使用
-[verification](../verification/SKILL.md) 技能。
+Use this skill for final whole-window appearance checks. For routine behavior,
+editor layout, or native control state, use [verification](../verification/SKILL.md).
 
 The app runs on a virtual display that the user cannot see. You read it with
 `screencapture` and drive it with events sent to the app's PID. The user's

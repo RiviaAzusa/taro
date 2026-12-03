@@ -1,7 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
-directory=$(cd -- "$(dirname -- "$0")" && pwd)
+usage() {
+    printf '%s\n' 'Usage: run-swift {render|bridge-probe|axmenu|check-png} [arguments...]' >&2
+    exit 2
+}
+
+[ "$#" -gt 0 ] || usage
 tool=$1
 shift
 case "$tool" in
@@ -17,25 +22,30 @@ case "$tool" in
         sources=(Support.swift PNG.swift check-png.swift)
         frameworks=(-framework ImageIO -framework CoreGraphics)
         ;;
-    *) exit 2 ;;
+    *)
+        printf 'Unknown Swift tool: %s\n' "$tool" >&2
+        usage
+        ;;
 esac
 
 cache=${TMPDIR:-/tmp}/taro-verify-bin
 input_dir=$PWD
-cd "$directory"
+cd -- "$(dirname -- "$0")"
 digest=$({ shasum -a 256 run-swift "${sources[@]}"; uname -m; printf '%s\n' "${DEVELOPER_DIR:-}"; } | shasum -a 256)
 binary="$cache/$tool-${digest%% *}"
-umask 077
-mkdir -p "$cache"
+(umask 077; mkdir -p "$cache")
 if [[ ! -O "$cache" || -L "$cache" ]]; then
     printf 'Swift cache must be an owned directory: %s\n' "$cache" >&2
     exit 1
 fi
 if [ ! -x "$binary" ]; then
-    temporary=$(mktemp "$cache/$tool.XXXXXXXX")
-    trap 'rm -f "$temporary"' EXIT
-    swiftc -O "${frameworks[@]}" "${sources[@]}" -o "$temporary"
-    mv -f "$temporary" "$binary"
+    (
+        umask 077
+        temporary=$(mktemp "$cache/$tool.XXXXXXXX")
+        trap 'rm -f "$temporary"' EXIT
+        swiftc -O "${frameworks[@]}" "${sources[@]}" -o "$temporary"
+        mv -f "$temporary" "$binary"
+    )
 fi
 cd "$input_dir"
 exec "$binary" "$@"

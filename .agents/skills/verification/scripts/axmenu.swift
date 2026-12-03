@@ -39,6 +39,9 @@ struct AXMenu {
                 default: throw ProbeError("Unknown option: \(option)\n\(usage)")
                 }
             }
+            guard AXIsProcessTrusted() else {
+                throw ProbeError("Accessibility permission required. Enable it for your terminal or runner in System Settings.")
+            }
             let name = appName ?? "Taro"
             let target: NSRunningApplication
             if let pid {
@@ -56,9 +59,6 @@ struct AXMenu {
                     throw ProbeError("Multiple \(name) instances (\(pids)); select one with --pid")
                 }
                 target = process
-            }
-            guard AXIsProcessTrusted() else {
-                throw ProbeError("Accessibility permission required. Enable it for your terminal or runner in System Settings.")
             }
             let app = AXUIElementCreateApplication(target.processIdentifier)
             var value: CFTypeRef?

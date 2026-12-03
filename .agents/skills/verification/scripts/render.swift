@@ -4,15 +4,20 @@ import Foundation
 struct Render {
     static func main() {
         let usage = """
-        Usage: render <bundle-dir> <document.md> <output.png> [mode] [theme] [width] [height]
+        Usage: render [--allow-blank] <bundle-dir> <document.md> <output.png> [mode] [theme] [width] [height]
           mode:   wysiwyg (default), readonly or source
           theme:  light (default) or dark
           size:   viewport in points, default 900×700; PNG output is 2×
+          --allow-blank: save snapshots with at most two effective colors
         """
-        let args = Array(CommandLine.arguments.dropFirst())
+        var args = Array(CommandLine.arguments.dropFirst())
         if args == ["--help"] || args == ["-h"] {
             print(usage)
             return
+        }
+        let blankOption = args.firstIndex(of: "--allow-blank")
+        if let blankOption {
+            args.remove(at: blankOption)
         }
         runTool {
             guard (3...7).contains(args.count) else { throw ProbeError(usage) }
@@ -24,7 +29,7 @@ struct Render {
             let viewport = try Viewport(width: width, height: height)
             let editor = try WebEditor(viewport: viewport, theme: theme)
             try editor.load(bundle: args[0], markdown: markdown, mode: mode, theme: theme)
-            print(try editor.snapshot(to: args[2]))
+            print(try editor.snapshot(to: args[2], allowBlank: blankOption != nil))
         }
     }
 }

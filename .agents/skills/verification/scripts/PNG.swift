@@ -11,7 +11,7 @@ func pngImage(at url: URL) throws -> CGImage {
     return image
 }
 
-func distinctColors(in image: CGImage, limit: Int = .max) throws -> Int {
+func distinctColors(in image: CGImage, limit: Int) throws -> Int {
     // Normalize palette, grayscale and alpha PNGs into the same premultiplied
     // sRGB format. Hidden RGB in fully transparent pixels does not count.
     guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),

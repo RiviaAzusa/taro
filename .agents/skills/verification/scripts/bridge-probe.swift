@@ -22,6 +22,7 @@ struct BridgeProbe {
           --eval <expression>       Evaluate a JavaScript expression
           --script <file>           Run a UTF-8 JavaScript function body; use return for a result
           --snapshot <output.png>   Save a 2× editor snapshot
+          --allow-blank             Save snapshots with at most two effective colors
         Actions run in argument order. stdout contains JSON with state, markdown, events
         and the last eval/script result, when supplied.
         """
@@ -45,6 +46,7 @@ struct BridgeProbe {
             var width = "900"
             var height = "700"
             var snapshot: String?
+            var allowBlank = false
             var actions: [Action] = []
             while let option = args.popFirst() {
                 switch option {
@@ -55,6 +57,7 @@ struct BridgeProbe {
                 case "--width": width = try value(for: option)
                 case "--height": height = try value(for: option)
                 case "--snapshot": snapshot = try value(for: option)
+                case "--allow-blank": allowBlank = true
                 case "--eval": actions.append(.evaluate(try value(for: option)))
                 case "--script": actions.append(.script(try value(for: option)))
                 case "--ime": actions.append(.ime(try value(for: option), try value(for: option)))
@@ -130,7 +133,7 @@ struct BridgeProbe {
                 // Preserve the native responder chain through all actions; the
                 // windowless snapshot path draws even when the window is hidden.
                 window.contentView = nil
-                FileHandle.standardError.write(Data("\(try editor.snapshot(to: snapshot))\n".utf8))
+                FileHandle.standardError.write(Data("\(try editor.snapshot(to: snapshot, allowBlank: allowBlank))\n".utf8))
             }
             let json = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
             print(String(decoding: json, as: UTF8.self))
