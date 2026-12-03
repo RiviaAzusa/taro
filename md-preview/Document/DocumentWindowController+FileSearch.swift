@@ -94,24 +94,28 @@ extension DocumentWindowController {
 
     private func readSearchResult(_ url: URL, requestID: UUID) {
         let originalURL = currentFileURL
+        let approvedRecoveryRevision = mainSplit?.editorViewController.recoveryCopy == nil
+            ? nil : editorChangeRevision
         // Read after the save decision, but before replacing the current tab.
         // Navigation uses this content directly, with no second fallible read.
         Task { @concurrent [weak self] in
             let result = Result { try MarkdownDocument.readMarkdown(from: url) }
             await self?.finishSearchOpen(result, url: url, originalURL: originalURL,
-                                        requestID: requestID)
+                                        requestID: requestID, approvedRecoveryRevision: approvedRecoveryRevision)
         }
     }
 
     private func finishSearchOpen(_ result: Result<String, Error>, url: URL,
-                                  originalURL: URL?, requestID: UUID) {
+                                  originalURL: URL?, requestID: UUID, approvedRecoveryRevision: Int?) {
         // windowWillClose invalidates the request. A background tab may be
         // hidden after opening another tab, but its pending read is still valid.
         guard navigationRequestID == requestID, currentFileURL == originalURL,
               documentWindow.attachedSheet == nil else { return }
         // Editing may have resumed during a slow read. Resolve it and read
         // again afterward rather than applying content from before that decision.
-        if hasPendingEditorChanges {
+        let hasApprovedRecovery = approvedRecoveryRevision == editorChangeRevision
+            && mainSplit?.editorViewController.recoveryCopy != nil && !isEditorCommitInFlight
+        if hasPendingEditorChanges && !hasApprovedRecovery {
             openSearchResult(url, in: .currentTab)
             return
         }

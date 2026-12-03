@@ -23,13 +23,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         case forward
     }
 
-    enum DiskFileState {
-        case unchanged
-        case modified(String)
-        case missing
-        case unreadable
-    }
-
     enum EditedMarkdownSaveResult {
         case saved
         case reloaded(String)

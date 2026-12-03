@@ -35,6 +35,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var lastIssuedDocVersion = 0
     private(set) var docVersion = 0
     private(set) var hasLoadedDocument = false
+    var recoveryCopy: EditorRecoveryCopy? {
+        EditorRecoveryCopy(lastReceivedDraft: knownDraft, isEditorLoaded: hasLoadedDocument,
+                           recoveryFailed: loadError != nil)
+    }
     /// Whether the page area shows the empty page instead of a document.
     private(set) var canvas = DocumentCanvasState()
     private var emptyStatePage: EmptyDocumentStateView?
@@ -144,6 +148,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         if knownMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
             processRestartBudget = EditorProcessRestartBudget()
         }
+        loadError?.removeFromSuperview()
+        loadError = nil
         knownMarkdown = markdown
         knownDraft = nil
         setAssetBase(fileURL)
@@ -221,6 +227,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func clearDocument() {
         hideEmptyStatePage()
+        loadError?.removeFromSuperview()
+        loadError = nil
         knownMarkdown = nil
         knownDraft = nil
         needsDocumentLoad = false

@@ -20,6 +20,7 @@ extension DocumentWindowController {
         guard autoSaveTimer == nil,
               !isResolvingDocumentExit,
               currentFileURL != nil,
+              mainSplit?.editorViewController.hasLoadedDocument == true,
               hasUnsavedEditorChanges,
               let interval = AutoSaveSetting.interval else { return }
         guard !autoSaveSession.deferIfComposing(mainSplit?.editorViewController.isComposing == true) else { return }

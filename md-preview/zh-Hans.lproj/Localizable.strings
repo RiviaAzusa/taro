@@ -53,6 +53,9 @@
 "Markdown Source" = "Markdown 源码";
 "Toggle Markdown Source" = "切换 Markdown 源码";
 "The Markdown editor could not load." = "无法载入 Markdown 编辑器。";
+"Save Recovery Copy…" = "导出恢复副本…";
+"The recovery copy contains the last draft Taro received. Recent edits may be missing." = "恢复副本包含 Taro 最后收到的草稿，最近的编辑可能未包含在内。";
+"Recovered" = "已恢复";
 "Plain Text" = "纯文本";
 "Search or type language…" = "搜索或输入语言…";
 
@@ -190,15 +193,14 @@
 "Don’t Save" = "不存储";
 "The file was removed while it was open." = "文件在打开期间被移除。";
 "Recreate File" = "重新创建文件";
-"The file could not be read to verify that it is unchanged." = "无法读取文件，因此无法确认文件是否已更改。";
-"Save Anyway" = "仍要存储";
 "This document changed on disk" = "磁盘上的文稿已被更改";
 "Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep." = "另一个 App 已更改 %@。选择“取消”会保留您的未存储更改。请选择要保留的版本。";
 "Keep My Changes" = "保留我的更改";
 "Reload from Disk" = "从磁盘重新载入";
-"Unable to verify the document on disk" = "无法验证磁盘上的文稿";
-"%@ Cancel keeps your changes unsaved." = "%@选择“取消”会保留您的未存储更改。";
 "Taro needs your permission to save this file." = "Taro 需要您的权限才能存储此文件。";
+"Save As…" = "另存为…";
+"There isn’t enough space to save the document." = "磁盘空间不足，无法存储文稿。";
+"The document could not be saved." = "无法存储文稿。";
 
 /* Default handler question */
 "Set Taro as the default app for Markdown files?" = "将 Taro 设为 Markdown 文件的默认应用？";
