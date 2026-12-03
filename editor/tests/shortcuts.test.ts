@@ -47,10 +47,15 @@ describe('native menu shortcuts', () => {
     expect(input.state.doc.firstChild?.type.name).toBe('bulletList')
   })
 
-  it('blocks formatting from the web view editing system', () => {
+  it.each([
+    ['formatUnderline', true],
+    ['formatSuperscript', true],
+    ['formatIndent', false],
+    ['formatSetContents', false],
+  ] as const)('handles %s beforeinput selectively', (inputType, blocked) => {
     const { controller } = controllerFixture('Text')
-    const event = new InputEvent('beforeinput', { inputType: 'formatUnderline', cancelable: true, bubbles: true })
+    const event = new InputEvent('beforeinput', { inputType, cancelable: true, bubbles: true })
     controller.editor.view.dom.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(true)
+    expect(event.defaultPrevented).toBe(blocked)
   })
 })

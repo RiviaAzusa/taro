@@ -26,7 +26,7 @@ struct ShortcutsSettingsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             TextField(text: $query, prompt: Text(localized("Search shortcuts"))) {
                 Text(localized("Search shortcuts"))
             }
@@ -62,6 +62,7 @@ struct ShortcutsSettingsView: View {
                             Section(localized(group.rawValue)) {
                                 ForEach(commands) { descriptor in
                                     row(descriptor)
+                                        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
                                 }
                             }
                         }
@@ -71,15 +72,21 @@ struct ShortcutsSettingsView: View {
                 .border(.quaternary)
             }
         }
-        .frame(height: 440)
+        .frame(height: 540)
         .background {
             if recording.id != nil {
-                ShortcutKeyCapture { event in recording.handle(event, store: store) }
+                ShortcutKeyCapture(
+                    handle: { event in recording.handle(event, store: store) },
+                    cancel: { recording.cancel() }
+                )
             }
         }
         .onChange(of: query) { recording.cancel() }
         .onChange(of: filter) { recording.cancel() }
         .onDisappear { recording.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: ShortcutStore.didReset, object: store)) { _ in
+            recording.cancel()
+        }
         .alert(localized("Restore all default shortcuts?"), isPresented: $confirmReset) {
             Button(localized("Cancel"), role: .cancel) {}
             Button(localized("Restore All Defaults"), role: .destructive) { store.resetAll() }
@@ -92,7 +99,7 @@ struct ShortcutsSettingsView: View {
         let selected = recording.id == id
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(title)
                     Text(scope(of: descriptor))
                         .font(.caption)
@@ -136,10 +143,11 @@ struct ShortcutsSettingsView: View {
                         .font(.callout)
                 }
                 HStack {
-                    if let pending = recording.pending {
-                        Button(localized("Replace Binding")) {
-                            recording.apply(pending, to: id, store: store, replacing: recording.conflicts)
-                        }
+                    if recording.pending != nil {
+                        Button(localized("Replace Binding")) { recording.replace(store: store) }
+                        Text(localized("Press Return to replace or Esc to cancel"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     } else {
                         Text(localized("Press Esc to cancel"))
                             .font(.caption)
@@ -150,7 +158,6 @@ struct ShortcutsSettingsView: View {
                 .buttonStyle(.borderless)
             }
         }
-        .padding(.vertical, 4)
     }
 
     private func keycaps(for descriptor: ShortcutDescriptor) -> some View {
@@ -165,7 +172,7 @@ struct ShortcutsSettingsView: View {
                     Text(binding.display)
                         .font(.system(.callout, design: .monospaced))
                         .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 2)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                 }
             }
@@ -205,7 +212,11 @@ struct ShortcutsSettingsView: View {
             return String(format: localized("Reserved for %@."), title)
         case .conflict(let conflicts):
             let names = conflicts.compactMap { ShortcutRegistry.byID[$0].map { localized($0.titleKey) } }
-            return String(format: localized("Already assigned to %@."), ListFormatter.localizedString(byJoining: names))
+            let owners = ListFormatter.localizedString(byJoining: names)
+            if case .binding(let binding) = recording.pending {
+                return String(format: localized("%@ is already assigned to %@."), binding.display, owners)
+            }
+            return String(format: localized("Already assigned to %@."), owners)
         }
     }
 
@@ -241,11 +252,23 @@ struct ShortcutRecording {
             cancel()
             return true
         }
-        guard pending == nil else { return false }
+        if pending != nil {
+            // Preserve Tab navigation while keeping text out of the search field.
+            if event.keyCode == 48 && modifiers.subtracting(.shift).isEmpty { return false }
+            if !event.isARepeat && modifiers.isEmpty && [36, 76].contains(event.keyCode) {
+                replace(store: store)
+            }
+            return true
+        }
         if !event.isARepeat {
             apply(.binding(ShortcutBinding(event: event)), to: id, store: store)
         }
         return true
+    }
+
+    mutating func replace(store: ShortcutStore) {
+        guard let id, let pending else { return }
+        apply(pending, to: id, store: store, replacing: conflicts)
     }
 
     mutating func apply(_ change: ShortcutStore.Change, to id: String, store: ShortcutStore, replacing owners: [String] = []) {
@@ -265,21 +288,28 @@ struct ShortcutRecording {
 
 private struct ShortcutKeyCapture: NSViewRepresentable {
     let handle: (NSEvent) -> Bool
+    let cancel: () -> Void
 
     func makeNSView(context: Context) -> CaptureView { CaptureView() }
 
-    func updateNSView(_ view: CaptureView, context: Context) { view.handle = handle }
+    func updateNSView(_ view: CaptureView, context: Context) {
+        view.handle = handle
+        view.cancel = cancel
+    }
 
     static func dismantleNSView(_ view: CaptureView, coordinator: Void) { view.stop() }
 
     final class CaptureView: NSView {
         var handle: ((NSEvent) -> Bool)?
+        var cancel: (() -> Void)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stop()
-            guard window != nil else { return }
+            guard let window else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose),
+                                                   name: NSWindow.willCloseNotification, object: window)
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, window.isKeyWindow, event.window === window,
                       let handle = self.handle else { return event }
@@ -287,7 +317,13 @@ private struct ShortcutKeyCapture: NSViewRepresentable {
             }
         }
 
+        @objc private func windowWillClose() {
+            stop()
+            cancel?()
+        }
+
         func stop() {
+            NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
         }

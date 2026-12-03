@@ -57,6 +57,10 @@ final class ShortcutTests: XCTestCase {
         reopened.apply(.unbound, to: bold.id)
         reopened.resetAll()
         XCTAssertEqual(ShortcutStore(defaults: defaults).bindings(for: bold), bold.defaults)
+
+        let reset = expectation(forNotification: ShortcutStore.didReset, object: reopened)
+        reopened.resetAll()
+        await fulfillment(of: [reset], timeout: 1)
     }
 
     @MainActor
@@ -152,18 +156,24 @@ final class ShortcutTests: XCTestCase {
             menuBindings.attach(item, to: id)
         }
 
-        let shiftCommand: NSEvent.ModifierFlags = [.command, .shift]
-        let shiftedSeven = try event("7", flags: shiftCommand, keyCode: 26)
-            .characters(byApplyingModifiers: shiftCommand) ?? "7"
-        XCTAssertTrue(menu.performKeyEquivalent(with: try event("O", flags: shiftCommand, keyCode: 31)))
-        XCTAssertTrue(menu.performKeyEquivalent(with: try event(shiftedSeven, flags: shiftCommand, keyCode: 26)))
-        XCTAssertTrue(menu.performKeyEquivalent(with: try event("+", flags: shiftCommand, keyCode: 24)))
-        XCTAssertTrue(menu.performKeyEquivalent(with: try event("=", flags: .command, keyCode: 24)))
+        let bulletList = try XCTUnwrap(menu.item(withTitle: "bulletList"))
+        XCTAssertEqual(bulletList.keyEquivalent, "7")
+        XCTAssertEqual(bulletList.keyEquivalentModifierMask, [.command, .shift])
+
+        // AppKit uses hardware key codes when resolving shifted equivalents.
+        let search = try menuEvent(keyCode: 31, flags: [.maskCommand, .maskShift])
+        let bullet = try menuEvent(keyCode: 26, flags: [.maskCommand, .maskShift])
+        let plus = try menuEvent(keyCode: 24, flags: [.maskCommand, .maskShift])
+        let equals = try menuEvent(keyCode: 24, flags: .maskCommand)
+        XCTAssertTrue(menu.performKeyEquivalent(with: search))
+        XCTAssertTrue(menu.performKeyEquivalent(with: bullet))
+        XCTAssertTrue(menu.performKeyEquivalent(with: plus))
+        XCTAssertTrue(menu.performKeyEquivalent(with: equals))
         XCTAssertEqual(target.titles, ["searchDocument", "bulletList", "zoomIn", "zoomIn"])
 
         store.apply(.unbound, to: "zoomIn")
-        XCTAssertFalse(menu.performKeyEquivalent(with: try event("+", flags: shiftCommand, keyCode: 24)))
-        XCTAssertFalse(menu.performKeyEquivalent(with: try event("=", flags: .command, keyCode: 24)))
+        XCTAssertFalse(menu.performKeyEquivalent(with: plus))
+        XCTAssertFalse(menu.performKeyEquivalent(with: equals))
     }
 
     @MainActor
@@ -172,9 +182,9 @@ final class ShortcutTests: XCTestCase {
         let store = makeStore()
         let host = NSHostingController(rootView: ShortcutsSettingsView(store: store))
         let window = NSWindow(contentViewController: host)
-        let size = host.sizeThatFits(in: CGSize(width: 580, height: 440))
+        let size = host.sizeThatFits(in: CGSize(width: 580, height: 540))
         XCTAssertFalse(window.isVisible)
-        XCTAssertEqual(size.height, 440, accuracy: 0.5)
+        XCTAssertEqual(size.height, 540, accuracy: 0.5)
 
         var recording = ShortcutRecording()
         recording.start("bold")
@@ -183,6 +193,10 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(recording.validation, .reserved("system.terminate:"))
         let conflict = try event("i", flags: .command, keyCode: 34)
         XCTAssertTrue(recording.handle(conflict, store: store))
+        XCTAssertEqual(recording.conflicts, ["italic"])
+        XCTAssertEqual(recording.pending, .binding(ShortcutBinding("i")))
+        let text = try event("a", flags: [], keyCode: 0)
+        XCTAssertTrue(recording.handle(text, store: store))
         XCTAssertEqual(recording.conflicts, ["italic"])
         XCTAssertFalse(store.isCustomized("italic"))
 
@@ -194,11 +208,19 @@ final class ShortcutTests: XCTestCase {
 
         recording.start("bold")
         XCTAssertTrue(recording.handle(conflict, store: store))
-        let change = try XCTUnwrap(recording.pending)
-        recording.apply(change, to: "bold", store: store, replacing: recording.conflicts)
+        let confirm = try event("\r", flags: [], keyCode: 36)
+        XCTAssertTrue(recording.handle(confirm, store: store))
         XCTAssertNil(recording.id)
         XCTAssertTrue(store.isCustomized("italic"))
         XCTAssertTrue(store.isCustomized("bold"))
+    }
+
+    @MainActor
+    private func menuEvent(keyCode: CGKeyCode, flags: CGEventFlags) throws -> NSEvent {
+        let source = CGEventSource(stateID: .hidSystemState)
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true))
+        event.flags = flags
+        return try XCTUnwrap(NSEvent(cgEvent: event))
     }
 
     @MainActor

@@ -17,6 +17,14 @@ import { TabIndent } from './tab-indent.ts'
 
 const lowlight = createLowlight(common)
 
+const nativeRichTextFormatting = new Set([
+  'formatBold', 'formatItalic', 'formatUnderline', 'formatStrikeThrough',
+  'formatSuperscript', 'formatSubscript',
+  'formatJustifyFull', 'formatJustifyCenter', 'formatJustifyRight', 'formatJustifyLeft',
+  'formatFontColor', 'formatFontName', 'formatBackColor', 'formatRemove',
+  'formatSetBlockTextDirection', 'formatSetInlineTextDirection',
+])
+
 // Format commands are dispatched by the native menu. Keep the schema,
 // commands and input rules, and leave structural editing keys in place.
 const NativeMenuStarterKit = StarterKit.extend({
@@ -309,7 +317,7 @@ export function createEditor(
       handleDOMEvents: {
         // WebKit can apply rich-text formatting without a ProseMirror keymap.
         beforeinput: (_view, event) => {
-          if (!event.inputType?.startsWith('format')) return false
+          if (!nativeRichTextFormatting.has(event.inputType)) return false
           event.preventDefault()
           return true
         },

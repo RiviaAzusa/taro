@@ -18,6 +18,7 @@ final class ShortcutStore: NSObject, ObservableObject {
 
     static let shared = ShortcutStore()
     static let didChange = Notification.Name("ShortcutStoreDidChange")
+    static let didReset = Notification.Name("ShortcutStoreDidReset")
 
     private static let defaultsKey = "MarkdownPreview.shortcuts"
     private let defaults: UserDefaults
@@ -48,21 +49,19 @@ final class ShortcutStore: NSObject, ObservableObject {
 
     func validate(_ change: Change, for id: String) -> Validation {
         guard let descriptor = ShortcutRegistry.byID[id], descriptor.category == .customizable else { return .invalid }
-        let layout = ShortcutMenuKeys()
         let proposed = bindings(for: descriptor, change: change)
-        let equivalents = Set(proposed.map(layout.equivalent))
+        let keys = Set(proposed)
         for binding in proposed {
-            let key = layout.equivalent(binding)
-            if let reserved = ShortcutRegistry.system.first(where: { $0.defaults.map(layout.equivalent).contains(key) }) {
+            if let reserved = ShortcutRegistry.system.first(where: { $0.defaults.contains(binding) }) {
                 return .reserved(reserved.id)
             }
             guard binding.isValid else { return .invalid }
-            if let reserved = ShortcutRegistry.contextual.first(where: { $0.defaults.map(layout.equivalent).contains(key) }) {
+            if let reserved = ShortcutRegistry.contextual.first(where: { $0.defaults.contains(binding) }) {
                 return .reserved(reserved.id)
             }
         }
         let conflicts = ShortcutRegistry.commands.filter { other in
-            other.id != id && bindings(for: other).map(layout.equivalent).contains(where: equivalents.contains)
+            other.id != id && bindings(for: other).contains(where: keys.contains)
         }
         return conflicts.isEmpty ? .allowed : .conflict(conflicts.map(\.id))
     }
@@ -91,6 +90,7 @@ final class ShortcutStore: NSObject, ObservableObject {
 
     func resetAll() {
         persist([:])
+        NotificationCenter.default.post(name: Self.didReset, object: self)
     }
 
     private func persist(_ updated: [String: Change]) {
@@ -109,15 +109,12 @@ final class ShortcutStore: NSObject, ObservableObject {
 final class ShortcutMenuBindings: NSObject {
     private let store: ShortcutStore
     private var items: [String: [NSMenuItem]] = [:]
-    private var layout = ShortcutMenuKeys()
 
     init(store: ShortcutStore) {
         self.store = store
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(refresh),
                                                name: ShortcutStore.didChange, object: store)
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
-                                               name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
     }
 
     func attach(_ item: NSMenuItem, to id: String) {
@@ -139,7 +136,6 @@ final class ShortcutMenuBindings: NSObject {
     }
 
     @objc private func refresh() {
-        layout = ShortcutMenuKeys()
         for (id, equivalents) in items {
             if let descriptor = ShortcutRegistry.byID[id] {
                 update(equivalents, for: descriptor)
@@ -150,48 +146,9 @@ final class ShortcutMenuBindings: NSObject {
     private func update(_ items: [NSMenuItem], for descriptor: ShortcutDescriptor) {
         let bindings = store.bindings(for: descriptor)
         for (index, item) in items.enumerated() {
-            let binding = bindings.indices.contains(index) ? layout.equivalent(bindings[index]) : nil
+            let binding = bindings.indices.contains(index) ? bindings[index] : nil
             item.keyEquivalent = binding?.key ?? ""
             item.keyEquivalentModifierMask = binding?.modifiers ?? []
         }
-    }
-}
-
-/// AppKit matches the character produced by Shift (for example "&" for
-/// Shift-7 on a US keyboard). Resolve it using the current input source.
-@MainActor
-struct ShortcutMenuKeys {
-    struct Equivalent: Hashable {
-        let key: String
-        let modifiers: NSEvent.ModifierFlags
-
-        func hash(into hasher: inout Hasher) {
-            hasher.combine(key)
-            hasher.combine(modifiers.rawValue)
-        }
-    }
-
-    private var shifted: [String: String] = [:]
-
-    init() {
-        for code in UInt16(0)..<128 {
-            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                               windowNumber: 0, context: nil, characters: "",
-                                               charactersIgnoringModifiers: "", isARepeat: false, keyCode: code),
-                  let base = event.characters(byApplyingModifiers: .command), base.unicodeScalars.count == 1,
-                  let key = event.characters(byApplyingModifiers: [.command, .shift]), key.unicodeScalars.count == 1,
-                  key != base else { continue }
-            shifted[base.lowercased()] = key
-        }
-    }
-
-    func equivalent(_ binding: ShortcutBinding) -> Equivalent {
-        if binding.modifiers.contains(.shift) {
-            let key = shifted[binding.key] ?? binding.key.uppercased()
-            if key != binding.key {
-                return Equivalent(key: key, modifiers: binding.modifiers.subtracting(.shift))
-            }
-        }
-        return Equivalent(key: binding.key, modifiers: binding.modifiers)
     }
 }

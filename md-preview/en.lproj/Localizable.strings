@@ -440,3 +440,5 @@
 "Delete Selected Table" = "Delete Selected Table";
 "Open Link in New Tab" = "Open Link in New Tab";
 "Click" = "Click";
+"%@ is already assigned to %@." = "%@ is already assigned to %@.";
+"Press Return to replace or Esc to cancel" = "Press Return to replace or Esc to cancel";

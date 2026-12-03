@@ -300,10 +300,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func installStaticMenuShortcuts() {
         for descriptor in ShortcutRegistry.commands + ShortcutRegistry.system {
-            guard let action = descriptor.xibAction,
-                  let item = NSApp.mainMenu?.firstItem(where: {
-                      $0.action == NSSelectorFromString(action) && $0.tag == descriptor.xibTag
-                  }) else { continue }
+            guard let action = descriptor.xibAction else { continue }
+            guard let item = NSApp.mainMenu?.firstItem(where: {
+                $0.action == NSSelectorFromString(action) && $0.tag == descriptor.xibTag
+            }) else {
+                assertionFailure("Missing MainMenu item for \(action) (tag \(descriptor.xibTag))")
+                continue
+            }
             shortcutMenuBindings.attach(item, to: descriptor.id)
         }
     }

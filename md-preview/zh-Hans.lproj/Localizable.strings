@@ -440,3 +440,5 @@
 "Delete Selected Table" = "删除所选表格";
 "Open Link in New Tab" = "在新标签页打开链接";
 "Click" = "点击";
+"%@ is already assigned to %@." = "%@ 已分配给「%@」。";
+"Press Return to replace or Esc to cancel" = "按回车键替换，或按 Esc 取消";
