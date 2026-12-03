@@ -191,6 +191,7 @@ body {
 .tiptap li > p:first-child { margin-top: 0; }
 .tiptap li > pre { margin-inline-start: 0; }
 .tiptap li[data-checked] { display: flex; align-items: flex-start; gap: 0.45em; list-style: none; }
+.tiptap ul[data-type="taskList"] + ul[data-type="taskList"] { margin-top: 3px; }
 .tiptap li[data-checked] > div { flex: 1; min-width: 0; }
 .tiptap li[data-checked] > div > p:first-child { margin-top: 0; }
 .tiptap li[data-checked="true"] > div > :not(ul, ol) {
@@ -234,15 +235,21 @@ body {
   letter-spacing: normal;
   word-spacing: normal;
 }
-.tiptap pre > .code-language {
+.tiptap pre > .code-toolbar {
   display: flex;
   align-items: center;
-  position: sticky;
-  z-index: 2;
-  left: 0;
-  width: max-content;
+  justify-content: space-between;
+  gap: 4px;
+  height: 24px;
+  margin: 4px 8px 0 12px;
+}
+.tiptap pre:not([data-code-language]) > .code-toolbar { justify-content: flex-end; }
+.tiptap .code-language {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
   height: 20px;
-  margin: 8px 8px 0 12px;
   padding: 0 4px;
   border-radius: 6px;
   color: var(--secondary);
@@ -252,44 +259,54 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
-.editor-mount[data-mode="wysiwyg"] .tiptap pre > .code-language:hover {
+.editor-mount[data-mode="wysiwyg"] .tiptap .code-language:hover {
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text);
 }
-.tiptap pre:not([data-code-language]) {
-  --plain-code-label-width: 64px;
-  --plain-code-label-inset: 8px;
-}
-.tiptap pre:not([data-code-language]) > .code-language {
-  position: absolute;
-  top: 4px;
-  right: var(--plain-code-label-inset);
-  left: auto;
-  width: var(--plain-code-label-width);
-  justify-content: center;
-  margin: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--code-bg) 95%, var(--text));
+.tiptap .code-language.is-empty {
   opacity: 0;
 }
-.editor-mount[data-mode="wysiwyg"] .tiptap pre:not([data-code-language]) > code {
-  margin-right: calc(var(--plain-code-label-width) + var(--plain-code-label-inset));
+.tiptap pre:hover .code-language.is-empty,
+.tiptap pre[data-code-active="true"] .code-language.is-empty {
+  opacity: 0.75;
 }
-.tiptap pre:not([data-code-language]):hover > .code-language,
-.tiptap pre:not([data-code-language])[data-code-active="true"] > .code-language {
-  opacity: 1;
-}
-.editor-mount[data-mode="wysiwyg"] .tiptap pre:not([data-code-language]) > .code-language:hover {
-  background: color-mix(in srgb, var(--code-bg) 90%, var(--text));
-}
-.tiptap pre[data-code-language] > .code-language + code { margin-top: 0; }
-.editor-mount[data-mode="readonly"] .tiptap pre > .code-language {
+.tiptap pre .code-language.is-empty:hover { opacity: 1; }
+.editor-mount[data-mode="readonly"] .tiptap .code-language {
   pointer-events: none;
   cursor: default;
 }
-.editor-mount[data-mode="readonly"] .tiptap pre:not([data-code-language]) > .code-language {
-  display: none;
+.editor-mount[data-mode="readonly"] .tiptap .code-language.is-empty { display: none; }
+.tiptap .code-copy {
+  display: grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--secondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
 }
+.tiptap pre:is(:hover, [data-code-active="true"]) .code-copy,
+.tiptap .code-copy:is(:focus-visible, [data-copied]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tiptap .code-copy:hover,
+.tiptap .code-copy[data-copied] {
+  border-color: var(--code-border);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+.tiptap .code-copy:focus-visible { outline: 1px solid var(--link); }
+.tiptap .code-copy svg { width: 15px; height: 15px; }
+.tiptap .code-copy[data-copied] .code-copy-icon,
+.tiptap .code-copy:not([data-copied]) .code-copied-icon { display: none; }
+.tiptap pre > .code-toolbar + code { margin-top: 0; }
 .tiptap pre code {
   display: block;
   margin: 8px 0 16px;

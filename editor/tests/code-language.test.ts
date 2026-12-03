@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NativeEventPayloads } from '../src/bridge/protocol.ts'
 import { controllerFixture } from './helpers.ts'
 
@@ -110,6 +110,43 @@ describe('代码块语言选择桥接', () => {
     controller.setMode('readonly')
     expect(controller.setCodeBlockLanguage(56, 0, 'python')).toBe(false)
   })
+})
+
+it('复制代码正文并重置反馈计时器，保留选区与文档状态', async () => {
+  const text = '  const 字符 = "✓"\n\n\tend  '
+  const markdown = `Outside\n\n\`\`\`js\n${text}\n\`\`\``
+  const { controller, editor, events } = controllerFixture(markdown, { docVersion: 56 })
+  const button = editor.querySelector<HTMLButtonElement>('.code-copy')!
+  controller.editor.commands.setTextSelection({ from: 1, to: 5 })
+  const selection = controller.editor.state.selection
+  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  button.dispatchEvent(down)
+  expect(down.defaultPrevented).toBe(true)
+
+  vi.useFakeTimers()
+  try {
+    button.click()
+    await Promise.resolve()
+    expect(events.filter(event => event.type === 'copyCode')).toEqual([
+      { type: 'copyCode', payload: { docVersion: 56, text } },
+    ])
+    expect(button.dataset.copied).toBe('true')
+    expect(button.title).toBe(button.getAttribute('aria-label'))
+
+    await vi.advanceTimersByTimeAsync(1000)
+    button.click()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(button.dataset.copied).toBe('true')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(button.dataset.copied).toBeUndefined()
+    expect(controller.editor.state.selection.eq(selection)).toBe(true)
+    expect(controller.editor.can().undo()).toBe(false)
+    expect(controller.getState().dirty).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(controller.editor.getHTML()).not.toContain('code-copy')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 describe('文档链接新标签页修饰键', () => {
