@@ -662,6 +662,12 @@ final class ProjectNavigatorView: NSView {
         watchers.removeAll()
     }
 
+    /// Closing a window drops this view without switching roots, so the
+    /// watchers and their folder descriptors have to stop here.
+    isolated deinit {
+        cancelAllWatchers()
+    }
+
     /// A folder in the tree changed. When the event names a folder whose
     /// children are already loaded, only that node is reloaded: the other
     /// branches keep their caches, their rows and their watchers.
@@ -1397,54 +1403,5 @@ private final class FileCellView: SidebarLabelCellView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-}
-
-private final class DirectoryWatcher {
-    private let url: URL
-    private let onChange: (URL) -> Void
-    private var source: DispatchSourceFileSystemObject?
-    private var fileDescriptor: Int32 = -1
-    private var debounce: DispatchWorkItem?
-
-    init(url: URL, onChange: @escaping (URL) -> Void) {
-        self.url = url
-        self.onChange = onChange
-        let fd = Darwin.open(url.path, O_EVTONLY)
-        guard fd >= 0 else { return }
-        fileDescriptor = fd
-
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd,
-            eventMask: [.write, .extend, .delete, .rename, .revoke],
-            queue: .main
-        )
-        source.setEventHandler { [weak self] in self?.scheduleChange() }
-        source.setCancelHandler { [weak self] in
-            guard let self else { return }
-            if self.fileDescriptor >= 0 {
-                Darwin.close(self.fileDescriptor)
-                self.fileDescriptor = -1
-            }
-        }
-        self.source = source
-        source.resume()
-    }
-
-    /// FS events arrive in bursts (Finder rewrites + xattr updates). Coalesce.
-    private func scheduleChange() {
-        debounce?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.onChange(self.url)
-        }
-        debounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
-    }
-
-    func cancel() {
-        debounce?.cancel()
-        source?.cancel()
-        source = nil
     }
 }
