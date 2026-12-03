@@ -244,16 +244,17 @@ body {
   margin: 4px 8px 0 12px;
 }
 .tiptap pre:not([data-code-language]) > .code-toolbar { justify-content: flex-end; }
-.tiptap .code-language {
-  display: flex;
-  align-items: center;
+.tiptap pre .code-language {
+  display: block;
   min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   height: 20px;
   padding: 0 4px;
   border-radius: 6px;
   color: var(--secondary);
-  font: 11px/14px -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 11px/20px -apple-system, BlinkMacSystemFont, sans-serif;
   cursor: pointer;
   transition: background-color 120ms ease, opacity 120ms ease;
   user-select: none;
@@ -268,9 +269,8 @@ body {
 }
 .tiptap pre:hover .code-language.is-empty,
 .tiptap pre[data-code-active="true"] .code-language.is-empty {
-  opacity: 0.75;
+  opacity: 1;
 }
-.tiptap pre .code-language.is-empty:hover { opacity: 1; }
 .editor-mount[data-mode="readonly"] .tiptap .code-language {
   pointer-events: none;
   cursor: default;

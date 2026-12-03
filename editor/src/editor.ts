@@ -105,7 +105,8 @@ export const CommonMarkOrderedList = OrderedList.extend({
 
 const MarkdownTaskList = TaskList.extend({
   addKeyboardShortcuts: () => ({}),
-  // Handle lists before BulletList, using Marked's existing GFM block tokens.
+  // Run ahead of the default list handlers (priority 100) to split mixed GFM
+  // list tokens into task and bullet lists before BulletList claims them.
   priority: 110,
   markdownTokenName: 'list',
   markdownTokenizer: {
@@ -115,30 +116,51 @@ const MarkdownTaskList = TaskList.extend({
     tokenize: () => undefined,
   },
   parseMarkdown(token, helpers) {
-    if (token.ordered || !token.items?.some(item => item.task)) return []
+    if (token.ordered || !token.items?.length) return []
+
+    const items = token.items.map(item => {
+      if (item.task) return { item, checked: Boolean(item.checked), prefix: '' }
+
+      // Marked only sets `task` if the checkbox is followed by non-blank text.
+      const inlines = item.tokens?.[0]?.tokens
+      const first = inlines?.[0]
+      const marker = first?.type === 'text' ? /^\[([ xX])\](?:[ \t]+|$)/.exec(first.raw ?? '') : null
+      if (!marker || (marker[0].endsWith(']') && inlines?.length !== 1)) {
+        return { item, checked: null, prefix: '' }
+      }
+      return { item, checked: marker[1]?.toLowerCase() === 'x', prefix: marker[0] }
+    })
+    if (items.every(({ checked }) => checked === null)) return []
 
     const lists: { type: 'taskList' | 'bulletList'; content: JSONContent[] }[] = []
-    for (const item of token.items) {
-      const type = item.task ? 'taskList' : 'bulletList'
+    for (const { item, checked, prefix } of items) {
+      const type = checked === null ? 'bulletList' : 'taskList'
       let list = lists.at(-1)
       if (list?.type !== type) {
         list = { type, content: [] }
         lists.push(list)
       }
-      if (!item.task) {
+      if (checked === null) {
         list.content.push(...helpers.parseChildren([item]))
         continue
       }
 
       // Marked puts the checkbox inside the leading paragraph for loose lists,
       // and before the leading text block for tight lists.
-      const blocks = (item.tokens ?? []).filter(block => block.type !== 'checkbox').map(block => {
+      const blocks = (item.tokens ?? []).filter(block => block.type !== 'checkbox').map((block, index) => {
         if (block.type !== 'paragraph' && block.type !== 'text') return block
-        return { ...block, type: 'paragraph', tokens: block.tokens?.filter(inline => inline.type !== 'checkbox') }
+        const tokens = block.tokens?.filter(inline => inline.type !== 'checkbox')
+        const first = tokens?.[0]
+        if (index === 0 && prefix && tokens && first) {
+          const text = first.text?.slice(prefix.length)
+          if (text) tokens[0] = { ...first, text, raw: first.raw?.slice(prefix.length) }
+          else tokens.shift()
+        }
+        return { ...block, type: 'paragraph', tokens }
       })
       const content = helpers.parseChildren(blocks)
       if (content[0]?.type !== 'paragraph') content.unshift({ type: 'paragraph' })
-      list.content.push({ type: 'taskItem', attrs: { checked: item.checked }, content })
+      list.content.push({ type: 'taskItem', attrs: { checked }, content })
     }
     return lists
   },
@@ -307,19 +329,22 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
       localizeCodeCopyButton(copy)
       copy.addEventListener('mousedown', event => event.preventDefault())
       copy.addEventListener('click', async () => {
-        const pos = getPos()
-        if (typeof pos !== 'number') return
-        const current = editor.state.doc.nodeAt(pos)
-        if (current?.type !== this.type) return
-        const text = current.textContent
-        if (!await copyPlainText(text, this.options.onCopyCode) || destroyed) return
-        clearTimeout(copyTimer)
-        copy.dataset.copied = 'true'
-        localizeCodeCopyButton(copy)
-        copyTimer = setTimeout(() => {
-          delete copy.dataset.copied
+        try {
+          const pos = getPos()
+          if (typeof pos !== 'number') return
+          const current = editor.state.doc.nodeAt(pos)
+          if (current?.type !== this.type) return
+          if (!await copyPlainText(current.textContent, this.options.onCopyCode) || destroyed) return
+          clearTimeout(copyTimer)
+          copy.dataset.copied = 'true'
           localizeCodeCopyButton(copy)
-        }, 1500)
+          copyTimer = setTimeout(() => {
+            delete copy.dataset.copied
+            localizeCodeCopyButton(copy)
+          }, 1500)
+        } catch {
+          // Clipboard and host failures leave the copy button available to retry.
+        }
       })
       toolbar.append(trigger, copy)
       pre.append(toolbar, code)

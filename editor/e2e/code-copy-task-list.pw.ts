@@ -60,6 +60,7 @@ test('编辑与只读模式的代码复制保留选区、长行滚动和语言�
 
   for (const mode of ['wysiwyg', 'readonly'] as const) {
     await page.evaluate(mode => window.__taroEditor.setMode(mode), mode)
+    if (mode === 'readonly') await page.evaluate(() => window.__taroEditor.setTheme('dark'))
     for (const [block, copy, text] of [[named, namedCopy, namedCode], [plain, plainCopy, plainCode]] as const) {
       await block.hover()
       await expect(copy).toHaveCSS('opacity', '1')
@@ -96,9 +97,10 @@ test('编辑与只读模式的代码复制保留选区、长行滚动和语言�
         expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selection)
       }
       await code.evaluate(node => { node.scrollLeft = 0 })
-      if (mode === 'wysiwyg' && block === plain) {
+      if (block === plain) {
+        const filename = mode === 'readonly' ? 'issue-69-code-copy-readonly-dark.png' : 'issue-69-code-copy.png'
         await mkdir(snapshotDir, { recursive: true })
-        await page.locator('.tiptap').screenshot({ path: resolve(snapshotDir, 'issue-69-code-copy.png') })
+        await page.locator('.tiptap').screenshot({ path: resolve(snapshotDir, filename) })
       }
       await expect(copy).toHaveAttribute('aria-label', '复制代码')
     }
@@ -142,6 +144,43 @@ test('浏览器没有原生宿主时使用剪贴板 API，并在拒绝写入后�
   expect(await page.evaluate(() => (window as Window & { copiedLegacyText?: string }).copiedLegacyText))
     .toBe(namedCode)
   await expectClean(page, codeSample)
+})
+
+test('长语言名省略显示，原生复制失败后仍可重试', async ({ page }) => {
+  const language = 'long-language-'.repeat(24)
+  const markdown = '```' + language + '\nexample\n```'
+  await openEditor(page, markdown)
+  const errors: Error[] = []
+  page.on('pageerror', error => errors.push(error))
+  await page.evaluate(() => {
+    let attempts = 0
+    window.webkit = {
+      messageHandlers: {
+        taroEditor: {
+          postMessage(event) {
+            if (event.type === 'copyCode' && ++attempts === 1) throw new Error('Clipboard unavailable')
+          },
+        },
+      },
+    }
+  })
+  const block = page.locator('.tiptap pre')
+  const label = block.locator('.code-language')
+  const button = block.locator('.code-copy')
+  await block.hover()
+  await expect(label).toHaveText(language)
+  await expect(label).toHaveCSS('white-space', 'nowrap')
+  await expect(label).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await label.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
+  const labelBox = await bounds(label)
+  expect((await bounds(button)).x - (labelBox.x + labelBox.width)).toBeGreaterThanOrEqual(4)
+
+  await button.click()
+  await expect(button).toHaveAttribute('aria-label', 'Copy code')
+  await button.click()
+  await expect(button).toHaveAttribute('aria-label', 'Copied')
+  expect(errors).toEqual([])
+  await expectClean(page, markdown)
 })
 
 test('空行分隔的任务项与相邻任务列表保持相同间距', async ({ page }) => {
