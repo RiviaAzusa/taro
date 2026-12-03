@@ -17,6 +17,7 @@ import type {
   FormattingState,
   LoadDocumentRequest,
   NativeEvent,
+  NativeEventPayloads,
   Outline,
   SelectionBookmark,
   TaroEditorBridge,
@@ -26,8 +27,10 @@ import { createEditor } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
 import { editorLanguage, editorStrings, localizeCodeCopyButton } from './language.ts'
+import { mermaidFence } from './mermaid/fence.ts'
+import { localizeMermaidEditButton, requestMermaidEdit } from './mermaid/node-view.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
-import { markdownImageDestination } from './raw-nodes.ts'
+import { markdownImageDestination, MermaidOrMathFence } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
 import {
   parseMarkdownEnvelope,
@@ -229,6 +232,18 @@ export class TaroEditorController implements TaroEditorBridge {
         },
       })
     }, { signal, capture: true })
+    this.elements.editor.addEventListener(requestMermaidEdit, event => {
+      if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
+      const pos = event.detail as number
+      const target = this.mermaidAt(pos)
+      if (!target || this.currentEditor.view.nodeDOM(pos) !== event.target) return
+      const payload: NativeEventPayloads['mermaidEditClicked'] = {
+        docVersion: this.docVersion, pos, source: target.fence.source,
+      }
+      if (this.sendEvent({ type: 'mermaidEditClicked', payload }) === false) {
+        window.dispatchEvent(new CustomEvent('mermaidEditClicked', { detail: payload }))
+      }
+    }, { signal })
     this.elements.editor.addEventListener('click', event => {
       const target = event.target as Element | null
       const anchor = target?.closest('a[href]')
@@ -812,6 +827,7 @@ export class TaroEditorController implements TaroEditorBridge {
       trigger.textContent = trigger.dataset.codeLanguage ?? labels.plainText
     })
     this.elements.editor.querySelectorAll<HTMLButtonElement>('.code-copy').forEach(localizeCodeCopyButton)
+    this.elements.editor.querySelectorAll<HTMLButtonElement>('.mermaid-edit').forEach(localizeMermaidEditButton)
     this.renderFrontmatter()
   }
 
@@ -1113,18 +1129,35 @@ export class TaroEditorController implements TaroEditorBridge {
     }).run()
   }
 
+  private mermaidAt(pos: number) {
+    const { doc } = this.currentEditor.state
+    if (!Number.isInteger(pos) || pos < 0 || pos >= doc.content.size) return null
+    const node = doc.nodeAt(pos)
+    if (node?.type.name !== MermaidOrMathFence.name) return null
+    const fence = mermaidFence(node.attrs.raw)
+    return fence ? { node, fence } : null
+  }
+
+  setMermaidSource(docVersion: number, pos: number, source: string): boolean {
+    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
+    const target = this.mermaidAt(pos)
+    if (!target) return false
+    const { node, fence } = target
+    if (source === fence.source) return true
+
+    const { view } = this.currentEditor
+    const raw = fence.replaceSource(source)
+    view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw })))
+    view.focus()
+    return true
+  }
+
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {
     if (this.mode !== 'wysiwyg') return false
     const editor = this.currentEditor
     const focused = document.activeElement
     const auxiliaryInput = focused?.matches('input, textarea, select') && editor.view.dom.contains(focused)
-    if (command === 'undo' || command === 'redo') {
-      if (auxiliaryInput && focused?.matches('textarea[data-mermaid-source]')) {
-        // Route the native Undo/Redo menus to WKWebView's textarea history.
-        return document.execCommand(command)
-      }
-      return editor.commands[command]()
-    }
+    if (command === 'undo' || command === 'redo') return editor.commands[command]()
     if (auxiliaryInput) return false
     if (command === 'clearList') return this.clearList()
     const chain = editor.chain().focus()
