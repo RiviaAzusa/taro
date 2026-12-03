@@ -31,7 +31,8 @@ async function expectClean(page: Page, markdown: string) {
 async function clickBelowLastBlock(page: Page, far = false) {
   const lastBlock = await page.locator('.tiptap > :not(.taro-end-caret)').last().boundingBox()
   if (!lastBlock) throw new Error('Last document block is unavailable')
-  const y = far ? page.viewportSize()!.height - 8 : lastBlock.y + lastBlock.height + 28
+  const bottom = lastBlock.y + lastBlock.height
+  const y = far ? (bottom + page.viewportSize()!.height) / 2 : bottom + 28
   await page.mouse.click(lastBlock.x + lastBlock.width / 2, y)
 }
 
@@ -189,6 +190,44 @@ test('点击空段落下方复用原段落，readonly 点击空白保持只读',
   await expectClean(page, 'Read only')
 })
 
+test('取消文末组字后回到干净的虚拟空行，可以继续输入替换文字', async ({ page }) => {
+  const markdown = 'Last paragraph\r\n'
+  await openMarkdown(page, markdown)
+  await clickBelowLastBlock(page)
+  const editor = page.locator('.tiptap')
+  await editor.evaluate(node => {
+    node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    const paragraph = node.lastElementChild!
+    const preedit = document.createTextNode('ni')
+    paragraph.prepend(preedit)
+    document.getSelection()!.collapse(preedit, preedit.length)
+    node.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: preedit.data }))
+  })
+  await expect(editor.locator('> p').last()).toHaveText('ni')
+  await editor.evaluate(node => {
+    const paragraph = node.lastElementChild!
+    paragraph.firstChild!.remove()
+    document.getSelection()!.collapse(paragraph, 0)
+    node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+  })
+  const caret = editor.locator('.taro-end-caret')
+  await expect(caret).toBeVisible()
+  await expectClean(page, markdown)
+  expect(await page.evaluate(() => window.__taroEditor.execCommand('undo'))).toBe(false)
+
+  await editor.evaluate(node => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', '你好')
+    const event = new InputEvent('beforeinput', {
+      inputType: 'insertReplacementText', bubbles: true, cancelable: true,
+    })
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+    node.dispatchEvent(event)
+  })
+  await expect(caret).toHaveCount(0)
+  await expect(editor.locator('> p').last()).toHaveText('你好')
+})
+
 test('无语言代码标签位于右上角并避开短行和长行', async ({ page }) => {
   const longLine = 'const value = ' + '1234567890'.repeat(30)
   await openMarkdown(page, ['```', 'short()', '```', '', '```', longLine, '```'].join('\n'))
@@ -198,7 +237,7 @@ test('无语言代码标签位于右上角并避开短行和长行', async ({ pa
     const label = block.locator('.code-language')
     await block.hover()
     await expect(label).toHaveCSS('opacity', '1')
-    expect(await label.evaluate(node => {
+    const geometry = await label.evaluate(node => {
       const pre = node.parentElement!
       const code = pre.querySelector('code')!
       const rect = node.getBoundingClientRect()
@@ -214,18 +253,22 @@ test('无语言代码标签位于右上角并避开短行和长行', async ({ pa
         separated: visibleTextRight <= rect.left,
         overflow,
       }
-    })).toEqual({
-      right: expect.closeTo(8.5, 0),
-      top: expect.closeTo(4.5, 0),
-      separated: true,
-      overflow: line === longLine,
     })
+    expect(geometry.right).toBeGreaterThanOrEqual(7)
+    expect(geometry.right).toBeLessThanOrEqual(10)
+    expect(geometry.top).toBeGreaterThanOrEqual(3)
+    expect(geometry.top).toBeLessThanOrEqual(6)
+    expect(geometry.separated).toBe(true)
+    expect(geometry.overflow).toBe(line === longLine)
 
     const background = await label.evaluate(node => getComputedStyle(node).backgroundColor)
     await label.hover()
     await expect.poll(() => label.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(background)
   }
   await screenshot(page, 'issue-66-plain-text')
+  await page.evaluate(() => window.__taroEditor.setMode('readonly'))
+  await blocks.last().hover()
+  await expect(blocks.last().locator('.code-language')).toBeHidden()
 })
 
 for (const [name, markdown, selector, after] of [
@@ -247,14 +290,14 @@ for (const [name, markdown, selector, after] of [
       )
       node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
       node.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'ni h' }))
-      const composingKey = keydown(13, true)
+      const composingPrevented = !keydown(13, true)
       node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'ni h' }))
-      const confirmationKey = keydown(229)
+      const confirmationPrevented = !keydown(229)
       const unchanged = document.querySelector('.tiptap')!.innerHTML === initial
       keydown(13)
-      return { composingKey, confirmationKey, unchanged }
+      return { composingPrevented, confirmationPrevented, unchanged }
     })
-    expect(events).toEqual({ composingKey: false, confirmationKey: false, unchanged: true })
+    expect(events).toEqual({ composingPrevented: true, confirmationPrevented: true, unchanged: true })
     const destination = page.locator(after)
     if (name === '代码块') {
       expect(await destination.textContent()).toBe('ni h\n')

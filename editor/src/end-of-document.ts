@@ -40,6 +40,10 @@ export function focusDocumentEnd(view: EditorView): void {
     : new EndOfDocumentSelection(state.doc)
   view.dispatch(state.tr.setSelection(selection))
   view.focus()
+  placeNativeCaret(view)
+}
+
+function placeNativeCaret(view: EditorView): void {
   const caret = view.dom.querySelector('.taro-end-caret > span')?.firstChild
   // WebKit needs a native DOM insertion point to start text input and composition.
   if (caret) view.dom.ownerDocument.getSelection()?.collapse(caret, 1)
@@ -61,7 +65,19 @@ export const EndOfDocument = Extension.create({
   name: 'endOfDocument',
   priority: 1100,
 
+  addStorage() {
+    return { compositionStart: null as ProseMirrorNode | null }
+  },
+
+  dispatchTransaction({ transaction, next }) {
+    if (this.storage.compositionStart && transaction.getMeta('composition') != null) {
+      transaction.setMeta('addToHistory', false)
+    }
+    next(transaction)
+  },
+
   addProseMirrorPlugins() {
+    const storage = this.storage
     return [new Plugin({
       props: {
         decorations(state) {
@@ -107,19 +123,57 @@ export const EndOfDocument = Extension.create({
         },
         handleDOMEvents: {
           beforeinput(view, event) {
-            if (!isVirtualEnd(view) || view.composing || !event.cancelable) return false
-            if (event.inputType === 'insertText' && event.data) {
-              view.dispatch(appendParagraph(view.state, event.data))
-            } else if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
+            if (!isVirtualEnd(view) || view.composing || !event.inputType.startsWith('insert')) return false
+            if (!event.cancelable) {
               view.dispatch(appendParagraph(view.state))
-            } else {
               return false
             }
             event.preventDefault()
+            const text = event.data ?? event.dataTransfer?.getData('text/plain')
+            if (text || event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
+              view.dispatch(appendParagraph(view.state, text))
+            }
             return true
           },
           compositionstart(view) {
-            if (isVirtualEnd(view)) view.dispatch(appendParagraph(view.state))
+            if (!isVirtualEnd(view)) return false
+            // handleDOMEvents runs before ProseMirror sets view.composing, so the
+            // native selection moves into the paragraph before WebKit inserts marked text.
+            storage.compositionStart = view.state.doc
+            view.dispatch(appendParagraph(view.state).setMeta('addToHistory', false))
+            return false
+          },
+          compositionend(view) {
+            const original = storage.compositionStart
+            if (!original) return false
+            // ProseMirror queues its final DOM flush after this handler returns.
+            queueMicrotask(() => queueMicrotask(() => {
+              if (view.isDestroyed || storage.compositionStart !== original) return
+              storage.compositionStart = null
+
+              const { state } = view
+              const start = original.content.size
+              const paragraph = state.doc.lastChild
+              if (!paragraph || paragraph.type !== state.schema.nodes.paragraph ||
+                  state.doc.content.size - paragraph.nodeSize !== start ||
+                  !state.doc.cut(0, start).eq(original)) return
+
+              const reset = state.tr.delete(start, state.doc.content.size)
+                .setMeta('addToHistory', false)
+                .setMeta('preventUpdate', paragraph.content.size > 0)
+              const atParagraph = state.selection.from > start
+              if (atParagraph) reset.setSelection(new EndOfDocumentSelection(reset.doc))
+              view.dispatch(reset)
+
+              if (paragraph.content.size > 0) {
+                // Record the committed paragraph as one undo event. Preedit and
+                // cancellation are transient, so neither creates undo entries.
+                const tr = closeHistory(view.state.tr).insert(start, paragraph)
+                view.dispatch(tr.setSelection(Selection.fromJSON(tr.doc, state.selection.toJSON())))
+              } else if (atParagraph && view.hasFocus()) {
+                placeNativeCaret(view)
+              }
+            }))
             return false
           },
         },

@@ -25,6 +25,8 @@ const IMEKeyGuard = Extension.create({
       props: {
         handleDOMEvents: {
           keydown(view, event) {
+            if (event.key !== 'Enter' && event.key !== 'Tab') return false
+            // WebKit can emit keyCode 229 after compositionend for an IME-handled key.
             if (!view.editable || (!event.isComposing && event.keyCode !== 229)) return false
             event.preventDefault()
             return true

@@ -288,7 +288,7 @@ body {
   cursor: default;
 }
 .editor-mount[data-mode="readonly"] .tiptap pre:not([data-code-language]) > .code-language {
-  opacity: 0;
+  display: none;
 }
 .tiptap pre code {
   display: block;
