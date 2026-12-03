@@ -75,6 +75,20 @@ describe('Mermaid fences', () => {
     expect(controller.getState().dirty).toBe(false)
   })
 
+  it('Mermaid 源码框有焦点时格式命令不会修改正文或移走焦点', () => {
+    window.__taroMermaid = { render: async () => '<svg></svg>' }
+    const markdown = '# Before\n\n```mermaid\ngraph LR\nA --> B\n```'
+    const { editor, controller } = controllerFixture(markdown)
+    editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    const input = editor.querySelector('textarea[data-mermaid-source]')!
+    expect(document.activeElement).toBe(input)
+
+    expect(controller.execCommand('heading', { level: 0 })).toBe(false)
+    expect(controller.execCommand('horizontalRule')).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(document.activeElement).toBe(input)
+  })
+
   it('keeps a Mermaid fence directly after list item text when editing elsewhere', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
     const markdown = '- Diagram\r\n  ```mermaid\r\n  graph LR\r\n  ```\r\n\r\nTail.\r\n'

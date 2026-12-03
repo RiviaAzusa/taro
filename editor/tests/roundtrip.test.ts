@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createEditor } from '../src/editor.ts'
 
 const sample = readFileSync(resolve(process.cwd(), 'tests/fixtures/nested.md'), 'utf8')
@@ -59,6 +59,60 @@ describe('TipTap Markdown 原型兼容性', () => {
     } finally {
       editor.destroy()
     }
+  })
+
+  it('复用未改段落和标题的转义判定，只重新解析改动的块', () => {
+    const markdown = '# snake_case\n\nLiteral \\*emphasis\\*\n\n2*3'
+    const editor = createEditor(markdown)
+    try {
+      const parse = vi.spyOn(editor.markdown!, 'parse')
+      expect(editor.getMarkdown()).toBe(markdown)
+      expect(parse).toHaveBeenCalled()
+      parse.mockClear()
+      expect(editor.getMarkdown()).toBe(markdown)
+      expect(parse).not.toHaveBeenCalled()
+
+      editor.view.dispatch(editor.state.tr.insertText('!', editor.state.doc.content.size - 1))
+      expect(editor.getMarkdown()).toBe(`${markdown}!`)
+      expect(parse.mock.calls.map(([text]) => text)).toEqual(['2\\*3!', '2*3!'])
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('转义判定缓存到上限时回收旧结果', () => {
+    const editor = createEditor('')
+    try {
+      const manager = editor.markdown!
+      const render = (n: number) => manager.renderNodeToMarkdown({
+        type: 'paragraph', content: [{ type: 'text', text: `row ${n} snake_case` }],
+      })
+      const parse = vi.spyOn(manager, 'parse')
+      expect(render(0)).toBe('row 0 snake_case')
+      for (let n = 1; n <= 2000; n += 1) render(n)
+      parse.mockClear()
+      expect(render(0)).toBe('row 0 snake_case')
+      expect(parse).toHaveBeenCalledTimes(2)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    ['--', '--'], ['- -', '\\- -'], ['---', '\\---'], ['-- -', '\\-- -'],
+  ])('短横线段落 %s 序列化为 %s', (text, expected) => {
+    const editor = createEditor('')
+    try {
+      editor.commands.insertContent({ type: 'text', text })
+      expect(editor.getMarkdown()).toBe(expected)
+      expect(roundTrip(expected).doc.toJSON()).toEqual(editor.getJSON())
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('段内软换行后的两个短横线保持字面文本', () => {
+    expect(roundTrip('Text\n\\--').output).toBe('Text\n\\--')
   })
 
   it('样例的块级结构、代码原文、表格和复选状态往返不变', () => {

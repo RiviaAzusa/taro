@@ -367,6 +367,18 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.execCommand('heading', { level: 0 })).toBe(false)
   })
 
+  it('任务复选框有焦点时拒绝正文命令', () => {
+    const markdown = '- [ ] Task'
+    const { controller, editor } = controllerFixture(markdown)
+    const checkbox = editor.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    checkbox.focus()
+
+    expect(controller.execCommand('clearList')).toBe(false)
+    expect(controller.execCommand('horizontalRule')).toBe(false)
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(document.activeElement).toBe(checkbox)
+  })
+
   it('确认保存保留撤销历史，后续输入和撤销按保存版本标脏', () => {
     const { controller, events } = controllerFixture('hello')
     const eventsBeforeEditing = events.length

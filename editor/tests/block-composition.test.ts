@@ -53,3 +53,21 @@ it.each(['replace', 'detach'])('代码内容 DOM 被 %s 后重建为可编辑节
   view.dispatch(view.state.tr.insertText('!'))
   expect(view.dom.querySelector('pre > code')?.textContent).toContain('!')
 })
+
+it('代码块重建会清除落在 code 外的文本，文档内容保持一致', async () => {
+  const markdown = '```txt\nni\n```'
+  const { controller } = controllerFixture(markdown)
+  const { view } = controller.editor
+  const pre = view.dom.querySelector('pre')!
+  pre.append('越界文本')
+
+  await expect.poll(() => view.dom.querySelector('pre')).not.toBe(pre)
+  const rebuilt = view.dom.querySelector('pre')!
+  expect([...rebuilt.childNodes].map(node => node.nodeName)).toEqual(['DIV', 'CODE'])
+  expect(rebuilt.querySelector('code')?.textContent).toBe('ni')
+  expect(controller.getMarkdown()).toBe(markdown)
+  expect(controller.getState().dirty).toBe(false)
+  view.dispatch(view.state.tr.insertText('!', 3))
+  expect(rebuilt.querySelector('code')?.textContent).toBe('ni!')
+  expect(controller.getMarkdown()).toBe('```txt\nni!\n```')
+})

@@ -2,7 +2,7 @@ import { Extension, InputRule, type Editor, type JSONContent } from '@tiptap/cor
 import type { MarkType } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { Code } from '@tiptap/extension-code'
-import { Markdown } from '@tiptap/markdown'
+import { Markdown, type MarkdownManager } from '@tiptap/markdown'
 
 function hasCodePadding(text: string): boolean {
   return text.startsWith(' ') && text.endsWith(' ') && /[^ ]/.test(text)
@@ -130,9 +130,24 @@ function withCodeSpanOutput(node: JSONContent): JSONContent {
 
 export function escapeParagraphBlockMarkers(markdown: string): string {
   return markdown
-    .replace(/^( {0,3})(?=>|#{1,6}(?:[ \t]|$)|[+\-](?:[ \t]|$)|(?:-[ \t]*){2,}$)/gm, '$1\\')
+    .replace(/^( {0,3})(?=>|#{1,6}(?:[ \t]|$)|[+\-](?:[ \t]|$)|(?:(?:-[ \t]*){3,}|-[ \t]+-[ \t]*)$)/gm, '$1\\')
     .replace(/^( {0,3}\d{1,9})([.)])(?=[ \t]|$)/gm, '$1\\$2')
-    .replace(/\n( {0,3})(?==+[ \t]*$)/gm, '\n$1\\')
+    .replace(/\n( {0,3})(?=(?:=+|--)[ \t]*$)/gm, '\n$1\\')
+}
+
+function relaxEmphasisEscapes(markdown: string, manager: MarkdownManager): string {
+  // Comparing parsed blocks also protects escapes inside code spans and links.
+  const literal = markdown.replace(/(?<!\\)(?:\\\\)*\\([*_])/g, match =>
+    match.slice(0, -2) + match.at(-1))
+  if (literal === markdown) return markdown
+  const original = JSON.stringify(manager.parse(markdown))
+  if (JSON.stringify(manager.parse(literal)) === original) return literal
+
+  // A block can mix literal emphasis with ordinary punctuation in words.
+  const ordinary = markdown.replace(/(?<=[\p{L}\p{N}])\\[*_](?=[\p{L}\p{N}])|(?<=\/)\\\*(?!\\\*)|(?<=\s)(?:\\\*)+(?=\s)/gu,
+    match => match.replaceAll('\\', ''))
+  return ordinary !== markdown && JSON.stringify(manager.parse(ordinary)) === original
+    ? ordinary : markdown
 }
 
 export const MarkdownWithCodeSpans = Markdown.extend({
@@ -141,23 +156,17 @@ export const MarkdownWithCodeSpans = Markdown.extend({
     const manager = this.storage.manager
     manager.registerExtension(CodeSpanOutput)
     const render = manager.renderNodeToMarkdown.bind(manager)
+    const relaxedBlocks = new Map<string, string>()
     manager.renderNodeToMarkdown = (node, ...args) => {
       const markdown = render(node, ...args)
-      if (node.type !== 'paragraph' && node.type !== 'heading') return markdown
+      if ((node.type !== 'paragraph' && node.type !== 'heading') || !/\\[*_]/.test(markdown)) return markdown
 
-      // Compare the parsed blocks before relaxing literal emphasis escapes.
-      // This also protects escapes inside code spans, links and other inline nodes.
-      const literal = markdown.replace(/(?<!\\)(?:\\\\)*\\([*_])/g, match =>
-        match.slice(0, -2) + match.at(-1))
-      if (literal === markdown) return markdown
-      const original = JSON.stringify(manager.parse(markdown))
-      if (JSON.stringify(manager.parse(literal)) === original) return literal
-
-      // A block can mix literal emphasis with ordinary punctuation in words.
-      const ordinary = markdown.replace(/(?<=[\p{L}\p{N}])\\[*_](?=[\p{L}\p{N}])|(?<=\/)\\\*(?!\\\*)|(?<=\s)(?:\\\*)+(?=\s)/gu,
-        match => match.replaceAll('\\', ''))
-      return ordinary !== markdown && JSON.stringify(manager.parse(ordinary)) === original
-        ? ordinary : markdown
+      const cached = relaxedBlocks.get(markdown)
+      if (cached !== undefined) return cached
+      const relaxed = relaxEmphasisEscapes(markdown, manager)
+      if (relaxedBlocks.size >= 2000) relaxedBlocks.clear()
+      relaxedBlocks.set(markdown, relaxed)
+      return relaxed
     }
     const serialize = manager.serialize.bind(manager)
     // The Markdown renderer moves edge whitespace outside text marks before

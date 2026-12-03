@@ -414,7 +414,8 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
         dom: pre,
         contentDOM: code,
         update: updatedNode => {
-          if (updatedNode.type !== this.type || code.parentNode !== pre) return false
+          if (updatedNode.type !== this.type || pre.childNodes.length !== 2 ||
+              pre.firstChild !== toolbar || pre.lastChild !== code) return false
           syncLanguage(updatedNode)
           return true
         },
