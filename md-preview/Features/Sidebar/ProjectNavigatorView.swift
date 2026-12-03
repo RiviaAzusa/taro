@@ -140,6 +140,11 @@ final class ProjectNavigatorView: NSView {
         outlineView.indentationPerLevel = 14
         outlineView.isEditingRowLabel = { [weak self] in self?.renamingURL != nil }
         outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
+        outlineView.onTrashRow = { [weak self] row in
+            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
+                  node.placeholderID == nil else { return }
+            self.moveToTrash(node.url)
+        }
         outlineView.canToggleDirectoryAtRow = { [weak self] row in
             (self?.outlineView.item(atRow: row) as? FileNode)?.isDirectory == true
         }
@@ -377,6 +382,7 @@ final class ProjectNavigatorView: NSView {
     }
 
     private func showFiltered(_ visible: Set<String>) {
+        let selectedURL = currentlySelectedURL()
         if visiblePaths == nil {
             expandedBeforeFilter = collectExpandedURLs()
         }
@@ -385,7 +391,7 @@ final class ProjectNavigatorView: NSView {
         mergedRootChildren = nil
         outlineView.reloadData()
         outlineView.expandItem(nil, expandChildren: true)
-        updateSelection()
+        restoreSelection(afterReload: selectedURL)
     }
 
     private func clearFilter() {
@@ -1023,51 +1029,122 @@ final class ProjectNavigatorView: NSView {
 
     // MARK: - Moving to the Trash
 
-    /// Anything in the tree goes to the Trash, where Finder can bring it
-    /// back. A folder with something in it is confirmed first.
-    @objc private func moveToTrash(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL, let window else { return }
-        guard url.hasDirectoryPath, !FolderEmptiness.isEmpty(url) else {
-            trash(url)
+    @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        moveToTrash(url)
+    }
+
+    private func moveToTrash(_ url: URL) {
+        guard window != nil, SidebarTrashHistory.shared.begin(.trash) else { return }
+        trash(url, projectRoot: rootNode?.url)
+    }
+
+    func routesTrashHistory(inEmptyDocumentState: Bool) -> Bool {
+        outlineView.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState)
+    }
+
+    func performTrashHistory(_ operation: SidebarTrashHistory.Operation) {
+        let history = SidebarTrashHistory.shared
+        guard let window, history.begin(operation) else { return }
+        guard let item = history.currentItem else { history.cancel(); return }
+        if operation == .redo {
+            trash(item.originalURL, projectRoot: item.projectRoot, redoing: item)
             return
         }
+        FolderWriteAccess.withAccess(to: item.originalURL.deletingLastPathComponent(), presenting: window,
+                                     grantRoot: item.projectRoot, {
+            do {
+                try item.putBack()
+            } catch {
+                guard !FolderWriteAccess.isPermissionError(error) else { throw error }
+                throw TrashFailure(
+                    message: NSLocalizedString("Taro couldn’t put back “%@”.", comment: "Put Back failure message"),
+                    url: item.originalURL, underlying: error)
+            }
+        }, then: {
+            history.didRestore()
+            self.didRestore(item)
+        }, cancel: history.cancel)
+    }
+
+    private func confirmTrash(_ url: URL, reasons: DocumentTrashResolution.Confirmation,
+                              in window: NSWindow, completion: @escaping (Bool) -> Void) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(
-            format: NSLocalizedString("Move “%@” to the Trash?", comment: "Trash folder confirmation title"),
+            format: NSLocalizedString("Move “%@” to the Trash?", comment: "Trash confirmation title"),
             FileManager.default.displayName(atPath: url.path))
-        var text = NSLocalizedString("This folder is not empty. Everything inside it will be moved to the Trash.",
-                                     comment: "Trash folder confirmation message")
-        if !DocumentWindowController.windows(showingDocumentAt: url).isEmpty {
-            text += " " + NSLocalizedString("Documents inside it that are open in Taro will be closed.",
-                                            comment: "Trash folder confirmation message")
+        var messages: [String] = []
+        if reasons.contains(.nonEmptyFolder) {
+            messages.append(NSLocalizedString("This folder is not empty. Everything inside it will be moved to the Trash.",
+                                              comment: "Trash folder confirmation message"))
         }
-        alert.informativeText = text
+        if reasons.contains(.unsavedDocuments) {
+            messages.append(NSLocalizedString("Open documents affected by this move have unsaved changes. Those changes will be lost.",
+                                              comment: "Trash unsaved changes confirmation"))
+        } else if !DocumentWindowController.windows(showingDocumentAt: url).isEmpty {
+            messages.append(NSLocalizedString("Documents inside it that are open in Taro will be closed.",
+                                              comment: "Trash folder confirmation message"))
+        }
+        alert.informativeText = messages.joined(separator: " ")
         let move = alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Trash confirmation button"))
         move.hasDestructiveAction = true
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            self?.trash(url)
+        alert.beginSheetModal(for: window) { response in
+            completion(response == .alertFirstButtonReturn)
         }
     }
 
-    /// Trashes `url` with write access to its folder, asking for it when the
-    /// sandbox denies the first try. The tree refreshes at once — the
-    /// watcher's own refresh comes later — and the windows showing the item
-    /// let go of it before that.
-    private func trash(_ url: URL) {
-        FolderWriteAccess.withAccess(to: url.deletingLastPathComponent(), presenting: window, grantRoot: rootNode?.url, {
-            do {
-                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            } catch {
-                // A permission error goes back to the access prompt as is.
-                guard !FolderWriteAccess.isPermissionError(error) else { throw error }
-                throw TrashFailure(url: url, underlying: error)
+    private enum TrashResult {
+        case confirmation(DocumentTrashResolution.Confirmation)
+        case trashed(SidebarTrashItem)
+    }
+
+    private func trash(_ url: URL, projectRoot: URL?, redoing item: SidebarTrashItem? = nil,
+                       confirmed: DocumentTrashResolution.Confirmation = []) {
+        let history = SidebarTrashHistory.shared
+        guard let window else { history.cancel(); return }
+        FolderWriteAccess.withAccess(to: url.deletingLastPathComponent(), presenting: window,
+                                     grantRoot: projectRoot, { () throws -> TrashResult in
+            // Recheck on retries from the access panel, when another window may have changed.
+            let hasUnsavedDocuments = DocumentWindowController.windows(showingDocumentAt: url).contains {
+                $0.hasPendingEditorChanges || $0.mainSplit?.editorViewController.isComposing == true
             }
-        }, then: { [weak self] in
-            self?.didTrash(url)
-        })
+            let reasons = DocumentTrashResolution.confirmation(for: url, hasUnsavedDocuments: hasUnsavedDocuments)
+            if !reasons.isSubset(of: confirmed) { return .confirmation(reasons) }
+            do {
+                return .trashed(try SidebarTrashItem.moveToTrash(url, projectRoot: projectRoot, redoing: item))
+            } catch {
+                guard !FolderWriteAccess.isPermissionError(error) else { throw error }
+                throw TrashFailure(
+                    message: NSLocalizedString("Taro couldn’t move “%@” to the Trash.", comment: "Trash failure message"),
+                    url: url, underlying: error)
+            }
+        }, then: { result in
+            switch result {
+            case .confirmation(let reasons):
+                self.confirmTrash(url, reasons: reasons, in: window) { accepted in
+                    guard accepted else { history.cancel(); return }
+                    self.trash(url, projectRoot: projectRoot, redoing: item, confirmed: reasons)
+                }
+            case .trashed(let item):
+                history.didTrash(item)
+                self.didTrash(url)
+            }
+        }, cancel: history.cancel)
+    }
+
+    private func didRestore(_ item: SidebarTrashItem) {
+        let url = item.originalURL
+        documentWindowController?.mainSplit?.setSidebarMode(.files)
+        if rootNode.map({ url.standardizedFileURL != $0.url && url.isDescendantOrSame(of: $0.url) }) != true {
+            onRequestRoot?(item.projectRoot ?? url.deletingLastPathComponent())
+        }
+        handleFolderChange()
+        if reveal(url) == nil, isFiltering {
+            filterBar.clearFilter()
+            reveal(url)
+        }
     }
 
     private func didTrash(_ url: URL) {
@@ -1083,15 +1160,13 @@ final class ProjectNavigatorView: NSView {
     }
 }
 
-/// A failed move to the Trash, with the item's name in the message.
 private struct TrashFailure: LocalizedError {
+    let message: String
     let url: URL
     let underlying: Error
 
     var errorDescription: String? {
-        String(format: NSLocalizedString("Taro couldn’t move “%@” to the Trash.",
-                                         comment: "Trash failure message"),
-               FileManager.default.displayName(atPath: url.path))
+        String(format: message, FileManager.default.displayName(atPath: url.path))
     }
 
     var recoverySuggestion: String? { underlying.localizedDescription }
@@ -1174,7 +1249,7 @@ extension ProjectNavigatorView: NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: NSLocalizedString("Move to Trash", comment: "Project navigator context menu"),
                                   symbol: "trash",
-                                  action: #selector(moveToTrash(_:)),
+                                  action: #selector(moveToTrashFromMenu(_:)),
                                   url: url))
     }
 

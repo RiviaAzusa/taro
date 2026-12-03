@@ -75,6 +75,22 @@ final class DocumentTrashResolutionTests: XCTestCase {
         XCTAssertFalse(FolderEmptiness.isEmpty(URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)")))
     }
 
+    func testSavedFilesMoveDirectlyAndDirtyFilesRequireConfirmation() throws {
+        let file = try makeFolder().appendingPathComponent("note.md")
+        try Data().write(to: file)
+        XCTAssertTrue(DocumentTrashResolution.confirmation(for: file, hasUnsavedDocuments: false).isEmpty)
+        XCTAssertEqual(DocumentTrashResolution.confirmation(for: file, hasUnsavedDocuments: true), .unsavedDocuments)
+    }
+
+    func testNonEmptyFolderCanAlsoRequireUnsavedChangesConfirmation() throws {
+        let folder = try makeFolder()
+        XCTAssertTrue(DocumentTrashResolution.confirmation(for: folder, hasUnsavedDocuments: false).isEmpty)
+        try Data().write(to: folder.appendingPathComponent("note.md"))
+        XCTAssertEqual(DocumentTrashResolution.confirmation(for: folder, hasUnsavedDocuments: false), .nonEmptyFolder)
+        XCTAssertEqual(DocumentTrashResolution.confirmation(for: folder, hasUnsavedDocuments: true),
+                       [.nonEmptyFolder, .unsavedDocuments])
+    }
+
     // MARK: The empty page
 
     func testThePageStartsOnADocumentAndRecoversOnTheNextLoad() {

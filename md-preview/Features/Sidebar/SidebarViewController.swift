@@ -273,6 +273,13 @@ final class SidebarViewController: NSViewController {
     /// has not been enumerated yet.
     var projectRootURL: URL? { pendingFolderURL }
 
+    func trashHistoryNavigator(inEmptyDocumentState: Bool) -> ProjectNavigatorView? {
+        guard isViewLoaded, projectNavigator.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState) else {
+            return nil
+        }
+        return projectNavigator
+    }
+
     /// Mounts an explicitly chosen folder as the Project Navigator root.
     /// If the current document is inside that folder, keep it selected.
     func openFolder(_ folderURL: URL, selectedFileURL: URL?) {

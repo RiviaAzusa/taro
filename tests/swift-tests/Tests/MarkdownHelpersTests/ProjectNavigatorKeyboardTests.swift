@@ -42,7 +42,8 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         type: NSEvent.EventType = .keyDown,
         characters: String,
         keyCode: UInt16,
-        modifiers: NSEvent.ModifierFlags = []
+        modifiers: NSEvent.ModifierFlags = [],
+        isRepeat: Bool = false
     ) -> NSEvent {
         NSEvent.keyEvent(
             with: type,
@@ -53,7 +54,7 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
             context: nil,
             characters: characters,
             charactersIgnoringModifiers: characters,
-            isARepeat: false,
+            isARepeat: isRepeat,
             keyCode: keyCode
         )!
     }
@@ -230,6 +231,63 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
         XCTAssertTrue(activatedRows.isEmpty)
         XCTAssertTrue(toggledDirectories.isEmpty)
+    }
+
+    func testCommandBackspaceTrashesSelectedTreeRowOnlyWithTreeFocus() throws {
+        let (window, outline, source) = makeWindowWithOutline()
+        defer { withExtendedLifetime(source) {} }
+        var rows: [Int] = []
+        outline.onTrashRow = { rows.append($0) }
+        let delete = makeKeyEvent(characters: "\u{7f}", keyCode: 51, modifiers: [.command])
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        XCTAssertFalse(outline.performKeyEquivalent(with: delete))
+
+        outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        XCTAssertTrue(outline.performKeyEquivalent(with: delete))
+        XCTAssertTrue(outline.performKeyEquivalent(with: makeKeyEvent(
+            characters: "\u{7f}", keyCode: 51, modifiers: [.command], isRepeat: true)))
+        XCTAssertFalse(outline.performKeyEquivalent(with: makeKeyEvent(
+            characters: "\u{7f}", keyCode: 51, modifiers: [.shift, .command])))
+        XCTAssertFalse(outline.performKeyEquivalent(with: makeKeyEvent(characters: "\u{7f}", keyCode: 51)))
+
+        let filter = NSSearchField(frame: NSRect(x: 0, y: 0, width: 150, height: 30))
+        window.contentView?.addSubview(filter)
+        XCTAssertTrue(window.makeFirstResponder(filter))
+        XCTAssertFalse(outline.performKeyEquivalent(with: delete))
+
+        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: 1, makeIfNecessary: true) as? NSTableCellView)
+        let rename = try XCTUnwrap(cell.textField)
+        rename.isEditable = true
+        XCTAssertTrue(window.makeFirstResponder(rename))
+        XCTAssertFalse(outline.performKeyEquivalent(with: delete))
+        XCTAssertEqual(rows, [1])
+    }
+
+    func testTrashHistoryRoutesFromTreeAndEmptyPageButLeavesTextEditingAlone() {
+        let (window, outline, _) = makeWindowWithOutline()
+        var canvas = DocumentCanvasState()
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        XCTAssertTrue(outline.routesTrashHistory(inEmptyDocumentState: canvas.isEmpty))
+
+        let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        window.contentView?.addSubview(editor)
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(outline.routesTrashHistory(inEmptyDocumentState: canvas.isEmpty))
+
+        canvas.showEmptyPage()
+        let button = NSButton(title: "New Document", target: nil, action: nil)
+        window.contentView?.addSubview(button)
+        XCTAssertTrue(window.makeFirstResponder(button))
+        XCTAssertTrue(outline.routesTrashHistory(inEmptyDocumentState: canvas.isEmpty))
+
+        let filter = NSSearchField(frame: NSRect(x: 0, y: 0, width: 150, height: 30))
+        window.contentView?.addSubview(filter)
+        XCTAssertTrue(window.makeFirstResponder(filter))
+        XCTAssertFalse(outline.routesTrashHistory(inEmptyDocumentState: canvas.isEmpty))
+
+        canvas.showDocument()
+        XCTAssertTrue(window.makeFirstResponder(button))
+        XCTAssertFalse(outline.routesTrashHistory(inEmptyDocumentState: canvas.isEmpty))
     }
 }
 

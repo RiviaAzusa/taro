@@ -301,6 +301,10 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     /// palette searches.
     var projectRootURL: URL? { sidebarViewController?.projectRootURL }
 
+    var trashHistoryNavigator: ProjectNavigatorView? {
+        sidebarViewController?.trashHistoryNavigator(inEmptyDocumentState: editorViewController.canvas.isEmpty)
+    }
+
     private var sidebarViewController: SidebarViewController? {
         splitViewItems.first?.viewController as? SidebarViewController
     }

@@ -39,6 +39,18 @@ final class NavigatorOutlineView: NSOutlineView {
     var onActivateRow: ((Int) -> Void)?
     var canToggleDirectoryAtRow: ((Int) -> Bool)?
     var onToggleDirectoryAtRow: ((Int) -> Void)?
+    var onTrashRow: ((Int) -> Void)?
+
+    private var ownsTreeFocus: Bool {
+        window?.firstResponder === self && !isEditingDescendant && !isHiddenOrHasHiddenAncestor
+    }
+
+    func routesTrashHistory(inEmptyDocumentState: Bool) -> Bool {
+        guard let window, window.attachedSheet == nil else { return false }
+        if ownsTreeFocus { return true }
+        return inEmptyDocumentState && !isEditingDescendant
+            && !(window.firstResponder is NSText) && !(window.firstResponder is NSTextField)
+    }
 
     private var isEditingDescendant: Bool {
         if isEditingRowLabel?() == true { return true }
@@ -60,6 +72,7 @@ final class NavigatorOutlineView: NSOutlineView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleTrashShortcut(event) { return true }
         // Intercept Return ahead of default buttons (e.g. EmptyDocumentStateView)
         // when the outline itself owns first responder and has a selection.
         if window?.firstResponder === self,
@@ -73,6 +86,7 @@ final class NavigatorOutlineView: NSOutlineView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if handleTrashShortcut(event) { return }
         guard !isEditingDescendant, selectedRow >= 0 else {
             super.keyDown(with: event)
             return
@@ -86,5 +100,14 @@ final class NavigatorOutlineView: NSOutlineView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    private func handleTrashShortcut(_ event: NSEvent) -> Bool {
+        guard ownsTreeFocus, window?.attachedSheet == nil, selectedRow >= 0, let onTrashRow,
+              event.type == .keyDown,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+              event.charactersIgnoringModifiers == "\u{7f}" else { return false }
+        if !event.isARepeat { onTrashRow(selectedRow) }
+        return true
     }
 }

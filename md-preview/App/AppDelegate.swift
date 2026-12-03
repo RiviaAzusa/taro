@@ -568,6 +568,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(toggleEditorSourceModeFromMenu(_:)):
             return activeDocumentWindowController?.canChangeEditorMode == true
         case #selector(editHistoryFromMenu(_:)):
+            let redo = menuItem.representedObject as? String == "redo"
+            let usesTrashHistory = trashHistoryNavigator != nil
+            if usesTrashHistory, SidebarTrashHistory.shared.canPerform(redo ? .redo : .undo) {
+                menuItem.title = redo
+                    ? NSLocalizedString("Redo Move to Trash", comment: "Edit menu item")
+                    : NSLocalizedString("Undo Move to Trash", comment: "Edit menu item")
+                return true
+            }
+            menuItem.title = redo ? NSLocalizedString("Redo", comment: "Edit menu item")
+                : NSLocalizedString("Undo", comment: "Edit menu item")
+            if usesTrashHistory { return false }
             if editorForHistory != nil { return true }
             return NSApp.target(forAction: fallbackHistoryAction(for: menuItem), to: nil, from: menuItem) != nil
         case #selector(pasteFromMenu(_:)):
@@ -1117,6 +1128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return editor
     }
 
+    private var trashHistoryNavigator: ProjectNavigatorView? {
+        (NSApp.keyWindow?.windowController as? DocumentWindowController)?.mainSplit?.trashHistoryNavigator
+    }
+
     private func installEditorPasteMenuAction() {
         guard let item = NSApp.mainMenu?.firstItem(where: { $0.action == NSSelectorFromString("paste:") }) else { return }
         item.action = #selector(pasteFromMenu(_:))
@@ -1142,7 +1157,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc private func editHistoryFromMenu(_ sender: NSMenuItem) {
-        if let editor = editorForHistory, let command = sender.representedObject as? String,
+        if let navigator = trashHistoryNavigator {
+            navigator.performTrashHistory(sender.representedObject as? String == "redo" ? .redo : .undo)
+        } else if let editor = editorForHistory, let command = sender.representedObject as? String,
            let controller = activeDocumentWindowController {
             controller.performBodyEditorAction(whileEditingProperties: command) { [weak editor] in
                 editor?.exec(command)
