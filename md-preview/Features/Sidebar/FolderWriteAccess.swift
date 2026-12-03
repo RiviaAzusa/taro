@@ -56,6 +56,15 @@ enum FolderWriteAccess {
         scope.end(root)
     }
 
+    /// Runs a write while the bookmark's access is open, without a permission
+    /// panel of its own. Used for cleanup after a failed operation: deleting an
+    /// attachment is a write too, and outliving the access would fail silently.
+    static func withScopedAccess<T>(to folder: URL, _ body: () throws -> T) rethrows -> T {
+        let root = beginAccess(to: folder)
+        defer { if let root { endAccess(root) } }
+        return try body()
+    }
+
     static func withAccess<T>(
         to folder: URL,
         presenting window: NSWindow?,
@@ -74,9 +83,7 @@ enum FolderWriteAccess {
         // Access lasts for this attempt only, so the retry after the
         // permission panel starts its own instead of inheriting a finished one.
         func attempt() throws -> T {
-            let root = beginAccess(to: folder)
-            defer { if let root { endAccess(root) } }
-            return try body()
+            try withScopedAccess(to: folder, body)
         }
 
         func retry() {

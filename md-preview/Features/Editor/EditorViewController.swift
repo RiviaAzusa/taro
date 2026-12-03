@@ -593,7 +593,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             }, then: { urls in
                 let paths = urls.compactMap { MarkdownAssetResolution.markdownPath(for: $0, from: file) }
                 guard stillCurrent(), paths.count == urls.count, let first = paths.first else {
-                    AttachmentStoragePolicy.remove(urls)
+                    self.removeAttachments(urls, of: file)
                     self.imagePasteInProgress = false
                     return
                 }
@@ -603,11 +603,20 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                           ["bookmark": bookmark, "action": action]) { result in
                     self.imagePasteInProgress = false
                     // A missing reply can also mean the insertion ran before the WebView reloaded.
-                    if result as? Bool == false { AttachmentStoragePolicy.remove(urls) }
+                    if result as? Bool == false { self.removeAttachments(urls, of: file) }
                 }
             }, cancel: { self.imagePasteInProgress = false })
         }
         return true
+    }
+
+    /// Deletes images that were saved but never inserted. Both this and the
+    /// save happen inside a scoped access: for a folder reachable only through
+    /// a bookmark, a delete after the release would fail silently.
+    private func removeAttachments(_ urls: [URL], of file: URL) {
+        FolderWriteAccess.withScopedAccess(to: file.deletingLastPathComponent()) {
+            AttachmentStoragePolicy.remove(urls)
+        }
     }
 
     private func showPasteHint(_ message: String) {
