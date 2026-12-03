@@ -634,16 +634,17 @@ test('桥接同步中英文，包括重建编辑器后的无语言代码块', as
   const markdown = '---\ntitle: [\n---\n\n```\nexample\n```'
   await openMarkdown(page, markdown)
   const codeLanguage = page.locator('[data-code-language-trigger]')
+  const propertiesStatus = page.locator('#frontmatter').getByRole('status')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.getByRole('textbox', { name: 'Markdown editor' })).toBeVisible()
-  await expect(page.getByRole('rowheader', { name: 'Parse Error' })).toBeVisible()
+  await expect(propertiesStatus).toContainText('Parse Error')
   await expect(codeLanguage).toHaveAttribute('aria-label', 'Set code language')
   await expect(codeLanguage).toHaveText('Plain Text')
 
   await page.evaluate(() => window.__taroEditor.setLanguage('zh-Hans'))
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await expect(page.getByRole('textbox', { name: 'Markdown 编辑器' })).toBeVisible()
-  await expect(page.getByRole('rowheader', { name: '解析错误' })).toBeVisible()
+  await expect(propertiesStatus).toContainText('解析错误')
   await expect(codeLanguage).toHaveAttribute('aria-label', '设置代码语言')
   await expect(codeLanguage).toHaveText('纯文本')
 
@@ -655,7 +656,7 @@ test('桥接同步中英文，包括重建编辑器后的无语言代码块', as
   await expect(codeLanguage).toHaveAttribute('aria-label', '设置代码语言')
   await expect(codeLanguage).toHaveText('纯文本')
   await page.evaluate(() => window.__taroEditor.setLanguage('en-US'))
-  await expect(page.getByRole('rowheader', { name: 'Parse Error' })).toBeVisible()
+  await expect(propertiesStatus).toContainText('Parse Error')
   await expect(codeLanguage).toHaveText('Plain Text')
   await page.evaluate(() => window.__taroEditor.setMode('source'))
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toBeFocused()

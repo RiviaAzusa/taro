@@ -110,6 +110,37 @@ final class MarkdownFrontmatterTests: XCTestCase {
         ])
     }
 
+    func testInspectorParsesPropertiesEditorOutput() {
+        let markdown = #"""
+        ---
+        "status: draft": false
+        'owner''s count': 4.5
+        empty: null
+        literal: "null"
+        note: "a \"quote\" and # hash" # display comment
+        date: 2026-12-03
+        updated: 2026-12-03 12:30:59
+        tags:
+          - "#tag"
+          - "true"
+          - ''
+        ---
+        # Body
+        """#
+        let split = MarkdownFrontmatter.split(markdown)
+        let entries = MarkdownFrontmatter.parse(split.raw ?? "")
+        XCTAssertEqual(entries.map(\.key), ["status: draft", "owner's count", "empty", "literal", "note", "date", "updated", "tags"])
+        XCTAssertEqual(entries.dropLast().map(\.value), ["false", "4.5", "", "null", "a \"quote\" and # hash", "2026-12-03", "2026-12-03 12:30:59"])
+        XCTAssertEqual(entries.last?.items, ["#tag", "true", ""])
+    }
+
+    func testIndentedDelimiterInYamlScalarDoesNotCloseBlock() {
+        let markdown = "---\nnote: |-\n  ---\n  keep this\n---\n# Body"
+        let split = MarkdownFrontmatter.split(markdown)
+        XCTAssertEqual(split.raw, "note: |-\n  ---\n  keep this")
+        XCTAssertEqual(split.body, "# Body")
+    }
+
     func testUnquotesYamlScalars() {
         let entries = MarkdownFrontmatter.parse("""
         name: "openai-docs"

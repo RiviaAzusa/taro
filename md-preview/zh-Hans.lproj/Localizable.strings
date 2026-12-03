@@ -150,6 +150,7 @@
 /* Inspector */
 "Inspector tab" = "检查器标签页";
 "Document" = "文稿";
+"Add Properties" = "添加笔记属性";
 "Properties" = "属性";
 "File Name" = "文件名";
 "Full Path" = "完整路径";

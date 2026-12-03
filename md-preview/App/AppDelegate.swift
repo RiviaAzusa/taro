@@ -573,7 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(pasteFromMenu(_:)):
             if let editor = focusedDocumentEditor { return editor.hasLoadedDocument && editor.mode != .readonly }
             return NSApp.target(forAction: NSSelectorFromString("paste:"), to: nil, from: menuItem) != nil
-        case #selector(formatMarkdownFromMenu(_:)):
+        case #selector(formatMarkdownFromMenu(_:)), #selector(addFrontmatterFromMenu(_:)):
             return activeDocumentWindowController?.canFormatMarkdown ?? false
         case #selector(selectTabFromMenu(_:)):
             return tabWindow(forShortcut: menuItem.tag) != nil
@@ -1142,8 +1142,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc private func editHistoryFromMenu(_ sender: NSMenuItem) {
-        if let editor = editorForHistory, let command = sender.representedObject as? String {
-            editor.exec(command)
+        if let editor = editorForHistory, let command = sender.representedObject as? String,
+           let controller = activeDocumentWindowController {
+            controller.performBodyEditorAction(whileEditingProperties: command) { [weak editor] in
+                editor?.exec(command)
+            }
         } else {
             NSApp.sendAction(fallbackHistoryAction(for: sender), to: nil, from: sender)
         }
@@ -1154,6 +1157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
               topLevelMenuItem(matching: Self.formatMenuTitles) == nil else { return }
 
         let menu = shortcutMenuBindings.makeFormatMenu(action: #selector(formatMarkdownFromMenu(_:)), target: self)
+        menu.addItem(.separator())
+        let addProperties = NSMenuItem(title: NSLocalizedString("Add Properties", comment: "Format menu item"),
+                                       action: #selector(addFrontmatterFromMenu(_:)), keyEquivalent: "")
+        addProperties.target = self
+        menu.addItem(addProperties)
         let rootItem = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
         rootItem.submenu = menu
         let insertIndex = mainMenu.items.firstIndex(where: {
@@ -1163,8 +1171,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc private func formatMarkdownFromMenu(_ sender: NSMenuItem) {
-        guard let command = sender.representedObject as? String else { return }
-        activeDocumentWindowController?.formatMarkdown(command)
+        guard let command = sender.representedObject as? String,
+              let controller = activeDocumentWindowController else { return }
+        controller.performBodyEditorAction { [weak controller] in
+            controller?.formatMarkdown(command)
+        }
+    }
+
+    @objc private func addFrontmatterFromMenu(_ sender: NSMenuItem) {
+        activeDocumentWindowController?.addFrontmatter()
     }
 
     private func makeViewMenuItem(title: String,

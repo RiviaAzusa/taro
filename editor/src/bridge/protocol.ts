@@ -86,6 +86,7 @@ export type EditorCommand =
   | 'horizontalRule'
   | 'link'
   | 'insertTable'
+  | 'addFrontmatter'
   | 'undo'
   | 'redo'
 

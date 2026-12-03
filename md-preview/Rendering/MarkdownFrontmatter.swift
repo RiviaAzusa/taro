@@ -75,8 +75,8 @@ nonisolated enum MarkdownFrontmatter {
             // at the key's own indent or deeper, so match before the
             // continuation-line rule below.
             if trimmed == "-" || trimmed.hasPrefix("- "), !entries.isEmpty {
-                let item = unquote(String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces))
-                if !item.isEmpty { entries[entries.count - 1].items.append(item) }
+                let item = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
+                entries[entries.count - 1].items.append(yamlScalar(item))
                 continue
             }
 
@@ -86,25 +86,18 @@ nonisolated enum MarkdownFrontmatter {
                 continue
             }
 
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            guard !key.isEmpty else { continue }
+            guard let colon = yamlMappingSeparator(in: line) else { continue }
+            let rawKey = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = withoutYamlComment(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces))
+            guard !rawKey.isEmpty else { continue }
+            let key = unquote(rawKey)
 
             if let flowItems = flowSequenceItems(value) {
                 entries.append((key, "", flowItems))
                 continue
             }
 
-            if blockScalarIndicators.contains(value) {
-                // `key: >-` etc. — the value is the indented block that
-                // follows; continuation lines fill it in, folded with spaces.
-                value = ""
-            } else if value.first != "\"", value.first != "'",
-                      let comment = value.range(of: " #") {
-                value = value[..<comment.lowerBound].trimmingCharacters(in: .whitespaces)
-            }
-            entries.append((key, unquote(value), []))
+            entries.append((key, blockScalarIndicators.contains(value) ? "" : yamlScalar(value), []))
         }
         return entries.enumerated().map { index, entry in
             let items = entry.items.isEmpty ? nil : entry.items
@@ -175,6 +168,47 @@ nonisolated enum MarkdownFrontmatter {
             .filter { !$0.isEmpty }
     }
 
+    private static func yamlMappingSeparator(in line: String) -> String.Index? {
+        let start = quotedEnd(in: line) ?? line.startIndex
+        return line[start...].indices.first { index in
+            guard line[index] == ":" else { return false }
+            let next = line.index(after: index)
+            return next == line.endIndex || line[next].isWhitespace
+        }
+    }
+
+    private static func quotedEnd(in value: String) -> String.Index? {
+        guard let quote = value.first, quote == "\"" || quote == "'" else { return nil }
+        var index = value.index(after: value.startIndex)
+        while index < value.endIndex {
+            let character = value[index]
+            value.formIndex(after: &index)
+            guard index < value.endIndex else { return character == quote ? index : nil }
+            if character == "\\", quote == "\"" {
+                value.formIndex(after: &index)
+            } else if character == quote {
+                if quote == "'", value[index] == "'" { value.formIndex(after: &index) }
+                else { return index }
+            }
+        }
+        return nil
+    }
+
+    private static func withoutYamlComment(_ value: String) -> String {
+        if value.hasPrefix("#") { return "" }
+        if value.hasPrefix("[") || value.hasPrefix("{") { return value }
+        if let end = quotedEnd(in: value) { return String(value[..<end]) }
+        if let comment = value.range(of: " #") {
+            return value[..<comment.lowerBound].trimmingCharacters(in: .whitespaces)
+        }
+        return value
+    }
+
+    private static func yamlScalar(_ value: String) -> String {
+        let scalar = withoutYamlComment(value)
+        return scalar == "~" || scalar.lowercased() == "null" ? "" : unquote(scalar)
+    }
+
     private static func unquote(_ value: String) -> String {
         guard value.count >= 2,
               let first = value.first,
@@ -182,7 +216,11 @@ nonisolated enum MarkdownFrontmatter {
               first == "\"" || first == "'"
         else { return value }
 
-        return String(value.dropFirst().dropLast())
+        if first == "\"", let decoded = try? JSONDecoder().decode(String.self, from: Data(value.utf8)) {
+            return decoded
+        }
+        let unquoted = String(value.dropFirst().dropLast())
+        return first == "'" ? unquoted.replacingOccurrences(of: "''", with: "'") : unquoted
     }
 
     private enum Delimiter {
@@ -208,12 +246,13 @@ nonisolated enum MarkdownFrontmatter {
         }
 
         func closes(_ line: String) -> Bool {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
             switch self {
             case .yaml:
+                guard let end = line.lastIndex(where: { !$0.isWhitespace }) else { return false }
+                let trimmed = line[...end]
                 return trimmed == "---" || trimmed == "..."
             case .toml:
-                return trimmed == "+++"
+                return line.trimmingCharacters(in: .whitespaces) == "+++"
             }
         }
     }

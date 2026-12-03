@@ -9,6 +9,18 @@ import Cocoa
 import SwiftUI
 
 extension DocumentWindowController {
+    func addFrontmatter() {
+        guard canFormatMarkdown else { return }
+        mainSplit?.editorViewController.addFrontmatter()
+    }
+
+    func performBodyEditorAction(whileEditingProperties command: String = "", action: @escaping () -> Void) {
+        guard let editor = mainSplit?.editorViewController, editor.ownsFirstResponder else { action(); return }
+        editor.checkFrontmatterFocus(handling: command) { focused in
+            if focused == false { action() }
+        }
+    }
+
     // MARK: Formatting bar
 
     /// Common Markdown actions shown while editing. macOS 26+ gets Xcode's
