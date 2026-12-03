@@ -7,8 +7,40 @@
 
 import Cocoa
 import SwiftUI
+import WebKit
 
 extension DocumentWindowController {
+    private var propertiesWebView: WKWebView? {
+        (mainSplit?.editorViewController.view as? EditorSurfaceView)?.editorView as? WKWebView
+    }
+
+    func addFrontmatter() {
+        guard canFormatMarkdown, let editor = mainSplit?.editorViewController,
+              let webView = propertiesWebView else { return }
+        documentWindow.makeFirstResponder(webView)
+        webView.callAsyncJavaScript("""
+            const editor = window.__taroEditor;
+            return editor.getState().docVersion === version && editor.execCommand('addFrontmatter');
+            """, arguments: ["version": editor.docVersion], in: nil, in: .page, completionHandler: nil)
+    }
+
+    func performBodyEditorAction(whileEditingProperties command: String = "", action: @escaping () -> Void) {
+        guard let editor = mainSplit?.editorViewController, editor.ownsFirstResponder,
+              let webView = propertiesWebView else { action(); return }
+        let version = editor.docVersion
+        webView.callAsyncJavaScript("""
+            const editor = window.__taroEditor;
+            if (editor.getState().docVersion !== version) return;
+            if (!document.getElementById('frontmatter').contains(document.activeElement)) return false;
+            if (command) editor.execCommand(command);
+            return true;
+            """, arguments: ["command": command, "version": version], in: nil, in: .page) { [weak editor] result in
+                guard editor?.docVersion == version, case .success(let focused) = result,
+                      focused as? Bool == false else { return }
+                action()
+            }
+    }
+
     // MARK: Formatting bar
 
     /// Common Markdown actions shown while editing. macOS 26+ gets Xcode's
