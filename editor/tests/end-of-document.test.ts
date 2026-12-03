@@ -137,18 +137,26 @@ it('源码模式从文本区拖选出界后保留选区、光标与视口', () =
   source.setSelectionRange(0, 40)
   source.scrollTop = 120
   source.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-  document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
   expect(source.selectionStart).toBe(0)
   expect(source.selectionEnd).toBe(40)
   expect(source.scrollTop).toBe(120)
   expect(controller.getMarkdown()).toBe(longSource)
 })
 
+it('拖选被 pointercancel 打断后不再拦截后续点击', () => {
+  const { source } = controllerFixture(longSource, { mode: 'source' })
+  source.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+  document.body.dispatchEvent(new Event('pointercancel', { bubbles: true }))
+  document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  expect(document.activeElement).toBe(source)
+})
+
 it('源码模式点击文本区外空白聚焦输入框而不移动光标', () => {
   const { controller, source } = controllerFixture(longSource, { mode: 'source' })
   source.setSelectionRange(12, 12)
   document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-  document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
   expect(document.activeElement).toBe(source)
   expect(source.selectionStart).toBe(12)
   expect(controller.getState().dirty).toBe(false)

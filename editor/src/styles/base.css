@@ -166,7 +166,7 @@ body {
 /* A 1px rule inside a 17px hit target: 8px of transparent border above and below. */
 .tiptap hr {
   height: 17px;
-  margin: 4px 0 0;
+  margin: 4px 0 -8px;
   border: 0 solid transparent;
   border-block-width: 8px;
   background: var(--grid) content-box;

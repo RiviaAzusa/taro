@@ -3,6 +3,10 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 
+const inlineImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' "
+  + "height='24'%3E%3Crect width='24' height='24' rx='3' fill='%232f6fdb'/%3E"
+  + "%3Ccircle cx='12' cy='12' r='6' fill='%23fff'/%3E%3C/svg%3E"
+
 const snapshotDir = resolve(process.env.TARO_EDITOR_SNAPSHOT_DIR
   ?? fileURLToPath(new URL('../../build/editor-snapshots', import.meta.url)))
 
@@ -434,7 +438,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('图片左侧的光标完整落在图片像素之外', async ({ page }) => {
-  await openMarkdown(page, 'hello ![Dot](./sample-inline.svg) world')
+  await openMarkdown(page, `hello ![Dot](${inlineImage}) world`)
   const image = page.getByRole('img', { name: 'Dot' })
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0)
   await page.locator('.tiptap > p').click({ position: { x: 4, y: 8 } })
@@ -462,7 +466,7 @@ test('图片左侧的光标完整落在图片像素之外', async ({ page }) => 
 })
 
 test('点击图片本体选中图片，点左侧槽位或按左方向键落光标', async ({ page }) => {
-  const markdown = '![Dot](./sample-inline.svg)'
+  const markdown = `![Dot](${inlineImage})`
   await openMarkdown(page, markdown)
   const block = page.locator('.image-block')
   await expect.poll(() => page.getByRole('img', { name: 'Dot' })
@@ -671,6 +675,19 @@ for (const theme of ['light', 'dark'] as const) {
       border: getComputedStyle(node).borderBlockStartWidth,
       rule: node.clientHeight,
     }))).toEqual({ clip: 'content-box', border: '8px', rule: 1 })
+
+    const spacing = await page.evaluate(() => {
+      const hr = document.querySelector('.tiptap hr')!.getBoundingClientRect()
+      const [above, below] = [...document.querySelectorAll<HTMLElement>('.tiptap > p')]
+      const line = hr.top + hr.height / 2
+      return {
+        above: line - above!.getBoundingClientRect().bottom,
+        below: below!.getBoundingClientRect().top - line,
+      }
+    })
+    expect(spacing.above).toBeGreaterThan(11)
+    expect(spacing.above).toBeLessThan(14)
+    expect(spacing.below).toBeCloseTo(spacing.above, 0)
 
     const lineY = box.y + box.height / 2
     for (const offset of [-6, -3, 0, 5]) {

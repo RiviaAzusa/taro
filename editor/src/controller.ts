@@ -284,6 +284,7 @@ export class TaroEditorController implements TaroEditorBridge {
       this.pointerDownInCanvas = target instanceof Node &&
         (this.elements.editor.contains(target) || this.elements.source.contains(target))
     }, { capture: true, signal })
+    document.addEventListener('pointercancel', () => { this.pointerDownInCanvas = false }, { capture: true, signal })
     document.addEventListener('click', event => this.focusCanvasEnd(event), { signal })
     const updateSourceLayout = () => {
       this.sourceLayout.invalidate()
@@ -304,7 +305,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (target !== editor && target !== view.dom && target !== editor.parentElement &&
         target !== document.body && target !== document.documentElement) return
     // A drag that starts on the text area and releases outside it must keep its selection.
-    if (this.pointerDownInCanvas && target !== view.dom) return
+    if (event.detail !== 0 && this.pointerDownInCanvas && target !== view.dom) return
 
     if (this.mode === 'source') {
       source.focus({ preventScroll: true })
