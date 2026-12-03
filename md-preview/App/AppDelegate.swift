@@ -569,8 +569,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return activeDocumentWindowController?.canChangeEditorMode == true
         case #selector(editHistoryFromMenu(_:)):
             let redo = menuItem.representedObject as? String == "redo"
-            let usesTrashHistory = trashHistoryNavigator != nil
-            if usesTrashHistory, SidebarTrashHistory.shared.canPerform(redo ? .redo : .undo) {
+            let navigator = trashHistoryNavigator
+            if navigator?.canPerformTrashHistory(redo ? .redo : .undo) == true {
                 menuItem.title = redo
                     ? NSLocalizedString("Redo Move to Trash", comment: "Edit menu item")
                     : NSLocalizedString("Undo Move to Trash", comment: "Edit menu item")
@@ -578,7 +578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             }
             menuItem.title = redo ? NSLocalizedString("Redo", comment: "Edit menu item")
                 : NSLocalizedString("Undo", comment: "Edit menu item")
-            if usesTrashHistory { return false }
+            if navigator != nil { return false }
             if editorForHistory != nil { return true }
             return NSApp.target(forAction: fallbackHistoryAction(for: menuItem), to: nil, from: menuItem) != nil
         case #selector(pasteFromMenu(_:)):

@@ -1030,41 +1030,54 @@ final class ProjectNavigatorView: NSView {
     // MARK: - Moving to the Trash
 
     @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let window, window.attachedSheet == nil, let url = sender.representedObject as? URL else { return }
         moveToTrash(url)
     }
 
     private func moveToTrash(_ url: URL) {
-        guard window != nil, SidebarTrashHistory.shared.begin(.trash) else { return }
-        trash(url, projectRoot: rootNode?.url)
+        guard let window, let projectRoot = rootNode?.url, url.isDescendantOrSame(of: projectRoot) else { return }
+        let history = SidebarTrashHistories.shared.history(for: projectRoot)
+        guard let operation = history.begin(.trash, in: window) else { return }
+        trash(url, projectRoot: projectRoot, history: history, operation: operation)
     }
 
-    func routesTrashHistory(inEmptyDocumentState: Bool) -> Bool {
-        outlineView.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState)
+    func routesTrashHistory(for projectRoot: URL?, inEmptyDocumentState: Bool) -> Bool {
+        guard let projectRoot, projectRoot == rootNode?.url else { return false }
+        return outlineView.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState)
     }
 
-    func performTrashHistory(_ operation: SidebarTrashHistory.Operation) {
-        let history = SidebarTrashHistory.shared
-        guard let window, history.begin(operation) else { return }
-        guard let item = history.currentItem else { history.cancel(); return }
-        if operation == .redo {
-            trash(item.originalURL, projectRoot: item.projectRoot, redoing: item)
+    func canPerformTrashHistory(_ operation: SidebarTrashHistory.Operation) -> Bool {
+        guard let projectRoot = rootNode?.url else { return false }
+        return SidebarTrashHistories.shared.history(for: projectRoot).canPerform(operation)
+    }
+
+    func performTrashHistory(_ direction: SidebarTrashHistory.Operation) {
+        guard let window, let projectRoot = rootNode?.url else { return }
+        let history = SidebarTrashHistories.shared.history(for: projectRoot)
+        guard let operation = history.begin(direction, in: window) else { return }
+        guard let item = history.currentItem(for: operation) else { history.cancel(operation); return }
+        if direction == .redo {
+            trash(item.originalURL, projectRoot: projectRoot, history: history, operation: operation, redoing: item)
             return
         }
         FolderWriteAccess.withAccess(to: item.originalURL.deletingLastPathComponent(), presenting: window,
-                                     grantRoot: item.projectRoot, {
+                                     grantRoot: projectRoot, { [weak self] in
+            guard history.isCurrent(operation), self?.rootNode?.url == projectRoot else {
+                throw CocoaError(.userCancelled)
+            }
             do {
                 try item.putBack()
             } catch {
                 guard !FolderWriteAccess.isPermissionError(error) else { throw error }
+                history.discardFailedItem(operation, error: error)
                 throw TrashFailure(
                     message: NSLocalizedString("Taro couldn’t put back “%@”.", comment: "Put Back failure message"),
                     url: item.originalURL, underlying: error)
             }
-        }, then: {
-            history.didRestore()
-            self.didRestore(item)
-        }, cancel: history.cancel)
+        }, then: { [weak self] in
+            history.didRestore(operation)
+            self?.didRestore(item.originalURL)
+        }, cancel: { history.cancel(operation) })
     }
 
     private func confirmTrash(_ url: URL, reasons: DocumentTrashResolution.Confirmation,
@@ -1100,12 +1113,15 @@ final class ProjectNavigatorView: NSView {
         case trashed(SidebarTrashItem)
     }
 
-    private func trash(_ url: URL, projectRoot: URL?, redoing item: SidebarTrashItem? = nil,
+    private func trash(_ url: URL, projectRoot: URL, history: SidebarTrashHistory, operation: UUID,
+                       redoing item: SidebarTrashItem? = nil,
                        confirmed: DocumentTrashResolution.Confirmation = []) {
-        let history = SidebarTrashHistory.shared
-        guard let window else { history.cancel(); return }
+        guard history.isCurrent(operation), let window else { history.cancel(operation); return }
         FolderWriteAccess.withAccess(to: url.deletingLastPathComponent(), presenting: window,
-                                     grantRoot: projectRoot, { () throws -> TrashResult in
+                                     grantRoot: projectRoot, { [weak self] () throws -> TrashResult in
+            guard history.isCurrent(operation), self?.rootNode?.url == projectRoot else {
+                throw CocoaError(.userCancelled)
+            }
             // Recheck on retries from the access panel, when another window may have changed.
             let hasUnsavedDocuments = DocumentWindowController.windows(showingDocumentAt: url).contains {
                 $0.hasPendingEditorChanges || $0.mainSplit?.editorViewController.isComposing == true
@@ -1113,33 +1129,32 @@ final class ProjectNavigatorView: NSView {
             let reasons = DocumentTrashResolution.confirmation(for: url, hasUnsavedDocuments: hasUnsavedDocuments)
             if !reasons.isSubset(of: confirmed) { return .confirmation(reasons) }
             do {
-                return .trashed(try SidebarTrashItem.moveToTrash(url, projectRoot: projectRoot, redoing: item))
+                return .trashed(try SidebarTrashItem.moveToTrash(url, redoing: item))
             } catch {
                 guard !FolderWriteAccess.isPermissionError(error) else { throw error }
+                history.discardFailedItem(operation, error: error)
                 throw TrashFailure(
                     message: NSLocalizedString("Taro couldn’t move “%@” to the Trash.", comment: "Trash failure message"),
                     url: url, underlying: error)
             }
-        }, then: { result in
+        }, then: { [weak self, weak window] result in
             switch result {
             case .confirmation(let reasons):
-                self.confirmTrash(url, reasons: reasons, in: window) { accepted in
-                    guard accepted else { history.cancel(); return }
-                    self.trash(url, projectRoot: projectRoot, redoing: item, confirmed: reasons)
+                guard let self, let window else { history.cancel(operation); return }
+                self.confirmTrash(url, reasons: reasons, in: window) { [weak self] accepted in
+                    guard accepted, let self else { history.cancel(operation); return }
+                    self.trash(url, projectRoot: projectRoot, history: history, operation: operation,
+                               redoing: item, confirmed: reasons)
                 }
             case .trashed(let item):
-                history.didTrash(item)
-                self.didTrash(url)
+                history.didTrash(item, for: operation)
+                self?.didTrash(url)
             }
-        }, cancel: history.cancel)
+        }, cancel: { history.cancel(operation) })
     }
 
-    private func didRestore(_ item: SidebarTrashItem) {
-        let url = item.originalURL
+    private func didRestore(_ url: URL) {
         documentWindowController?.mainSplit?.setSidebarMode(.files)
-        if rootNode.map({ url.standardizedFileURL != $0.url && url.isDescendantOrSame(of: $0.url) }) != true {
-            onRequestRoot?(item.projectRoot ?? url.deletingLastPathComponent())
-        }
         handleFolderChange()
         if reveal(url) == nil, isFiltering {
             filterBar.clearFilter()

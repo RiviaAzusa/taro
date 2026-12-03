@@ -1,13 +1,14 @@
-import Foundation
+import AppKit
 
 nonisolated struct SidebarTrashItem {
     let originalURL: URL
-    let projectRoot: URL?
     // Keep the system URL. It carries access to this item in the Trash.
     private let trashURL: NSURL?
     private let identity: FileIdentity
 
-    static func moveToTrash(_ url: URL, projectRoot: URL?, redoing item: Self? = nil,
+    var canPutBack: Bool { trashURL != nil }
+
+    static func moveToTrash(_ url: URL, redoing item: Self? = nil,
                             using trash: (URL, AutoreleasingUnsafeMutablePointer<NSURL?>) throws -> Void = {
                                 try FileManager.default.trashItem(at: $0, resultingItemURL: $1)
                             }) throws -> Self {
@@ -16,7 +17,7 @@ nonisolated struct SidebarTrashItem {
 
         var trashURL: NSURL?
         try trash(url, &trashURL)
-        return Self(originalURL: url, projectRoot: projectRoot, trashURL: trashURL, identity: identity)
+        return Self(originalURL: url, trashURL: trashURL, identity: identity)
     }
 
     func putBack() throws {
@@ -70,12 +71,25 @@ nonisolated struct SidebarTrashItem {
     }
 }
 
-/// Sidebar history survives closing the document tab that initiated a move.
-/// A confirmation or folder access sheet can keep a single operation pending.
 @MainActor
-final class SidebarTrashHistory {
-    static let shared = SidebarTrashHistory()
+final class SidebarTrashHistories {
+    static let shared = SidebarTrashHistories()
 
+    private var histories: [String: SidebarTrashHistory] = [:]
+
+    func history(for root: URL) -> SidebarTrashHistory {
+        let path = root.standardizedFileURL.path
+        if let history = histories[path] { return history }
+        let history = SidebarTrashHistory()
+        histories[path] = history
+        return history
+    }
+}
+
+/// Tabs browsing the same project share history. Only the window that began
+/// an operation can finish it, including after a permission sheet.
+@MainActor
+final class SidebarTrashHistory: NSObject {
     enum Operation {
         case trash
         case undo
@@ -84,10 +98,13 @@ final class SidebarTrashHistory {
 
     private var undoItems: [SidebarTrashItem] = []
     private var redoItems: [SidebarTrashItem] = []
-    private var operation: Operation?
+    private var pending: (operation: Operation, id: UUID)?
+    private weak var operationWindow: NSWindow?
+    private static let limit = 50
 
     func canPerform(_ operation: Operation) -> Bool {
-        guard self.operation == nil else { return false }
+        if operationWindow == nil, let id = pending?.id { cancel(id) }
+        guard pending == nil else { return false }
         switch operation {
         case .trash: return true
         case .undo: return !undoItems.isEmpty
@@ -95,33 +112,69 @@ final class SidebarTrashHistory {
         }
     }
 
-    func begin(_ operation: Operation) -> Bool {
-        guard canPerform(operation) else { return false }
-        self.operation = operation
-        return true
+    func begin(_ operation: Operation, in window: NSWindow) -> UUID? {
+        guard window.attachedSheet == nil, canPerform(operation) else { return nil }
+        let id = UUID()
+        pending = (operation, id)
+        operationWindow = window
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
+                                               name: NSWindow.willCloseNotification, object: window)
+        return id
     }
 
-    var currentItem: SidebarTrashItem? {
-        switch operation {
+    func currentItem(for id: UUID) -> SidebarTrashItem? {
+        guard isCurrent(id) else { return nil }
+        return switch pending?.operation {
         case .undo: undoItems.last
         case .redo: redoItems.last
         default: nil
         }
     }
 
-    func didTrash(_ item: SidebarTrashItem) {
-        if operation == .redo { redoItems.removeLast() }
+    func isCurrent(_ id: UUID) -> Bool {
+        pending?.id == id
+    }
+
+    func didTrash(_ item: SidebarTrashItem, for id: UUID) {
+        guard isCurrent(id) else { return }
+        if pending?.operation == .redo { redoItems.removeLast() }
         else { redoItems.removeAll() }
-        undoItems.append(item)
-        operation = nil
+        if item.canPutBack {
+            undoItems.append(item)
+            if undoItems.count > Self.limit { undoItems.removeFirst() }
+        }
+        cancel(id)
     }
 
-    func didRestore() {
+    func didRestore(_ id: UUID) {
+        guard isCurrent(id), pending?.operation == .undo else { return }
         redoItems.append(undoItems.removeLast())
-        operation = nil
+        cancel(id)
     }
 
-    func cancel() {
-        operation = nil
+    func discardFailedItem(_ id: UUID, error: Error) {
+        guard isCurrent(id), error is SidebarTrashItem.Failure else { return }
+        switch pending?.operation {
+        case .undo: undoItems.removeLast()
+        case .redo: redoItems.removeLast()
+        default: return
+        }
+        cancel(id)
+    }
+
+    func cancel(_ id: UUID) {
+        guard isCurrent(id) else { return }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: operationWindow)
+        pending = nil
+        operationWindow = nil
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === operationWindow,
+              let id = pending?.id else { return }
+        cancel(id)
+        if let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .cancel)
+        }
     }
 }

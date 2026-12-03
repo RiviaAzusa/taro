@@ -274,7 +274,8 @@ final class SidebarViewController: NSViewController {
     var projectRootURL: URL? { pendingFolderURL }
 
     func trashHistoryNavigator(inEmptyDocumentState: Bool) -> ProjectNavigatorView? {
-        guard isViewLoaded, projectNavigator.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState) else {
+        guard isViewLoaded, projectNavigator.routesTrashHistory(for: pendingFolderURL,
+                                                                inEmptyDocumentState: inEmptyDocumentState) else {
             return nil
         }
         return projectNavigator
