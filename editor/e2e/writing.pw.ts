@@ -285,3 +285,85 @@ test('旧格式快捷键不改变正文，原生菜单仍可执行格式命令',
   await page.evaluate(() => window.__taroEditor.execCommand('bold'))
   await expect.poll(() => page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('**Text more**')
 })
+
+test('右方向键离开行内代码和链接，保持 Markdown 原样', async ({ page }) => {
+  await loadMarkdown(page, '`sd` tail\n\n`sd`\n\nNext\n\nA [link](https://example.com)')
+  const paragraphs = page.locator('.tiptap > p')
+  const code = paragraphs.nth(0).locator('code')
+  await placeCaret(code, 1)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.insertText('X')
+  await expect(code).toHaveText('sd')
+  await expect(paragraphs.nth(0)).toHaveText('sd Xtail')
+
+  const finalCode = paragraphs.nth(1).locator('code')
+  await placeCaret(finalCode, 1)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => finalCode.evaluate(node => {
+    const { anchorNode, anchorOffset } = document.getSelection()!
+    return anchorNode === node.parentNode && anchorNode?.childNodes[anchorOffset - 1] === node
+  })).toBe(true)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => selectionIn(page, '.tiptap > p:nth-child(3)')).toBe(true)
+
+  await placeCaret(finalCode, 1)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.insertText('Y')
+  await expect(finalCode).toHaveText('sd')
+  await expect(paragraphs.nth(1)).toHaveText('sdY')
+
+  const before = await page.evaluate(() => window.__taroEditor.getMarkdown())
+  const link = paragraphs.last().locator('a')
+  await placeCaret(link, 3)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(before)
+  await page.keyboard.insertText('!')
+  await expect(link).toHaveText('link')
+  await expect(paragraphs.last()).toHaveText('A link!')
+})
+
+for (const rule of ['***** ', '*** ', '---- ', '___ ']) {
+  test(`键入 ${rule.trim()} 和空格可生成分割线`, async ({ page }) => {
+    await loadMarkdown(page, '')
+    await page.locator('.tiptap p').click()
+    await page.keyboard.type(rule)
+    await expect(page.locator('.tiptap > hr')).toHaveCount(1)
+  })
+}
+
+test('三个短横线按 Enter 仍可生成分割线', async ({ page }) => {
+  await loadMarkdown(page, '')
+  await page.locator('.tiptap p').click()
+  await page.keyboard.type('---')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.tiptap > hr')).toHaveCount(1)
+})
+
+test('英语和中文强调输入规则保留相邻文字，Markdown 保留普通符号', async ({ page }) => {
+  const plain = '/* 2*3 snake_case a ***** b'
+  await loadMarkdown(page, plain)
+  await placeCaret(page.locator('.tiptap p'), plain.length)
+  for (const syntax of ['**bold**', '**中文**', '文字**加粗**', '*斜体*']) {
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(syntax)
+  }
+  await expect(page.locator('.tiptap strong')).toHaveText(['bold', '中文', '加粗'])
+  await expect(page.locator('.tiptap em')).toHaveText('斜体')
+  const output = await page.evaluate(() => window.__taroEditor.getMarkdown())
+  expect(output).toBe(`${plain}\n\n**bold**\n\n**中文**\n\n文字**加粗**\n\n*斜体*`)
+  await loadMarkdown(page, output)
+  await expect(page.locator('.tiptap strong')).toHaveText(['bold', '中文', '加粗'])
+  await expect(page.locator('.tiptap em')).toHaveText('斜体')
+})
+
+test('原生 heading level 0 命令将标题转换为正文', async ({ page }) => {
+  await loadMarkdown(page, '## 标题')
+  await page.locator('.tiptap h2').click()
+  expect(await page.evaluate(() => window.__taroEditor.execCommand('heading', { level: 0 }))).toBe(true)
+  await expect(page.locator('.tiptap > p')).toHaveText('标题')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('标题')
+})

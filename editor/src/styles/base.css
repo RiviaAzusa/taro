@@ -133,6 +133,7 @@ body {
 }
 
 .tiptap {
+  position: relative;
   min-height: 60vh;
   outline: none;
   overflow-wrap: break-word;
@@ -163,7 +164,26 @@ body {
 .tiptap a { color: var(--link); text-decoration: none; }
 .tiptap a:hover { text-decoration: underline; }
 .tiptap hr { height: 1px; margin: 12px 0 0; border: 0; background: var(--grid); }
-.tiptap img { display: inline-block; max-width: 100%; height: auto; margin: 12px 0 0; border-radius: 8px; }
+.tiptap img { max-width: 100%; height: auto; border-radius: 8px; }
+.tiptap .image-block {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 12px 0 0;
+  vertical-align: bottom;
+  border-radius: 8px;
+}
+.tiptap .image-block > img { display: block; user-select: none; }
+.tiptap .image-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: auto;
+}
+.tiptap.ProseMirror-focused .image-block.ProseMirror-selectednode > .image-mask {
+  background: color-mix(in srgb, var(--link) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 65%, transparent);
+}
 
 .tiptap :is(ul, ol) {
   --mdp-list-indent: 2.1em;
@@ -266,10 +286,11 @@ body {
 }
 .tiptap .code-language.is-empty {
   opacity: 0;
+  pointer-events: none;
 }
-.tiptap pre:hover .code-language.is-empty,
-.tiptap pre[data-code-active="true"] .code-language.is-empty {
+.tiptap pre:is(:hover, :focus-within, [data-code-active="true"]) .code-language.is-empty {
   opacity: 1;
+  pointer-events: auto;
 }
 .editor-mount[data-mode="readonly"] .tiptap .code-language {
   pointer-events: none;
@@ -318,7 +339,6 @@ body {
   background-clip: content-box;
   font-size: 0.9em;
   line-height: 1.35;
-  transform: translateZ(0);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -444,6 +464,9 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 }
 .tiptap.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
 .tiptap .taro-end-caret {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
   pointer-events: none;
   caret-color: transparent;
 }

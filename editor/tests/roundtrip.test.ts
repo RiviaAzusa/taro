@@ -23,6 +23,44 @@ function roundTrip(markdown: string) {
 }
 
 describe('TipTap Markdown 原型兼容性', () => {
+  it('保留编辑后段落中的普通星号和下划线', () => {
+    const text = '/* 2*3 snake_case a ***** b'
+    const editor = createEditor(`${text}\n\nOriginal`)
+    try {
+      editor.view.dispatch(editor.state.tr.insertText('Z', editor.state.doc.content.size - 1))
+      expect(editor.getMarkdown()).toBe(`${text}\n\nOriginalZ`)
+      expect(roundTrip(editor.getMarkdown()).doc.toJSON()).toEqual(editor.getJSON())
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('同段的字面强调保留转义，普通符号仍可原样写出', () => {
+    const editor = createEditor('')
+    try {
+      editor.commands.insertContent({ type: 'text', text: '/* 2*3 snake_case a ***** b *literal*' })
+      const output = editor.getMarkdown()
+      expect(output).toBe('/* 2*3 snake_case a ***** b \\*literal\\*')
+      expect(roundTrip(output).doc.toJSON()).toEqual(editor.getJSON())
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each(['**', '*****', '___', '---', '- list', '+ list', '1. list', '## heading', '> quote',
+    'a *literal* span', '**literal** and _literal_', '`literal` and C:\\path', 'escaped \\* text'])
+  ('字面文本 %s 可往返', text => {
+    const editor = createEditor('')
+    try {
+      editor.commands.insertContent({ type: 'text', text })
+      const output = editor.getMarkdown()
+      expect(roundTrip(output).doc.toJSON()).toEqual(editor.getJSON())
+      if (text === '**') expect(output).toBe('**')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('样例的块级结构、代码原文、表格和复选状态往返不变', () => {
     const { doc, output } = roundTrip(sample)
     const codeBlocks: unknown[] = []

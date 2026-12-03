@@ -1126,6 +1126,7 @@ export class TaroEditorController implements TaroEditorBridge {
       case 'inlineCode': return chain.toggleCode().run()
       case 'heading': {
         const level = payload.level
+        if (level === 0) return chain.setParagraph().run()
         if (!level || level < 1 || level > 6) return false
         return chain.toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()
       }

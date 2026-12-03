@@ -9,9 +9,9 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    ...(process.env.TARO_EDITOR_BROWSER === 'webkit'
-      ? { browserName: 'webkit' }
-      : { channel: 'chrome' }),
+    ...(process.env.TARO_EDITOR_BROWSER === 'chrome'
+      ? { channel: 'chrome' }
+      : { browserName: 'webkit' }),
     viewport: { width: 1200, height: 900 },
     deviceScaleFactor: 2,
     colorScheme: 'light',

@@ -1,4 +1,6 @@
-import { Extension, InputRule, type JSONContent } from '@tiptap/core'
+import { Extension, InputRule, type Editor, type JSONContent } from '@tiptap/core'
+import type { MarkType } from '@tiptap/pm/model'
+import { TextSelection } from '@tiptap/pm/state'
 import { Code } from '@tiptap/extension-code'
 import { Markdown } from '@tiptap/markdown'
 
@@ -41,18 +43,27 @@ function codeSpanEndingAtCursor(text: string) {
   return null
 }
 
+export function exitMarkToRight({ state, view }: Editor, type: MarkType): boolean {
+  const { selection, storedMarks } = state
+  if (!(selection instanceof TextSelection) || !selection.empty) return false
+  const { $head } = selection
+  const after = $head.nodeAfter
+  if (after && type.isInSet(after.marks)) return false
+  if (!type.isInSet(storedMarks ?? (after ? [] : $head.marks()))) return false
+  view.dispatch(state.tr.removeStoredMark(type))
+  if (after !== null) return false
+  if (view.hasFocus() && view.state.storedMarks?.length === 0) {
+    const { node, offset } = view.domAtPos($head.pos)
+    view.dom.ownerDocument.getSelection()?.collapse(node, offset)
+  }
+  return true
+}
+
 export const InlineCode = Code.extend({
+  exitable: false,
+
   addKeyboardShortcuts() {
-    return {
-      ArrowRight: () => {
-        const { state, view } = this.editor
-        const { empty, $head } = state.selection
-        if (!empty || this.type.isInSet($head.nodeAfter?.marks ?? [])) return false
-        if (!this.type.isInSet(state.storedMarks ?? $head.marks())) return false
-        view.dispatch(state.tr.removeStoredMark(this.type))
-        return true
-      },
-    }
+    return { ArrowRight: () => exitMarkToRight(this.editor, this.type) }
   },
 
   addInputRules() {
@@ -117,11 +128,37 @@ function withCodeSpanOutput(node: JSONContent): JSONContent {
   return node.content ? { ...node, content: node.content.map(withCodeSpanOutput) } : node
 }
 
+export function escapeParagraphBlockMarkers(markdown: string): string {
+  return markdown
+    .replace(/^( {0,3})(?=>|#{1,6}(?:[ \t]|$)|[+\-](?:[ \t]|$)|(?:-[ \t]*){2,}$)/gm, '$1\\')
+    .replace(/^( {0,3}\d{1,9})([.)])(?=[ \t]|$)/gm, '$1\\$2')
+    .replace(/\n( {0,3})(?==+[ \t]*$)/gm, '\n$1\\')
+}
+
 export const MarkdownWithCodeSpans = Markdown.extend({
   onBeforeCreate(event) {
     this.parent?.(event)
     const manager = this.storage.manager
     manager.registerExtension(CodeSpanOutput)
+    const render = manager.renderNodeToMarkdown.bind(manager)
+    manager.renderNodeToMarkdown = (node, ...args) => {
+      const markdown = render(node, ...args)
+      if (node.type !== 'paragraph' && node.type !== 'heading') return markdown
+
+      // Compare the parsed blocks before relaxing literal emphasis escapes.
+      // This also protects escapes inside code spans, links and other inline nodes.
+      const literal = markdown.replace(/(?<!\\)(?:\\\\)*\\([*_])/g, match =>
+        match.slice(0, -2) + match.at(-1))
+      if (literal === markdown) return markdown
+      const original = JSON.stringify(manager.parse(markdown))
+      if (JSON.stringify(manager.parse(literal)) === original) return literal
+
+      // A block can mix literal emphasis with ordinary punctuation in words.
+      const ordinary = markdown.replace(/(?<=[\p{L}\p{N}])\\[*_](?=[\p{L}\p{N}])|(?<=\/)\\\*(?!\\\*)|(?<=\s)(?:\\\*)+(?=\s)/gu,
+        match => match.replaceAll('\\', ''))
+      return ordinary !== markdown && JSON.stringify(manager.parse(ordinary)) === original
+        ? ordinary : markdown
+    }
     const serialize = manager.serialize.bind(manager)
     // The Markdown renderer moves edge whitespace outside text marks before
     // calling their renderers. Pass code spans as units in serialization only.
