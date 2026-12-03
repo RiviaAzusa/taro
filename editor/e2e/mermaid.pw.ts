@@ -112,7 +112,7 @@ test('beautified flowchart and official sequence diagram use live theme colors',
   expect(requests.filter(url => new URL(url).origin !== base.origin)).toEqual([])
 })
 
-test('diagram editing routes all entries to the bridge, commits once and retains the last valid preview', async ({ page }) => {
+test('diagram editing routes all entries to the bridge, commits once and shows current source when rendering fails', async ({ page }) => {
   await openEditor(page)
   type EditRequest = NativeEventPayloads['mermaidEditClicked']
   const requests: EditRequest[] = []
@@ -181,15 +181,16 @@ test('diagram editing routes all entries to the bridge, commits once and retains
   expect(requests[1]?.source).toBe(flowchart)
   expect(requests[1]?.target.contentRevision).toBe(2)
   const invalid = 'flowchart LR\n  A --> ['
-  const previousId = await svg.getAttribute('id')
   expect(await apply(invalid, requests[1]!.target)).toBe(true)
   await expect(block.getByRole('status')).toContainText(/line \d+/i)
-  await expect(svg).toHaveAttribute('id', previousId!)
-  await expect(svg.getByText('Draft')).toBeVisible()
-  await expect(block.locator('pre')).toBeHidden()
+  await expect(svg).toHaveCount(0)
+  await expect(block.locator('.mermaid-copy')).toBeHidden()
+  await expect(block.locator('.mermaid-copy')).toBeDisabled()
+  await expect(block.locator('pre')).toBeVisible()
+  await expect(block.locator('pre')).toContainText(invalid)
   expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(true)
 
-  await svg.click()
+  await block.locator('pre').click()
   await expect(block).toHaveClass(/ProseMirror-selectednode/)
   await page.mouse.move(0, 0)
   await expect(actions).toHaveCSS('opacity', '1')
@@ -198,7 +199,7 @@ test('diagram editing routes all entries to the bridge, commits once and retains
   expect(requests[2]?.source).toBe(invalid)
   await page.evaluate(() => window.__taroEditor.setMode('readonly'))
   await expect(edit).toBeHidden()
-  await svg.dblclick()
+  await block.locator('pre').dblclick()
   expect(await apply(flowchart, requests[2]!.target)).toBe(false)
   expect(requests).toHaveLength(3)
 })

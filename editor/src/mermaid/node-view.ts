@@ -45,10 +45,11 @@ export function mermaidNodeView(
   const actions = element('div', 'block-actions')
   const edit = blockAction('editDiagram', 'mermaid-edit')
   const copy = blockAction('copyImage', 'mermaid-copy')
-  copy.hidden = true
+  copy.hidden = copy.disabled = true
   actions.append(edit, copy)
   dom.append(preview, fallback, error, actions)
   bindCopyAction(copy, () => {
+    if (copy.disabled) return false
     const diagram = preview.querySelector('svg')
     return diagram !== null && copyImage(diagramPNG(diagram, dom))
   })
@@ -75,12 +76,14 @@ export function mermaidNodeView(
           diagram.style.width = diagram.style.maxWidth
           diagram.style.removeProperty('max-width')
         }
-        preview.hidden = copy.hidden = false
+        preview.hidden = copy.hidden = copy.disabled = false
         fallback.hidden = error.hidden = true
       }, reason => {
         if (signal.aborted) return
+        preview.replaceChildren()
+        preview.hidden = copy.hidden = copy.disabled = true
         error.textContent = `Mermaid · ${errorMessage(reason)}`
-        error.hidden = false
+        fallback.hidden = error.hidden = false
       })
   }
 

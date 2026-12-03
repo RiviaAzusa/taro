@@ -136,6 +136,34 @@ describe('Mermaid fences', () => {
     expect(controller.getState().dirty).toBe(false)
   })
 
+  it('clears the previous diagram and disables copying when a new render fails', async () => {
+    window.__taroMermaid = {
+      render: async (source) => {
+        if (source === 'invalid') throw new Error('Invalid diagram')
+        return '<svg><text>previous diagram</text></svg>'
+      },
+    }
+    const { editor, controller, events } = controllerFixture('```mermaid\ngraph LR\nA --> B\n```')
+    const preview = editor.querySelector<HTMLElement>('.mermaid-preview')!
+    const copy = editor.querySelector<HTMLButtonElement>('.mermaid-copy')!
+    await vi.waitFor(() => expect(preview.querySelector('svg')).not.toBeNull())
+    expect(copy.disabled).toBe(false)
+    editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    const { target } = events.find(event => event.type === 'mermaidEditClicked')!.payload
+    expect(controller.applyAtNodeTarget(target, { kind: 'mermaid', source: 'invalid' })).toBe(true)
+
+    const error = editor.querySelector<HTMLElement>('.mermaid-error')!
+    const fallback = editor.querySelector<HTMLElement>('.mermaid-block pre')!
+    await vi.waitFor(() => expect(error.hidden).toBe(false))
+    expect(error.textContent).toContain('Invalid diagram')
+    expect(fallback.hidden).toBe(false)
+    expect(fallback.textContent).toContain('invalid')
+    expect(preview.hidden).toBe(true)
+    expect(preview.querySelector('svg')).toBeNull()
+    expect(copy.hidden).toBe(true)
+    expect(copy.disabled).toBe(true)
+  })
+
   it('keeps a Mermaid fence directly after list item text when editing elsewhere', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
     const markdown = '- Diagram\r\n  ```mermaid\r\n  graph LR\r\n  ```\r\n\r\nTail.\r\n'
