@@ -18,12 +18,12 @@ final class WebEditor: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     private(set) var events: [[String: Any]] = []
     private var navigationError: Error?
 
-    init(viewport: Viewport, theme: String) throws {
+    init(viewport: Viewport, theme: String, activationPolicy: NSApplication.ActivationPolicy = .accessory) throws {
         guard theme == "light" || theme == "dark" else {
             throw ProbeError("Theme must be light or dark")
         }
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(activationPolicy)
         let appearance = NSAppearance(named: theme == "dark" ? .darkAqua : .aqua)
         app.appearance = appearance
 
@@ -63,13 +63,14 @@ final class WebEditor: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             if let navigationError { throw navigationError }
             return events.contains { $0["type"] as? String == "ready" }
         }
-        let request = try JSONSerialization.data(withJSONObject: [
+        _ = try evaluate("window.__taroEditor.setTheme(theme);", arguments: ["theme": theme])
+        try loadDocument(markdown: markdown, mode: mode)
+    }
+
+    func loadDocument(markdown: String, mode: String = "wysiwyg") throws {
+        _ = try evaluate("return window.__taroEditor.loadDocument(request);", arguments: ["request": [
             "markdown": markdown, "mode": mode, "docVersion": 1,
-        ])
-        _ = try evaluate("""
-            window.__taroEditor.setTheme(theme);
-            return window.__taroEditor.loadDocument(\(String(decoding: request, as: UTF8.self)));
-            """, arguments: ["theme": theme])
+        ]])
     }
 
     func wait(_ description: String, until condition: () throws -> Bool) throws {
@@ -90,47 +91,5 @@ final class WebEditor: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         try wait("JavaScript evaluation") { result != nil }
         guard let result else { throw ProbeError("Missing JavaScript result") }
         return try result.get()
-    }
-
-    private func snapshotBitmap(_ config: WKSnapshotConfiguration) throws -> NSBitmapImageRep {
-        var pending: Result<NSImage, Error>?
-        view.takeSnapshot(with: config) { image, error in
-            pending = image.map(Result.success) ?? .failure(error ?? ProbeError("WKWebView returned no snapshot"))
-        }
-        try wait("WKWebView snapshot") { pending != nil }
-        guard let bitmap = try pending?.get().tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)) else {
-            throw ProbeError("Cannot read snapshot pixels")
-        }
-        return bitmap
-    }
-
-    func snapshot(to path: String, allowBlank: Bool) throws -> String {
-        _ = try evaluate("await document.fonts.ready;")
-        let config = WKSnapshotConfiguration()
-        config.rect = view.bounds
-        config.snapshotWidth = NSNumber(value: Double(view.bounds.width))
-        let width = Int(view.bounds.width) * 2
-        let height = Int(view.bounds.height) * 2
-        var bitmap = try snapshotBitmap(config)
-        if bitmap.pixelsWide != width || bitmap.pixelsHigh != height {
-            // snapshotWidth is in points, and WebKit applies the backing scale.
-            let scale = Double(bitmap.pixelsWide) / view.bounds.width
-            config.snapshotWidth = NSNumber(value: Double(width) / scale)
-            bitmap = try snapshotBitmap(config)
-        }
-        guard bitmap.pixelsWide == width, bitmap.pixelsHigh == height else {
-            throw ProbeError("WKWebView could not produce a \(width)×\(height) snapshot")
-        }
-        guard let image = bitmap.cgImage else { throw ProbeError("Cannot read snapshot pixels") }
-        let colors = try distinctColors(in: image, limit: 3)
-        guard allowBlank || colors > 2 else {
-            throw ProbeError("Blank snapshot: distinctColors=\(colors). Use --allow-blank if this is intentional.")
-        }
-        guard let png = bitmap.representation(using: .png, properties: [:]) else {
-            throw ProbeError("Cannot encode snapshot as PNG")
-        }
-        try png.write(to: URL(fileURLWithPath: path), options: .atomic)
-        let colorCount = colors == 3 ? ">=3" : "=\(colors)"
-        return "\(path) \(width)x\(height) distinctColors\(colorCount)"
     }
 }
