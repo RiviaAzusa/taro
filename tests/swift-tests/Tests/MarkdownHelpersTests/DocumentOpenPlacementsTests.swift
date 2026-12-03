@@ -46,6 +46,18 @@ final class DocumentOpenPlacementsTests: XCTestCase {
         XCTAssertIdentical(placements.consume(for: firstURL), second)
     }
 
+    func testExpiredRequestDoesNotAffectALaterWindowForTheSameFile() {
+        let placements = DocumentOpenPlacements()
+        let start = ContinuousClock.now
+        let stale = placements.enqueue(url: firstURL, strategy: .newTab, host: nil, at: start)
+        let later = start + .seconds(301)
+        XCTAssertNil(placements.consume(for: firstURL, at: later))
+
+        let fresh = placements.enqueue(url: firstURL, strategy: .newWindow, host: nil, at: later)
+        placements.finish(stale)
+        XCTAssertIdentical(placements.consume(for: firstURL, at: later), fresh)
+    }
+
     func testPendingPlacementDoesNotRetainClosedHost() {
         let placements = DocumentOpenPlacements()
         let request = autoreleasepool {

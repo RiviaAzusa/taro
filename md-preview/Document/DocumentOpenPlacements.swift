@@ -2,6 +2,8 @@ import AppKit
 
 @MainActor
 final class DocumentOpenPlacements {
+    private static let requestLifetime: Duration = .seconds(300)
+
     enum Strategy: Equatable {
         case currentTab
         case newTab
@@ -11,26 +13,38 @@ final class DocumentOpenPlacements {
     final class Request {
         let url: URL
         let strategy: Strategy
+        let expiresAt: ContinuousClock.Instant
         private(set) weak var host: NSWindow?
 
-        init(url: URL, strategy: Strategy, host: NSWindow?) {
+        init(url: URL, strategy: Strategy, host: NSWindow?, expiresAt: ContinuousClock.Instant) {
             self.url = url
             self.strategy = strategy
             self.host = host
+            self.expiresAt = expiresAt
         }
     }
 
     private var pending: [URL: [Request]] = [:]
 
-    func enqueue(url: URL, strategy: Strategy, host: NSWindow?) -> Request {
+    func enqueue(url: URL, strategy: Strategy, host: NSWindow?,
+                 at now: ContinuousClock.Instant = .now) -> Request {
+        pending = pending.compactMapValues { requests in
+            let active = requests.filter { $0.expiresAt > now }
+            return active.isEmpty ? nil : active
+        }
         let key = Self.key(for: url)
-        let request = Request(url: key, strategy: strategy, host: host)
+        let request = Request(url: key, strategy: strategy, host: host, expiresAt: now + Self.requestLifetime)
         pending[key, default: []].append(request)
         return request
     }
 
-    func consume(for url: URL) -> Request? {
-        guard let request = pending[Self.key(for: url)]?.first else { return nil }
+    func consume(for url: URL, at now: ContinuousClock.Instant = .now) -> Request? {
+        let key = Self.key(for: url)
+        pending[key]?.removeAll { $0.expiresAt <= now }
+        guard let request = pending[key]?.first else {
+            pending[key] = nil
+            return nil
+        }
         finish(request)
         return request
     }

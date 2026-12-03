@@ -89,7 +89,7 @@ extension DocumentWindowController {
             return
         }
         guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
-            guard hasUnsavedEditorChanges else { completion(true); return }
+            guard hasPendingEditorChanges else { completion(true); return }
             pendingDocumentExitCompletions.append(completion)
             isResolvingDocumentExit = true
             resolveDocumentExit()
@@ -124,7 +124,7 @@ extension DocumentWindowController {
     }
 
     private func resolveDocumentExit() {
-        let hadChanges = hasUnsavedEditorChanges
+        let hadChanges = hasPendingEditorChanges
         resolveUnsavedEdits { [weak self] resolution in
             guard let self else { return }
             switch resolution {
@@ -280,7 +280,7 @@ extension DocumentWindowController {
     private func resolveUnsavedEdits(
         completion: @escaping (UnsavedEditResolution) -> Void
     ) {
-        guard hasUnsavedEditorChanges || isEditorCommitInFlight else {
+        guard hasPendingEditorChanges else {
             completion(.discard)
             return
         }
@@ -369,7 +369,7 @@ extension DocumentWindowController {
         completion: @escaping (EditedMarkdownSaveResult) -> Void
     ) {
         // A conflict or permission sheet can outlive a rename.
-        guard currentFileURL == url.standardizedFileURL else {
+        guard currentFileURL?.standardizedFileURL == url.standardizedFileURL else {
             completion(.cancelled)
             return
         }
@@ -399,7 +399,8 @@ extension DocumentWindowController {
                 alert.addButton(withTitle: NSLocalizedString("Save As…", comment: "Save failure action"))
                 alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
                 alert.beginSheetModal(for: documentWindow) { [weak self] response in
-                    guard let self, response == .alertFirstButtonReturn, self.currentFileURL == url else {
+                    guard let self, response == .alertFirstButtonReturn,
+                          self.currentFileURL?.standardizedFileURL == url.standardizedFileURL else {
                         completion(.cancelled)
                         return
                     }
@@ -495,7 +496,7 @@ extension DocumentWindowController {
         }
         panel.beginSheetModal(for: documentWindow) { [weak self] response in
             guard let self, response == .OK, let chosen = panel.url?.standardizedFileURL,
-                  self.currentFileURL == source else {
+                  self.currentFileURL?.standardizedFileURL == source.standardizedFileURL else {
                 completion(.cancelled)
                 return
             }

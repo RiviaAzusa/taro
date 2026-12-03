@@ -406,7 +406,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
 
         guard TabOpeningPolicy.joinsExistingTabGroup(
-            isExplicitTabRequest: false,
             opensDocumentsInTabs: TabOpeningPolicy.isEnabled,
             systemPreference: systemPreference,
             hostIsFullScreen: host.styleMask.contains(.fullScreen)
