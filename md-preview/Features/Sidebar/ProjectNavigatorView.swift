@@ -6,52 +6,6 @@
 import Cocoa
 import UniformTypeIdentifiers
 
-private final class FileNode: NSObject {
-    let url: URL
-    let isDirectory: Bool
-    let placeholderID: UUID?
-    private var loadedChildren: [FileNode]?
-
-    init(url: URL, isDirectory: Bool, placeholderID: UUID? = nil) {
-        self.url = url
-        self.isDirectory = isDirectory
-        self.placeholderID = placeholderID
-    }
-
-    var displayName: String { url.lastPathComponent }
-
-    static func orderedBefore(_ lhs: FileNode, _ rhs: FileNode) -> Bool {
-        if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
-        return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
-    }
-
-    /// Children if `children()` has populated the cache; nil otherwise.
-    var cachedChildren: [FileNode]? { loadedChildren }
-
-    func invalidateCache() { loadedChildren = nil }
-
-    func children() -> [FileNode] {
-        if let cached = loadedChildren { return cached }
-        guard isDirectory else {
-            loadedChildren = []
-            return []
-        }
-        let entries = (try? FileManager.default.contentsOfDirectory(
-            at: url,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles])) ?? []
-        let nodes: [FileNode] = entries.compactMap { entry in
-            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if isDir { return FileNode(url: entry, isDirectory: true) }
-            guard ProjectFileIndex.markdownExtensions.contains(entry.pathExtension.lowercased()) else { return nil }
-            return FileNode(url: entry, isDirectory: false)
-        }
-        let sorted = nodes.sorted(by: Self.orderedBefore)
-        loadedChildren = sorted
-        return sorted
-    }
-}
-
 final class ProjectNavigatorView: NSView {
 
     var onSelectFile: ((URL) -> Void)?
@@ -518,7 +472,7 @@ final class ProjectNavigatorView: NSView {
         }
         FolderWriteAccess.withAccess(to: folder, presenting: window, grantRoot: rootNode?.url, create, then: { [weak self] url in
             guard let self else { return }
-            self.refreshTree()
+            self.handleFolderChange(changedDirectory: folder)
             if let row = self.reveal(url) {
                 self.beginRenaming(url, row: row)
             } else if !isFolder {
@@ -547,7 +501,7 @@ final class ProjectNavigatorView: NSView {
                     remaining.removeFirst()
                 }
             }, then: { [weak self] in
-                self?.handleFolderChange()
+                self?.handleFolderChange(changedDirectory: folder)
             })
         }
     }
@@ -684,8 +638,8 @@ final class ProjectNavigatorView: NSView {
         var live: Set<URL> = []
         if let rootNode { collectLoadedDirectories(rootNode, into: &live) }
         for url in live where watchers[url] == nil {
-            watchers[url] = DirectoryWatcher(url: url) { [weak self] in
-                self?.handleFolderChange()
+            watchers[url] = DirectoryWatcher(url: url) { [weak self] changed in
+                self?.handleFolderChange(changedDirectory: changed)
             }
         }
         for (url, watcher) in watchers where !live.contains(url) {
@@ -708,13 +662,16 @@ final class ProjectNavigatorView: NSView {
         watchers.removeAll()
     }
 
-    private func handleFolderChange() {
+    /// A folder in the tree changed. When the event names a folder whose
+    /// children are already loaded, only that node is reloaded: the other
+    /// branches keep their caches, their rows and their watchers.
+    private func handleFolderChange(changedDirectory: URL? = nil) {
         if renamingURL != nil {
             folderChangedWhileRenaming = true
             return
         }
         let selectedURL = currentlySelectedURL()
-        refreshTree()
+        if !refreshChildren(of: changedDirectory) { refreshTree() }
         restoreSelection(afterReload: selectedURL)
         // The file index is shared with Search for Document; drop its walk so
         // both see the change.
@@ -723,6 +680,25 @@ final class ProjectNavigatorView: NSView {
         } else if let root = rootNode?.url {
             Task { await ProjectFileIndex.shared.invalidate(root: root) }
         }
+    }
+
+    /// Reloads just the children of `directory`, if the event can be placed
+    /// in the tree. Returns false when it cannot, so the caller reloads all.
+    private func refreshChildren(of directory: URL?) -> Bool {
+        guard let rootNode, !isFiltering else { return false }
+        let scope = FolderChangeScope.select(
+            changedDirectory: directory,
+            root: rootNode.url,
+            loadedPaths: Set(watchers.keys.map(\.path)),
+            isDirectory: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true })
+        guard let node = rootNode.invalidateChildren(for: scope) else { return false }
+        let expandedURLs = collectExpandedURLs()
+        outlineView.reloadItem(node, reloadChildren: true)
+        // The rows below the folder are new objects; put back the ones that
+        // were open.
+        reExpand(node, expanded: expandedURLs)
+        syncWatchers()
+        return true
     }
 
     /// Reloads the outline from disk while preserving expansion state.
@@ -1155,7 +1131,7 @@ final class ProjectNavigatorView: NSView {
 
     private func didRestore(_ url: URL) {
         documentWindowController?.mainSplit?.setSidebarMode(.files)
-        handleFolderChange()
+        handleFolderChange(changedDirectory: url.deletingLastPathComponent())
         if reveal(url) == nil, isFiltering {
             filterBar.clearFilter()
             reveal(url)
@@ -1164,7 +1140,7 @@ final class ProjectNavigatorView: NSView {
 
     private func didTrash(_ url: URL) {
         DocumentWindowController.documentsLeftForTrash(at: url)
-        handleFolderChange()
+        handleFolderChange(changedDirectory: url.deletingLastPathComponent())
         // With nothing selected — the open file was the item — the folder
         // above takes the selection, as it does in Finder.
         let parent = url.deletingLastPathComponent().standardizedFileURL
@@ -1456,12 +1432,14 @@ private final class FileCellView: SidebarLabelCellView {
 }
 
 private final class DirectoryWatcher {
-    private let onChange: () -> Void
+    private let url: URL
+    private let onChange: (URL) -> Void
     private var source: DispatchSourceFileSystemObject?
     private var fileDescriptor: Int32 = -1
     private var debounce: DispatchWorkItem?
 
-    init(url: URL, onChange: @escaping () -> Void) {
+    init(url: URL, onChange: @escaping (URL) -> Void) {
+        self.url = url
         self.onChange = onChange
         let fd = Darwin.open(url.path, O_EVTONLY)
         guard fd >= 0 else { return }
@@ -1487,7 +1465,10 @@ private final class DirectoryWatcher {
     /// FS events arrive in bursts (Finder rewrites + xattr updates). Coalesce.
     private func scheduleChange() {
         debounce?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.onChange() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.onChange(self.url)
+        }
         debounce = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
