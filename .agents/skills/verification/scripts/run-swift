@@ -37,12 +37,13 @@ tool=$1
 shift
 case "$tool" in
     render|bridge-probe)
-        sources=(Support.swift PNG.swift WebEditor.swift "$tool.swift")
+        sources=(Support.swift PNG.swift WebEditor.swift WebEditorSnapshot.swift "$tool.swift")
         frameworks=(-framework AppKit -framework WebKit)
         ;;
     keyroute)
         native=../../../../md-preview
-        sources=(Support.swift PNG.swift WebEditor.swift keyroute.swift
+        sources=(Support.swift WebEditor.swift keyroute.swift
+                 "$native/Features/Editor/EditorCommandMapping.swift"
                  "$native/Features/Editor/EditorSurfaceView.swift"
                  "$native/Preferences/ShortcutRegistry.swift" "$native/Preferences/ShortcutStore.swift")
         frameworks=(-framework AppKit -framework WebKit)

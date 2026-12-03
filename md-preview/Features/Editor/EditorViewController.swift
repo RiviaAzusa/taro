@@ -496,18 +496,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func exec(_ nativeCommand: String) {
         guard hasLoadedDocument, mode == .wysiwyg else { return }
-        var command = nativeCommand
-        var payload: [String: Any] = [:]
-        switch command {
-        case "strikethrough": command = "strike"
-        case "quote": command = "blockquote"
-        case "code": command = "inlineCode"
-        default:
-            if command.hasPrefix("h"), let level = Int(command.dropFirst()), (0...6).contains(level) {
-                command = "heading"
-                payload["level"] = level
-            }
-        }
+        let (command, payload) = EditorCommandMapping.translate(nativeCommand)
         call("return window.__taroEditor.execCommand(command, payload)", ["command": command, "payload": payload]) { [weak self] _ in
             self?.focusEditor()
         }

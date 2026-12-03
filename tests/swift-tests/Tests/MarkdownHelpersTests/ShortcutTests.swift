@@ -54,6 +54,7 @@ final class ShortcutTests: XCTestCase {
         let mainMenu = NSMenu()
         mainMenu.addItem(root)
         let edit = NSMenu(title: "Edit")
+        edit.autoenablesItems = false
         let editRoot = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
         editRoot.submenu = edit
         mainMenu.addItem(editRoot)
@@ -63,11 +64,15 @@ final class ShortcutTests: XCTestCase {
             ("redo:", "z", 6, [.command, .shift]), ("pasteAsPlainText:", "v", 9, [.command, .option]),
         ]
         for (selector, _, _, _) in standard {
-            let item = NSMenuItem(title: selector, action: #selector(MenuTarget.invoke(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: selector, action: NSSelectorFromString(selector), keyEquivalent: "")
             item.target = target
             edit.addItem(item)
             bindings.attach(item, to: "system.\(selector)")
         }
+        let reassignedCut = NSMenuItem(title: "Cut", action: NSSelectorFromString("cut:"), keyEquivalent: "y")
+        reassignedCut.keyEquivalentModifierMask = [.command, .control]
+        reassignedCut.target = target
+        edit.addItem(reassignedCut)
         app.mainMenu = mainMenu
 
         let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
@@ -83,6 +88,7 @@ final class ShortcutTests: XCTestCase {
         for (_, key, code, flags) in standard {
             XCTAssertFalse(surface.performKeyEquivalent(with: try event(key, flags: flags, keyCode: code)))
         }
+        XCTAssertFalse(surface.performKeyEquivalent(with: try event("y", flags: [.command, .control], keyCode: 16)))
         surface.pasteImageShortcut = { true }
         XCTAssertTrue(surface.performKeyEquivalent(with: try event("v", flags: .command, keyCode: 9)))
 

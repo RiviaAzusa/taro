@@ -12,9 +12,15 @@ private final class MenuTarget: NSObject, NSMenuItemValidation {
     @objc func invoke(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
         actions.append(id)
-        if ["bold", "italic", "undo", "redo"].contains(id) {
-            editor.view.evaluateJavaScript("window.__taroEditor.execCommand('\(id)')", completionHandler: nil)
-        }
+        guard id != "link", id != "save" else { return }
+        let (command, payload) = EditorCommandMapping.translate(id)
+        editor.view.callAsyncJavaScript("return window.__taroEditor.execCommand(command, payload);",
+                                       arguments: ["command": command, "payload": payload],
+                                       in: nil, in: .page) { _ in }
+    }
+
+    @objc func editHistoryFromMenu(_ item: NSMenuItem) {
+        invoke(item)
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -58,10 +64,7 @@ struct KeyRoute {
         }
         runTool {
             guard args.count <= 1 else { throw ProbeError("Usage: keyroute [editor/dist]") }
-            let app = NSApplication.shared
-            app.setActivationPolicy(.regular)
-            app.finishLaunching()
-            try verify(bundle: args.first ?? "editor/dist", app: app)
+            try verify(bundle: args.first ?? "editor/dist", app: NSApplication.shared)
         }
     }
 
@@ -69,6 +72,7 @@ struct KeyRoute {
     private static func verify(bundle: String, app: NSApplication) throws {
         let viewport = try Viewport()
         let editor = try WebEditor(viewport: viewport, theme: "light", activationPolicy: .regular)
+        app.finishLaunching()
 
         let window = NSWindow(contentRect: viewport.rect.offsetBy(dx: -30_000, dy: -30_000),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -87,7 +91,8 @@ struct KeyRoute {
         let format = menuBindings.makeFormatMenu(action: action, target: target)
         let controls = NSMenu(title: "Controls")
         for (name, selector) in [("save", "saveDocument:"), ("undo", "undo:"), ("redo", "redo:")] {
-            let item = NSMenuItem(title: name, action: action, keyEquivalent: "")
+            let itemAction = name == "save" ? action : #selector(MenuTarget.editHistoryFromMenu(_:))
+            let item = NSMenuItem(title: name, action: itemAction, keyEquivalent: "")
             item.target = target
             item.representedObject = name
             controls.addItem(item)
@@ -147,13 +152,14 @@ struct KeyRoute {
             """) as? [String: Any] ?? [:]
             let keys = state["keys"] as? [String] ?? []
             let markdown = state["markdown"] as? String ?? ""
-            let matchesAction = target.actions == (action.map { [$0] } ?? [])
-            let delivered = matchesAction || (webHistory && target.actions.isEmpty && !keys.isEmpty)
+            let deliveredByMenu = target.actions == (action.map { [$0] } ?? []) && (action == nil || keys.isEmpty)
+            let deliveredByWeb = webHistory && target.actions.isEmpty && keys.count == 1
             matrix.append([
                 "scenario": scenario, "shortcut": chord.binding.display, "mode": target.mode,
                 "active": active, "keyWindow": key, "editorFocused": focused,
                 "menuActions": target.actions, "domKeydowns": keys, "markdown": markdown,
-                "passed": delivered && (expectedMarkdown == nil || markdown == expectedMarkdown),
+                "expectedMarkdown": expectedMarkdown as Any? ?? NSNull(),
+                "passed": (deliveredByMenu || deliveredByWeb) && (expectedMarkdown == nil || markdown == expectedMarkdown),
             ])
         }
 
@@ -166,14 +172,34 @@ struct KeyRoute {
         try check("redo", Chord("z", 6, shift), action: "redo", markdown: "**Text**", webHistory: true)
         try focusEditor(selectText: true)
         try check("italic", italic, action: "italic", markdown: "***Text***")
-        var cases: [(String, Chord)] = [
-            ("strikethrough", Chord("x", 7, shift)), ("code", Chord("m", 46, shift)),
-            ("link", Chord("k", 40)), ("bulletList", Chord("7", 26, shift)),
-            ("orderedList", Chord("9", 25, shift)), ("taskList", Chord("l", 37, shift)),
-            ("quote", Chord("'", 39)), ("codeBlock", Chord("c", 8, option)), ("save", Chord("s", 1)),
+        let cases: [(String, Chord, String)] = [
+            ("strikethrough", Chord("x", 7, shift), "~~Text~~"),
+            ("code", Chord("m", 46, shift), "`Text`"),
+            ("link", Chord("k", 40), "Text"),
+            ("bulletList", Chord("7", 26, shift), "- Text"),
+            ("orderedList", Chord("9", 25, shift), "1. Text"),
+            ("taskList", Chord("l", 37, shift), "- [ ] Text"),
+            ("quote", Chord("'", 39), "> Text"),
+            ("codeBlock", Chord("c", 8, option), "```\nText\n```"),
+            ("save", Chord("s", 1), "Text"),
         ]
-        cases += [29, 18, 19, 20, 21, 23, 22].enumerated().map { ("h\($0.offset)", Chord(String($0.offset), $0.element, option)) }
-        for (id, chord) in cases { try check(id, chord, action: id) }
+        func checkFormat(_ id: String, _ chord: Chord, expectedMarkdown: String) throws {
+            try editor.loadDocument(markdown: "Text")
+            try focusEditor(selectText: true)
+            try check(id, chord, action: id, markdown: expectedMarkdown)
+        }
+        for (id, chord, expected) in cases {
+            try checkFormat(id, chord, expectedMarkdown: expected)
+        }
+        let headingKeys: [UInt16] = [18, 19, 20, 21, 23, 22]
+        for (index, keyCode) in headingKeys.enumerated() {
+            let level = index + 1
+            try checkFormat("h\(level)", Chord(String(level), keyCode, option),
+                            expectedMarkdown: "\(String(repeating: "#", count: level)) Text")
+        }
+        try editor.loadDocument(markdown: "# Text")
+        try focusEditor()
+        try check("h0", Chord("0", 29, option), action: "h0")
 
         func markdown() throws -> String {
             guard let result = try editor.evaluate("return window.__taroEditor.getMarkdown();") as? String else {
@@ -181,13 +207,15 @@ struct KeyRoute {
             }
             return result
         }
+        try editor.loadDocument(markdown: "Text")
+        try focusEditor(selectText: true)
         let rebound = Chord("b", 11, shift)
         guard store.apply(.binding(rebound.binding), to: "bold") == .allowed else {
             throw ProbeError("Cannot rebind Bold")
         }
         try check("rebound old key", bold, markdown: markdown())
         try focusEditor(selectText: true)
-        try check("rebound new key", rebound, action: "bold", markdown: "*Text*")
+        try check("rebound new key", rebound, action: "bold", markdown: "**Text**")
         guard store.apply(.unbound, to: "bold") == .allowed else { throw ProbeError("Cannot clear Bold") }
         try check("unbound default key", bold, markdown: markdown())
         try check("unbound custom key", rebound, markdown: markdown())

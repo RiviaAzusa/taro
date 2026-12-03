@@ -5,9 +5,10 @@ final class EditorSurfaceView: NSView {
     var appearanceChanged: (() -> Void)?
     var pasteImageShortcut: (() -> Bool)?
 
-    private static let standardEditingKeys = Set(ShortcutRegistry.system.filter {
-        ["cut:", "copy:", "paste:", "pasteAsPlainText:", "selectAll:", "undo:", "redo:"].contains($0.xibAction)
-    }.flatMap(\.defaults))
+    private static let standardEditingActions: Set<Selector> = Set([
+        "cut:", "copy:", "paste:", "pasteAsPlainText:", "selectAll:", "undo:", "redo:",
+        "pasteFromMenu:", "editHistoryFromMenu:",
+    ].map(NSSelectorFromString))
 
     var ownsEditorFocus: Bool {
         guard let editorView, let responder = window?.firstResponder as? NSView else { return false }
@@ -28,8 +29,9 @@ final class EditorSurfaceView: NSView {
 
     private func performMenuKeyEquivalent(with event: NSEvent, in menu: NSMenu) -> Bool {
         let binding = ShortcutBinding(event: event)
-        guard binding.isValid, !Self.standardEditingKeys.contains(binding),
-              let item = menu.shortcutItem(for: binding), let owner = item.menu else { return false }
+        guard binding.isValid, let item = menu.shortcutItem(for: binding),
+              let action = item.action, !Self.standardEditingActions.contains(action),
+              let owner = item.menu else { return false }
         owner.update()
         guard item.isEnabled, let index = owner.items.firstIndex(of: item) else { return false }
         owner.performActionForItem(at: index)
