@@ -350,7 +350,6 @@
 "Shortcut Filter" = "快捷键筛选";
 "All" = "全部";
 "Customized" = "已自定义";
-"Customizable" = "仅可自定义";
 "Restore All Defaults" = "全部恢复默认";
 "No Matching Shortcuts" = "没有匹配的快捷键";
 "Restore all default shortcuts?" = "要恢复所有默认快捷键吗？";
@@ -362,8 +361,6 @@
 "Replace Binding" = "替换原绑定";
 "Press Esc to cancel" = "按 Esc 取消";
 "Unassigned" = "未设置";
-"System · Read Only" = "系统 · 只读";
-"In Context · Read Only" = "局部交互 · 只读";
 "Application" = "全局";
 "Document Window" = "文稿窗口";
 "Use Command or Control with a key, or press a function key." = "请搭配 Command 或 Control 键，或按下功能键。";
@@ -371,12 +368,8 @@
 "Already assigned to %@." = "此快捷键已分配给「%@」。";
 "File and Tabs" = "文件与标签页";
 "View and Window" = "视图与窗口";
-"System Shortcuts" = "系统快捷键";
-"File Tree" = "文件树";
-"Document Search" = "文稿搜索";
-"Find Bar" = "查找栏";
-"Dialogs and Popovers" = "对话框与弹出面板";
-"Editor" = "编辑器";
+"Appearance and Layout" = "外观与布局";
+"Select Tab" = "选择标签页";
 "Select Tab 1" = "选择第 1 个标签页";
 "Select Tab 2" = "选择第 2 个标签页";
 "Select Tab 3" = "选择第 3 个标签页";

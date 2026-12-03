@@ -21,6 +21,54 @@ final class ShortcutTests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsListContainsOnlyCustomizableTaroCommands() async {
+        let store = makeStore()
+        let results = ShortcutSearch.results(for: "", filter: .all, store: store)
+        let grouped = Dictionary(grouping: results, by: \.group).mapValues { $0.map(\.id) }
+        XCTAssertEqual(grouped, [
+            .file: ["settings", "searchDocument"] + (1...9).map { "tab.\($0)" },
+            .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "inspector",
+                    "mode.wysiwyg", "mode.readonly", "mode.source", "toggleSource",
+                    "appearance.automatic", "appearance.light", "appearance.dark", "width.normal", "width.fullWidth"],
+            .navigation: ["previousHeading", "nextHeading"],
+            .format: (0...6).map { "h\($0)" } + ["bold", "italic", "strikethrough", "code", "link", "bulletList",
+                      "orderedList", "taskList", "quote", "codeBlock", "horizontalRule", "insertTable"],
+        ])
+        let readOnly = ShortcutRegistry.system + ShortcutRegistry.contextual
+        XCTAssertTrue(Set(results.map(\.id)).isDisjoint(with: readOnly.map(\.id)))
+        for query in ["Take a Screenshot", "Paste Image", "Confirm or Cancel Dialog", "⌘c"] {
+            XCTAssertTrue(ShortcutSearch.results(for: query, filter: .all, store: store).isEmpty, query)
+        }
+    }
+
+    @MainActor
+    func testSearchFiltersAllAndCustomizedByCurrentBindings() async {
+        let store = makeStore()
+        XCTAssertEqual(ShortcutSearch.Filter.allCases, [.all, .customized])
+        XCTAssertTrue(ShortcutSearch.results(for: "", filter: .customized, store: store).isEmpty)
+        XCTAssertEqual(ShortcutSearch.results(for: "select last tab", filter: .all, store: store).map(\.id), ["tab.9"])
+
+        XCTAssertEqual(store.apply(.binding(.init("o", [.control, .command])), to: "searchDocument"), .allowed)
+        XCTAssertEqual(store.apply(.unbound, to: "tab.9"), .allowed)
+        XCTAssertEqual(ShortcutSearch.results(for: " ", filter: .customized, store: store).map(\.id), ["searchDocument", "tab.9"])
+        XCTAssertEqual(ShortcutSearch.results(for: "file ⌘⌃o", filter: .customized, store: store).map(\.id), ["searchDocument"])
+        XCTAssertTrue(ShortcutSearch.results(for: "⇧⌘o", filter: .all, store: store).isEmpty)
+        XCTAssertEqual(ShortcutSearch.results(for: "select last tab", filter: .customized, store: store).map(\.id), ["tab.9"])
+        XCTAssertEqual(store.apply(.restoreDefault, to: "tab.9"), .allowed)
+        XCTAssertTrue(ShortcutSearch.results(for: "select last tab", filter: .customized, store: store).isEmpty)
+    }
+
+    func testKeycapGlyphsSeparateModifiersAndKeepSpecialKeysTogether() {
+        XCTAssertEqual(ShortcutBinding("o", [.command, .shift]).keycapGlyphs, ["⇧", "⌘", "O"])
+        XCTAssertEqual(ShortcutBinding("q", [.command, .control]).keycapGlyphs, ["⌃", "⌘", "Q"])
+        XCTAssertEqual(ShortcutBinding("t", [.command, .option]).keycapGlyphs, ["⌥", "⌘", "T"])
+        XCTAssertEqual(ShortcutBinding(" ", [.command, .shift, .option, .control]).keycapGlyphs, ["⌃", "⌥", "⇧", "⌘", "␣"])
+        XCTAssertEqual(ShortcutBinding(ShortcutBinding.functionKey(NSF12FunctionKey), []).keycapGlyphs, ["F12"])
+        XCTAssertEqual(ShortcutBinding(ShortcutBinding.functionKey(NSUpArrowFunctionKey), .option).keycapGlyphs, ["⌥", "↑"])
+        XCTAssertEqual(ShortcutBinding("+", [.command, .shift]).keycapGlyphs, ["⌘", "+"])
+    }
+
+    @MainActor
     func testFormatMenuBindsEveryRegistryCommand() async {
         let bindings = ShortcutMenuBindings(store: makeStore())
         let target = MenuTarget()
@@ -163,6 +211,7 @@ final class ShortcutTests: XCTestCase {
         let store = makeStore()
         for binding: ShortcutBinding in [
             .init("q"), .init("h"), .init("h", [.option, .command]), .init("`"),
+            .init("c"), .init("v"), .init("w"), .init("s"), .init("z"), .init("f"),
             .init("3", [.shift, .command]), .init("4", [.shift, .command]),
             .init("5", [.shift, .command]), .init("q", [.control, .command]),
             .init("v", [.option, .command]), .init("\r"), .init("a", .control),
@@ -178,6 +227,8 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(store.apply(.unbound, to: "system.terminate:"), .invalid)
         XCTAssertEqual(store.validate(.binding(.init(ShortcutBinding.functionKey(NSF9FunctionKey), [])), for: "bold"), .allowed)
         XCTAssertEqual(store.validate(.restoreDefault, for: "previousHeading"), .allowed)
+        XCTAssertEqual(store.apply(.binding(.init("1")), to: "bold"), .conflict(["tab.1"]))
+        XCTAssertEqual(store.apply(.binding(.init("9")), to: "bold"), .conflict(["tab.9"]))
     }
 
     @MainActor

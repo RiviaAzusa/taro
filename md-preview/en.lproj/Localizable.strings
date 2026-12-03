@@ -350,7 +350,6 @@
 "Shortcut Filter" = "Shortcut Filter";
 "All" = "All";
 "Customized" = "Customized";
-"Customizable" = "Customizable";
 "Restore All Defaults" = "Restore All Defaults";
 "No Matching Shortcuts" = "No Matching Shortcuts";
 "Restore all default shortcuts?" = "Restore all default shortcuts?";
@@ -362,8 +361,6 @@
 "Replace Binding" = "Replace Binding";
 "Press Esc to cancel" = "Press Esc to cancel";
 "Unassigned" = "Unassigned";
-"System · Read Only" = "System · Read Only";
-"In Context · Read Only" = "In Context · Read Only";
 "Application" = "Application";
 "Document Window" = "Document Window";
 "Use Command or Control with a key, or press a function key." = "Use Command or Control with a key, or press a function key.";
@@ -371,12 +368,8 @@
 "Already assigned to %@." = "Already assigned to %@.";
 "File and Tabs" = "File and Tabs";
 "View and Window" = "View and Window";
-"System Shortcuts" = "System Shortcuts";
-"File Tree" = "File Tree";
-"Document Search" = "Document Search";
-"Find Bar" = "Find Bar";
-"Dialogs and Popovers" = "Dialogs and Popovers";
-"Editor" = "Editor";
+"Appearance and Layout" = "Appearance and Layout";
+"Select Tab" = "Select Tab";
 "Select Tab 1" = "Select Tab 1";
 "Select Tab 2" = "Select Tab 2";
 "Select Tab 3" = "Select Tab 3";

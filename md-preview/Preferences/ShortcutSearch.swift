@@ -1,7 +1,20 @@
 import Foundation
 
 enum ShortcutSearch {
+    enum Filter: String, CaseIterable {
+        case all = "All"
+        case customized = "Customized"
+    }
+
     private static let chinese = Bundle.main.path(forResource: "zh-Hans", ofType: "lproj").flatMap(Bundle.init(path:))
+
+    @MainActor
+    static func results(for query: String, filter: Filter, store: ShortcutStore) -> [ShortcutDescriptor] {
+        ShortcutRegistry.commands.filter { descriptor in
+            (filter == .all || store.isCustomized(descriptor.id)) &&
+                matches(query, descriptor: descriptor, bindings: store.bindings(for: descriptor))
+        }
+    }
 
     static func matches(_ query: String, descriptor: ShortcutDescriptor, bindings: [ShortcutBinding]) -> Bool {
         let terms = query.split(whereSeparator: \.isWhitespace)
