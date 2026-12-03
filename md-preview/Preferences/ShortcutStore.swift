@@ -117,6 +117,22 @@ final class ShortcutMenuBindings: NSObject {
                                                name: ShortcutStore.didChange, object: store)
     }
 
+    func makeFormatMenu(action: Selector, target: AnyObject) -> NSMenu {
+        let menu = NSMenu(title: NSLocalizedString("Format", comment: ""))
+        for command in ShortcutRegistry.commands where command.group == .format {
+            if ["bold", "bulletList"].contains(command.id) {
+                menu.addItem(.separator())
+            }
+            let title = NSLocalizedString(command.id == "link" ? "Link" : command.titleKey, comment: "")
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = command.id
+            menu.addItem(item)
+            attach(item, to: command.id)
+        }
+        return menu
+    }
+
     func attach(_ item: NSMenuItem, to id: String) {
         guard let descriptor = ShortcutRegistry.byID[id], descriptor.category != .contextual else {
             assertionFailure("Unknown menu shortcut: \(id)")

@@ -146,6 +146,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private jumpGuardUntil = 0
   private jumpGuardTimer: ReturnType<typeof setTimeout> | null = null
   private zoomFactor = 1
+  private pointerDownInCanvas = false
   private readonly abortController = new AbortController()
 
   constructor(
@@ -278,6 +279,12 @@ export class TaroEditorController implements TaroEditorBridge {
         if (this.mode === 'source') this.publishSelection()
       }, { signal })
     }
+    document.addEventListener('pointerdown', event => {
+      const target = event.target
+      this.pointerDownInCanvas = target instanceof Node &&
+        (this.elements.editor.contains(target) || this.elements.source.contains(target))
+    }, { capture: true, signal })
+    document.addEventListener('pointercancel', () => { this.pointerDownInCanvas = false }, { capture: true, signal })
     document.addEventListener('click', event => this.focusCanvasEnd(event), { signal })
     const updateSourceLayout = () => {
       this.sourceLayout.invalidate()
@@ -297,12 +304,11 @@ export class TaroEditorController implements TaroEditorBridge {
     const target = event.target
     if (target !== editor && target !== view.dom && target !== editor.parentElement &&
         target !== document.body && target !== document.documentElement) return
+    // A drag that starts on the text area and releases outside it must keep its selection.
+    if (event.detail !== 0 && this.pointerDownInCanvas && target !== view.dom) return
 
     if (this.mode === 'source') {
       source.focus({ preventScroll: true })
-      source.setSelectionRange(source.value.length, source.value.length)
-      source.scrollTop = source.scrollHeight
-      this.publishSelection()
       return
     }
 
@@ -801,8 +807,9 @@ export class TaroEditorController implements TaroEditorBridge {
     this.currentEditor.setOptions({
       editorProps: { ...props, attributes: { ...props.attributes, 'aria-label': labels.editor } },
     })
-    this.elements.editor.querySelectorAll('[data-code-language-trigger]').forEach(trigger => {
+    this.elements.editor.querySelectorAll<HTMLElement>('[data-code-language-trigger]').forEach(trigger => {
       trigger.setAttribute('aria-label', labels.setCodeLanguage)
+      trigger.textContent = trigger.dataset.codeLanguage ?? labels.plainText
     })
     this.elements.editor.querySelectorAll<HTMLButtonElement>('.code-copy').forEach(localizeCodeCopyButton)
     this.renderFrontmatter()
@@ -1109,14 +1116,16 @@ export class TaroEditorController implements TaroEditorBridge {
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {
     if (this.mode !== 'wysiwyg') return false
     const editor = this.currentEditor
+    const focused = document.activeElement
+    const auxiliaryInput = focused?.matches('input, textarea, select') && editor.view.dom.contains(focused)
     if (command === 'undo' || command === 'redo') {
-      const focused = document.activeElement
-      if (focused?.matches('textarea[data-mermaid-source]') && editor.view.dom.contains(focused)) {
+      if (auxiliaryInput && focused?.matches('textarea[data-mermaid-source]')) {
         // Route the native Undo/Redo menus to WKWebView's textarea history.
         return document.execCommand(command)
       }
       return editor.commands[command]()
     }
+    if (auxiliaryInput) return false
     if (command === 'clearList') return this.clearList()
     const chain = editor.chain().focus()
     switch (command) {
@@ -1126,6 +1135,7 @@ export class TaroEditorController implements TaroEditorBridge {
       case 'inlineCode': return chain.toggleCode().run()
       case 'heading': {
         const level = payload.level
+        if (level === 0) return chain.setParagraph().run()
         if (!level || level < 1 || level > 6) return false
         return chain.toggleHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 }).run()
       }

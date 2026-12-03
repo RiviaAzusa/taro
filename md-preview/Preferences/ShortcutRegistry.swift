@@ -158,7 +158,7 @@ enum ShortcutRegistry {
             command("orderedList", "Numbered List", .format, .init("9", [.command, .shift]), keywords: "ordered 有序列表"),
             command("taskList", "Checklist", .format, .init("l", [.command, .shift])),
             command("quote", "Block Quote", .format, .init("'")),
-            command("codeBlock", "Code Block", .format),
+            command("codeBlock", "Code Block", .format, .init("c", [.option, .command])),
             command("horizontalRule", "Horizontal Rule", .format),
             command("insertTable", "Insert Table", .format),
         ]

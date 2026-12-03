@@ -64,12 +64,13 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
         view = container
 
-        let config = WKWebViewConfiguration()
+        let config = EditorWebConfiguration.make()
         config.setURLSchemeHandler(assetScheme, forURLScheme: MarkdownAssetScheme.scheme)
         let messages = EditorMessageHandler(owner: self)
         config.userContentController.add(messages, name: "taroEditor")
         config.userContentController.add(messages, name: "taroScroll")
         webView = WKWebView(frame: .zero, configuration: config)
+        container.editorView = webView
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -306,8 +307,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     var ownsFirstResponder: Bool {
-        guard isViewLoaded, let responder = view.window?.firstResponder as? NSView, let webView else { return false }
-        return responder === webView || responder.isDescendant(of: webView)
+        isViewLoaded && (view as? EditorSurfaceView)?.ownsEditorFocus == true
     }
 
     func focusEditor() {
@@ -496,22 +496,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func exec(_ nativeCommand: String) {
         guard hasLoadedDocument, mode == .wysiwyg else { return }
-        var command = nativeCommand
-        var payload: [String: Any] = [:]
-        switch command {
-        case "strikethrough": command = "strike"
-        case "quote": command = "blockquote"
-        case "code": command = "inlineCode"
-        case "h0":
-            guard let level = formatting?.heading else { return }
-            command = "heading"
-            payload["level"] = level
-        default:
-            if command.hasPrefix("h"), let level = Int(command.dropFirst()), (1...6).contains(level) {
-                command = "heading"
-                payload["level"] = level
-            }
-        }
+        let (command, payload) = EditorCommandMapping.translate(nativeCommand)
         call("return window.__taroEditor.execCommand(command, payload)", ["command": command, "payload": payload]) { [weak self] _ in
             self?.focusEditor()
         }
@@ -843,23 +828,5 @@ private final class EditorMessageHandler: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         owner?.receive(message)
-    }
-}
-
-private final class EditorSurfaceView: NSView {
-    var appearanceChanged: (() -> Void)?
-    var pasteImageShortcut: (() -> Bool)?
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           event.charactersIgnoringModifiers == "v", pasteImageShortcut?() == true {
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        appearanceChanged?()
     }
 }

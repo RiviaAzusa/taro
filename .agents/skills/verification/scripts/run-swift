@@ -2,16 +2,50 @@
 set -euo pipefail
 
 usage() {
-    printf '%s\n' 'Usage: run-swift {render|bridge-probe|axmenu|check-png} [arguments...]' >&2
+    printf '%s\n' 'Usage: run-swift {render|bridge-probe|axmenu|check-png|keyroute} [arguments...]' >&2
     exit 2
 }
+
+run_keyroute() (
+    if [ "$#" -gt 1 ] || [ "${1:-}" = --help ]; then
+        exec "$binary" "$@"
+    fi
+
+    bundle=${1:-editor/dist}
+    [[ "$bundle" = /* ]] || bundle="$PWD/$bundle"
+    temporary=$(mktemp -d)
+    trap 'rm -rf "$temporary"' EXIT
+    app="$temporary/KeyRoute.app"
+    mkdir -p "$app/Contents/MacOS"
+    cp "$binary" "$app/Contents/MacOS/keyroute"
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+        '<plist version="1.0"><dict>' \
+        '<key>CFBundlePackageType</key><string>APPL</string>' \
+        '<key>CFBundleIdentifier</key><string>dev.azusa.taro.keyroute</string>' \
+        '<key>CFBundleExecutable</key><string>keyroute</string>' \
+        '<key>CFBundleName</key><string>Taro KeyRoute</string>' \
+        '</dict></plist>' > "$app/Contents/Info.plist"
+    touch "$temporary/output" "$temporary/errors"
+    open -n -W --stdout "$temporary/output" --stderr "$temporary/errors" "$app" --args "$bundle"
+    cat "$temporary/output"
+    cat "$temporary/errors" >&2
+    [ "$(plutil -extract passed raw -o - "$temporary/output" 2>/dev/null)" = true ]
+)
 
 [ "$#" -gt 0 ] || usage
 tool=$1
 shift
 case "$tool" in
     render|bridge-probe)
-        sources=(Support.swift PNG.swift WebEditor.swift "$tool.swift")
+        sources=(Support.swift PNG.swift WebEditor.swift WebEditorSnapshot.swift "$tool.swift")
+        frameworks=(-framework AppKit -framework WebKit)
+        ;;
+    keyroute)
+        native=../../../../md-preview
+        sources=(Support.swift WebEditor.swift keyroute.swift
+                 "$native/Features/Editor/EditorCommandMapping.swift"
+                 "$native/Features/Editor/EditorSurfaceView.swift"
+                 "$native/Preferences/ShortcutRegistry.swift" "$native/Preferences/ShortcutStore.swift")
         frameworks=(-framework AppKit -framework WebKit)
         ;;
     axmenu)
@@ -48,4 +82,8 @@ if [ ! -x "$binary" ]; then
     )
 fi
 cd "$input_dir"
-exec "$binary" "$@"
+if [ "$tool" = keyroute ]; then
+    run_keyroute "$@"
+else
+    exec "$binary" "$@"
+fi

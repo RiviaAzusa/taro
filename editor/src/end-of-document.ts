@@ -34,10 +34,11 @@ Selection.jsonID('taroEndOfDocument', EndOfDocumentSelection)
 
 export function focusDocumentEnd(view: EditorView): void {
   const { state } = view
-  const last = state.doc.lastChild
-  const selection = last?.type.name === 'paragraph' && last.content.size === 0
-    ? TextSelection.create(state.doc, state.doc.content.size - 1)
-    : new EndOfDocumentSelection(state.doc)
+  let last = state.doc.lastChild
+  while (last && !last.isTextblock && !last.isAtom && last.type.name !== 'table') {
+    last = last.lastChild
+  }
+  const selection = last?.isTextblock ? Selection.atEnd(state.doc) : new EndOfDocumentSelection(state.doc)
   view.dispatch(state.tr.setSelection(selection))
   view.focus()
   placeNativeCaret(view)

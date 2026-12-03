@@ -47,6 +47,7 @@
 
 /* Editor modes */
 "Editing Mode" = "Editing Mode";
+"Editing mode: %1$@. Click for %2$@." = "Editing mode: %1$@. Click for %2$@.";
 "Rich Text" = "Rich Text";
 "Read Mode" = "Read Mode";
 "Markdown Source" = "Markdown Source";

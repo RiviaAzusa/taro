@@ -3,6 +3,10 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 
+const inlineImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' "
+  + "height='24'%3E%3Crect width='24' height='24' rx='3' fill='%232f6fdb'/%3E"
+  + "%3Ccircle cx='12' cy='12' r='6' fill='%23fff'/%3E%3C/svg%3E"
+
 const snapshotDir = resolve(process.env.TARO_EDITOR_SNAPSHOT_DIR
   ?? fileURLToPath(new URL('../../build/editor-snapshots', import.meta.url)))
 
@@ -82,14 +86,39 @@ test('切换编辑模式保留选区与视口，原样保留 BOM、CRLF 和 Mark
   await expect(page.getByText('Revised paragraph!', { exact: true })).toBeVisible()
 })
 
+for (const [selector, markdown, text] of [
+  ['> p:last-child', 'First paragraph\n\nLast paragraph', 'Last paragraph'],
+  ['li:last-child > p', '- One\n- Two', 'Two'],
+  ['pre code', '```\nconsole.log(1)\n```', 'console.log(1)'],
+  ['blockquote p', '> Last quote', 'Last quote'],
+  ['h2', '## Last heading', 'Last heading'],
+] as const) {
+  test(`点击 ${selector} 下方后在行尾继续输入`, async ({ page }) => {
+    await openMarkdown(page, markdown)
+    const editor = page.locator('.tiptap')
+    const textblock = editor.locator(selector)
+    const blocks = await editor.locator('> *').count()
+    await clickBelowLastBlock(page, true)
+    await expect(editor).toBeFocused()
+    await expect(editor.locator('.taro-end-caret, .ProseMirror-gapcursor')).toHaveCount(0)
+    expect(await textblock.evaluate(node => {
+      const selection = document.getSelection()!
+      if (!selection.isCollapsed || !node.contains(selection.anchorNode)) return false
+      const preceding = document.createRange()
+      preceding.selectNodeContents(node)
+      preceding.setEnd(selection.anchorNode!, selection.anchorOffset)
+      return preceding.toString() === node.textContent
+    })).toBe(true)
+    await expectClean(page, markdown)
+    await page.keyboard.insertText('!')
+    await expect(textblock).toHaveText(`${text}!`)
+    await expect(editor.locator('> *')).toHaveCount(blocks)
+  })
+}
+
 const endCases = [
-  ['普通段落', 'First paragraph\n\nLast paragraph', 'insertText'],
-  ['列表', '- One\n- Two', 'paste'],
-  ['代码块', '```\nconsole.log(1)\n```', 'insertText'],
   ['分割线', 'Text before divider\n\n---', 'Enter'],
   ['表格', '| Name | Value |\n| --- | --- |\n| One | Two |', 'composition'],
-  ['引用', '> Last quote', 'insertText'],
-  ['标题', '## Last heading', 'insertText'],
 ] as const
 
 for (const [name, markdown, input] of endCases) {
@@ -98,10 +127,11 @@ for (const [name, markdown, input] of endCases) {
     const editor = page.locator('.tiptap')
     const caret = editor.locator('> .taro-end-caret')
     const lastBlock = editor.locator('> :not(.taro-end-caret)').last()
-    await clickBelowLastBlock(page, name === '普通段落')
+    await clickBelowLastBlock(page)
     await expect(editor).toBeFocused()
     await expect(editor.locator('.ProseMirror-gapcursor')).toHaveCount(0)
     await expect(caret).toBeVisible()
+    await expect(caret).toHaveCSS('position', 'absolute')
     expect(await caret.locator('span').evaluate(node => {
       const style = getComputedStyle(node, '::before')
       return {
@@ -116,10 +146,8 @@ for (const [name, markdown, input] of endCases) {
     expect(caretBounds.x).toBeCloseTo(lastBounds.x)
     await expectClean(page, markdown)
 
-    if (name === '普通段落') {
+    if (name === '分割线') {
       await screenshot(page, 'issue-66-end-caret')
-    }
-    if (name === '普通段落' || name === '分割线') {
       const previousText = editor.locator('> p:not(.taro-end-caret)').last()
       for (const key of ['Backspace', 'ArrowUp']) {
         await page.keyboard.press(key)
@@ -134,19 +162,12 @@ for (const [name, markdown, input] of endCases) {
       }
     }
 
-    let content = 'After the block'
+    const content = '你好'
     if (input === 'Enter') {
       await page.keyboard.press('Enter')
       await expect(editor.locator('> p').last()).toHaveText('')
       expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(true)
-    } else if (input === 'paste') {
-      await editor.evaluate((node, text) => {
-        const clipboardData = new DataTransfer()
-        clipboardData.setData('text/plain', text)
-        node.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
-      }, content)
-    } else if (input === 'composition') {
-      content = '你好'
+    } else {
       await editor.evaluate((node, text) => {
         node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
         const paragraph = node.lastElementChild!
@@ -158,8 +179,6 @@ for (const [name, markdown, input] of endCases) {
         document.getSelection()!.collapse(preedit, text.length)
         node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }))
       }, content)
-    } else {
-      await page.keyboard.insertText(content)
     }
     await expect(caret).toHaveCount(0)
     await expect(editor.locator('> :last-child')).toHaveText(input === 'Enter' ? '' : content)
@@ -191,7 +210,7 @@ test('点击空段落下方复用原段落，readonly 点击空白保持只读',
 })
 
 test('取消文末组字后回到干净的虚拟空行，可以继续输入替换文字', async ({ page }) => {
-  const markdown = 'Last paragraph\r\n'
+  const markdown = 'Last paragraph\r\n\r\n---\r\n'
   await openMarkdown(page, markdown)
   await clickBelowLastBlock(page)
   const editor = page.locator('.tiptap')
@@ -248,12 +267,15 @@ test('无语言代码标签位于复制按钮左侧并避开短行和长行', as
       const preRect = pre.getBoundingClientRect()
       return {
         right: preRect.right - button.right,
+        left: rect.left - preRect.left,
         top: rect.top - preRect.top,
         gap: button.left - rect.right,
         separated: Math.max(rect.bottom, button.bottom) <= text.top,
         overflow: code.scrollWidth > code.clientWidth,
       }
     })
+    expect(geometry.left).toBeGreaterThanOrEqual(10)
+    expect(geometry.left).toBeLessThanOrEqual(20)
     expect(geometry.right).toBeGreaterThanOrEqual(7)
     expect(geometry.right).toBeLessThanOrEqual(10)
     expect(geometry.top).toBeGreaterThanOrEqual(3)
@@ -309,6 +331,163 @@ for (const [name, markdown, selector, after] of [
     }
   })
 }
+
+for (const key of ['Enter', ' ']) {
+  test(`代码块清除组字文本时模拟 WebKit 剪枝，${key === ' ' ? '空格' : key}确认后保留围栏`, async ({ page }) => {
+    await openMarkdown(page, 'Previous\n\n```txt\nni\n```')
+    const code = page.locator('.tiptap pre code')
+    await code.click()
+    await page.keyboard.press('End')
+    expect(await code.evaluate((node, key) => {
+      const text = node.firstChild!
+      node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      const confirmation = new KeyboardEvent('keydown', {
+        key, isComposing: true, keyCode: 229, bubbles: true, cancelable: true,
+      })
+      const prevented = !node.dispatchEvent(confirmation)
+      const deletion = new InputEvent('beforeinput', {
+        inputType: 'deleteCompositionText', bubbles: true, isComposing: true,
+      })
+      Object.defineProperty(deletion, 'getTargetRanges', { value: () => [new StaticRange({
+        startContainer: text, endContainer: text, startOffset: 0, endOffset: 2,
+      })] })
+      node.dispatchEvent(deletion)
+      node.closest('pre')!.remove()
+      return prevented
+    }, key)).toBe(key === 'Enter')
+    await expect(code).toHaveText('')
+    await code.evaluate(node => node.dispatchEvent(new CompositionEvent('compositionend', {
+      bubbles: true, data: '你好',
+    })))
+    await page.keyboard.insertText('你好')
+    await expect(code).toHaveText('你好')
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('Previous\n\n```txt\n你好\n```')
+  })
+}
+
+test('WebKit 更换代码内容节点后同步文档，并继续接收输入', async ({ page }) => {
+  await openMarkdown(page, '```txt\nni\n```')
+  const code = page.locator('.tiptap pre code')
+  await code.evaluate(node => {
+    const replacement = document.createElement('code')
+    replacement.textContent = '你好'
+    node.replaceWith(replacement)
+  })
+  await expect.poll(() => page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('```txt\n你好\n```')
+  await code.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('!')
+  await expect(code).toHaveText('你好!')
+})
+
+test('代码块正文、空块与工具栏留白可点击输入', async ({ page }) => {
+  await openMarkdown(page, '```\nfirst\n```\n\n```\n\n```')
+  const blocks = page.locator('.tiptap pre')
+  const filled = blocks.first().locator('code')
+  const empty = blocks.last().locator('code')
+  await expect(filled).toHaveCSS('transform', 'none')
+  await expect(empty).toHaveCSS('transform', 'none')
+  await expect(blocks.last().locator('.code-language')).toHaveCSS('pointer-events', 'none')
+  await filled.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('!')
+  await expect(filled).toHaveText('first!')
+  await empty.click()
+  await page.keyboard.insertText('empty')
+  await expect(empty).toHaveText('empty')
+  const bar = blocks.first().locator('.code-toolbar')
+  const bounds = (await bar.boundingBox())!
+  await page.mouse.click(bounds.x + bounds.width - 110, bounds.y + bounds.height / 2)
+  await expect.poll(() => filled.evaluate(node => node.contains(document.getSelection()?.anchorNode ?? null))).toBe(true)
+  await page.keyboard.insertText('?')
+  const edited = (await filled.textContent())!
+  expect(edited).toContain('?')
+  expect(edited.replace('?', '')).toBe('first!')
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`图片单击进入节点选区并呈现 ${theme} 主题蒙版`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await openMarkdown(page, '![Mountain](./sample-image.svg)')
+    const image = page.getByRole('img', { name: 'Mountain' })
+    const block = page.locator('.image-block')
+    await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0)
+    await expect(block).toHaveAttribute('draggable', 'true')
+    await expect(block.locator('.image-mask')).toHaveCount(0)
+    await image.click()
+    await expect(block).toHaveClass(/ProseMirror-selectednode/)
+    const { margin, width } = await block.evaluate(node => {
+      const image = node.querySelector('img')!.getBoundingClientRect()
+      return {
+        margin: getComputedStyle(node).marginInlineStart,
+        width: node.getBoundingClientRect().width - image.width,
+      }
+    })
+    expect(margin).toBe('2px')
+    expect(width).toBeCloseTo(0)
+    const overlay = await block.evaluate(node => {
+      const style = getComputedStyle(node, '::after')
+      return { background: style.backgroundColor, shadow: style.boxShadow, events: style.pointerEvents }
+    })
+    expect(overlay.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(overlay.shadow).not.toBe('none')
+    expect(overlay.events).toBe('none')
+    await screenshot(page, `image-selection-${theme}`)
+    await expectClean(page, '![Mountain](./sample-image.svg)')
+  })
+}
+
+test('图片左侧的光标完整落在图片像素之外', async ({ page }) => {
+  await openMarkdown(page, `hello ![Dot](${inlineImage}) world`)
+  const image = page.getByRole('img', { name: 'Dot' })
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0)
+  await page.locator('.tiptap > p').click({ position: { x: 4, y: 8 } })
+  await page.keyboard.press('Home')
+  for (let index = 0; index < 'hello '.length; index += 1) await page.keyboard.press('ArrowRight')
+  const geometry = await page.evaluate(() => {
+    const bounds = document.querySelector('.image-block > img')!.getBoundingClientRect()
+    const caret = document.getSelection()!.getRangeAt(0).getBoundingClientRect()
+    return {
+      caretLeft: caret.left,
+      caretRight: caret.right,
+      caretTop: caret.top,
+      caretBottom: caret.bottom,
+      imageLeft: bounds.left,
+      imageTop: bounds.top,
+      imageBottom: bounds.bottom,
+    }
+  })
+  expect(geometry.caretRight).toBeLessThan(geometry.imageLeft)
+  expect(geometry.imageLeft - geometry.caretLeft).toBeGreaterThanOrEqual(2)
+  expect(geometry.imageLeft - geometry.caretLeft).toBeLessThanOrEqual(4)
+  expect(geometry.caretBottom).toBeGreaterThan(geometry.imageTop)
+  expect(geometry.caretTop).toBeLessThan(geometry.imageBottom)
+  await screenshot(page, 'image-caret-left')
+})
+
+test('点击图片本体选中图片，点左侧槽位或按左方向键落光标', async ({ page }) => {
+  const markdown = `![Dot](${inlineImage})`
+  await openMarkdown(page, markdown)
+  const block = page.locator('.image-block')
+  await expect.poll(() => page.getByRole('img', { name: 'Dot' })
+    .evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0)
+  const image = (await page.locator('.image-block > img').boundingBox())!
+
+  await page.mouse.click(image.x - 1, image.y + image.height / 2)
+  await expect(block).not.toHaveClass(/ProseMirror-selectednode/)
+  expect(await page.evaluate(() => document.getSelection()!.isCollapsed)).toBe(true)
+
+  await page.mouse.click(image.x + image.width / 2, image.y + image.height / 2)
+  await expect(block).toHaveClass(/ProseMirror-selectednode/)
+  await page.keyboard.press('ArrowLeft')
+  await expect(block).not.toHaveClass(/ProseMirror-selectednode/)
+  expect(await page.evaluate(() => {
+    const bounds = document.querySelector('.image-block > img')!.getBoundingClientRect()
+    const caret = document.getSelection()!.getRangeAt(0).getBoundingClientRect()
+    return caret.right <= bounds.left
+  })).toBe(true)
+  await expectClean(page, markdown)
+})
 
 test('输入法选词提交后直接按普通 Enter 仍创建新段落', async ({ page }) => {
   await openMarkdown(page, '你好')
@@ -366,14 +545,23 @@ test('正文和源码越过滚动阈值时横坐标保持稳定', async ({ page 
   expect(sourceAfter.width).toBe(sourceBefore.width)
 })
 
-test('源码区下方和画布空白可以聚焦并继续输入', async ({ page }) => {
-  await openMarkdown(page, 'First line\nLast line', 'source')
+test('源码区下方和画布空白可以聚焦并保留光标位置', async ({ page }) => {
+  const markdown = 'First line\nLast line'
+  await openMarkdown(page, markdown, 'source')
   const source = page.locator('#source')
   const bounds = await source.boundingBox()
   if (!bounds) throw new Error('Source field is unavailable')
+  await source.evaluate((node: HTMLTextAreaElement) => {
+    node.setSelectionRange(node.value.length, node.value.length)
+  })
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height + 20)
   await expect(source).toBeFocused()
-  await expectClean(page, 'First line\nLast line')
+  expect(await source.evaluate((node: HTMLTextAreaElement) => ({
+    start: node.selectionStart,
+    end: node.selectionEnd,
+    top: node.scrollTop,
+  }))).toEqual({ start: markdown.length, end: markdown.length, top: 0 })
+  await expectClean(page, markdown)
   await page.keyboard.insertText(' ends here')
   await expect(source).toHaveValue('First line\nLast line ends here')
   await source.evaluate((node: HTMLTextAreaElement) => {
@@ -382,8 +570,32 @@ test('源码区下方和画布空白可以聚焦并继续输入', async ({ page 
   })
   await page.mouse.click(bounds.x - 20, bounds.y + 10)
   await expect(source).toBeFocused()
+  expect(await source.evaluate((node: HTMLTextAreaElement) => node.selectionStart)).toBe(0)
   await page.keyboard.insertText('.')
-  await expect(source).toHaveValue('First line\nLast line ends here.')
+  await expect(source).toHaveValue('.First line\nLast line ends here')
+})
+
+test('源码模式自下而上拖选出界后不跳到文末', async ({ page }) => {
+  const markdown = Array.from({ length: 60 }, (_, index) => `Source line ${index}`).join('\n')
+  await openMarkdown(page, markdown, 'source')
+  const source = page.locator('#source')
+  const bounds = (await source.boundingBox())!
+  await page.mouse.move(bounds.x + 60, bounds.y + 240)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + 60, bounds.y - 14, { steps: 10 })
+  await page.mouse.up()
+  const selection = await source.evaluate((node: HTMLTextAreaElement) => ({
+    start: node.selectionStart,
+    end: node.selectionEnd,
+    top: node.scrollTop,
+    length: node.value.length,
+  }))
+  expect(selection.start).toBe(0)
+  expect(selection.end).toBeGreaterThan(0)
+  expect(selection.end).toBeLessThan(selection.length)
+  expect(selection.top).toBeLessThan(200)
+  await expect(source).toBeFocused()
+  await expectClean(page, markdown)
 })
 
 test('源码大纲与查找按软换行后的视觉行定位', async ({ page }) => {
@@ -433,6 +645,7 @@ test('桥接同步中英文，包括重建编辑器后的无语言代码块', as
   await expect(page.getByRole('textbox', { name: 'Markdown 编辑器' })).toBeVisible()
   await expect(page.getByRole('rowheader', { name: '解析错误' })).toBeVisible()
   await expect(codeLanguage).toHaveAttribute('aria-label', '设置代码语言')
+  await expect(codeLanguage).toHaveText('纯文本')
 
   await page.evaluate(() => window.__taroEditor.setMode('source'))
   const source = page.getByRole('textbox', { name: 'Markdown 源码' })
@@ -440,8 +653,82 @@ test('桥接同步中英文，包括重建编辑器后的无语言代码块', as
   await source.fill(markdown.replace('example', 'updated'))
   await page.evaluate(() => window.__taroEditor.setMode('wysiwyg'))
   await expect(codeLanguage).toHaveAttribute('aria-label', '设置代码语言')
+  await expect(codeLanguage).toHaveText('纯文本')
   await page.evaluate(() => window.__taroEditor.setLanguage('en-US'))
   await expect(page.getByRole('rowheader', { name: 'Parse Error' })).toBeVisible()
+  await expect(codeLanguage).toHaveText('Plain Text')
   await page.evaluate(() => window.__taroEditor.setMode('source'))
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toBeFocused()
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`分隔线在 ${theme} 主题下有宽热区、选中高亮并可删除`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    const markdown = '前端文字\n\n---\n\n后端文字'
+    await openMarkdown(page, markdown)
+    const divider = page.locator('.tiptap > hr')
+    const box = (await divider.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(16)
+    expect(box.height).toBeLessThanOrEqual(18)
+    expect(await divider.evaluate(node => ({
+      clip: getComputedStyle(node).backgroundClip,
+      border: getComputedStyle(node).borderBlockStartWidth,
+      rule: node.clientHeight,
+    }))).toEqual({ clip: 'content-box', border: '8px', rule: 1 })
+
+    const spacing = await page.evaluate(() => {
+      const hr = document.querySelector('.tiptap hr')!.getBoundingClientRect()
+      const [above, below] = [...document.querySelectorAll<HTMLElement>('.tiptap > p')]
+      const line = hr.top + hr.height / 2
+      return {
+        above: line - above!.getBoundingClientRect().bottom,
+        below: below!.getBoundingClientRect().top - line,
+      }
+    })
+    expect(spacing.above).toBeGreaterThan(11)
+    expect(spacing.above).toBeLessThan(14)
+    expect(spacing.below).toBeCloseTo(spacing.above, 0)
+
+    const lineY = box.y + box.height / 2
+    for (const offset of [-6, -3, 0, 5]) {
+      // 远距离点击重置多击计数，保证每次都是单击
+      await page.mouse.click(box.x + 3, box.y + 400)
+      await page.mouse.click(box.x + box.width / 2, lineY + offset)
+      await expect(divider).toHaveClass(/ProseMirror-selectednode/)
+    }
+    const highlight = await divider.evaluate(node => {
+      const style = getComputedStyle(node)
+      return { image: style.backgroundImage, color: style.backgroundColor }
+    })
+    expect(highlight.image).toContain('linear-gradient')
+    expect(highlight.color).not.toBe('rgba(0, 0, 0, 0)')
+    await screenshot(page, `divider-selection-${theme}`)
+
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('.tiptap > hr')).toHaveCount(0)
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('前端文字\n\n后端文字')
+  })
+}
+
+test('文本选区跨过分隔线时分隔线稳定高亮', async ({ page }) => {
+  const markdown = '第一段文字\n\n---\n\n第二段文字\n\n---\n\n第三段文字'
+  await openMarkdown(page, markdown)
+  const dividers = page.locator('.tiptap > hr')
+  const spanned = () => dividers.evaluateAll(nodes => nodes.map(node => node.classList.contains('taro-selected-block')))
+  expect(await spanned()).toEqual([false, false])
+
+  await page.getByText('第一段文字').click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Shift+ArrowDown')
+  expect(await spanned()).toEqual([true, false])
+  expect(await dividers.first().evaluate(node => getComputedStyle(node).backgroundImage)).toContain('linear-gradient')
+  await screenshot(page, 'divider-spanned-selection')
+
+  await page.keyboard.press('Shift+ArrowDown')
+  expect(await spanned()).toEqual([true, true])
+  await page.keyboard.press('ArrowLeft')
+  expect(await spanned()).toEqual([false, false])
+  await page.keyboard.press('Shift+ArrowDown')
+  expect(await spanned()).toEqual([true, false])
+  await expectClean(page, markdown)
 })

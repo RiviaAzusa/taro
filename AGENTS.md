@@ -41,7 +41,7 @@ npm --prefix editor run test:e2e   # 改动 editor/ 时必跑
 
 按改动所在层选择验证命令与证据，见 [verification](.agents/skills/verification/SKILL.md)。
 
-- **前端排版与输入**：编辑器改动跑 `npm --prefix editor run test:e2e`。排版、选区、光标和 IME 用 `TARO_EDITOR_BROWSER=webkit npm --prefix editor run test:e2e` 判定。WebKit 优先复用 `~/Library/Caches/ms-playwright/` 中匹配的缓存，缺少时在 `editor/` 运行 `npx playwright install webkit`。明暗截图默认输出至 `build/editor-snapshots/`。
+- **前端排版与输入**：编辑器改动跑 `npm --prefix editor run test:e2e`（默认使用 WebKit，必要时可用 `TARO_EDITOR_BROWSER=chrome` 切回 Chrome）。WebKit 优先复用 `~/Library/Caches/ms-playwright/` 中匹配的缓存，缺少时在 `editor/` 运行 `npx playwright install webkit`。明暗截图默认输出至 `build/editor-snapshots/`。
 - **原生窗口、菜单、工具栏**：用真实 AppKit 类的离屏单测断言几何、材质属性和状态，需检查运行实例时附 AX 菜单树。整窗成品外观按 [.agents/skills/headless-ui-test/](.agents/skills/headless-ui-test/SKILL.md) 探测权限和显示器后再截图。
 - **上传与红线**：用 `./scripts/pr-image [-l 说明] <截图.png> [...]` 上传至 `pr-assets` 分支并填入 PR 模板（需已登录 `gh` 与 `uv`）。禁止将验收截图或设计参考图提交进代码分支。
 

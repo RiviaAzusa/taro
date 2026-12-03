@@ -47,6 +47,7 @@
 
 /* Editor modes */
 "Editing Mode" = "编辑模式";
+"Editing mode: %1$@. Click for %2$@." = "编辑模式：%1$@。点击切换到%2$@。";
 "Rich Text" = "所见即所得";
 "Read Mode" = "纯阅读";
 "Markdown Source" = "Markdown 源码";

@@ -171,7 +171,7 @@ test('跨标题、列表与代码块拖选只着色文本并完整复制', async
     expect(styles.codeUserSelect).toBe('text')
     expect(styles.headingOverflow).toBe('visible')
     expect(styles.headingTransform).not.toBe('none')
-    expect(styles.codeTransform).not.toBe('none')
+    expect(styles.codeTransform).toBe('none')
     expect(styles.headingWidth).toBe(styles.editorWidth)
     expect(styles.codeWidth).toBeLessThan(styles.preWidth)
     expect(styles.codeWidth).toBeGreaterThan(styles.preWidth * 0.95)
