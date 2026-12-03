@@ -338,7 +338,7 @@ final class ProjectNavigatorView: NSView {
     private func showFiltered(_ visible: Set<String>) {
         let selectedURL = currentlySelectedURL()
         if visiblePaths == nil {
-            expandedBeforeFilter = collectExpandedURLs()
+            expandedBeforeFilter = NavigatorOutlineRefresh.expandedURLs(in: outlineView)
         }
         visiblePaths = visible
         visibleChildren.removeAll()
@@ -354,7 +354,7 @@ final class ProjectNavigatorView: NSView {
         visibleChildren.removeAll()
         mergedRootChildren = nil
         outlineView.reloadData()
-        if let rootNode { reExpand(rootNode, expanded: expandedBeforeFilter) }
+        if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedBeforeFilter) }
         syncWatchers()
         updateSelection()
     }
@@ -691,12 +691,7 @@ final class ProjectNavigatorView: NSView {
             root: rootNode.url,
             loadedPaths: Set(watchers.keys.map(\.path)),
             isDirectory: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true })
-        guard let node = rootNode.invalidateChildren(for: scope) else { return false }
-        let expandedURLs = collectExpandedURLs()
-        outlineView.reloadItem(node, reloadChildren: true)
-        // The rows below the folder are new objects; put back the ones that
-        // were open.
-        reExpand(node, expanded: expandedURLs)
+        guard NavigatorOutlineRefresh.children(of: scope, in: outlineView, of: rootNode) else { return false }
         syncWatchers()
         return true
     }
@@ -704,12 +699,12 @@ final class ProjectNavigatorView: NSView {
     /// Reloads the outline from disk while preserving expansion state.
     /// Selection is left to the caller.
     private func refreshTree() {
-        let expandedURLs = collectExpandedURLs()
+        let expandedURLs = NavigatorOutlineRefresh.expandedURLs(in: outlineView)
         if let rootNode { invalidateCaches(rootNode) }
         visibleChildren.removeAll()
         mergedRootChildren = nil
         outlineView.reloadData()
-        if let rootNode { reExpand(rootNode, expanded: expandedURLs) }
+        if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedURLs) }
         syncWatchers()
     }
 
@@ -721,38 +716,12 @@ final class ProjectNavigatorView: NSView {
         node.invalidateCache()
     }
 
-    private func collectExpandedURLs() -> Set<URL> {
-        var result: Set<URL> = []
-        func walk(_ item: Any?) {
-            let count = outlineView.numberOfChildren(ofItem: item)
-            for i in 0..<count {
-                let child = outlineView.child(i, ofItem: item)
-                if let node = child as? FileNode, outlineView.isItemExpanded(node) {
-                    result.insert(node.url.standardizedFileURL)
-                    walk(child)
-                }
-            }
-        }
-        walk(nil)
-        return result
-    }
-
     private func currentlySelectedURL() -> URL? {
         let row = outlineView.selectedRow
         guard row >= 0,
               let node = outlineView.item(atRow: row) as? FileNode,
               node.placeholderID == nil else { return nil }
         return node.url.standardizedFileURL
-    }
-
-    private func reExpand(_ node: FileNode, expanded: Set<URL>) {
-        guard node.isDirectory else { return }
-        for child in node.children() where child.isDirectory {
-            if expanded.contains(child.url.standardizedFileURL) {
-                outlineView.expandItem(child)
-                reExpand(child, expanded: expanded)
-            }
-        }
     }
 
     func setCurrentFile(_ url: URL?) {
