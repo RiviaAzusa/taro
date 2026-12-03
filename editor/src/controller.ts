@@ -1113,6 +1113,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (command === 'undo' || command === 'redo') {
       const focused = document.activeElement
       if (focused?.matches('textarea[data-mermaid-source]') && editor.view.dom.contains(focused)) {
+        // Route the native Undo/Redo menus to WKWebView's textarea history.
         return document.execCommand(command)
       }
       return editor.commands[command]()

@@ -59,6 +59,7 @@ WebView 内只有 Frontmatter 属性面板、TipTap 文档和源码 textarea，�
 | `src/frontmatter.ts` | 文档信封：BOM、Frontmatter、行尾和末尾换行 |
 | `src/editor.ts` | TipTap 扩展与往返稳定性校验 |
 | `src/raw-nodes.ts` | TeX、Mermaid、HTML、脚注和图片保源节点 |
+| `src/mermaid/` | Mermaid 按需加载、图表渲染、主题和源码编辑 |
 | `src/controller.ts` | 三态、双基线、大纲、查找和完整桥接实现 |
 | `src/find.ts` | ProseMirror Decoration 查找高亮 |
 | `src/bridge/protocol.ts` | Swift ↔ JS 类型契约 |

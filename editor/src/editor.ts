@@ -109,7 +109,7 @@ export const MarkdownListItem = ListItem.extend({
     const next = node.content?.[1]
     const hasCodeBlock = next?.type === 'codeBlock'
       || (next?.type === 'mermaidOrMathFence' && isMermaidFence(String(next.attrs?.raw)))
-    if (hasLeadingText && hasCodeBlock) {
+    if (hasLeadingText && next?.type === 'codeBlock') {
       output = output.replace(/\n(?=[ \t]+(?:`{3,}|~{3,}))/, '\n\n')
     } else if (!hasLeadingText && hasCodeBlock) {
       output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,}|~{3,})/, '$1 ')

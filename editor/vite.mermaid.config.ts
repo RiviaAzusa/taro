@@ -14,7 +14,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         inlineDynamicImports: true,
-        banner: '/*! Flowchart styling adapted from RiviaAzusa/mermaid-beautified (MIT). See mermaid-LICENSE.txt. */',
       },
     },
   },

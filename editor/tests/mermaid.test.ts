@@ -74,6 +74,15 @@ describe('Mermaid fences', () => {
     expect(controller.getMarkdown()).toBe(markdown)
     expect(controller.getState().dirty).toBe(false)
   })
+
+  it('keeps a Mermaid fence directly after list item text when editing elsewhere', () => {
+    window.__taroMermaid = { render: async () => '<svg></svg>' }
+    const markdown = '- Diagram\r\n  ```mermaid\r\n  graph LR\r\n  ```\r\n\r\nTail.\r\n'
+    const { controller } = controllerFixture(markdown)
+
+    appendToLastTextblock(controller, ' Edited.')
+    expect(controller.getMarkdown()).toBe(markdown.replace('Tail.', 'Tail. Edited.'))
+  })
 })
 
 describe('Mermaid presentation', () => {

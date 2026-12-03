@@ -28,6 +28,7 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos, view }
   const code = document.createElement('code')
   code.textContent = raw
   fallback.append(code)
+  // ProseMirror recreates this static view when the math node's raw attribute changes.
   if (!fence) return { dom: fallback }
 
   const dom = element('div', 'mermaid-block')
