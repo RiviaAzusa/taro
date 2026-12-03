@@ -199,7 +199,7 @@ struct KeyRoute {
         }
         try editor.loadDocument(markdown: "# Text")
         try focusEditor()
-        try check("h0", Chord("0", 29, option), action: "h0")
+        try check("h0", Chord("0", 29, option), action: "h0", markdown: "Text")
 
         func markdown() throws -> String {
             guard let result = try editor.evaluate("return window.__taroEditor.getMarkdown();") as? String else {
