@@ -352,6 +352,10 @@
 "Customized" = "Customized";
 "Restore All Defaults" = "Restore All Defaults";
 "No Matching Shortcuts" = "No Matching Shortcuts";
+"No Customized Shortcuts" = "No Customized Shortcuts";
+"%lld customized" = "%lld customized";
+"Expanded" = "Expanded";
+"Collapsed" = "Collapsed";
 "Restore all default shortcuts?" = "Restore all default shortcuts?";
 "Press keys…" = "Press keys…";
 "Record shortcut" = "Record shortcut";

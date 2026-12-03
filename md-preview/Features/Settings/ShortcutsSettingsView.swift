@@ -10,9 +10,8 @@ struct ShortcutsSettingsView: View {
     @State private var recording = ShortcutRecording()
     @State private var confirmReset = false
 
-    private var browsingAll: Bool {
-        filter == .all && query.allSatisfy(\.isWhitespace)
-    }
+    private let rowInsets = EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10)
+    private var hasQuery: Bool { query.contains { !$0.isWhitespace } }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -41,16 +40,19 @@ struct ShortcutsSettingsView: View {
 
             let visible = ShortcutSearch.results(for: query, filter: filter, store: store)
             if visible.isEmpty {
-                ContentUnavailableView(localized("No Matching Shortcuts"), systemImage: "magnifyingglass")
-                    .frame(maxHeight: .infinity)
+                let hasNoCustomizations = filter == .customized && !hasQuery
+                ContentUnavailableView(
+                    localized(hasNoCustomizations ? "No Customized Shortcuts" : "No Matching Shortcuts"),
+                    systemImage: hasNoCustomizations ? "keyboard" : "magnifyingglass"
+                )
+                .frame(maxHeight: .infinity)
             } else {
                 List {
                     ForEach(ShortcutDescriptor.Group.allCases, id: \.self) { group in
                         let commands = visible.filter { $0.group == group }
                         if !commands.isEmpty {
-                            Section(localized(group.rawValue)) {
-                                sectionRows(commands, group: group)
-                            }
+                            sectionHeading(group)
+                            sectionRows(commands, group: group)
                         }
                     }
                 }
@@ -81,8 +83,19 @@ struct ShortcutsSettingsView: View {
         }
     }
 
+    private func sectionHeading(_ group: ShortcutDescriptor.Group) -> some View {
+        Text(localized(group.rawValue))
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 22)
+            .listRowInsets(rowInsets)
+            .listRowBackground(Color(nsColor: .textBackgroundColor))
+            .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder
     private func sectionRows(_ commands: [ShortcutDescriptor], group: ShortcutDescriptor.Group) -> some View {
+        let browsingAll = filter == .all && !hasQuery
         if browsingAll && group == .file {
             disclosureRows(commands, title: "Select Tab", isExpanded: $tabsExpanded) { $0.id.hasPrefix("tab.") }
         } else if browsingAll && group == .view {
@@ -90,23 +103,46 @@ struct ShortcutsSettingsView: View {
                 $0.id.hasPrefix("appearance.") || $0.id.hasPrefix("width.")
             }
         } else {
-            ForEach(commands, content: row)
+            ForEach(commands) { row($0) }
         }
     }
 
     private func disclosureRows(_ commands: [ShortcutDescriptor], title: String, isExpanded: Binding<Bool>,
                                 includes: (ShortcutDescriptor) -> Bool) -> some View {
         let nested = commands.filter(includes)
+        let customized = nested.count { store.isCustomized($0.id) }
         return Group {
-            ForEach(commands.filter { !includes($0) }, content: row)
-            DisclosureGroup(localized(title), isExpanded: isExpanded) {
-                ForEach(nested, content: row)
+            ForEach(commands.filter { !includes($0) }) { row($0) }
+            Button {
+                isExpanded.wrappedValue.toggle()
+            } label: {
+                HStack(spacing: 10) {
+                    Text(localized(title))
+                    Spacer(minLength: 12)
+                    if !isExpanded.wrappedValue && customized > 0 {
+                        Text(String.localizedStringWithFormat(localized("%lld customized"), Int64(customized)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: isExpanded.wrappedValue ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
+            .buttonStyle(.plain)
+            .accessibilityValue(localized(isExpanded.wrappedValue ? "Expanded" : "Collapsed"))
+            .listRowInsets(rowInsets)
+            if isExpanded.wrappedValue {
+                ForEach(nested) { row($0, indented: true) }
+            }
         }
     }
 
-    private func row(_ descriptor: ShortcutDescriptor) -> some View {
+    private func row(_ descriptor: ShortcutDescriptor, indented: Bool = false) -> some View {
         let id = descriptor.id
         let title = localized(descriptor.titleKey)
         let selected = recording.id == id
@@ -170,7 +206,8 @@ struct ShortcutsSettingsView: View {
                 .buttonStyle(.borderless)
             }
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
+        .padding(.leading, indented ? 14 : 0)
+        .listRowInsets(rowInsets)
     }
 
     private func keycaps(for descriptor: ShortcutDescriptor) -> some View {
@@ -183,13 +220,15 @@ struct ShortcutsSettingsView: View {
             } else {
                 ForEach(bindings, id: \.self) { binding in
                     let shape = RoundedRectangle(cornerRadius: 5)
+                    let glyphs = binding.keycapGlyphs
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        let glyphs = binding.keycapGlyphs
-                        ForEach(glyphs.indices, id: \.self) { index in
+                        ForEach(glyphs.indices.dropLast(), id: \.self) { index in
                             Text(glyphs[index])
+                                .font(.system(.callout, design: .monospaced, weight: .medium))
                         }
+                        Text(glyphs.last ?? "")
+                            .font(.system(.callout, weight: .medium))
                     }
-                    .font(.system(.callout, design: .monospaced, weight: .medium))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

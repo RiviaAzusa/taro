@@ -352,6 +352,10 @@
 "Customized" = "已自定义";
 "Restore All Defaults" = "全部恢复默认";
 "No Matching Shortcuts" = "没有匹配的快捷键";
+"No Customized Shortcuts" = "暂无自定义快捷键";
+"%lld customized" = "已自定义 %lld 项";
+"Expanded" = "已展开";
+"Collapsed" = "已折叠";
 "Restore all default shortcuts?" = "要恢复所有默认快捷键吗？";
 "Press keys…" = "请按下组合键…";
 "Record shortcut" = "录制快捷键";
