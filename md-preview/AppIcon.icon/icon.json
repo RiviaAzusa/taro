@@ -1,50 +1,14 @@
 {
-  "fill-specializations" : [
-    {
-      "value" : {
-        "automatic-gradient" : "extended-gray:1.00000,1.00000"
-      }
-    },
-    {
-      "appearance" : "dark",
-      "value" : {
-        "automatic-gradient" : "extended-gray:0.03700,1.00000"
-      }
-    }
-  ],
   "groups" : [
     {
       "layers" : [
         {
           "fill" : "none",
           "hidden" : false,
-          "image-name-specializations" : [
-            {
-              "value" : "AppIcon Light.png"
-            },
-            {
-              "appearance" : "dark",
-              "value" : "AppIcon Dark.png"
-            }
-          ],
-          "name" : "Loupe",
-          "position" : {
-            "scale" : 0.82,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
+          "image-name" : "AppIcon.png",
+          "name" : "Logo"
         }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
-      }
+      ]
     }
   ],
   "supported-platforms" : {
