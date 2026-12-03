@@ -2,11 +2,14 @@ import Cocoa
 
 /// Folders the reader allowed Taro to write to, kept as
 /// security-scoped bookmarks across launches.
+///
+/// A bookmark is a durable permission; the access it opens is scoped to an
+/// operation. Every `beginAccess` is paired with `endAccess`, and overlapping
+/// operations on one folder share a single started resource.
 @MainActor
 enum FolderWriteAccess {
     private static let defaultsKey = "ProjectNavigator.WriteAccessBookmarks"
-    /// Folders whose access is already started in this process.
-    private static var accessing: Set<URL> = []
+    private static let scope = ScopedAccessRegistry()
 
     static func remember(_ folder: URL) {
         let folder = folder.standardizedFileURL
@@ -19,8 +22,10 @@ enum FolderWriteAccess {
     }
 
     /// Starts access through the bookmark of `folder` or of a folder above
-    /// it. Returns false when no bookmark covers it.
-    static func restore(for folder: URL) -> Bool {
+    /// it, and returns the folder the access was started on. Returns nil when
+    /// no bookmark covers `folder`. Each started access must be ended with
+    /// `endAccess(_:)`.
+    static func beginAccess(to folder: URL) -> URL? {
         let folder = folder.standardizedFileURL
         var bookmarks = storedBookmarks
         // Resolve before matching: a folder renamed or moved since it was
@@ -35,17 +40,20 @@ enum FolderWriteAccess {
                 continue
             }
             let resolved = url.standardizedFileURL
-            guard folder.isDescendantOrSame(of: resolved),
-                  accessing.contains(resolved) || url.startAccessingSecurityScopedResource() else { continue }
-            accessing.insert(resolved)
+            guard folder.isDescendantOrSame(of: resolved), scope.begin(resolved) else { continue }
             if isStale || resolved.path != path {
                 bookmarks[path] = nil
                 UserDefaults.standard.set(bookmarks, forKey: defaultsKey)
                 remember(resolved)
             }
-            return true
+            return resolved
         }
-        return false
+        return nil
+    }
+
+    /// Ends one access started by `beginAccess(to:)`.
+    static func endAccess(_ root: URL) {
+        scope.end(root)
     }
 
     static func withAccess<T>(
@@ -63,21 +71,25 @@ enum FolderWriteAccess {
             cancel()
         }
 
+        // Access lasts for this attempt only, so the retry after the
+        // permission panel starts its own instead of inheriting a finished one.
+        func attempt() throws -> T {
+            let root = beginAccess(to: folder)
+            defer { if let root { endAccess(root) } }
+            return try body()
+        }
+
         func retry() {
-            do { then(try body()) }
+            do { then(try attempt()) }
             catch { fail(error) }
         }
 
         let permissionError: Error
         do {
-            then(try body())
+            then(try attempt())
             return
         } catch {
             guard isPermissionError(error) else { fail(error); return }
-            if restore(for: folder) {
-                retry()
-                return
-            }
             permissionError = error
         }
 
@@ -113,5 +125,51 @@ enum FolderWriteAccess {
 
     private static var storedBookmarks: [String: Data] {
         UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: Data] ?? [:]
+    }
+}
+
+/// The started security-scoped accesses, counted per folder: two operations
+/// on the same folder never stop a resource the other one still uses.
+@MainActor
+final class ScopedAccessRegistry {
+    private var counts: [URL: Int] = [:]
+    private let start: (URL) -> Bool
+    private let stop: (URL) -> Void
+
+    init(
+        start: @escaping (URL) -> Bool = { $0.startAccessingSecurityScopedResource() },
+        stop: @escaping (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+    ) {
+        self.start = start
+        self.stop = stop
+    }
+
+    /// Starts access to `root` unless it is already open, and counts the caller.
+    func begin(_ root: URL) -> Bool {
+        let root = root.standardizedFileURL
+        if let count = counts[root] {
+            counts[root] = count + 1
+            return true
+        }
+        guard start(root) else { return false }
+        counts[root] = 1
+        return true
+    }
+
+    /// Releases one caller. A release without a matching begin is ignored.
+    func end(_ root: URL) {
+        let root = root.standardizedFileURL
+        guard let count = counts[root] else { return }
+        guard count > 1 else {
+            counts[root] = nil
+            stop(root)
+            return
+        }
+        counts[root] = count - 1
+    }
+
+    /// How many callers hold `root` open.
+    func accessCount(for root: URL) -> Int {
+        counts[root.standardizedFileURL] ?? 0
     }
 }

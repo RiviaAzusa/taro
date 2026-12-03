@@ -587,7 +587,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 self.showPasteHint(NSLocalizedString("The clipboard image could not be read.", comment: "Image paste read error"))
                 return
             }
-            _ = FolderWriteAccess.restore(for: folder)
             FolderWriteAccess.withAccess(to: folder, presenting: self.view.window, {
                 guard stillCurrent() else { throw CocoaError(.userCancelled) }
                 return try AttachmentStoragePolicy.pastedImages.save(images, for: file)
