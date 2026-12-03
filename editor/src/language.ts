@@ -4,12 +4,20 @@ const strings = {
     source: 'Markdown source',
     parseError: 'Parse Error',
     setCodeLanguage: 'Set code language',
+    editDiagram: 'Edit',
+    diagramSource: 'Mermaid source',
+    cancel: 'Cancel',
+    apply: 'Apply',
   },
   'zh-CN': {
     editor: 'Markdown 编辑器',
     source: 'Markdown 源码',
     parseError: '解析错误',
     setCodeLanguage: '设置代码语言',
+    editDiagram: '编辑',
+    diagramSource: 'Mermaid 源码',
+    cancel: '取消',
+    apply: '应用',
   },
 }
 

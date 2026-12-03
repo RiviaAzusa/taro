@@ -1,5 +1,7 @@
 import { mergeAttributes, Node, type MarkdownToken } from '@tiptap/core'
 import { HardBreak } from '@tiptap/extension-hard-break'
+import { NodeSelection } from '@tiptap/pm/state'
+import { mermaidNodeView, openMermaidSource } from './mermaid/node-view.ts'
 
 function withoutTrailingLineEndings(raw: string): string {
   return raw.replace(/(?:\r\n|\r|\n)+$/g, '')
@@ -43,6 +45,20 @@ export const MermaidOrMathFence = Node.create({
     return {
       type: 'mermaidOrMathFence',
       attrs: { raw: withoutTrailingLineEndings(token.raw ?? '') },
+    }
+  },
+  addNodeView: () => mermaidNodeView,
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Enter': () => {
+        const { view, isEditable } = this.editor
+        const { selection } = view.state
+        if (!isEditable || !(selection instanceof NodeSelection) || selection.node.type !== this.type) return false
+        const block = view.nodeDOM(selection.from)
+        if (!(block instanceof HTMLElement) || !block.classList.contains('mermaid-block')) return false
+        block.dispatchEvent(new Event(openMermaidSource))
+        return true
+      },
     }
   },
   renderHTML: ({ node }) => rawBlockHTML('mermaidOrMathFence', String(node.attrs.raw)),

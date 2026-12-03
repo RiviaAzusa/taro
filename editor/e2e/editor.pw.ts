@@ -35,7 +35,7 @@ test('丰富样例在浅色与深色主题下清晰渲染并输出截图', async
   await expect(editor.locator('input[type="checkbox"]')).toHaveCount(4)
   await expect(editor.locator('img:not(.ProseMirror-separator)')).toBeVisible()
   await expect(editor.locator('.hljs-keyword').first()).toBeVisible()
-  await expect(editor.locator('[data-raw-kind="mermaidOrMathFence"]')).toBeVisible()
+  await expect(editor.locator('.mermaid-preview > svg')).toBeVisible()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
   const result = await page.evaluate(() => window.__taroEditor.find('编辑器内核'))
