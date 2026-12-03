@@ -167,6 +167,11 @@
 "No frontmatter" = "无前置元数据";
 "Untitled" = "未命名";
 
+/* Image size popover */
+"Image Width" = "图像宽度";
+"Reset to Original" = "重置原始大小";
+"Original width: %lld px" = "原始宽度：%lld px";
+
 /* Document state and save dialogs */
 "Edited" = "已编辑";
 "Edited · Auto-save off" = "已编辑 · 自动保存已关闭";

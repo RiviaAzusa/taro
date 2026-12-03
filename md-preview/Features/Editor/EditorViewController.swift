@@ -22,6 +22,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var revision = 0
     private var loadingOverlay: DocumentLoadingOverlayView?
     private var codeLanguagePopover: CodeLanguagePopoverController?
+    private var imageSizePopover: ImageSizePopoverController?
     private var mermaidEditorSheet: MermaidEditorSheetController?
     private let chrome = NSStackView()
     private let formattingSlot = FormattingBarSlot()
@@ -168,6 +169,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private func invalidateDocument() {
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
+        imageSizePopover?.close()
+        imageSizePopover = nil
         docVersion = issueDocVersion()
         mermaidEditorSheet?.cancel(nil)
         pendingReloadVersion = nil
@@ -304,6 +307,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         if mode != .wysiwyg {
             codeLanguagePopover?.close()
             codeLanguagePopover = nil
+            imageSizePopover?.close()
+            imageSizePopover = nil
             mermaidEditorSheet?.cancel(nil)
         }
         onModeChange?()
@@ -413,6 +418,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 return
             }
             self.docVersion = next
+            self.imageSizePopover?.close()
             self.activeHeadingIndex = -1
             self.onActiveHeadingChange?(-1)
             self.knownMarkdown = markdown
@@ -725,6 +731,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard mode == .wysiwyg, let pos = payload.pos, let language = payload.language,
                   let rect = payload.rect else { return }
             showCodeLanguagePopover(pos: pos, language: language, viewportRect: rect)
+        case .imageSizeClicked:
+            guard mode == .wysiwyg, let pos = payload.pos, let rect = payload.rect,
+                  let naturalWidth = payload.naturalWidth else { return }
+            showImageSizePopover(pos: pos, width: payload.width, naturalWidth: naturalWidth, viewportRect: rect)
         case .mermaidEditClicked:
             guard mode == .wysiwyg, let pos = payload.pos, let source = payload.source else { return }
             showMermaidEditor(pos: pos, source: source)
@@ -761,6 +771,33 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             guard let self, self.docVersion == version else { return }
             if result as? Bool != true { NSSound.beep() }
         }
+    }
+
+    private func showImageSizePopover(pos: Int, width: Int?, naturalWidth: Int, viewportRect: EditorViewportRect) {
+        guard hasLoadedDocument, webView.window != nil, pendingReloadVersion == nil else { return }
+        codeLanguagePopover?.close()
+        imageSizePopover?.close()
+        let picker = ImageSizePopoverController(width: width, naturalWidth: naturalWidth)
+        let version = docVersion
+        let revision = revision
+        let anchor = viewportRect.appKitRect(viewHeight: webView.bounds.height, isFlipped: webView.isFlipped)
+        picker.onApply = { [weak self] width in
+            guard let self, self.hasLoadedDocument, self.mode == .wysiwyg else { return }
+            guard self.docVersion == version, self.revision == revision,
+                  self.pendingReloadVersion == nil else { NSSound.beep(); return }
+            self.call("return window.__taroEditor.setImageWidth(docVersion, pos, width)",
+                      ["docVersion": version, "pos": pos, "width": width.map { $0 as Any } ?? NSNull()]) { [weak self] result in
+                guard self?.docVersion == version else { return }
+                if result as? Bool != true { NSSound.beep() }
+            }
+        }
+        picker.onClose = { [weak self, weak picker] in
+            guard let self, self.imageSizePopover === picker else { return }
+            self.imageSizePopover = nil
+            self.focusEditor()
+        }
+        imageSizePopover = picker
+        picker.show(relativeTo: anchor, of: webView)
     }
 
     private func showMermaidEditor(pos: Int, source: String) {

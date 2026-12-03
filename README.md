@@ -24,6 +24,7 @@ Settings uses toolbar tabs. **General** holds the language, how files open, Alwa
 
 - **Editing modes** — files open in Rich Text mode. The native mode menu switches among Rich Text, Read Mode, and Markdown Source without taking any keystroke from the editor, and <kbd>⌘S</kbd> saves the current document. The Format menu and formatting bar offer headings, emphasis, lists, links, quotes, code, and tables.
 - **Links and images** — open HTTP and HTTPS links, follow relative links to other Markdown files, and display images stored beside the document. Relative paths stay in the saved Markdown.
+  Drag a selected image’s corner or double-click to set its width precisely. Taro saves the width as `![alt|221](image.png)` and preserves dimensions already written as `![alt|221x140](image.png)`.
 - **Markdown content** — headings, nested lists, tasks, quotes, highlighted code, tables, and frontmatter are displayed in the editor. Mermaid and math remain available as Markdown source.
 - **Document outline** — sidebar TOC that mirrors your headings; click to jump.
 - **Collapsible sidebar** — the outline and file picker hides when the sidebar collapses; the sidebar toggle stays available to reopen it.

@@ -167,6 +167,11 @@
 "No frontmatter" = "No frontmatter";
 "Untitled" = "Untitled";
 
+/* Image size popover */
+"Image Width" = "Image Width";
+"Reset to Original" = "Reset to Original";
+"Original width: %lld px" = "Original width: %lld px";
+
 /* Document state and save dialogs */
 "Edited" = "Edited";
 "Edited · Auto-save off" = "Edited · Auto-save off";

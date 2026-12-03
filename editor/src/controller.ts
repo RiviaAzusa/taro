@@ -26,6 +26,7 @@ import { postToNative } from './bridge/protocol.ts'
 import { createEditor } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
+import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings, localizeCodeCopyButton } from './language.ts'
 import { mermaidFence } from './mermaid/fence.ts'
 import { localizeMermaidEditButton, requestMermaidEdit } from './mermaid/node-view.ts'
@@ -232,6 +233,25 @@ export class TaroEditorController implements TaroEditorBridge {
         },
       })
     }, { signal, capture: true })
+    this.elements.editor.addEventListener(requestImageSize, event => {
+      if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
+      const pos = event.detail as number
+      const { view, state } = this.currentEditor
+      if (!Number.isInteger(pos) || pos < 0 || pos >= state.doc.content.size) return
+      const node = state.doc.nodeAt(pos)
+      const block = view.nodeDOM(pos)
+      if (node?.type.name !== 'image' || !(block instanceof HTMLElement) || block !== event.target) return
+      const image = block.querySelector('img')
+      if (!image) return
+      const { x, y, width, height } = image.getBoundingClientRect()
+      this.sendEvent({
+        type: 'imageSizeClicked',
+        payload: {
+          docVersion: this.docVersion, pos, width: node.attrs.width, naturalWidth: image.naturalWidth,
+          rect: { x, y, width, height },
+        },
+      })
+    }, { signal })
     this.elements.editor.addEventListener(requestMermaidEdit, event => {
       if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
       const pos = event.detail as number
@@ -1127,6 +1147,11 @@ export class TaroEditorController implements TaroEditorBridge {
       tr.setNodeMarkup(pos, undefined, { ...node.attrs, language: normalized || null })
       return true
     }).run()
+  }
+
+  setImageWidth(docVersion: number, pos: number, width: number | null): boolean {
+    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
+    return updateImageWidth(this.currentEditor.view, pos, width)
   }
 
   private mermaidAt(pos: number) {
