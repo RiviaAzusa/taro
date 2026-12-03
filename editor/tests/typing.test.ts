@@ -51,14 +51,14 @@ it.each([
   expect(view.state.doc.firstChild?.lastChild?.marks.map(item => item.type.name)).toEqual([mark])
 })
 
-it('图片是可拖动的行内原子节点，蒙版随节点选区切换', () => {
+it('图片是可拖动的行内原子节点，节点选区不带遮挡层', () => {
   const { controller, editor } = controllerFixture('![alt](./image.png "Title")')
   const { view } = controller.editor
   const wrapper = editor.querySelector<HTMLSpanElement>('.image-block')!
-  const mask = wrapper.querySelector('.image-mask')!
   const image = wrapper.querySelector('img')!
   expect(wrapper.draggable).toBe(true)
-  expect(mask.getAttribute('aria-hidden')).toBe('true')
+  expect(wrapper.childElementCount).toBe(1)
+  expect(image.draggable).toBe(false)
   expect(wrapper.classList.contains('ProseMirror-selectednode')).toBe(false)
   expect(view.state.doc.nodeAt(1)?.isInline).toBe(true)
   expect(view.state.doc.nodeAt(1)?.isAtom).toBe(true)

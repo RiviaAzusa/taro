@@ -146,6 +146,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private jumpGuardUntil = 0
   private jumpGuardTimer: ReturnType<typeof setTimeout> | null = null
   private zoomFactor = 1
+  private pointerDownInCanvas = false
   private readonly abortController = new AbortController()
 
   constructor(
@@ -278,6 +279,11 @@ export class TaroEditorController implements TaroEditorBridge {
         if (this.mode === 'source') this.publishSelection()
       }, { signal })
     }
+    document.addEventListener('pointerdown', event => {
+      const target = event.target
+      this.pointerDownInCanvas = target instanceof Node &&
+        (this.elements.editor.contains(target) || this.elements.source.contains(target))
+    }, { capture: true, signal })
     document.addEventListener('click', event => this.focusCanvasEnd(event), { signal })
     const updateSourceLayout = () => {
       this.sourceLayout.invalidate()
@@ -297,12 +303,11 @@ export class TaroEditorController implements TaroEditorBridge {
     const target = event.target
     if (target !== editor && target !== view.dom && target !== editor.parentElement &&
         target !== document.body && target !== document.documentElement) return
+    // A drag that starts on the text area and releases outside it must keep its selection.
+    if (this.pointerDownInCanvas && target !== view.dom) return
 
     if (this.mode === 'source') {
       source.focus({ preventScroll: true })
-      source.setSelectionRange(source.value.length, source.value.length)
-      source.scrollTop = source.scrollHeight
-      this.publishSelection()
       return
     }
 
@@ -801,8 +806,9 @@ export class TaroEditorController implements TaroEditorBridge {
     this.currentEditor.setOptions({
       editorProps: { ...props, attributes: { ...props.attributes, 'aria-label': labels.editor } },
     })
-    this.elements.editor.querySelectorAll('[data-code-language-trigger]').forEach(trigger => {
+    this.elements.editor.querySelectorAll<HTMLElement>('[data-code-language-trigger]').forEach(trigger => {
       trigger.setAttribute('aria-label', labels.setCodeLanguage)
+      trigger.textContent = trigger.dataset.codeLanguage ?? labels.plainText
     })
     this.elements.editor.querySelectorAll<HTMLButtonElement>('.code-copy').forEach(localizeCodeCopyButton)
     this.renderFrontmatter()

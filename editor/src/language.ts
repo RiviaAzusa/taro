@@ -10,6 +10,7 @@ const strings = {
     apply: 'Apply',
     copyCode: 'Copy code',
     codeCopied: 'Copied',
+    plainText: 'Plain Text',
   },
   'zh-CN': {
     editor: 'Markdown 编辑器',
@@ -22,6 +23,7 @@ const strings = {
     apply: '应用',
     copyCode: '复制代码',
     codeCopied: '已复制',
+    plainText: '纯文本',
   },
 }
 

@@ -1,6 +1,7 @@
 import { Editor, Extension, markInputRule, mergeAttributes, nodeInputRule, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
 import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
-import { Plugin } from '@tiptap/pm/state'
+import { NodeSelection, Plugin } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { TableKit } from '@tiptap/extension-table'
@@ -51,6 +52,32 @@ const IMEKeyGuard = Extension.create({
 })
 
 const lowlight = createLowlight(common)
+
+// Text selections skip atom blocks, so mark the ones they span to keep the feedback stable.
+const SpannedBlockHighlight = Extension.create({
+  name: 'spannedBlockHighlight',
+
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        decorations(state) {
+          const { from, to, empty } = state.selection
+          if (empty) return null
+          const nodeSelection = state.selection instanceof NodeSelection ? state.selection.from : -1
+          const decorations: Decoration[] = []
+          state.doc.nodesBetween(from, to, (node, position) => {
+            if (node.isAtom && !node.isInline && position !== nodeSelection) {
+              decorations.push(Decoration.node(position, position + node.nodeSize, {
+                class: 'taro-selected-block',
+              }))
+            }
+          })
+          return DecorationSet.create(state.doc, decorations)
+        },
+      },
+    })]
+  },
+})
 
 const thematicBreakInput = /^(?:(?:-{3,}|\*{3,}|_{3,})[ \t]|—-)$/
 
@@ -404,7 +431,9 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
         if (language) pre.dataset.codeLanguage = language
         else delete pre.dataset.codeLanguage
         trigger.className = `code-language${language ? '' : ' is-empty'}`
-        trigger.textContent = language || 'Plain Text'
+        trigger.textContent = language || editorStrings().plainText
+        if (language) trigger.dataset.codeLanguage = language
+        else delete trigger.dataset.codeLanguage
         if (language) code.setAttribute('class', this.options.languageClassPrefix + language)
         else code.removeAttribute('class')
       }
@@ -478,6 +507,7 @@ export function createEditor(
       }),
       MarkdownParagraph,
       IMEKeyGuard,
+      SpannedBlockHighlight,
       EndOfDocument,
       InlineCode,
       FencedCodeBlock.configure({ lowlight, onCopyCode: options.onCopyCode }),

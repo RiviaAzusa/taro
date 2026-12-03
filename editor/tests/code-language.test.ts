@@ -57,6 +57,28 @@ describe('代码块语言选择桥接', () => {
     expect(pre.hasAttribute('data-code-active')).toBe(false)
   })
 
+  it('无语言标签跟随界面语言切换，已有语言保持不变', () => {
+    const markdown = '```\nplain\n```\n\n```rust\nfn main() {}\n```'
+    const { controller, editor } = controllerFixture(markdown)
+    const [plain, rust] = [...editor.querySelectorAll<HTMLElement>('[data-code-language-trigger]')] as [HTMLElement, HTMLElement]
+
+    expect(plain.textContent).toBe('Plain Text')
+    expect(plain.dataset.codeLanguage).toBeUndefined()
+    expect(rust.dataset.codeLanguage).toBe('rust')
+
+    controller.setLanguage('zh-Hans')
+    try {
+      expect(document.documentElement.lang).toBe('zh-CN')
+      expect(plain.textContent).toBe('纯文本')
+      expect(plain.getAttribute('aria-label')).toBe('设置代码语言')
+      expect(rust.textContent).toBe('rust')
+    } finally {
+      controller.setLanguage('en')
+    }
+    expect(plain.textContent).toBe('Plain Text')
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
   it('NodeView 原地同步语言，并把语言触发区排除在 DOM observer 之外', async () => {
     const markdown = '```python\nconst answer = 42\n```'
     const { controller, editor } = controllerFixture(markdown, { docVersion: 56 })
