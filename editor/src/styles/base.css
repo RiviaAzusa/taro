@@ -106,6 +106,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; background: transparent; }
+html { scrollbar-gutter: stable; }
 :root[data-browser-preview="true"] { background: #ffffff; }
 :root[data-browser-preview="true"][data-mdp-color-scheme="dark"] { background: #1c1c1c; }
 @media (prefers-color-scheme: dark) {
@@ -142,7 +143,7 @@ body {
 .tiptap p { margin: 12px 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
-.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child)) {
+.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child)):where(:not(.taro-end-caret)) {
   transform: translateZ(0);
 }
 .tiptap :is(h1, h2, h3, h4, h5, h6) {
@@ -255,25 +256,39 @@ body {
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text);
 }
+.tiptap pre:not([data-code-language]) {
+  --plain-code-label-width: 64px;
+  --plain-code-label-inset: 8px;
+}
 .tiptap pre:not([data-code-language]) > .code-language {
   position: absolute;
   top: 4px;
-  right: 8px;
+  right: var(--plain-code-label-inset);
+  left: auto;
+  width: var(--plain-code-label-width);
+  justify-content: center;
   margin: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--code-bg) 95%, var(--text));
   opacity: 0;
+}
+.editor-mount[data-mode="wysiwyg"] .tiptap pre:not([data-code-language]) > code {
+  margin-right: calc(var(--plain-code-label-width) + var(--plain-code-label-inset));
 }
 .tiptap pre:not([data-code-language]):hover > .code-language,
 .tiptap pre:not([data-code-language])[data-code-active="true"] > .code-language {
-  opacity: 0.75;
+  opacity: 1;
 }
-.tiptap pre:not([data-code-language]) > .code-language:hover { opacity: 1; }
+.editor-mount[data-mode="wysiwyg"] .tiptap pre:not([data-code-language]) > .code-language:hover {
+  background: color-mix(in srgb, var(--code-bg) 90%, var(--text));
+}
 .tiptap pre[data-code-language] > .code-language + code { margin-top: 0; }
 .editor-mount[data-mode="readonly"] .tiptap pre > .code-language {
   pointer-events: none;
   cursor: default;
 }
 .editor-mount[data-mode="readonly"] .tiptap pre:not([data-code-language]) > .code-language {
-  opacity: 0;
+  display: none;
 }
 .tiptap pre code {
   display: block;
@@ -412,13 +427,25 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 }
 .tiptap.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
 .tiptap .taro-end-caret {
-  position: absolute;
   pointer-events: none;
   caret-color: transparent;
 }
+.tiptap .taro-end-caret > span { position: relative; }
+.tiptap.ProseMirror-focused .taro-end-caret > span::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 0;
+  width: 1px;
+  background: var(--text);
+  animation: taro-caret-blink 1s step-end infinite;
+}
+@keyframes taro-caret-blink { 50% { opacity: 0; } }
+.editor-mount[data-mode="readonly"] .taro-end-caret { display: none; }
 
 .source-editor {
   display: block;
+  scrollbar-gutter: stable;
   width: 100%;
   min-height: calc(100vh - 80px);
   margin: 0;
@@ -442,4 +469,5 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
+  .tiptap.ProseMirror-focused .taro-end-caret > span::before { animation: none; }
 }

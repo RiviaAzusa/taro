@@ -110,7 +110,7 @@ it('活动单元格高亮跟随光标，并在失焦和只读时清除', () => {
   expect(editor.querySelector('.is-active-cell')).toBeNull()
 })
 
-it('Tab、Enter、Shift+Tab 与 Shift+Enter 遵循表格导航且组字时不拦截', () => {
+it('Tab、Enter、Shift+Tab 与 Shift+Enter 遵循表格导航，组字键不移动光标', () => {
   const { controller, editor } = controllerFixture('')
   controller.execCommand('insertTable')
   const { view } = controller.editor
@@ -135,8 +135,8 @@ it('Tab、Enter、Shift+Tab 与 Shift+Enter 遵循表格导航且组字时不拦
   const selection = view.state.selection
   view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
   expect(view.composing).toBe(true)
-  expect(press(view, 'Enter').defaultPrevented).toBe(false)
-  expect(press(view, 'Tab').defaultPrevented).toBe(false)
+  expect(press(view, 'Enter').defaultPrevented).toBe(true)
+  expect(press(view, 'Tab').defaultPrevented).toBe(true)
   expect(view.state.selection.eq(selection)).toBe(true)
   expect(editor.querySelectorAll('tr')).toHaveLength(3)
   view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))

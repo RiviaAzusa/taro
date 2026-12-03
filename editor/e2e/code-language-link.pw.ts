@@ -69,7 +69,7 @@ test('代码语言标签上报原生锚点并支持自定义语言、清除和�
   await expect(python).toHaveText('python')
 
   await blocks.nth(1).hover()
-  await expect(plain).toHaveCSS('opacity', '0.75')
+  await expect(plain).toHaveCSS('opacity', '1')
   await plain.click()
   expect(await page.evaluate(() => {
     const event = (window as unknown as EventWindow).__issue56Events

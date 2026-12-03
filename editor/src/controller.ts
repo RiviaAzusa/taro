@@ -1,5 +1,4 @@
 import type { Editor } from '@tiptap/core'
-import { GapCursor } from '@tiptap/pm/gapcursor'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { liftListItem } from '@tiptap/pm/schema-list'
@@ -24,7 +23,7 @@ import type {
 } from './bridge/protocol.ts'
 import { postToNative } from './bridge/protocol.ts'
 import { createEditor } from './editor.ts'
-import { focusEndGap } from './end-of-document.ts'
+import { focusDocumentEnd } from './end-of-document.ts'
 import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
 import { editorLanguage, editorStrings } from './language.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
@@ -179,7 +178,7 @@ export class TaroEditorController implements TaroEditorBridge {
       element.addEventListener('compositionstart', () => {
         this.compositionSequence += 1
         this.setComposing(true)
-      }, { signal })
+      }, { capture: true, signal })
       element.addEventListener('compositionend', scheduleCompositionEnd, { signal })
     }
     const recoverCompositionEnd = (event: Event) => {
@@ -311,12 +310,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const last = state.doc.lastChild!
     const dom = view.nodeDOM(end - last.nodeSize)
     if (!(dom instanceof Element) || event.clientY < dom.getBoundingClientRect().bottom) return
-    const selection = last.type.name === 'paragraph'
-      ? TextSelection.create(state.doc, end - 1)
-      : new GapCursor(state.doc.resolve(end))
-    view.dispatch(state.tr.setSelection(selection))
-    if (selection instanceof GapCursor) focusEndGap(view)
-    else view.focus()
+    focusDocumentEnd(view)
   }
 
   private recreateEditor(body: string, editable: boolean): void {

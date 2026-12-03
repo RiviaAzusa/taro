@@ -141,15 +141,11 @@ function handleTableKeyDown(editor: Editor, view: EditorView, event: KeyboardEve
     return selection instanceof GapCursor && selection.$from.nodeBefore?.type.spec.tableRole === 'table'
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    if (event.isComposing || event.shiftKey) return false
+    if (event.shiftKey) return false
     return leaveTable(view, event.key === 'ArrowDown' ? 1 : -1)
   }
   if (event.key !== 'Tab' && event.key !== 'Enter') return false
   if (!isInTable(view.state)) return false
-  // ProseMirror already bypasses key handlers while view.composing is true.
-  // Some engines only mark the event itself as composing; consume that event
-  // before TableKit's shortcuts can advance the selection.
-  if (event.isComposing || event.keyCode === 229) return true
   if (event.key === 'Tab') {
     if (event.shiftKey) goToNextCell(-1)(view.state, view.dispatch)
     else goForward(view)
