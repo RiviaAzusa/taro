@@ -69,6 +69,20 @@ test('文中空段和文末空段可点击和用方向键进入', async ({ page,
   }
 })
 
+test('在已有文末空段续写并回车只保留相应的空行', async ({ page }) => {
+  const markdown = 'First\n\nLast\n\n\n\n'
+  await loadMarkdown(page, markdown)
+  const paragraphs = page.locator('.tiptap > p')
+  await expect(paragraphs).toHaveCount(4)
+  await paragraphs.last().click()
+  await page.keyboard.insertText('Q')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown + 'Q\n')
+
+  await page.keyboard.press('Enter')
+  await expect(paragraphs).toHaveCount(5)
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown + 'Q\n\n')
+})
+
 test('空段支持先输入内容和先配对两种反引号写法', async ({ page }) => {
   await loadMarkdown(page, 'first')
   const paragraphs = page.locator('.tiptap > p')

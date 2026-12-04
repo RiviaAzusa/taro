@@ -359,3 +359,66 @@ it('编辑相邻列表时保留用于区分容器的列表标记', () => {
   const reopened = controllerFixture(controller.getMarkdown()).controller
   expect(reopened.editor.state.doc.childCount).toBe(2)
 })
+
+it('多次重载并编辑表格时保留两侧原始分隔空白', () => {
+  const before = 'Before\r\n \r\n'
+  const after = '\n\nAfter'
+  const { controller } = controllerFixture(before + '| a | b |\r\n| - | - |\r\n| 1 | 2 |' + after)
+
+  for (let version = 2; version <= 4; version += 1) {
+    const { state, view } = controller.editor
+    const previous = '1'.repeat(version - 1)
+    state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === previous) view.dispatch(state.tr.insertText('1', pos + previous.length))
+    })
+    const markdown = controller.getMarkdown()
+    expect(markdown.startsWith(before + '|')).toBe(true)
+    expect(markdown.endsWith('|' + after)).toBe(true)
+    controller.loadDocument({ markdown, docVersion: version })
+    expect(controller.editor.state.doc.child(1).textContent).toBe('ab' + '1'.repeat(version) + '2')
+  }
+})
+
+it.each([
+  ['', 'B!', ''],
+  ['\n', 'B!', '\n'],
+  ['\n\n', 'B\n\n!', '\n'],
+  ['\n\n   ', 'B\n\n   \n!', ''],
+  ['\n\n\n\n', 'B\n\n\n\n!', '\n'],
+  ['\r\n\n\r\n\r\n', 'B\r\n\n\r\n\r\n!', '\r\n'],
+])('文末续写只使用一次原始空行 %j', (tail, body, ending) => {
+  const prefix = 'A\n\n'
+  const { controller } = controllerFixture(prefix + 'B' + tail)
+  appendToLastTextblock(controller, '!')
+  const markdown = controller.getMarkdown()
+  expect(markdown).toBe(prefix + body + ending)
+  controller.loadDocument({ markdown, docVersion: 2 })
+  appendToLastTextblock(controller, '?')
+  expect(controller.getMarkdown()).toBe(prefix + body + '?' + ending)
+})
+
+it('文末空段按 Enter 后重载再续写，保留新增的空段且不复制尾部空行', () => {
+  const markdown = 'A\n\nB\n\n\n\n'
+  const { controller } = controllerFixture(markdown)
+  const { commands, state } = controller.editor
+  commands.setTextSelection(state.doc.content.size - 1)
+  expect(commands.splitBlock()).toBe(true)
+  const saved = controller.getMarkdown()
+  expect(saved).toBe(markdown + '\n\n')
+  controller.loadDocument({ markdown: saved, docVersion: 2 })
+  appendToLastTextblock(controller, 'Q')
+  expect(controller.getMarkdown()).toBe(saved + 'Q\n')
+  const continued = controller.getMarkdown()
+  controller.loadDocument({ markdown: continued, docVersion: 3 })
+  appendToLastTextblock(controller, 'R')
+  expect(controller.getMarkdown()).toBe(saved + 'QR\n')
+})
+
+it('文末新增块与没有末尾换行的引用定义分行', () => {
+  const markdown = 'Body\n\n[ref]: /url'
+  const { controller } = controllerFixture(markdown)
+  const { state, view } = controller.editor
+  const paragraph = state.schema.nodes.paragraph!.create(null, state.schema.text('Q'))
+  view.dispatch(state.tr.insert(state.doc.content.size, paragraph))
+  expect(controller.getMarkdown()).toBe(markdown + '\nQ')
+})

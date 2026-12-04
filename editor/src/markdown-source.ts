@@ -57,6 +57,18 @@ function emptyParagraph(node: Node): boolean {
   return node.type.name === 'paragraph' && node.content.size === 0
 }
 
+function resizeGap(raw: string, delta: number, minimum: number, lineEnding: string): string {
+  if (delta === 0 && minimum === 0) return raw
+  const breaks = [...raw.matchAll(/\r\n|\n|\r/g)]
+  if (delta >= 0) {
+    const added = Math.max(0, minimum - breaks.length) + delta * 2
+    return raw + (raw.endsWith('\r') && lineEnding === '\n' ? '\r' : lineEnding).repeat(added)
+  }
+  // Only remove blank lines from the end of the gap, after any definitions.
+  const cutoff = breaks[Math.max(minimum, breaks.length + delta * 2)]?.index
+  return cutoff !== undefined && !raw.slice(cutoff).trim() ? raw.slice(0, cutoff) : raw
+}
+
 function children(doc: Node): Node[] {
   return Array.from({ length: doc.childCount }, (_, index) => doc.child(index))
 }
@@ -186,9 +198,15 @@ export class MarkdownSource {
     const separator = lineEnding.repeat(2)
     const gap = (raw: string, changed = false): MarkdownPart => ({ kind: 'gap', raw, changed })
     const block = (raw: string): MarkdownPart => ({ kind: 'block', raw, changed: true })
-    const render = (content: Node[]) => this.editor.markdown!
-      .serialize({ type: 'doc', content: content.map(node => node.toJSON()) })
-      .replaceAll('\n', lineEnding)
+    const render = (content: Node[]) => {
+      let markdown = this.editor.markdown!.serialize({ type: 'doc', content: content.map(node => node.toJSON()) })
+      // Block renderers may add padding. The original gaps own the separators.
+      const first = content[0]
+      const last = content.at(-1)
+      if (first && !emptyParagraph(first)) markdown = markdown.replace(/^\n+/, '')
+      if (last && !emptyParagraph(last)) markdown = markdown.replace(/\n+$/, '')
+      return markdown.replaceAll('\n', lineEnding)
+    }
     const first = this.blocks[start]
     const last = this.blocks[end - 1]
     const oldStart = this.blocks[start - 1]?.end ?? 0
@@ -200,17 +218,8 @@ export class MarkdownSource {
 
     if (start === end && nodes.every(emptyParagraph)) {
       const delta = nodes.length - (oldEnd - oldStart)
-      if (delta >= 0) return [gap(before + separator.repeat(delta))]
-      // Remove excess blank paragraphs from the gap, keeping definitions and
-      // the physical line break needed by any remaining syntax.
-      const minimum = left && right ? 2 : (left && this.envelope.trailingNewline ? 1 : 0)
-      const breaks = [...before.matchAll(/\r\n|\n|\r/g)]
-      const tail = /(?:\r\n|\n|\r)[ \t]*$/.test(before)
-      const keep = Math.max(minimum, breaks.length + delta * 2)
-      const cutoff = breaks[keep]?.index
-      return [gap(tail && cutoff !== undefined && !before.slice(cutoff).trim()
-        ? before.slice(0, cutoff)
-        : before, true)]
+      const minimum = delta >= 0 ? 0 : left && right ? 2 : left && this.envelope.trailingNewline ? 1 : 0
+      return [gap(resizeGap(before, delta, minimum, lineEnding), delta < 0)]
     }
 
     if (nodes.length === oldEnd - oldStart && moved.length === 0) {
@@ -231,8 +240,14 @@ export class MarkdownSource {
       }
     }
 
-    const leading = start < end && first ? first.start - oldStart : 0
-    const trailing = start < end && last ? oldEnd - last.end : 0
+    const terminalInsertion = start === end && left && !right
+    const leading = terminalInsertion
+      ? nodes.findIndex(node => !emptyParagraph(node))
+      : start < end && first ? first.start - oldStart : 0
+    let trailing = start < end && last ? oldEnd - last.end : 0
+    if (terminalInsertion) {
+      while (emptyParagraph(nodes[nodes.length - 1 - trailing]!)) trailing += 1
+    }
     const keepLeft = nodes.length >= leading && nodes.slice(0, leading).every(emptyParagraph)
     const keepRight = nodes.length >= trailing && nodes.slice(nodes.length - trailing).every(emptyParagraph)
     const innerFrom = from + (keepLeft ? leading : 0)
@@ -251,7 +266,17 @@ export class MarkdownSource {
 
     if (start === end) {
       if (right) return [gap(before), block(replacement), gap(separator, true)]
-      if (left) return [gap(separator, true), block(replacement), gap(before)]
+      if (terminalInsertion) {
+        // One trailing blank becomes the separator before the inserted block.
+        const oldBlanks = Math.max(0, oldEnd - oldStart - 1)
+        let prefix = resizeGap(before, leading - oldBlanks, 2, lineEnding)
+        if (!/[\r\n]$/.test(prefix)) prefix += lineEnding
+        const ending = this.envelope.trailingNewline
+          ? /(?:\r\n|\n|\r)$/.exec(before)?.[0] ?? lineEnding
+          : ''
+        const tail = trailing ? separator.repeat(trailing) : ending
+        return [gap(prefix, true), block(replacement), gap(tail)]
+      }
       return [block(replacement), gap(this.envelope.trailingNewline && replacement ? lineEnding : '')]
     }
     const definitions = this.gaps.slice(start + 1, end).filter(raw => raw.trim()).join('')
