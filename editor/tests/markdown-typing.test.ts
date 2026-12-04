@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { describe, expect, it } from 'vitest'
 import { createEditor } from '../src/editor.ts'
-import { controllerFixture } from '../tests/helpers.ts'
+import { controllerFixture } from './helpers.ts'
 
 function type(editor: Editor, input: string | string[]) {
   const { view } = editor
@@ -29,7 +29,7 @@ function composition(editor: Editor, type: string, data = '') {
   editor.view.dom.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }))
 }
 
-function setBrowserText(paragraph: HTMLElement, value: string) {
+function setBrowserText(paragraph: Element, value: string) {
   paragraph.textContent = value
   document.getSelection()!.collapse(paragraph.firstChild, value.length)
 }
