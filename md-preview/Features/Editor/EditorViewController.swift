@@ -35,6 +35,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var lastIssuedDocVersion = 0
     private(set) var docVersion = 0
     private(set) var hasLoadedDocument = false
+    var recoveryCopy: EditorRecoveryCopy? {
+        EditorRecoveryCopy(lastReceivedDraft: knownDraft, isEditorLoaded: hasLoadedDocument,
+                           recoveryFailed: loadError != nil)
+    }
     /// Whether the page area shows the empty page instead of a document.
     private(set) var canvas = DocumentCanvasState()
     private var emptyStatePage: EmptyDocumentStateView?
@@ -75,30 +79,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         container.editorView = webView
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(webView)
-
-        chrome.orientation = .vertical
-        chrome.alignment = .width
-        chrome.spacing = 0
-        // The formatting row is reserved up front and stays in the stack in
-        // every mode, so switching modes never resizes the chrome and never
-        // moves the page top.
-        chrome.addArrangedSubview(formattingSlot)
-        chrome.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(chrome)
-        let chromeTop = chrome.topAnchor.constraint(equalTo: container.topAnchor)
-        self.chromeTop = chromeTop
-        let editorTop = webView.topAnchor.constraint(equalTo: chrome.bottomAnchor)
-        NSLayoutConstraint.activate([
-            chromeTop,
-            chrome.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            chrome.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            editorTop,
-            webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
+        chromeTop = EditorChromeLayout.install(in: container, chrome: chrome, slot: formattingSlot, editor: webView)
     }
 
     override func viewWillAppear() {
@@ -144,6 +125,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         if knownMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
             processRestartBudget = EditorProcessRestartBudget()
         }
+        loadError?.removeFromSuperview()
+        loadError = nil
         knownMarkdown = markdown
         knownDraft = nil
         setAssetBase(fileURL)
@@ -221,6 +204,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func clearDocument() {
         hideEmptyStatePage()
+        loadError?.removeFromSuperview()
+        loadError = nil
         knownMarkdown = nil
         knownDraft = nil
         needsDocumentLoad = false

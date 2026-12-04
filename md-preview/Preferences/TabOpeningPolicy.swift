@@ -18,18 +18,17 @@ enum TabOpeningPolicy {
         case always
     }
 
+    /// Decides placement for opens that follow the tabbing preferences.
     /// - Parameters:
-    ///   - isExplicitTabRequest: The open came from "Open in New Tab".
     ///   - opensDocumentsInTabs: This app's own preference — the reader wants
     ///     one Taro window with the documents inside it.
     ///   - systemPreference: macOS's "Prefer tabs when opening documents".
     ///   - hostIsFullScreen: Whether the window that would host the tab is in
     ///     full screen, which is the only thing `inFullScreen` turns on.
-    static func joinsExistingTabGroup(isExplicitTabRequest: Bool,
-                                      opensDocumentsInTabs: Bool,
+    static func joinsExistingTabGroup(opensDocumentsInTabs: Bool,
                                       systemPreference: SystemPreference,
                                       hostIsFullScreen: Bool) -> Bool {
-        if isExplicitTabRequest || opensDocumentsInTabs { return true }
+        if opensDocumentsInTabs { return true }
         switch systemPreference {
         case .always: return true
         case .inFullScreen: return hostIsFullScreen

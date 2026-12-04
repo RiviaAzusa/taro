@@ -3,23 +3,16 @@ import XCTest
 @testable import MarkdownHelpers
 
 final class TabOpeningPolicyTests: XCTestCase {
-    private func joins(explicit: Bool = false,
-                       inTabs: Bool = false,
+    private func joins(inTabs: Bool = false,
                        system: TabOpeningPolicy.SystemPreference = .manual,
                        hostIsFullScreen: Bool = false) -> Bool {
-        TabOpeningPolicy.joinsExistingTabGroup(isExplicitTabRequest: explicit,
-                                               opensDocumentsInTabs: inTabs,
+        TabOpeningPolicy.joinsExistingTabGroup(opensDocumentsInTabs: inTabs,
                                                systemPreference: system,
                                                hostIsFullScreen: hostIsFullScreen)
     }
 
     func testAPlainOpenGetsItsOwnWindowByDefault() {
         XCTAssertFalse(joins())
-    }
-
-    func testAnExplicitTabRequestAlwaysJoins() {
-        XCTAssertTrue(joins(explicit: true))
-        XCTAssertTrue(joins(explicit: true, system: .manual))
     }
 
     func testThePreferenceMakesAPlainOpenJoinTheFrontWindow() {

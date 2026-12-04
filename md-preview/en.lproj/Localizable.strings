@@ -53,6 +53,9 @@
 "Markdown Source" = "Markdown Source";
 "Toggle Markdown Source" = "Toggle Markdown Source";
 "The Markdown editor could not load." = "The Markdown editor could not load.";
+"Save Recovery Copy…" = "Save Recovery Copy…";
+"The recovery copy contains the last draft Taro received. Recent edits may be missing." = "The recovery copy contains the last draft Taro received. Recent edits may be missing.";
+"Recovered" = "Recovered";
 "Plain Text" = "Plain Text";
 "Search or type language…" = "Search or type language…";
 
@@ -190,15 +193,14 @@
 "Don’t Save" = "Don’t Save";
 "The file was removed while it was open." = "The file was removed while it was open.";
 "Recreate File" = "Recreate File";
-"The file could not be read to verify that it is unchanged." = "The file could not be read to verify that it is unchanged.";
-"Save Anyway" = "Save Anyway";
 "This document changed on disk" = "This document changed on disk";
 "Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep." = "Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep.";
 "Keep My Changes" = "Keep My Changes";
 "Reload from Disk" = "Reload from Disk";
-"Unable to verify the document on disk" = "Unable to verify the document on disk";
-"%@ Cancel keeps your changes unsaved." = "%@ Cancel keeps your changes unsaved.";
 "Taro needs your permission to save this file." = "Taro needs your permission to save this file.";
+"Save As…" = "Save As…";
+"There isn’t enough space to save the document." = "There isn’t enough space to save the document.";
+"The document could not be saved." = "The document could not be saved.";
 
 /* Default handler question */
 "Set Taro as the default app for Markdown files?" = "Set Taro as the default app for Markdown files?";

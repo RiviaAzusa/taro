@@ -79,13 +79,17 @@ extension DocumentWindowController {
         // and the first write. Wait through the save acknowledgment before closing.
         if isEditorCommitInFlight {
             pendingCommitCompletions.append { [weak self] outcome in
-                guard let self, outcome == .saved else { completion(false); return }
-                self.requestEndEditing(completion: completion)
+                guard let self else { completion(false); return }
+                switch outcome {
+                case .saved: self.requestEndEditing(completion: completion)
+                case .recoveryCopyExported: completion(true)
+                case .failed, .deferredForComposition: completion(false)
+                }
             }
             return
         }
         guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
-            guard hasUnsavedEditorChanges else { completion(true); return }
+            guard hasPendingEditorChanges else { completion(true); return }
             pendingDocumentExitCompletions.append(completion)
             isResolvingDocumentExit = true
             resolveDocumentExit()
@@ -98,7 +102,11 @@ extension DocumentWindowController {
         editor.fetchDirty { [weak self] dirty in
             guard let self else { return }
             guard let dirty else {
-                self.finishDocumentExit(false)
+                if self.mainSplit?.editorViewController.recoveryCopy != nil {
+                    self.resolveDocumentExit()
+                } else {
+                    self.finishDocumentExit(false)
+                }
                 return
             }
             if self.editorChangeRevision == revision { self.hasUnsavedEditorChanges = dirty }
@@ -116,26 +124,27 @@ extension DocumentWindowController {
     }
 
     private func resolveDocumentExit() {
-        let hadChanges = hasUnsavedEditorChanges
+        let hadChanges = hasPendingEditorChanges
         resolveUnsavedEdits { [weak self] resolution in
             guard let self else { return }
             switch resolution {
             case .save:
-                self.commitEdits(resolvingDocumentExit: true) { [weak self] success in
+                self.commitEditorChanges(resolvingDocumentExit: true) { [weak self] outcome in
                     guard let self else { return }
-                    if success, self.hasUnsavedEditorChanges {
-                        self.resolveDocumentExit()
-                    } else {
-                        self.finishDocumentExit(success)
+                    switch outcome {
+                    case .saved:
+                        if self.hasUnsavedEditorChanges { self.resolveDocumentExit() }
+                        else { self.finishDocumentExit(true) }
+                    case .recoveryCopyExported:
+                        self.finishDocumentExit(true)
+                    case .failed, .deferredForComposition:
+                        self.finishDocumentExit(false)
                     }
                 }
             case .discard:
                 if hadChanges, let baseline = self.currentMarkdown {
-                    let latest: String
-                    switch self.diskFileState(for: self.currentFileURL, expectedMarkdown: baseline) {
-                    case .modified(let markdown): latest = markdown
-                    default: latest = baseline
-                    }
+                    let latest = self.currentFileURL.flatMap { try? MarkdownDocument.readMarkdown(from: $0) }
+                        ?? baseline
                     self.adoptExternalMarkdown(latest)
                 }
                 self.finishDocumentExit(true)
@@ -145,9 +154,8 @@ extension DocumentWindowController {
         }
     }
 
-    func commitEdits(resolvingDocumentExit: Bool = false, completion: ((Bool) -> Void)? = nil) {
-        commitEditorChanges(resolvingDocumentExit: resolvingDocumentExit,
-                            completion: completion.map { callback in { callback($0 == .saved) } })
+    func commitEdits() {
+        commitEditorChanges()
     }
 
     func commitEditorChanges(resolvingDocumentExit: Bool = false,
@@ -163,6 +171,11 @@ extension DocumentWindowController {
         if let completion { pendingCommitCompletions.append(completion) }
         guard !isEditorCommitInFlight else {
             pendingEditorCommitRequested = true
+            return
+        }
+        if !isPerformingAutomaticSave, let copy = mainSplit?.editorViewController.recoveryCopy {
+            isEditorCommitInFlight = true
+            exportRecoveryCopy(copy)
             return
         }
         guard let editor = mainSplit?.editorViewController, editor.hasLoadedDocument else {
@@ -225,9 +238,8 @@ extension DocumentWindowController {
                 }, completion: { saved in
                     didSave(saved ? .saved : .cancelled)
                 })
-            } else if self.currentFileURL != nil {
-                self.saveEditedMarkdown(body, diskState: self.diskFileState(for: self.currentFileURL,
-                                                                         expectedMarkdown: baseline), completion: didSave)
+            } else if let url = self.currentFileURL, let baseline {
+                self.persistEditedMarkdown(body, to: url, expecting: .markdown(baseline), completion: didSave)
             } else {
                 self.finishEditorCommit(.failed)
             }
@@ -268,7 +280,7 @@ extension DocumentWindowController {
     private func resolveUnsavedEdits(
         completion: @escaping (UnsavedEditResolution) -> Void
     ) {
-        guard hasUnsavedEditorChanges || isEditorCommitInFlight else {
+        guard hasPendingEditorChanges else {
             completion(.discard)
             return
         }
@@ -288,7 +300,13 @@ extension DocumentWindowController {
             ),
             fileName
         )
-        alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
+        if mainSplit?.editorViewController.recoveryCopy != nil {
+            alert.messageText = NSLocalizedString("The Markdown editor could not load.", comment: "Editor load error")
+            alert.informativeText = recoveryCopyExplanation
+            alert.addButton(withTitle: recoveryCopyTitle)
+        } else {
+            alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
+        }
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
         alert.addButton(withTitle: NSLocalizedString("Don’t Save", comment: "Alert button"))
         alert.beginSheetModal(for: documentWindow) { response in
@@ -303,65 +321,99 @@ extension DocumentWindowController {
         }
     }
 
-    func diskFileState(for url: URL?, expectedMarkdown: String?) -> DiskFileState {
-        guard let url, let expectedMarkdown else { return .unreadable }
-        do {
-            let diskMarkdown = try MarkdownDocument.readMarkdown(from: url)
-            return diskMarkdown.utf8.elementsEqual(expectedMarkdown.utf8) ? .unchanged : .modified(diskMarkdown)
-        } catch {
-            return FileManager.default.fileExists(atPath: url.path) ? .unreadable : .missing
+    private var recoveryCopyTitle: String {
+        NSLocalizedString("Save Recovery Copy…", comment: "Editor recovery export action")
+    }
+
+    private var recoveryCopyExplanation: String {
+        NSLocalizedString("The recovery copy contains the last draft Taro received. Recent edits may be missing.",
+                          comment: "Editor recovery export explanation")
+    }
+
+    private func exportRecoveryCopy(_ copy: EditorRecoveryCopy) {
+        let generation = reloadSession.generation
+        let panel = NSSavePanel()
+        let originalURL = currentFileURL
+        panel.directoryURL = originalURL?.deletingLastPathComponent() ?? pendingNewDocument?.workspaceRoot
+        let name = MarkdownDocument.displayName(for: originalURL?.deletingPathExtension())
+        let ext = originalURL?.pathExtension ?? ""
+        let suffix = NSLocalizedString("Recovered", comment: "Recovery filename suffix")
+        panel.nameFieldStringValue = "\(name) (\(suffix)).\(ext.isEmpty ? "md" : ext)"
+        panel.title = recoveryCopyTitle
+        panel.message = recoveryCopyExplanation
+        panel.beginSheetModal(for: documentWindow) { [weak self] response in
+            guard let self, self.reloadSession.generation == generation else { return }
+            guard response == .OK, let url = panel.url, self.currentFileURL == originalURL else {
+                self.finishEditorCommit(.failed)
+                return
+            }
+            switch copy.export(to: url, originalURL: self.currentFileURL, presenter: self.markdownDocument) {
+            case .saved:
+                self.finishEditorCommit(.recoveryCopyExported)
+            case .failed(let failure):
+                self.makeWriteFailureAlert(failure).beginSheetModal(for: self.documentWindow) { _ in
+                    guard self.reloadSession.generation == generation else { return }
+                    self.finishEditorCommit(.failed)
+                }
+            case .changed, .missing:
+                self.finishEditorCommit(.failed)
+            }
         }
     }
 
-    func saveEditedMarkdown(_ text: String,
-                            diskState: DiskFileState,
-                            completion: @escaping (EditedMarkdownSaveResult) -> Void) {
-        guard let url = currentFileURL else {
+    private func persistEditedMarkdown(
+        _ text: String,
+        to url: URL,
+        expecting baseline: DocumentFileWriter.Baseline,
+        mayRequestPermission: Bool = true,
+        completion: @escaping (EditedMarkdownSaveResult) -> Void
+    ) {
+        // A conflict or permission sheet can outlive a rename.
+        guard currentFileURL?.standardizedFileURL == url.standardizedFileURL else {
             completion(.cancelled)
             return
         }
-        if isPerformingAutomaticSave {
-            guard case .unchanged = diskState else {
-                completion(.cancelled)
-                return
-            }
+        let result = DocumentFileWriter().commit(text, to: url, expecting: baseline, presenter: markdownDocument)
+        if case .saved = result {
+            completion(.saved)
+            return
         }
-        switch diskState {
-        case .unchanged:
-            persistEditedMarkdown(text, to: url, expectedMarkdown: currentMarkdown, completion: completion)
-        case .modified:
-            presentExternalEditConflict(localMarkdown: text,
-                                        fileURL: url,
-                                        completion: completion)
+        guard !isPerformingAutomaticSave else {
+            completion(.cancelled)
+            return
+        }
+        switch result {
+        case .saved:
+            break
+        case .changed(let diskMarkdown):
+            presentExternalEditConflict(localMarkdown: text, diskMarkdown: diskMarkdown,
+                                        fileURL: url, completion: completion)
         case .missing:
-            presentUnavailableFileConflict(localMarkdown: text,
-                                           fileURL: url,
-                                           reason: NSLocalizedString(
-                                               "The file was removed while it was open.",
-                                               comment: "Unavailable file conflict reason"
-                                           ),
-                                           overwriteTitle: NSLocalizedString(
-                                               "Recreate File",
-                                               comment: "Unavailable file conflict button"
-                                           ),
-                                           completion: completion)
-        case .unreadable:
-            presentUnavailableFileConflict(localMarkdown: text,
-                                           fileURL: url,
-                                           reason: NSLocalizedString(
-                                               "The file could not be read to verify that it is unchanged.",
-                                               comment: "Unavailable file conflict reason"
-                                           ),
-                                           overwriteTitle: NSLocalizedString(
-                                               "Save Anyway",
-                                               comment: "Unavailable file conflict button"
-                                           ),
-                                           completion: completion)
+            presentMissingFileConflict(localMarkdown: text, fileURL: url, completion: completion)
+        case .failed(let failure):
+            if failure.kind == .permission, mayRequestPermission {
+                presentSaveDestination(text, source: url, baseline: baseline, requestsPermission: true,
+                                       completion: completion)
+            } else {
+                let alert = makeWriteFailureAlert(failure)
+                alert.addButton(withTitle: NSLocalizedString("Save As…", comment: "Save failure action"))
+                alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+                alert.beginSheetModal(for: documentWindow) { [weak self] response in
+                    guard let self, response == .alertFirstButtonReturn,
+                          self.currentFileURL?.standardizedFileURL == url.standardizedFileURL else {
+                        completion(.cancelled)
+                        return
+                    }
+                    self.presentSaveDestination(text, source: url, baseline: baseline, requestsPermission: false,
+                                                completion: completion)
+                }
+            }
         }
     }
 
     private func presentExternalEditConflict(
         localMarkdown: String,
+        diskMarkdown: String,
         fileURL: URL,
         completion: @escaping (EditedMarkdownSaveResult) -> Void
     ) {
@@ -389,7 +441,8 @@ extension DocumentWindowController {
             }
             switch response {
             case .alertFirstButtonReturn:
-                self.persistEditedMarkdown(localMarkdown, to: fileURL, completion: completion)
+                self.persistEditedMarkdown(localMarkdown, to: fileURL, expecting: .markdown(diskMarkdown),
+                                           completion: completion)
             case .alertSecondButtonReturn:
                 // The sheet may remain open while another editor writes
                 // again. Reload the latest bytes instead of the snapshot
@@ -405,108 +458,79 @@ extension DocumentWindowController {
         }
     }
 
-    private func presentUnavailableFileConflict(
+    private func presentMissingFileConflict(
         localMarkdown: String,
         fileURL: URL,
-        reason: String,
-        overwriteTitle: String,
         completion: @escaping (EditedMarkdownSaveResult) -> Void
     ) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = NSLocalizedString(
-            "Unable to verify the document on disk",
-            comment: "Unavailable file conflict alert title"
-        )
-        alert.informativeText = String(
-            format: NSLocalizedString(
-                "%@ Cancel keeps your changes unsaved.",
-                comment: "Unavailable file conflict alert message"
-            ),
-            reason
-        )
-        alert.addButton(withTitle: overwriteTitle)
+        alert.messageText = NSLocalizedString("The file was removed while it was open.",
+                                              comment: "Missing file conflict alert")
+        alert.addButton(withTitle: NSLocalizedString("Recreate File", comment: "Missing file conflict button"))
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
         alert.beginSheetModal(for: documentWindow) { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn,
-                  self.currentFileURL?.standardizedFileURL == fileURL.standardizedFileURL else {
+            guard let self, response == .alertFirstButtonReturn else {
                 completion(.cancelled)
                 return
             }
-            self.persistEditedMarkdown(localMarkdown, to: fileURL, completion: completion)
+            self.persistEditedMarkdown(localMarkdown, to: fileURL, expecting: .missing, completion: completion)
         }
     }
 
-    private func persistEditedMarkdown(
+    private func presentSaveDestination(
         _ text: String,
-        to url: URL,
-        expectedMarkdown: String? = nil,
+        source: URL,
+        baseline: DocumentFileWriter.Baseline,
+        requestsPermission: Bool,
         completion: @escaping (EditedMarkdownSaveResult) -> Void
     ) {
-        // Conflict and permission sheets can outlive a rename or navigation.
-        // Never recreate the old path or apply its result to another document.
-        guard currentFileURL?.standardizedFileURL == url.standardizedFileURL else {
-            completion(.cancelled)
-            return
-        }
-        if write(text, to: url) {
-            completion(.saved)
-            return
-        }
-        guard !isPerformingAutomaticSave else {
-            completion(.cancelled)
-            return
-        }
-        // Sandbox denied the write — the file came in through the read-only
-        // filesystem exception (folder navigator) rather than a user-selected
-        // grant. A save panel pointed at the same file converts the user's
-        // confirmation into a read-write grant.
         let panel = NSSavePanel()
-        panel.directoryURL = url.deletingLastPathComponent()
-        panel.nameFieldStringValue = url.lastPathComponent
-        panel.message = NSLocalizedString(
-            "Taro needs your permission to save this file.",
-            comment: "Save panel permission message"
-        )
+        panel.directoryURL = source.deletingLastPathComponent()
+        panel.nameFieldStringValue = source.lastPathComponent
+        if requestsPermission {
+            panel.message = NSLocalizedString(
+                "Taro needs your permission to save this file.",
+                comment: "Save panel permission message"
+            )
+        }
         panel.beginSheetModal(for: documentWindow) { [weak self] response in
-            guard let self, response == .OK, let chosen = panel.url,
-                  self.currentFileURL?.standardizedFileURL == url.standardizedFileURL else {
+            guard let self, response == .OK, let chosen = panel.url?.standardizedFileURL,
+                  self.currentFileURL?.standardizedFileURL == source.standardizedFileURL else {
                 completion(.cancelled)
                 return
             }
-            if chosen.standardizedFileURL == url, let expectedMarkdown {
-                let latest = self.diskFileState(for: url, expectedMarkdown: expectedMarkdown)
-                switch latest {
-                case .unchanged:
-                    break
-                case .modified, .missing, .unreadable:
-                    self.saveEditedMarkdown(text, diskState: latest, completion: completion)
-                    return
-                }
+            if DocumentFileWriter.isSameFile(chosen, source) {
+                self.persistEditedMarkdown(text, to: source, expecting: baseline,
+                                           mayRequestPermission: false, completion: completion)
+                return
             }
-            let ok = self.write(text, to: chosen)
-            if ok, chosen.standardizedFileURL != url.standardizedFileURL {
-                // Saved under a different name — follow the new file.
+            switch DocumentFileWriter().commit(text, to: chosen, expecting: .savePanelDestination, excluding: source) {
+            case .saved:
                 self.handleRename(to: chosen)
+                completion(.saved)
+            case .failed(let failure):
+                self.makeWriteFailureAlert(failure).beginSheetModal(for: self.documentWindow) { _ in
+                    completion(.cancelled)
+                }
+            case .changed, .missing:
+                completion(.cancelled)
             }
-            completion(ok ? .saved : .cancelled)
         }
     }
 
-    private func write(_ text: String, to url: URL) -> Bool {
-        // Atomic first (safe against partial writes); a file-scoped sandbox
-        // grant can deny the temp-file rename, so fall back to in-place.
-        let bytes = Data(text.utf8)
-        do {
-            try bytes.write(to: url, options: .atomic)
-            return true
-        } catch {
-            do {
-                try bytes.write(to: url)
-                return true
-            } catch {
-                return false
-            }
+    private func makeWriteFailureAlert(_ failure: DocumentFileWriter.Failure) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        switch failure.kind {
+        case .outOfSpace:
+            alert.messageText = NSLocalizedString("There isn’t enough space to save the document.",
+                                                  comment: "Disk full while saving")
+        case .permission, .io:
+            alert.messageText = NSLocalizedString("The document could not be saved.",
+                                                  comment: "Document save error")
         }
+        alert.informativeText = failure.error.localizedDescription
+        return alert
     }
 }

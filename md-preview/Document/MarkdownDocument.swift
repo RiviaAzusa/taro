@@ -48,13 +48,15 @@ final class MarkdownDocument: NSDocument {
         newDocumentWorkspace = nil
         newDocumentTabHost = nil
 
+        let placements = (NSDocumentController.shared as? MarkdownDocumentController)?.openPlacements
+        let placement = fileURL.flatMap { placements?.consume(for: $0) }
         let controller = DocumentWindowController()
         addWindowController(controller)
         if let workspace {
             controller.pendingNewDocument = PendingNewDocument(workspaceRoot: workspace)
             controller.display(markdown: "", fileURL: nil, tabHost: tabHost)
         } else {
-            controller.display(markdown: markdown, fileURL: fileURL)
+            controller.display(markdown: markdown, fileURL: fileURL, placement: placement)
         }
     }
 

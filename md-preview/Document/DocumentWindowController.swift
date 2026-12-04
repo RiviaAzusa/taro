@@ -23,13 +23,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         case forward
     }
 
-    enum DiskFileState {
-        case unchanged
-        case modified(String)
-        case missing
-        case unreadable
-    }
-
     enum EditedMarkdownSaveResult {
         case saved
         case reloaded(String)
@@ -189,26 +182,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// One-shot override consumed by the next window's setup: "Open in
-    /// New Window" needs that window to skip the native tab group during
-    /// its first order-front (when AppKit decides tab placement).
-    static var nextWindowDeclinesTabbing = false
-    /// "Open in New Tab" makes the next window join the frontmost window's
-    /// tab group regardless of the system tabbing preference.
-    static var nextWindowRequestsTab = false
-
-    static func markNextWindowAsSeparate() {
-        nextWindowDeclinesTabbing = true
-    }
-
-    static func markNextWindowAsTab() {
-        nextWindowRequestsTab = true
-    }
-
-    /// Whether this window was created by an explicit tab request; consumed
-    /// by attachToExistingTabGroupIfNeeded on first show.
-    private var joinsTabGroupOnFirstShow = false
-
     private func setupWindow() {
         documentWindow.styleMask.insert(.fullSizeContentView)
         // Declared explicitly rather than left to AppKit's implicit default,
@@ -219,10 +192,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         applyAlwaysOnTopLevel(isFullScreen: false)
         documentWindow.delegate = self
         documentWindow.tabbingIdentifier = "MarkdownDocumentWindow"
-        documentWindow.tabbingMode = Self.nextWindowDeclinesTabbing ? .disallowed : .automatic
-        joinsTabGroupOnFirstShow = Self.nextWindowRequestsTab && !Self.nextWindowDeclinesTabbing
-        Self.nextWindowDeclinesTabbing = false
-        Self.nextWindowRequestsTab = false
+        documentWindow.tabbingMode = .automatic
         let split = MainSplitViewController()
         split.onSelectFile = { [weak self] url in
             self?.present(url: url)
@@ -392,19 +362,27 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// makeWindowControllers, before showWindows), so the window is already
     /// visible and placement never happens on its own. Join the frontmost
     /// document window's tab group explicitly on first show instead — but
-    /// only when the open was an explicit tab request, when this app's own
-    /// "Open documents in tabs" preference is on, or when the system
+    /// only when the request has a host, when this app's own "Open documents
+    /// in tabs" preference is on, or when the system
     /// "Prefer tabs when opening documents" setting asks for it. Plain
     /// opens (Finder, ⌘O, recents) otherwise get their own window.
-    func attachToExistingTabGroupIfNeeded(preferredHost: NSWindow? = nil) {
-        if let preferredHost,
-           preferredHost.isVisible || preferredHost.tabGroup?.windows.contains(where: \.isVisible) == true {
-            preferredHost.addTabbedWindow(documentWindow, ordered: .above)
+    private func attachToExistingTabGroupIfNeeded(preferredHost: NSWindow?, placement: DocumentOpenPlacements.Request?) {
+        if placement?.strategy == .newWindow {
+            documentWindow.tabbingMode = .disallowed
+            return
+        }
+        if let host = placement?.host ?? preferredHost,
+           host.isVisible || host.tabGroup?.windows.contains(where: \.isVisible) == true {
+            host.addTabbedWindow(documentWindow, ordered: .above)
             applyChromeTheme()
             return
         }
+        if placement?.strategy == .newTab {
+            // A tab request belongs to its original host, which may have closed during the read.
+            documentWindow.tabbingMode = .disallowed
+            return
+        }
         guard !documentWindow.isVisible,
-              documentWindow.tabbingMode != .disallowed,
               // `orderedWindows` asks the window server; `windows` does not.
               // The first window of a launch has no host to join.
               NSApp.windows.contains(where: {
@@ -428,7 +406,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
 
         guard TabOpeningPolicy.joinsExistingTabGroup(
-            isExplicitTabRequest: joinsTabGroupOnFirstShow,
             opensDocumentsInTabs: TabOpeningPolicy.isEnabled,
             systemPreference: systemPreference,
             hostIsFullScreen: host.styleMask.contains(.fullScreen)
@@ -481,7 +458,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         applyChromeTheme()
     }
 
-    func display(markdown: String, fileURL: URL?, tabHost: NSWindow? = nil) {
+    func display(markdown: String, fileURL: URL?, tabHost: NSWindow? = nil,
+                 placement: DocumentOpenPlacements.Request? = nil) {
         replaceReloadSession(with: DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown))
         if fileURL == nil {
             stopAutoSaveTimer()
@@ -502,7 +480,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             mainSplit?.openFolder(workspace, selectedFileURL: nil)
         }
         attachToolbarIfNeeded()
-        attachToExistingTabGroupIfNeeded(preferredHost: tabHost)
+        attachToExistingTabGroupIfNeeded(preferredHost: tabHost, placement: placement)
         LaunchSignposts.interval("orderFront") {
             documentWindow.makeKeyAndOrderFront(nil)
         }

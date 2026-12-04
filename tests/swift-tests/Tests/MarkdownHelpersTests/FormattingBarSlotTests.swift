@@ -7,8 +7,6 @@ import XCTest
 /// switch into read or source mode pulls the document up by the bar's height.
 @MainActor
 final class FormattingBarSlotTests: XCTestCase {
-    /// Mirrors EditorViewController's top chrome: a vertical stack above the
-    /// web view, with the formatting row as one arranged subview.
     private struct Chrome {
         let container: NSView
         let webView: NSView
@@ -17,28 +15,9 @@ final class FormattingBarSlotTests: XCTestCase {
 
     private func makeChrome() -> Chrome {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
-        let chrome = NSStackView()
-        chrome.orientation = .vertical
-        chrome.alignment = .width
-        chrome.spacing = 0
-        chrome.translatesAutoresizingMaskIntoConstraints = false
-
         let slot = FormattingBarSlot()
         let webView = NSView()
-        webView.translatesAutoresizingMaskIntoConstraints = false
-
-        container.addSubview(chrome)
-        container.addSubview(webView)
-        chrome.addArrangedSubview(slot)
-        NSLayoutConstraint.activate([
-            chrome.topAnchor.constraint(equalTo: container.topAnchor),
-            chrome.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            chrome.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            webView.topAnchor.constraint(equalTo: chrome.bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
+        _ = EditorChromeLayout.install(in: container, chrome: NSStackView(), slot: slot, editor: webView)
         container.layoutSubtreeIfNeeded()
         return Chrome(container: container, webView: webView, slot: slot)
     }

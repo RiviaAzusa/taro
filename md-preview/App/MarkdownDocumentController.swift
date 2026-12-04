@@ -7,6 +7,8 @@ import Cocoa
 import UniformTypeIdentifiers
 
 final class MarkdownDocumentController: NSDocumentController {
+    let openPlacements = DocumentOpenPlacements()
+
     static let recentDocumentsDidClear = Notification.Name("MarkdownDocumentController.recentDocumentsDidClear")
 
     override func clearRecentDocuments(_ sender: Any?) {

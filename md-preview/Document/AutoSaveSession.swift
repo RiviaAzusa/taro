@@ -1,5 +1,6 @@
 nonisolated enum EditorCommitOutcome: Equatable {
     case saved
+    case recoveryCopyExported
     case deferredForComposition
     case failed
 

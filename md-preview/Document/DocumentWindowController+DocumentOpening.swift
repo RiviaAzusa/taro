@@ -15,32 +15,31 @@ extension DocumentWindowController {
     }
 
     func openInNewTab(_ fileURL: URL) {
-        Self.markNextWindowAsTab()
-        openDocumentWindow(for: fileURL) {
-            // If the document was already open, no window was created and
-            // the override wasn't consumed — don't let it leak to the next one.
-            Self.nextWindowRequestsTab = false
-        }
+        openDocumentWindow(for: fileURL, placement: .newTab)
     }
 
     func openInNewWindow(_ fileURL: URL) {
-        Self.markNextWindowAsSeparate()
-        openDocumentWindow(for: fileURL) {
-            // If the document was already open, no window was created and
-            // the override wasn't consumed — don't let it leak to the next one.
-            Self.nextWindowDeclinesTabbing = false
-        }
+        openDocumentWindow(for: fileURL, placement: .newWindow)
     }
 
-    private func openDocumentWindow(for fileURL: URL, completion: (() -> Void)? = nil) {
+    private func openDocumentWindow(for fileURL: URL, placement: DocumentOpenPlacements.Strategy? = nil) {
         let fragment = fileURL.fragment?.removingPercentEncoding
-        NSDocumentController.shared.openDocument(withContentsOf: Self.fileURLWithoutFragment(fileURL),
-                                                 display: true) { [weak self] document, _, error in
-            completion?()
-            if let fragment,
-               let controller = document?.windowControllers.first as? DocumentWindowController,
-               let split = controller.documentWindow.contentViewController as? MainSplitViewController {
-                split.scrollToAnchorWhenReady(fragment)
+        let url = Self.fileURLWithoutFragment(fileURL)
+        let documents = NSDocumentController.shared
+        let placements = (documents as? MarkdownDocumentController)?.openPlacements
+        let request = placement.flatMap { placements?.enqueue(url: url, strategy: $0, host: documentWindow) }
+        documents.openDocument(withContentsOf: url, display: true) { [weak self] document, alreadyOpen, error in
+            defer {
+                if let request { placements?.finish(request) }
+            }
+            if let document, document.windowControllers.isEmpty {
+                document.makeWindowControllers()
+                document.showWindows()
+            } else if alreadyOpen {
+                document?.windowControllers.first?.window?.makeKeyAndOrderFront(nil)
+            }
+            if let fragment, let controller = document?.windowControllers.first as? DocumentWindowController {
+                controller.mainSplit?.scrollToAnchorWhenReady(fragment)
             }
             guard let self, let error else { return }
             NSAlert(error: error).beginSheetModal(for: self.documentWindow)

@@ -12,11 +12,7 @@ import Cocoa
 @MainActor
 final class FileSearchPanelController: NSViewController {
 
-    enum OpenTarget {
-        case currentTab
-        case newTab
-        case newWindow
-    }
+    typealias OpenTarget = DocumentOpenPlacements.Strategy
 
     /// Called with the chosen file once the panel has gone. The controller
     /// dismisses itself first — see `activateSelection`.

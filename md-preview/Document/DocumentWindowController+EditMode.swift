@@ -8,7 +8,9 @@ extension DocumentWindowController {
     var editorMode: EditorMode { mainSplit?.editorViewController.mode ?? .wysiwyg }
     var canChangeEditorMode: Bool { mainSplit?.editorViewController.hasLoadedDocument == true }
     var canFormatMarkdown: Bool { canChangeEditorMode && editorMode == .wysiwyg }
-    var hasPendingEditorChanges: Bool { hasUnsavedEditorChanges || isEditorCommitInFlight }
+    var hasPendingEditorChanges: Bool {
+        hasUnsavedEditorChanges || isEditorCommitInFlight || mainSplit?.editorViewController.recoveryCopy != nil
+    }
 
     func formatMarkdown(_ command: String) {
         guard canFormatMarkdown else { return }
