@@ -180,6 +180,143 @@ final class ShortcutTests: XCTestCase {
     }
 
     @MainActor
+    func testCapturedChordFindsExactEffectiveBindings() async throws {
+        let store = makeStore()
+        var capture = ShortcutSettingsCapture()
+        capture.setQuery("bold")
+        capture.startFilter()
+        let shifted = try event("O", flags: [.command, .shift, .capsLock, .numericPad], keyCode: 31)
+        XCTAssertTrue(capture.handle(shifted, store: store))
+        XCTAssertFalse(capture.isCapturingFilter)
+        XCTAssertEqual(capture.query, "")
+        XCTAssertEqual(capture.binding, ShortcutBinding("o", [.command, .shift]))
+        XCTAssertEqual(ShortcutSearch.results(for: capture.query, binding: capture.binding, filter: .all, store: store)
+            .map(\.id), ["searchDocument"])
+        XCTAssertTrue(ShortcutSearch.results(for: "", binding: ShortcutBinding("o"), filter: .all, store: store).isEmpty)
+        XCTAssertTrue(ShortcutSearch.results(for: "", binding: capture.binding, filter: .customized, store: store).isEmpty)
+
+        let custom = ShortcutBinding("p", [.command, .shift])
+        XCTAssertEqual(store.apply(.binding(custom), to: "searchDocument"), .allowed)
+        XCTAssertTrue(ShortcutSearch.results(for: "", binding: capture.binding, filter: .all, store: store).isEmpty)
+        for filter in ShortcutSearch.Filter.allCases {
+            XCTAssertEqual(ShortcutSearch.results(for: "", binding: custom, filter: filter, store: store)
+                .map(\.id), ["searchDocument"])
+        }
+
+        capture.startFilter()
+        let plus = try menuEvent(keyCode: 24, flags: [.maskCommand, .maskShift])
+        XCTAssertTrue(capture.handle(plus, store: store))
+        XCTAssertEqual(capture.binding, ShortcutBinding("+"))
+        XCTAssertEqual(ShortcutSearch.results(for: "", binding: capture.binding, filter: .all, store: store)
+            .map(\.id), ["zoomIn"])
+        XCTAssertEqual(ShortcutSearch.results(for: "", binding: ShortcutBinding("="), filter: .all, store: store)
+            .map(\.id), ["zoomIn"])
+
+        capture.startFilter()
+        let optionUp = try menuEvent(keyCode: 126, flags: .maskAlternate)
+        XCTAssertTrue(capture.handle(optionUp, store: store))
+        XCTAssertEqual(capture.binding, ShortcutBinding(ShortcutBinding.functionKey(NSUpArrowFunctionKey), .option))
+        XCTAssertEqual(ShortcutSearch.results(for: "", binding: capture.binding, filter: .all, store: store)
+            .map(\.id), ["previousHeading"])
+    }
+
+    @MainActor
+    func testFilterCaptureIgnoresTextAndCanCancelOrClear() async throws {
+        let store = makeStore()
+        var capture = ShortcutSettingsCapture()
+        capture.setQuery("Heading")
+        capture.startFilter()
+        let letter = try event("E", flags: .capsLock, keyCode: 14)
+        XCTAssertTrue(capture.handle(letter, store: store))
+        let shiftedLetter = try event("E", flags: .shift, keyCode: 14)
+        XCTAssertTrue(capture.handle(shiftedLetter, store: store))
+        XCTAssertTrue(capture.isCapturingFilter)
+        XCTAssertNil(capture.binding)
+        XCTAssertEqual(capture.query, "Heading")
+
+        let tab = try event("\t", flags: .shift, keyCode: 48)
+        XCTAssertFalse(capture.handle(tab, store: store))
+        let escape = try event("\u{1b}", flags: [], keyCode: 53)
+        XCTAssertTrue(capture.handle(escape, store: store))
+        XCTAssertFalse(capture.isCapturingFilter)
+        XCTAssertEqual(capture.query, "Heading")
+        XCTAssertFalse(capture.handle(letter, store: store))
+
+        let f8 = try menuEvent(keyCode: 100, flags: [])
+        let binding = ShortcutBinding(ShortcutBinding.functionKey(NSF8FunctionKey), [])
+        XCTAssertEqual(store.apply(.binding(binding), to: "bold"), .allowed)
+        capture.startFilter()
+        XCTAssertTrue(capture.handle(f8, store: store))
+        XCTAssertEqual(capture.binding, binding)
+        XCTAssertFalse(capture.isCapturingFilter)
+        XCTAssertEqual(capture.query, "")
+        capture.setQuery("")
+        XCTAssertEqual(capture.binding, binding)
+
+        capture.startFilter()
+        XCTAssertTrue(capture.handle(escape, store: store))
+        XCTAssertEqual(capture.binding, binding)
+        capture.startFilter()
+        capture.clearFilter()
+        XCTAssertNil(capture.binding)
+        XCTAssertFalse(capture.isCapturingFilter)
+
+        capture.startFilter()
+        XCTAssertTrue(capture.handle(f8, store: store))
+        capture.setQuery("Italic")
+        XCTAssertNil(capture.binding)
+        XCTAssertEqual(capture.query, "Italic")
+    }
+
+    @MainActor
+    func testFilterCaptureAndBindingRecordingAreMutuallyExclusive() async throws {
+        let store = makeStore()
+        var capture = ShortcutSettingsCapture()
+        capture.startRecording("bold")
+        let italic = try event("i", flags: .command, keyCode: 34)
+        XCTAssertTrue(capture.handle(italic, store: store))
+        XCTAssertEqual(capture.pending, .binding(ShortcutBinding("i")))
+
+        capture.startFilter()
+        XCTAssertTrue(capture.isCapturingFilter)
+        XCTAssertNil(capture.id)
+        XCTAssertNil(capture.pending)
+        XCTAssertNil(capture.validation)
+        XCTAssertTrue(capture.handle(italic, store: store))
+        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+        XCTAssertFalse(store.isCustomized("bold"))
+        XCTAssertFalse(store.isCustomized("italic"))
+
+        capture.startFilter()
+        capture.startRecording("italic")
+        XCTAssertFalse(capture.isCapturingFilter)
+        XCTAssertEqual(capture.id, "italic")
+        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+        XCTAssertTrue(capture.handle(try event("e", flags: .command, keyCode: 14), store: store))
+        XCTAssertNil(capture.id)
+        XCTAssertNil(capture.binding)
+        let descriptor = try XCTUnwrap(ShortcutRegistry.byID["italic"])
+        XCTAssertEqual(store.bindings(for: descriptor), [ShortcutBinding("e")])
+    }
+
+    @MainActor
+    func testClearingBindingDismissesFilterWhenCommandStopsMatching() async throws {
+        let store = makeStore()
+        let descriptor = try XCTUnwrap(ShortcutRegistry.byID["italic"])
+        var capture = ShortcutSettingsCapture()
+        capture.startFilter()
+        XCTAssertTrue(capture.handle(try event("i", flags: .command, keyCode: 34), store: store))
+        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+
+        capture.apply(.restoreDefault, to: descriptor.id, store: store)
+        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+
+        capture.apply(.unbound, to: descriptor.id, store: store)
+        XCTAssertTrue(store.bindings(for: descriptor).isEmpty)
+        XCTAssertNil(capture.binding)
+    }
+
+    @MainActor
     func testPersistenceDistinguishesClearedAndRestoredBindings() async throws {
         let defaults = makeDefaults()
         let store = ShortcutStore(defaults: defaults)
@@ -332,8 +469,8 @@ final class ShortcutTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(size.height, 540, accuracy: 0.5)
 
-        var recording = ShortcutRecording()
-        recording.start("bold")
+        var recording = ShortcutSettingsCapture()
+        recording.startRecording("bold")
         let reserved = try event("q", flags: .command, keyCode: 12)
         XCTAssertTrue(recording.handle(reserved, store: store))
         XCTAssertEqual(recording.validation, .reserved("system.terminate:"))
@@ -352,7 +489,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(recording.pending)
         XCTAssertFalse(store.isCustomized("bold"))
 
-        recording.start("bold")
+        recording.startRecording("bold")
         XCTAssertTrue(recording.handle(conflict, store: store))
         let confirm = try event("\r", flags: [], keyCode: 36)
         XCTAssertTrue(recording.handle(confirm, store: store))

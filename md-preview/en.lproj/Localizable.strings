@@ -357,6 +357,11 @@
 /* Shortcut settings */
 "Shortcuts" = "Shortcuts";
 "Search shortcuts" = "Search shortcuts";
+"Filter by Keys" = "Filter by Keys";
+"Press a key combination to filter. Esc cancels." = "Press a key combination to filter. Esc cancels.";
+"Clear Key Filter" = "Clear Key Filter";
+"No Commands Use %@" = "No commands use %@";
+"No Customized Commands Use %@" = "No customized commands use %@";
 "Shortcut Filter" = "Shortcut Filter";
 "All" = "All";
 "Customized" = "Customized";

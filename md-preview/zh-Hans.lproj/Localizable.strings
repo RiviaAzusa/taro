@@ -357,6 +357,11 @@
 /* Shortcut settings */
 "Shortcuts" = "快捷键";
 "Search shortcuts" = "搜索快捷键";
+"Filter by Keys" = "按键筛选";
+"Press a key combination to filter. Esc cancels." = "按下组合键筛选，按 Esc 取消。";
+"Clear Key Filter" = "清除按键筛选";
+"No Commands Use %@" = "没有命令使用 %@";
+"No Customized Commands Use %@" = "没有已自定义的命令使用 %@";
 "Shortcut Filter" = "快捷键筛选";
 "All" = "全部";
 "Customized" = "已自定义";
