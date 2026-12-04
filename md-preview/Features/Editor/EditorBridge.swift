@@ -136,7 +136,7 @@ nonisolated struct EditorViewportRect: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, contentError
+        case ready, dirtyChanged, contentChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, copyImage, contentError
     }
 
     struct Payload: Decodable {
@@ -160,6 +160,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let width: Int?
         let naturalWidth: Int?
         let text: String?
+        let png: String?
         let message: String?
     }
 
@@ -175,6 +176,19 @@ nonisolated struct EditorBridgeEvent: Decodable {
         guard type == .copyCode, let text = payload.text else { return }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+    }
+
+    @MainActor
+    func copyImage(to pasteboard: NSPasteboard) {
+        guard type == .copyImage, let png = payload.png,
+              let data = Data(base64Encoded: png),
+              data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+              let image = NSImage(data: data), let tiff = image.tiffRepresentation else { return }
+        let item = NSPasteboardItem()
+        item.setData(data, forType: .png)
+        item.setData(tiff, forType: .tiff)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
     }
 
     static func linkTarget(href: String, resolvedHref: String?, assetBase: URL?) -> MarkdownLinkTarget? {

@@ -86,7 +86,6 @@ export type EditorCommand =
   | 'horizontalRule'
   | 'link'
   | 'insertTable'
-  | 'addFrontmatter'
   | 'undo'
   | 'redo'
 
@@ -178,6 +177,7 @@ export interface NativeEventPayloads {
     rect?: { x: number; y: number; width: number; height: number }
   }
   copyCode: { docVersion: number; text: string }
+  copyImage: { docVersion: number; png: string }
   contentError: { docVersion: number; mode: 'source'; message: string }
 }
 

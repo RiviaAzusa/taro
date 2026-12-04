@@ -32,6 +32,27 @@ export async function copyPlainText(text: string, copyToHost?: (text: string) =>
   }
 }
 
+export async function copyPNG(png: Promise<Blob>): Promise<boolean> {
+  try {
+    // WebKit requires the write to start within the click handler.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+    return true
+  } catch {
+    // Observe rasterization failures even when ClipboardItem is unavailable.
+    await png.catch(() => undefined)
+    return false
+  }
+}
+
+export function pngBase64(png: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1]!)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(png)
+  })
+}
+
 export const MarkdownClipboard = Extension.create({
   name: 'taroMarkdownClipboard',
   addProseMirrorPlugins() {

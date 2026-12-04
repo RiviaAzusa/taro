@@ -11,7 +11,8 @@ import { copyPlainText, MarkdownClipboard } from './clipboard.ts'
 import { EndOfDocument } from './end-of-document.ts'
 import { Find } from './find.ts'
 import { InlineCode, MarkdownWithCodeSpans, escapeParagraphBlockMarkers, exitMarkToRight } from './inline-code.ts'
-import { editorStrings, localizeCodeCopyButton } from './language.ts'
+import { bindCopyAction, blockAction } from './block-actions.ts'
+import { editorStrings } from './language.ts'
 import { BlockComposition } from './block-composition.ts'
 import { isMermaidFence } from './mermaid/fence.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
@@ -341,13 +342,6 @@ export const MarkdownParagraph = Paragraph.extend({
   },
 })
 
-const codeCopyIcons = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
-  stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <g class="code-copy-icon"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>
-    <path d="M10.5 3H4.5A1.5 1.5 0 0 0 3 4.5v6"/></g>
-  <path class="code-copied-icon" d="m3.5 8 3 3 6-6"/>
-</svg>`
-
 export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions & {
   onCopyCode?: (text: string) => boolean
 }>({
@@ -387,10 +381,10 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
       const pre = document.createElement('pre')
       const toolbar = document.createElement('div')
       const trigger = document.createElement('span')
-      const copy = document.createElement('button')
+      const actions = document.createElement('div')
+      const wrap = blockAction('wrapCode', 'code-wrap')
+      const copy = blockAction('copyCode', 'code-copy')
       const code = document.createElement('code')
-      let copyTimer: ReturnType<typeof setTimeout> | undefined
-      let destroyed = false
 
       Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)).forEach(([name, value]) => {
         if (value !== null && value !== undefined) pre.setAttribute(name, String(value))
@@ -400,30 +394,22 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
       trigger.setAttribute('aria-label', editorStrings().setCodeLanguage)
       toolbar.className = 'code-toolbar'
       toolbar.contentEditable = 'false'
-      copy.type = 'button'
-      copy.className = 'code-copy'
-      copy.innerHTML = codeCopyIcons
-      localizeCodeCopyButton(copy)
-      copy.addEventListener('mousedown', event => event.preventDefault())
-      copy.addEventListener('click', async () => {
-        try {
-          const pos = getPos()
-          if (typeof pos !== 'number') return
-          const current = editor.state.doc.nodeAt(pos)
-          if (current?.type !== this.type) return
-          if (!await copyPlainText(current.textContent, this.options.onCopyCode) || destroyed) return
-          clearTimeout(copyTimer)
-          copy.dataset.copied = 'true'
-          localizeCodeCopyButton(copy)
-          copyTimer = setTimeout(() => {
-            delete copy.dataset.copied
-            localizeCodeCopyButton(copy)
-          }, 1500)
-        } catch {
-          // Clipboard and host failures leave the copy button available to retry.
-        }
+      actions.className = 'block-actions'
+      wrap.setAttribute('aria-pressed', 'false')
+      wrap.addEventListener('click', () => {
+        const wrapping = pre.toggleAttribute('data-code-wrap')
+        wrap.setAttribute('aria-pressed', String(wrapping))
       })
-      toolbar.append(trigger, copy)
+      bindCopyAction(copy, () => {
+        const pos = getPos()
+        if (typeof pos !== 'number') return false
+        const current = editor.state.doc.nodeAt(pos)
+        return current?.type === this.type
+          ? copyPlainText(current.textContent, this.options.onCopyCode)
+          : false
+      })
+      actions.append(wrap, copy)
+      toolbar.append(trigger, actions)
       pre.append(toolbar, code)
 
       const syncLanguage = (currentNode: typeof node) => {
@@ -448,13 +434,9 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
           syncLanguage(updatedNode)
           return true
         },
-        stopEvent: event => event.target instanceof Node && copy.contains(event.target),
+        stopEvent: event => event.target instanceof Node && actions.contains(event.target),
         ignoreMutation: mutation => toolbar.contains(mutation.target) ||
           (mutation.type === 'attributes' && (mutation.target === pre || mutation.target === code)),
-        destroy: () => {
-          destroyed = true
-          clearTimeout(copyTimer)
-        },
       }
     }
   },
@@ -476,6 +458,7 @@ export interface CreateEditorOptions {
   onTransaction?: (editor: Editor) => void
   onContentError?: (error: Error) => void
   onCopyCode?: (text: string) => boolean
+  onCopyImage?: (png: Promise<Blob>) => Promise<boolean>
 }
 
 export function createEditor(
@@ -520,7 +503,7 @@ export function createEditor(
       TabIndent,
       MarkdownTaskList,
       TaskItem.configure({ nested: true }),
-      ...rawMarkdownExtensions,
+      ...rawMarkdownExtensions(options.onCopyImage),
       Find,
       MarkdownWithCodeSpans.configure({ markedOptions: { gfm: true } }),
       MarkdownClipboard,

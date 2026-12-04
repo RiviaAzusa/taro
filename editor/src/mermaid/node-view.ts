@@ -1,15 +1,13 @@
-import type { NodeViewRenderer } from '@tiptap/core'
-import { editorStrings } from '../language.ts'
+import type { NodeViewRendererProps } from '@tiptap/core'
+import type { NodeView } from '@tiptap/pm/view'
+import { bindCopyAction, blockAction } from '../block-actions.ts'
+import { copyPNG } from '../clipboard.ts'
 import { loadMermaid } from './bundle.ts'
 import { mermaidFence } from './fence.ts'
+import { diagramPNG } from './png.ts'
 
 export const openMermaidSource = 'taro-open-mermaid-source'
 export const requestMermaidEdit = 'taro-request-mermaid-edit'
-
-export function localizeMermaidEditButton(button: HTMLButtonElement): void {
-  button.title = editorStrings().editDiagram
-  button.setAttribute('aria-label', button.title)
-}
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string) {
   const result = document.createElement(tag)
@@ -23,7 +21,10 @@ function errorMessage(error: unknown): string {
   return first.replace(/:\s*$/, '').slice(0, 180)
 }
 
-export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
+export function mermaidNodeView(
+  { node, editor, getPos }: NodeViewRendererProps,
+  copyImage: (png: Promise<Blob>) => Promise<boolean> = copyPNG,
+): NodeView {
   let current = node
   let raw = String(node.attrs.raw)
   let fence = mermaidFence(raw)
@@ -41,13 +42,16 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
   const preview = element('div', 'mermaid-preview')
   const error = element('p', 'mermaid-error')
   error.setAttribute('role', 'status')
-  const edit = element('button', 'mermaid-edit')
-  edit.type = 'button'
-  edit.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 5H5v14h14v-7M10 14l1-4 8-8 3 3-8 8-4 1z"/>
-  </svg>`
-  dom.append(preview, fallback, error, edit)
+  const actions = element('div', 'block-actions')
+  const edit = blockAction('editDiagram', 'mermaid-edit')
+  const copy = blockAction('copyImage', 'mermaid-copy')
+  copy.hidden = true
+  actions.append(edit, copy)
+  dom.append(preview, fallback, error, actions)
+  bindCopyAction(copy, () => {
+    const diagram = preview.querySelector('svg')
+    return diagram !== null && copyImage(diagramPNG(diagram, dom))
+  })
   preview.hidden = error.hidden = true
 
   let mode: string | undefined
@@ -71,7 +75,7 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
           diagram.style.width = diagram.style.maxWidth
           diagram.style.removeProperty('max-width')
         }
-        preview.hidden = false
+        preview.hidden = copy.hidden = false
         fallback.hidden = error.hidden = true
       }, reason => {
         if (signal.aborted) return
@@ -89,7 +93,7 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
   edit.addEventListener('click', requestEdit)
   dom.addEventListener(openMermaidSource, requestEdit)
   dom.addEventListener('dblclick', event => {
-    if (!editor.isEditable || edit.contains(event.target as Node)) return
+    if (!editor.isEditable || actions.contains(event.target as Node)) return
     event.preventDefault()
     requestEdit()
   })
@@ -99,7 +103,6 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
     event.stopPropagation()
   })
 
-  localizeMermaidEditButton(edit)
   let mount: HTMLElement | null = null
   const observer = new MutationObserver(records => {
     const previousMode = mode
@@ -133,7 +136,7 @@ export const mermaidNodeView: NodeViewRenderer = ({ node, editor, getPos }) => {
       queueRender()
       return true
     },
-    stopEvent: event => edit.contains(event.target as Node),
+    stopEvent: event => actions.contains(event.target as Node),
     ignoreMutation: mutation => mutation.type !== 'selection',
     destroy() {
       destroyed = true

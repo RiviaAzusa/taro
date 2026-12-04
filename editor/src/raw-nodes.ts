@@ -33,7 +33,9 @@ function rawBlockHTML(name: string, raw: string) {
   ] as const
 }
 
-export const MermaidOrMathFence = Node.create({
+export const MermaidOrMathFence = Node.create<{
+  onCopyImage?: (png: Promise<Blob>) => Promise<boolean>
+}>({
   name: 'mermaidOrMathFence',
   priority: 1200,
   group: 'block',
@@ -50,7 +52,10 @@ export const MermaidOrMathFence = Node.create({
       attrs: { raw: withoutTrailingLineEndings(token.raw ?? '') },
     }
   },
-  addNodeView: () => mermaidNodeView,
+  addOptions: () => ({}),
+  addNodeView() {
+    return props => mermaidNodeView(props, this.options.onCopyImage)
+  },
   addKeyboardShortcuts() {
     return {
       'Mod-Enter': () => {
@@ -266,10 +271,10 @@ export const MarkdownHardBreak = HardBreak.extend({
   renderMarkdown: node => String(node.attrs?.raw ?? '  \n'),
 })
 
-export const rawMarkdownExtensions = [
+export const rawMarkdownExtensions = (onCopyImage?: (png: Promise<Blob>) => Promise<boolean>) => [
   MarkdownSoftBreak,
   MarkdownHardBreak,
-  MermaidOrMathFence,
+  MermaidOrMathFence.configure({ onCopyImage }),
   MathBlock,
   HtmlBlock,
   FootnoteDefinition,

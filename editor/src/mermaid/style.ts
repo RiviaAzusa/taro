@@ -56,13 +56,17 @@ export function themeVariables(colors: DiagramPalette) {
 }
 
 export function flowchartCSS(colors: DiagramPalette) {
+  // Mermaid's RoughJS shapes emit separate fill and outline paths.
   return `
     .cluster rect { fill:${colors.cluster}; stroke:${colors.clusterBorder}; stroke-width:1px; }
     .cluster-label text { fill:${colors.clusterText}; }
     .node text { font-size:14px; font-weight:600; fill:${colors.text}; }
     .edgeLabels text { font-size:13px; font-weight:600; fill:${colors.text}; }
     .node tspan[font-weight="normal"], .edgeLabels tspan[font-weight="normal"] { font-weight:600; }
-    .node rect { rx:16px; ry:16px; stroke-width:1px; }
+    .node rect { rx:16px; ry:16px; }
+    .node :is(rect, path, polygon, circle, ellipse, .label-container) { stroke-width:1px; }
+    .node .label-container > path[stroke="none"] { stroke:none; }
+    .node .label-container > path[fill="none"] { fill:none; }
     .node.beautified-decision .label-container { fill:${colors.canvas}; stroke:${colors.line}; stroke-dasharray:2 2; }
     .edgeLabel .label rect { opacity:1; fill:${colors.canvas}; stroke:${colors.line}; stroke-width:1px; }
     .edgePaths .flowchart-link { stroke:${colors.line}; stroke-width:1px; stroke-linecap:round; stroke-linejoin:round; }
