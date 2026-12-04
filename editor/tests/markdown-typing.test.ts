@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { describe, expect, it } from 'vitest'
 import { createEditor } from '../src/editor.ts'
-import { controllerFixture } from '../tests/helpers.ts'
+import { controllerFixture } from './helpers.ts'
 
 function type(editor: Editor, input: string | string[]) {
   const { view } = editor
@@ -29,7 +29,7 @@ function composition(editor: Editor, type: string, data = '') {
   editor.view.dom.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }))
 }
 
-function setBrowserText(paragraph: HTMLElement, value: string) {
+function setBrowserText(paragraph: Element, value: string) {
   paragraph.textContent = value
   document.getSelection()!.collapse(paragraph.firstChild, value.length)
 }
@@ -133,7 +133,8 @@ describe('inline code typing', () => {
     const { controller } = controllerFixture('')
     type(controller.editor, typed)
     expect(controller.editor.view.dom.querySelector('code')).toBeNull()
-    expect(controller.editor.state.doc.textContent).toBe(typed)
+    expect(controller.editor.state.doc.textContent).toBe(typed.replace(/^\\/, ''))
+    expect(controller.getMarkdown()).toBe(typed)
   })
 
   it('still turns a triple backtick fence into a code block', () => {
@@ -193,7 +194,7 @@ describe('inline code typing', () => {
 
     expect(controller.getMarkdown()).toBe('`中文`')
     expect(editor.commands.undo()).toBe(true)
-    expect(editor.state.doc.textContent).toBe(ticks + '中文' + ticks)
+    expect(editor.state.doc.textContent).toBe(ticks + ticks)
     expect(editor.commands.redo()).toBe(true)
     expect(controller.getMarkdown()).toBe('`中文`')
   })
@@ -226,5 +227,100 @@ describe('inline code typing', () => {
     // Preserve the original bytes until the document is edited.
     expect(controller.getMarkdown()).toBe(markdown)
     expect(controller.editor.getMarkdown()).toBe('``x```y`z``')
+  })
+})
+
+describe('统一 Markdown 键入', () => {
+  it.each([
+    ['s**df** *df* *?*', 'sdf df ?', ['df'], ['df', '?'], []],
+    ['中*斜* x~~a~~y *？* **a**', '中斜 xay ？ a', ['a'], ['斜', '？'], ['a']],
+    ['_a_ __a__ ***a*** ___b___', 'a a a b', ['a', 'a', 'b'], ['a', 'a', 'b'], []],
+    ['s**df** *df* \\*?\\*', 'sdf df *?*', ['df'], ['df'], []],
+    ['x*?* x_a_y snake_case [todo] C:\\path', 'x*?* x_a_y snake_case [todo] C:\\path', [], [], []],
+    ['2*3', '2*3', [], [], []],
+    ['/*', '/*', [], [], []],
+    ['\\\\*?* \\\\\\*?*', '\\? \\*?*', [], ['?'], []],
+  ] as const)('逐字和整次键入 %s 得到相同的正文和标记', (raw, text, strong, em, strike) => {
+    for (const input of [raw, [raw]]) {
+      const { controller } = controllerFixture('')
+      type(controller.editor, input)
+      const { view } = controller.editor
+      expect(view.state.doc.textContent).toBe(text)
+      for (const [tag, content] of [['strong', strong], ['em', em], ['s', strike]] as const) {
+        expect([...view.dom.querySelectorAll(tag)].map(node => node.textContent)).toEqual(content)
+      }
+      expect(controller.getMarkdown()).toBe(raw)
+    }
+  })
+
+  it.each([
+    ['- [ ] task', 'taskList', {}],
+    ['- [x] done', 'taskList', {}],
+    ['+ [X] done', 'taskList', { marker: '+' }],
+    ['* item', 'bulletList', { marker: '*' }],
+    ['0) zero', 'orderedList', { start: 0, delimiter: ')' }],
+    ['### **header**', 'heading', { level: 3 }],
+    ['> **quote**', 'blockquote', {}],
+    ['~~~~C++ code', 'codeBlock', { language: 'C++', fence: { marker: '~~~~' } }],
+  ] as const)('用逐字或整次键入创建 %s 的结构', (raw, name, attrs) => {
+    for (const input of [raw, [raw]]) {
+      const { controller } = controllerFixture('')
+      type(controller.editor, input)
+      const node = controller.editor.state.doc.firstChild!
+      expect(node.type.name).toBe(name)
+      expect(node.attrs).toMatchObject(attrs)
+      if (name === 'taskList') expect(node.firstChild?.attrs.checked).toBe(raw.includes('done'))
+      else if (name !== 'codeBlock') expect(controller.getMarkdown()).toBe(raw)
+    }
+  })
+
+  it('转换列表中间的任务项，保留前后列表、原标记和嵌套段落', () => {
+    const { controller } = controllerFixture('+ first\n+ placeholder\n\n  detail\n\n+ last')
+    const { editor } = controller
+    const list = editor.state.doc.firstChild!
+    const from = 3 + list.firstChild!.nodeSize
+    editor.commands.setTextSelection({ from, to: from + 'placeholder'.length })
+    type(editor, '[x] task')
+    const { doc } = editor.state
+    expect(Array.from({ length: doc.childCount }, (_, index) => doc.child(index).type.name))
+      .toEqual(['bulletList', 'taskList', 'bulletList'])
+    expect(doc.child(1).firstChild?.firstChild?.textContent).toBe('task')
+    expect(doc.child(1).firstChild?.lastChild?.textContent).toBe('detail')
+    expect(controller.getMarkdown()).toContain('+ [x] task')
+  })
+
+  it('在已有右邻字符前完成定界符时检查该字符，撤销后按字面输出', () => {
+    const blocked = controllerFixture('y').controller
+    blocked.editor.commands.setTextSelection(1)
+    type(blocked.editor, '*?*')
+    expect(blocked.editor.view.dom.querySelector('em')).toBeNull()
+    expect(blocked.getMarkdown()).toBe('*?*y')
+
+    const { controller } = controllerFixture('')
+    type(controller.editor, '*?*')
+    const { view } = controller.editor
+    expect(view.someProp('handleKeyDown', handler => handler(view, new KeyboardEvent('keydown', { key: 'Backspace' }))))
+      .toBe(true)
+    expect(view.dom.querySelector('em')).toBeNull()
+    expect(view.state.doc.textContent).toBe('*?*')
+    expect(controller.getMarkdown()).toBe('*?*')
+  })
+
+  it('标记区间止于行内换行和已有代码', () => {
+    const { controller } = controllerFixture('literal\n`code` tail')
+    const { editor } = controller
+    editor.commands.setTextSelection(1)
+    type(editor, '*')
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    type(editor, '*')
+    expect(editor.view.dom.querySelector('em')).toBeNull()
+    expect(controller.getMarkdown()).toBe('*literal\n`code` tail*')
+  })
+
+  it('三个以上反引号保留正文中较短的成对反引号和反斜杠', () => {
+    const { controller } = controllerFixture('')
+    type(controller.editor, '```a: ``b`` \\* c```')
+    expect(controller.editor.view.dom.querySelector('code')?.textContent).toBe('a: ``b`` \\* c')
+    expect(controller.getMarkdown()).toBe('`a: ``b`` \\* c`')
   })
 })

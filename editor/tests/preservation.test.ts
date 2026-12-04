@@ -306,7 +306,7 @@ describe('完整 Markdown 语法块', () => {
     const from = state.doc.child(0).nodeSize
     const to = from + firstList.nodeSize + state.doc.child(2).nodeSize + secondList.nodeSize
     view.dispatch(state.tr.replaceWith(from, to, firstList.copy(firstList.content.append(secondList.content))))
-    expect(controller.getMarkdown()).toBe('Head\n\n- one\n- two\n\n\n~~~sh\nls\n~~~')
+    expect(controller.getMarkdown()).toBe('Head\n\n* one\n* two\n\n\n~~~sh\nls\n~~~')
     expect(controller.execCommand('undo')).toBe(true)
     expect(controller.getMarkdown()).toBe(markdown)
   })
@@ -337,7 +337,7 @@ it('拆分列表后保留相邻语法块和分隔空行', () => {
     list.copy(list.content.cut(list.firstChild!.nodeSize)),
   ]))
   expect(controller.getMarkdown()).toBe(
-    'Head\r\n \r\n- one\r\n\r\nBetween\r\n\r\n- two\r\n- three\r\n\r\n\r\n~~~sh\nls\n~~~',
+    'Head\r\n \r\n* one\r\n\r\nBetween\r\n\r\n* two\r\n* three\r\n\r\n\r\n~~~sh\nls\n~~~',
   )
 })
 

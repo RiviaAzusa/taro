@@ -381,3 +381,71 @@ test('原生 heading level 0 命令将标题转换为正文', async ({ page }) =
   await expect(page.locator('.tiptap > p')).toHaveText('标题')
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('标题')
 })
+
+test('代码块首空行退格保留光标、围栏和语言', async ({ page }) => {
+  await loadMarkdown(page, '~~~~txt\n\n\nx\n~~~~')
+  const code = page.locator('pre code')
+  await code.evaluate(node => {
+    node.closest<HTMLElement>('.tiptap')!.focus()
+    document.getSelection()!.collapse(node.firstChild, 0)
+  })
+  const bookmark = () => page.evaluate(() => window.__taroEditor.captureSelectionBookmark())
+  await expect.poll(bookmark).toMatchObject({ from: 1, to: 1 })
+  for (const text of ['\nx', 'x', 'x']) {
+    await page.keyboard.press('Backspace')
+    expect(await code.textContent()).toBe(text)
+    await expect.poll(bookmark).toMatchObject({ from: 1, to: 1 })
+  }
+  await expect(page.locator('pre')).toHaveAttribute('data-code-language', 'txt')
+  await page.keyboard.press('Meta+z')
+  expect(await code.textContent()).toBe('\nx')
+  await page.keyboard.press('Meta+Shift+z')
+  expect(await code.textContent()).toBe('x')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('~~~~txt\nx\n~~~~')
+  await page.keyboard.press('Meta+z')
+  await code.evaluate(node => document.getSelection()!.collapse(node.firstChild, 1))
+  await expect.poll(bookmark).toMatchObject({ from: 2, to: 2 })
+  await page.keyboard.press('Backspace')
+  expect(await code.textContent()).toBe('x')
+  await expect.poll(bookmark).toMatchObject({ from: 1, to: 1 })
+})
+
+test('逐字、批量和输入法提交使用相同的 Markdown 定界规则', async ({ page }) => {
+  const markdown = 's**df** *df* *?*'
+  const editor = page.locator('.tiptap')
+  for (const method of ['key', 'insert', 'composition']) {
+    await loadMarkdown(page, '')
+    await editor.locator('p').click()
+    if (method === 'key') await page.keyboard.type(markdown)
+    else if (method === 'insert') await page.keyboard.insertText(markdown)
+    else {
+      await editor.evaluate((node, text) => {
+        const paragraph = node.querySelector('p')!
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        paragraph.textContent = text
+        document.getSelection()!.collapse(paragraph.firstChild, text.length)
+        node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }))
+      }, markdown)
+    }
+    await expect(editor.locator('strong')).toHaveText('df')
+    await expect(editor.locator('em')).toHaveText(['df', '?'])
+    await expect.poll(() => page.evaluate(() => window.__taroEditor.getState().isComposing)).toBe(false)
+    await page.evaluate(() => window.__taroEditor.setMode('source'))
+    await expect(page.locator('textarea')).toHaveValue(markdown)
+  }
+})
+
+test('逐字任务语法和显式反斜杠保留 Markdown 源码', async ({ page }) => {
+  await loadMarkdown(page, '')
+  const editor = page.locator('.tiptap')
+  await editor.locator('p').click()
+  await page.keyboard.type('- [ ] task')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('s**df** *df* \\*?\\*')
+  await expect(editor.locator('input[type=checkbox]')).toHaveCount(1)
+  await expect(editor.locator('p').last()).toHaveText('sdf df *?*')
+  await expect(editor.locator('em')).toHaveText(['df'])
+  await page.evaluate(() => window.__taroEditor.setMode('source'))
+  await expect(page.locator('textarea')).toHaveValue('- [ ] task\n\ns**df** *df* \\*?\\*')
+})

@@ -2,7 +2,7 @@ import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
 import { controllerFixture } from './helpers.ts'
 
-it.each(['`sd`', '[sd](https://example.com)'])('段末 %s 的第一个右方向键仅退出标记', markdown => {
+it.each(['`sd`', '[sd](https://example.com)', '**sd**', '*sd*', '~~sd~~'])('段末 %s 的第一个右方向键仅退出标记', markdown => {
   const { controller } = controllerFixture(markdown)
   const { view } = controller.editor
   view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)))
@@ -79,4 +79,45 @@ it('标题级别 0 将标题改为正文', () => {
   expect(controller.execCommand('heading', { level: 0 })).toBe(true)
   expect(controller.editor.state.doc.firstChild?.type.name).toBe('paragraph')
   expect(controller.getMarkdown()).toBe('标题')
+})
+
+it('代码块首空行每次退格删除一个 LF，保留围栏、语言与光标', () => {
+  const markdown = '~~~~txt\n\n\nx\n~~~~'
+  const { controller } = controllerFixture(markdown)
+  const { editor } = controller
+  const { view } = editor
+  editor.commands.setTextSelection(1)
+  const attrs = view.state.doc.firstChild!.attrs
+  const backspace = () => view.someProp('handleKeyDown', handler => handler(view, new KeyboardEvent('keydown', {
+    key: 'Backspace',
+  })))
+  for (const text of ['\nx', 'x', 'x']) {
+    expect(backspace()).toBe(true)
+    expect(view.state.doc.firstChild?.textContent).toBe(text)
+    expect(view.state.doc.firstChild?.attrs).toEqual(attrs)
+    expect(view.state.selection.head).toBe(1)
+  }
+  expect(editor.commands.undo()).toBe(true)
+  expect(view.state.doc.firstChild?.textContent).toBe('\nx')
+  expect(editor.commands.redo()).toBe(true)
+  expect(view.state.doc.firstChild?.textContent).toBe('x')
+  expect(controller.getMarkdown()).toBe('~~~~txt\nx\n~~~~')
+})
+
+it('最后一枚 LF 退格后保留空代码块，再次退格才转为段落', () => {
+  const { controller } = controllerFixture('```txt\n\n\n```')
+  const { view } = controller.editor
+  controller.editor.commands.setTextSelection(1)
+  const backspace = () => view.someProp('handleKeyDown', handler => handler(view, new KeyboardEvent('keydown', {
+    key: 'Backspace',
+  })))
+  expect(view.state.doc.firstChild?.textContent).toBe('\n')
+  expect(backspace()).toBe(true)
+  expect(view.state.doc.firstChild?.type.name).toBe('codeBlock')
+  expect(view.state.doc.firstChild?.textContent).toBe('')
+  expect(backspace()).toBe(true)
+  expect(view.state.doc.firstChild?.type.name).toBe('paragraph')
+  expect(controller.editor.commands.undo()).toBe(true)
+  expect(view.state.doc.firstChild?.type.name).toBe('codeBlock')
+  expect(view.state.doc.firstChild?.textContent).toBe('')
 })
