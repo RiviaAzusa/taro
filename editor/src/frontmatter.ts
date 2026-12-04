@@ -1,6 +1,6 @@
 import { parse as parseToml } from 'smol-toml'
-import { isMap, isScalar, parseDocument, visit } from 'yaml'
-import type { FrontmatterState } from './bridge/protocol.ts'
+import { isMap, isScalar, parseDocument, stringify, visit } from 'yaml'
+import type { FrontmatterEntry, FrontmatterState } from './bridge/protocol.ts'
 
 export interface MarkdownEnvelope {
   rawDiskMarkdown: string
@@ -54,6 +54,21 @@ function parseYaml(source: string): unknown {
   return Object.fromEntries(doc.toJS({ mapAsMap: true }) as Map<string, unknown>)
 }
 
+function frontmatterValue(value: unknown): string {
+  if (value == null) return '—'
+  return typeof value === 'object'
+    ? stringify(value, { collectionStyle: 'flow', lineWidth: 0 }).trimEnd()
+    : String(value)
+}
+
+function formatEntries(data: Readonly<Record<string, unknown>> | null): FrontmatterEntry[] {
+  return Object.entries(data ?? {}).map(([key, value]) => {
+    if (Array.isArray(value) && value.length) return { key, values: value.map(frontmatterValue) }
+    if (value == null || value === '' || Array.isArray(value)) return { key, value: '—', isEmpty: true }
+    return { key, value: frontmatterValue(value) }
+  })
+}
+
 function readLineEnd(source: string, start: number): number {
   if (source[start] === '\r' && source[start + 1] === '\n') return start + 2
   return start + 1
@@ -85,16 +100,18 @@ export function parseFrontmatter(
         .replace(/\r\n?/g, '\n')
       const format = delimiter === '---' ? 'yaml' : 'toml'
       let data: Readonly<Record<string, unknown>> | null = null
+      let entries: FrontmatterEntry[] = []
       let error: string | undefined
       try {
         data = metadataRecord(format === 'yaml' ? parseYaml(metadataSource) : parseToml(metadataSource))
+        entries = formatEntries(data)
       } catch (cause) {
         error = cause instanceof Error ? cause.message : String(cause)
       }
       const remainder = source.slice(nextLineStart)
       const separator = /^(?:[ \t]*(?:\r\n|\n|\r))+/.exec(remainder)?.[0] ?? ''
       return {
-        frontmatter: { format, raw, data, ...(error ? { error } : {}) },
+        frontmatter: { format, raw, data, entries, ...(error ? { error } : {}) },
         separator,
         body: remainder.slice(separator.length),
         unclosed: false,

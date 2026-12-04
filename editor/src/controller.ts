@@ -1,12 +1,12 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { Fragment, Slice } from '@tiptap/pm/model'
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { liftListItem } from '@tiptap/pm/schema-list'
 import { AllSelection, EditorState, TextSelection, type Selection } from '@tiptap/pm/state'
-import { stringify } from 'yaml'
 import type {
   BookmarkAction,
   CommandPayload,
+  DocumentDetails,
   EditorCommand,
   EditorMode,
   EditorStateSnapshot,
@@ -16,6 +16,7 @@ import type {
   FindOptions,
   FindResult,
   FormattingState,
+  HeadingItem,
   LoadDocumentRequest,
   NativeEvent,
   NativeEventPayloads,
@@ -30,7 +31,7 @@ import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
-import { clearFind, findTextRanges, moveFind, setFind } from './find.ts'
+import { clearFind, findTextRanges, getFindResult, moveFind, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings } from './language.ts'
 import { MarkdownSource } from './markdown-source.ts'
@@ -48,13 +49,6 @@ import {
   type MarkdownEnvelope,
 } from './frontmatter.ts'
 
-function frontmatterValue(value: unknown): string {
-  if (value == null) return '—'
-  return typeof value === 'object'
-    ? stringify(value, { collectionStyle: 'flow', lineWidth: 0 }).trimEnd()
-    : String(value)
-}
-
 export interface EditorElements {
   editor: HTMLElement
   source: HTMLTextAreaElement
@@ -63,12 +57,19 @@ export interface EditorElements {
 }
 
 interface ModelSnapshot {
-  body: string
+  body: ProseMirrorNode
   frontmatter: string
 }
 
+interface DocumentSnapshot {
+  revision: number
+  markdown: string
+  model: ModelSnapshot | null
+  sourceEnvelope?: MarkdownEnvelope
+}
+
 function sameModel(model: ModelSnapshot, baseline: ModelSnapshot | null): boolean {
-  return model.body === baseline?.body && model.frontmatter === baseline.frontmatter
+  return baseline !== null && model.frontmatter === baseline.frontmatter && model.body.eq(baseline.body)
 }
 
 const emptyFormattingState: FormattingState = {
@@ -157,6 +158,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private mode: EditorMode = 'wysiwyg'
   private docVersion = 0
   private contentRevision = 0
+  private documentSnapshot: DocumentSnapshot | null = null
   private dirty = false
   private composing = false
   private compositionSequence = 0
@@ -166,11 +168,14 @@ export class TaroEditorController implements TaroEditorBridge {
   private sourceEntryMarkdown = ''
   private sourceLineEnding: MarkdownEnvelope['lineEnding'] = '\n'
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
+  private findQueryId: number | undefined
+  private lastFindResult: FindResult | null = null
   private sourceHeadingCache: { source: string; entries: HeadingEntry[] } | null = null
   private readonly sourceLayout: SourceLayout
   private readonly sourceLineNumbers: SourceLineNumbers
   private showSourceLineNumbers = true
-  private lastOutlineJSON = ''
+  private lastOutline: HeadingItem[] | null = null
+  private richHeadingCache: { doc: ProseMirrorNode; entries: HeadingEntry[] } | null = null
   private headingRows: HeadingRow[] = []
   private headingRowsDirty = true
   private scrollFrame = 0
@@ -336,7 +341,7 @@ export class TaroEditorController implements TaroEditorBridge {
       this.envelope = parseMarkdownEnvelope(raw)
       this.publishContentChange()
       this.publishOutline()
-      this.renderFrontmatter()
+      if (this.sourceFind) this.findInSource()
       recoverCompositionEnd(event)
     }, { signal })
     window.addEventListener('scroll', () => this.scheduleActiveHeading(), { passive: true, signal })
@@ -422,12 +427,15 @@ export class TaroEditorController implements TaroEditorBridge {
         return this.sendEvent({ type: 'copyImage', payload: { docVersion, png: data } }) !== false
       },
       onTransaction: ({ state }) => {
-        if (!ready || this.mode === 'source' || observedDoc.eq(state.doc)) return
-        observedDoc = state.doc
-        this.headingRowsDirty = true
-        this.publishContentChange()
-        this.publishSelection()
-        this.publishOutline()
+        if (!ready || this.mode === 'source') return
+        if (!observedDoc.eq(state.doc)) {
+          observedDoc = state.doc
+          this.headingRowsDirty = true
+          this.publishContentChange()
+          this.publishSelection()
+          this.publishOutline()
+        }
+        if (this.findQueryId !== undefined) this.publishFindResult(getFindResult(this.currentEditor))
       },
       onSelectionUpdate: () => {
         if (ready) this.publishSelection()
@@ -453,19 +461,18 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private publishContentChange(): void {
     this.contentRevision += 1
-    const model = this.mode === 'source' ? null : this.modelSnapshot()
-    const markdown = model === null ? this.getMarkdown() : this.markdownForModel(model)
+    const { model, markdown } = this.snapshot()
     const dirty = model !== null && this.savedModelSnapshot !== null
       ? !sameModel(model, this.savedModelSnapshot)
       : markdown !== this.savedMarkdown
     this.setDirty(dirty)
-    const payload = { docVersion: this.docVersion, dirty }
+    const payload = { docVersion: this.docVersion, dirty, details: this.getDocumentDetails() }
     this.sendEvent({ type: 'contentChanged', payload: dirty ? { ...payload, markdown } : payload })
   }
 
   private modelSnapshot(): ModelSnapshot {
     return {
-      body: JSON.stringify(this.currentEditor.getJSON()),
+      body: this.currentEditor.state.doc,
       frontmatter: (this.envelope.frontmatter?.raw ?? '') + this.envelope.frontmatterSeparator,
     }
   }
@@ -516,6 +523,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const hasDraft = markdown !== request.markdown
     this.resetActiveHeadingTracking()
     this.docVersion = request.docVersion
+    this.documentSnapshot = null
     this.setBaseUrl(request.baseUrl)
     this.envelope = parseMarkdownEnvelope(markdown)
     this.richEnvelope = this.envelope
@@ -524,6 +532,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.sourceEntryMarkdown = markdown
     this.sourceLineEnding = this.envelope.lineEnding
     this.sourceFind = null
+    this.findQueryId = undefined
     this.mode = request.mode ?? 'wysiwyg'
     if (request.showSourceLineNumbers !== undefined) {
       this.showSourceLineNumbers = request.showSourceLineNumbers
@@ -538,7 +547,7 @@ export class TaroEditorController implements TaroEditorBridge {
       this.cleanModelSnapshot = this.modelSnapshot()
       this.savedModelSnapshot = null
       this.elements.source.value = markdown
-      this.lastOutlineJSON = ''
+      this.lastOutline = null
       this.setDirty(hasDraft)
       this.applyModeVisibility()
       this.publishOutline()
@@ -554,7 +563,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.savedModelSnapshot = hasDraft ? null : this.cleanModelSnapshot
     this.setDirty(hasDraft)
     this.elements.source.value = markdown
-    this.lastOutlineJSON = ''
+    this.lastOutline = null
     this.applyModeVisibility()
     this.publishOutline()
     this.publishSelection()
@@ -596,8 +605,25 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   getMarkdown(): string {
-    if (this.mode === 'source') return this.envelope.rawDiskMarkdown
-    return this.markdownForModel(this.modelSnapshot())
+    return this.snapshot().markdown
+  }
+
+  private snapshot(): DocumentSnapshot {
+    if (this.documentSnapshot?.revision === this.contentRevision) return this.documentSnapshot
+    const model = this.mode === 'source' ? null : this.modelSnapshot()
+    const markdown = model ? this.markdownForModel(model) : this.envelope.rawDiskMarkdown
+    const sourceEnvelope = markdown === this.envelope.rawDiskMarkdown ? this.envelope : undefined
+    const snapshot = { revision: this.contentRevision, markdown, model, sourceEnvelope }
+    this.documentSnapshot = snapshot
+    return snapshot
+  }
+
+  getDocumentDetails(): DocumentDetails {
+    const frontmatter = this.envelope.frontmatter
+    return {
+      contentRevision: this.contentRevision,
+      frontmatter: frontmatter && { entries: frontmatter.entries, error: frontmatter.error },
+    }
   }
 
   private markdownForModel(model: ModelSnapshot): string {
@@ -608,9 +634,9 @@ export class TaroEditorController implements TaroEditorBridge {
 
   markSaved(markdown: string, docVersion: number): boolean {
     if (docVersion !== this.docVersion) return false
-    const latest = this.getMarkdown()
+    const { markdown: latest, model } = this.snapshot()
     this.savedMarkdown = markdown
-    this.savedModelSnapshot = this.mode !== 'source' && latest === markdown ? this.modelSnapshot() : null
+    this.savedModelSnapshot = this.mode !== 'source' && latest === markdown ? model : null
     const dirty = latest !== markdown
     this.setDirty(dirty)
     this.sendEvent({
@@ -678,9 +704,12 @@ export class TaroEditorController implements TaroEditorBridge {
   private publishOutline(): void {
     const outline = this.getOutline()
     this.scheduleActiveHeading()
-    const serialized = JSON.stringify(outline.items)
-    if (serialized === this.lastOutlineJSON) return
-    this.lastOutlineJSON = serialized
+    const previous = this.lastOutline
+    if (previous?.length === outline.items.length && outline.items.every(({ id, level, text, index }, i) => {
+      const item = previous[i]!
+      return item.id === id && item.level === level && item.text === text && item.index === index
+    })) return
+    this.lastOutline = outline.items
     this.sendEvent({ type: 'outlineChanged', payload: outline })
   }
 
@@ -692,8 +721,9 @@ export class TaroEditorController implements TaroEditorBridge {
     container.hidden = !frontmatter || this.mode === 'source'
     if (container.hidden || !frontmatter) return
 
-    const entries = Object.entries(frontmatter.data ?? {})
-    if (frontmatter.error) entries.push([editorStrings().parseError, frontmatter.error])
+    const entries = frontmatter.error
+      ? [...frontmatter.entries, { key: editorStrings().parseError, value: frontmatter.error }]
+      : frontmatter.entries
     if (!entries.length) {
       container.hidden = true
       return
@@ -701,24 +731,22 @@ export class TaroEditorController implements TaroEditorBridge {
 
     const table = document.createElement('table')
     const body = document.createElement('tbody')
-    for (const [key, value] of entries) {
+    for (const entry of entries) {
       const row = document.createElement('tr')
       const heading = document.createElement('th')
       const cell = document.createElement('td')
       heading.scope = 'row'
-      heading.textContent = key
-      if (Array.isArray(value) && value.length) {
-        for (const item of value) {
+      heading.textContent = entry.key
+      if ('values' in entry) {
+        for (const item of entry.values) {
           const pill = document.createElement('span')
           pill.className = 'md-fm-pill'
-          pill.textContent = frontmatterValue(item)
+          pill.textContent = item
           cell.append(pill)
         }
-      } else if (value == null || value === '' || Array.isArray(value)) {
-        cell.className = 'md-fm-empty'
-        cell.textContent = '—'
       } else {
-        cell.textContent = frontmatterValue(value)
+        if ('isEmpty' in entry && entry.isEmpty) cell.className = 'md-fm-empty'
+        cell.textContent = entry.value
       }
       row.append(heading, cell)
       body.append(row)
@@ -742,13 +770,13 @@ export class TaroEditorController implements TaroEditorBridge {
   setMode(mode: EditorMode): EditorStateSnapshot {
     if (mode === this.mode || this.composing) return this.getState()
     const previousMode = this.mode
-    this.sourceFind = null
     this.resetActiveHeadingTracking()
 
     if (mode === 'source') {
-      clearFind(this.currentEditor)
-      this.sourceEntryMarkdown = this.getMarkdown()
-      this.envelope = parseMarkdownEnvelope(this.sourceEntryMarkdown)
+      this.clearFind()
+      const snapshot = this.snapshot()
+      this.sourceEntryMarkdown = snapshot.markdown
+      this.envelope = snapshot.sourceEnvelope ??= parseMarkdownEnvelope(snapshot.markdown)
       this.sourceLineEnding = this.envelope.lineEnding
       this.elements.source.value = this.sourceEntryMarkdown
       const position = this.positionForSource()
@@ -768,7 +796,9 @@ export class TaroEditorController implements TaroEditorBridge {
           source.clientHeight,
         ),
       }
-      const nextMarkdown = this.getMarkdown()
+      const snapshot = this.snapshot()
+      const nextMarkdown = snapshot.markdown
+      const { body } = this.envelope
       if (nextMarkdown !== this.sourceEntryMarkdown || this.markdownSource === null) {
         const nextEnvelope = this.envelope
         try {
@@ -782,19 +812,21 @@ export class TaroEditorController implements TaroEditorBridge {
         this.cleanModelSnapshot = this.modelSnapshot()
         this.cleanModelMarkdown = nextMarkdown
         this.savedModelSnapshot = nextMarkdown === this.savedMarkdown ? this.cleanModelSnapshot : null
-        this.lastOutlineJSON = ''
       }
+      this.sourceFind = null
+      this.findQueryId = undefined
       this.envelope = this.richEnvelope
+      snapshot.model = this.modelSnapshot()
       this.mode = mode
       this.applyModeVisibility()
-      this.restoreEditorPosition(position)
+      this.restoreEditorPosition(position, body)
     } else {
       this.mode = mode
       this.applyModeVisibility()
     }
 
     this.publishOutline()
-    this.sendEvent({ type: 'modeChanged', payload: { docVersion: this.docVersion, mode } })
+    this.sendEvent({ type: 'modeChanged', payload: { docVersion: this.docVersion, mode, details: this.getDocumentDetails() } })
     this.publishSelection()
     return this.getState()
   }
@@ -803,7 +835,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const { state, view } = this.currentEditor
     const { from, to, head, anchor } = state.selection
     const source = this.elements.source.value
-    const body = parseMarkdownEnvelope(source).body
+    const body = this.envelope.body
     const prefix = source.length - body.length
     const visible = new VisibleText(state.doc)
     const [start, end] = correspondingRange(visible.text, visible.offsetAt(from), visible.offsetAt(to), body)
@@ -827,10 +859,9 @@ export class TaroEditorController implements TaroEditorBridge {
       : this.sourceLayout.topAt(head) - position.caretFraction * source.clientHeight
   }
 
-  private restoreEditorPosition(position: ModePosition): void {
+  private restoreEditorPosition(position: ModePosition, body: string): void {
     const { state, view } = this.currentEditor
     const source = this.elements.source.value
-    const body = parseMarkdownEnvelope(source).body
     const prefix = source.length - body.length
     const visible = new VisibleText(state.doc)
     const [start, end] = correspondingRange(
@@ -915,15 +946,18 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   private headingEntries() {
+    const doc = this.currentEditor.state.doc
+    if (this.richHeadingCache?.doc === doc) return this.richHeadingCache.entries
     const entries: HeadingEntry[] = []
     const identifiers = new Map<string, number>()
-    this.currentEditor.state.doc.descendants((node, position) => {
+    doc.descendants((node, position) => {
       if (node.type.name !== 'heading') return
       const text = node.textContent
       const id = headingID(text, identifiers)
       const index = entries.length
       entries.push({ id, level: Number(node.attrs.level), text, index, position })
     })
+    this.richHeadingCache = { doc, entries }
     return entries
   }
 
@@ -931,7 +965,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const source = this.elements.source.value
     if (this.sourceHeadingCache?.source === source) return this.sourceHeadingCache.entries
 
-    const body = parseMarkdownEnvelope(source).body
+    const body = this.envelope.body
     const marked = this.currentEditor.markdown?.instance
     const entries: HeadingEntry[] = []
     if (marked) {
@@ -1140,13 +1174,14 @@ export class TaroEditorController implements TaroEditorBridge {
     return false
   }
 
-  find(query: string, options: FindOptions = {}): FindResult {
+  find(query: string, options: FindOptions = {}, queryId?: number): FindResult {
     if (!query) return this.clearFind()
-    if (this.mode === 'source') {
-      this.sourceFind = { query, options, index: -1 }
-      return this.findInSource(1)
-    }
-    return setFind(this.currentEditor, query, options)
+    this.findQueryId = queryId
+    this.lastFindResult = null
+    if (this.mode !== 'source') return setFind(this.currentEditor, query, options)
+
+    this.sourceFind = { query, options, index: -1 }
+    return this.findInSource(1)
   }
 
   findNext(): FindResult {
@@ -1158,6 +1193,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   clearFind(): FindResult {
+    this.findQueryId = undefined
     if (this.sourceFind) {
       const source = this.elements.source
       source.setSelectionRange(source.selectionEnd, source.selectionEnd)
@@ -1166,16 +1202,34 @@ export class TaroEditorController implements TaroEditorBridge {
     return clearFind(this.currentEditor)
   }
 
-  private findInSource(direction: 1 | -1): FindResult {
+  private publishFindResult(result: FindResult): void {
+    if (this.findQueryId === undefined ||
+        (this.lastFindResult?.total === result.total && this.lastFindResult.activeIndex === result.activeIndex)) return
+    this.lastFindResult = result
+    this.sendEvent({
+      type: 'findResultChanged',
+      payload: { docVersion: this.docVersion, queryId: this.findQueryId, ...result },
+    })
+  }
+
+  private findInSource(direction?: 1 | -1): FindResult {
     const source = this.elements.source
     const search = this.sourceFind
     if (!search) return { activeIndex: -1, total: 0 }
     const matches = findTextRanges(source.value, search.query, search.options)
-    if (!matches.length) return { activeIndex: -1, total: 0 }
-    search.index = (Math.max(-1, Math.min(search.index, matches.length - 1)) + direction + matches.length) % matches.length
-    const match = matches[search.index]!
-    this.revealSourceRange(match.from, match.to)
-    return { activeIndex: search.index, total: matches.length }
+    const total = matches.length
+    if (!total) {
+      search.index = -1
+    } else if (direction !== undefined) {
+      search.index = search.index < 0 ? (direction === 1 ? 0 : total - 1) : (search.index + direction + total) % total
+      const match = matches[search.index]!
+      this.revealSourceRange(match.from, match.to)
+    } else {
+      search.index = Math.max(0, Math.min(search.index, total - 1))
+    }
+    const result = { activeIndex: search.index, total }
+    this.publishFindResult(result)
+    return result
   }
 
   private revealSourceRange(from: number, to: number, block: 'start' | 'third' = 'third'): void {

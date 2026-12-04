@@ -2,7 +2,9 @@ import { AllSelection } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { NativeEvent } from '../src/bridge/protocol.ts'
-import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
+import * as frontmatterEnvelope from '../src/frontmatter.ts'
+import { MarkdownSource } from '../src/markdown-source.ts'
+import { appendToFirstTextblock, appendToLastTextblock, controllerFixture } from './helpers.ts'
 
 describe('三态切换与源码提交', () => {
   it('浏览器规范化软换行后仍保持零编辑 clean', () => {
@@ -122,9 +124,9 @@ describe('大纲与 Decoration 查找', () => {
   })
 
   it.each(['view', 'transaction'])('find 在 %s 组字期间映射高亮，结束后重新匹配', async composition => {
-    const { controller, editor } = controllerFixture('target')
+    const { controller, editor, events } = controllerFixture('target')
     const { view } = controller.editor
-    expect(controller.find('target').total).toBe(1)
+    expect(controller.find('target', {}, 7).total).toBe(1)
     if (composition === 'view') {
       view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
       expect(view.composing).toBe(true)
@@ -144,6 +146,10 @@ describe('大纲与 Decoration 查找', () => {
       view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
     }
     await vi.waitFor(() => expect(editor.querySelectorAll('.taro-find-match')).toHaveLength(2))
+    expect(events.filter(event => event.type === 'findResultChanged').map(event => event.payload)).toEqual([
+      { docVersion: 1, queryId: 7, total: 1, activeIndex: 0 },
+      { docVersion: 1, queryId: 7, total: 2, activeIndex: 0 },
+    ])
     expect(controller.findNext()).toEqual({ activeIndex: 1, total: 2 })
   })
 
@@ -250,7 +256,7 @@ describe('外部重载与宿主安全契约', () => {
     await vi.waitFor(() => expect(controller.getState().isComposing).toBe(false))
     expect(events.slice(beforeComposition).filter(event => event.type === 'compositionChanged' || event.type === 'contentChanged')).toEqual([
       { type: 'compositionChanged', payload: { docVersion: 17, isComposing: true } },
-      { type: 'contentChanged', payload: { docVersion: 17, dirty: true, markdown: '# 原文输入法提交' } },
+      { type: 'contentChanged', payload: { docVersion: 17, dirty: true, markdown: '# 原文输入法提交', details: { contentRevision: 1, frontmatter: null } } },
       { type: 'compositionChanged', payload: { docVersion: 17, isComposing: false } },
     ])
     expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 17, docVersion: 18 }))
@@ -807,4 +813,90 @@ it('源码退格删除相邻换行中的第一个时保留第二个原始换行'
   source.value = 'a\nb'
   source.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }))
   expect(controller.getMarkdown()).toBe('a\nb')
+})
+
+describe('正文快照', () => {
+  it('每个富文本修订只导出一次 Markdown，保存回执沿用该快照', () => {
+    const { controller, events } = controllerFixture('A paragraph')
+    const serialize = vi.spyOn(MarkdownSource.prototype, 'serialize')
+    const parse = vi.spyOn(frontmatterEnvelope, 'parseMarkdownEnvelope')
+    onTestFinished(() => {
+      serialize.mockRestore()
+      parse.mockRestore()
+    })
+
+    appendToFirstTextblock(controller, '!')
+    const markdown = controller.getMarkdown()
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(controller.markSaved(markdown, 1)).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown)
+    for (let i = 0; i < 2; i += 1) {
+      controller.setMode('source')
+      expect(controller.getMarkdown()).toBe(markdown)
+      controller.setMode('wysiwyg')
+      expect(controller.getMarkdown()).toBe(markdown)
+    }
+    expect(serialize).toHaveBeenCalledTimes(1)
+    expect(parse).toHaveBeenCalledTimes(1)
+    expect(events.filter(event => event.type === 'contentChanged').map(event => event.payload.markdown)).toEqual([markdown])
+    appendToFirstTextblock(controller, '?')
+    expect(controller.getMarkdown()).toBe('A paragraph!?')
+    expect(serialize).toHaveBeenCalledTimes(2)
+  })
+
+  it('源码输入、读取目录和退出源码复用同一份 envelope', () => {
+    const { controller, source } = controllerFixture('---\ntitle: Before\n---\n# Heading', { mode: 'source' })
+    const parse = vi.spyOn(frontmatterEnvelope, 'parseMarkdownEnvelope')
+    onTestFinished(() => parse.mockRestore())
+
+    source.value = source.value.replace('Before', 'After')
+    source.dispatchEvent(new InputEvent('input'))
+    expect(controller.getOutline().items[0]?.text).toBe('Heading')
+    expect(controller.getMarkdown()).toBe(source.value)
+    controller.setMode('wysiwyg')
+    expect(controller.getDocumentDetails().frontmatter?.entries).toEqual([{ key: 'title', value: 'After' }])
+    expect(parse).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['wysiwyg', 'source'] as const)('仅在目录条目变化时通知原生（%s）', mode => {
+    const { controller, source, events } = controllerFixture('# Heading\n\nParagraph', { mode })
+    const outlines = () => events.filter(event => event.type === 'outlineChanged')
+    const input = (value: string) => {
+      source.value = value
+      source.dispatchEvent(new InputEvent('input'))
+    }
+    expect(outlines()).toHaveLength(1)
+    if (mode === 'source') input('# Heading\n\nParagraph!')
+    else appendToLastTextblock(controller, '!')
+    expect(outlines()).toHaveLength(1)
+    if (mode === 'source') input('# Heading?\n\nParagraph!')
+    else appendToFirstTextblock(controller, '?')
+    expect(outlines()).toHaveLength(2)
+    expect(outlines().at(-1)?.payload.items[0]?.text).toBe('Heading?')
+  })
+})
+
+describe('查找结果同步', () => {
+  it.each(['wysiwyg', 'source'] as const)('正文编辑后发布带版本和查询 ID 的结果（%s）', mode => {
+    const { controller, source, events } = controllerFixture('needle', { mode, docVersion: 28 })
+    const results = () => events.filter(event => event.type === 'findResultChanged').map(event => event.payload)
+    const edit = (value: string) => {
+      if (mode === 'wysiwyg') controller.editor.commands.setContent(value)
+      else {
+        source.value = value
+        source.dispatchEvent(new InputEvent('input'))
+      }
+    }
+    controller.find('needle', {}, 3)
+    edit('needle remains')
+    expect(results()).toEqual([{ docVersion: 28, queryId: 3, total: 1, activeIndex: 0 }])
+    edit('replaced')
+    expect(results().at(-1)).toEqual({ docVersion: 28, queryId: 3, total: 0, activeIndex: -1 })
+    edit('needle and needle')
+    controller.findNext()
+    expect(results().slice(-2)).toEqual([
+      { docVersion: 28, queryId: 3, total: 2, activeIndex: 0 },
+      { docVersion: 28, queryId: 3, total: 2, activeIndex: 1 },
+    ])
+  })
 })

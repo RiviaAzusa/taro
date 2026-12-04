@@ -8,6 +8,56 @@ nonisolated enum EditorMarkdownSnapshot {
     case unavailable
 }
 
+nonisolated struct EditorDocumentSnapshot: Sendable {
+    let markdown: String
+    let details: EditorDocumentDetails?
+}
+
+nonisolated struct EditorDocumentDetails: Decodable, Sendable {
+    let contentRevision: Int
+    let frontmatter: EditorFrontmatter?
+}
+
+nonisolated struct EditorFrontmatter: Decodable, Equatable, Sendable {
+    struct Entry: Decodable, Equatable, Identifiable, Sendable {
+        let key: String
+        let value: String?
+        let values: [String]?
+        let isEmpty: Bool?
+
+        var id: String { key }
+    }
+
+    let entries: [Entry]
+    let error: String?
+}
+
+nonisolated struct EditorDocumentContent {
+    var diskMarkdown: String?
+    var draftMarkdown: String?
+    var details: EditorDocumentDetails?
+
+    var snapshot: EditorDocumentSnapshot? {
+        guard let markdown = draftMarkdown ?? diskMarkdown else { return nil }
+        return EditorDocumentSnapshot(markdown: markdown, details: details)
+    }
+
+    mutating func acceptEdit(_ payload: EditorBridgeEvent.Payload) -> Bool {
+        guard let dirty = payload.dirty, let next = payload.details,
+              next.contentRevision > (details?.contentRevision ?? -1),
+              !dirty || payload.markdown != nil else { return false }
+        draftMarkdown = dirty ? payload.markdown : nil
+        details = next
+        return true
+    }
+
+    mutating func markSaved(_ markdown: String) {
+        let live = draftMarkdown ?? diskMarkdown
+        diskMarkdown = markdown
+        draftMarkdown = live?.utf8.elementsEqual(markdown.utf8) == false ? live : nil
+    }
+}
+
 nonisolated enum EditorMode: String, CaseIterable, Decodable {
     case wysiwyg, readonly, source
 
@@ -155,7 +205,7 @@ nonisolated struct EditorNodeTarget: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, saveConfirmed, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, copyImage, contentError
+        case ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, copyImage, contentError
     }
 
     struct Payload: Decodable {
@@ -163,6 +213,10 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let docVersion: Int?
         let dirty: Bool?
         let markdown: String?
+        let details: EditorDocumentDetails?
+        let queryId: Int?
+        let activeIndex: Int?
+        let total: Int?
         let isComposing: Bool?
         let mode: EditorMode?
         let selectionText: String?
@@ -188,6 +242,13 @@ nonisolated struct EditorBridgeEvent: Decodable {
 
     func applies(to docVersion: Int) -> Bool {
         type == .ready ? payload.version == 1 : payload.docVersion == docVersion
+    }
+
+    var findUpdate: (queryID: Int, result: FindResult)? {
+        guard type == .findResultChanged, let queryID = payload.queryId,
+              let total = payload.total, let activeIndex = payload.activeIndex,
+              (total == 0 && activeIndex == -1) || (activeIndex >= 0 && activeIndex < total) else { return nil }
+        return (queryID, FindResult(activeIndex: activeIndex, total: total))
     }
 
     func nodeTarget(for kind: EditorNodeTarget.Kind) -> EditorNodeTarget? {
@@ -251,4 +312,21 @@ nonisolated struct FindResult: Decodable {
 
 nonisolated enum SearchMode {
     case contains, beginsWith
+}
+
+@MainActor
+struct DocumentFindQuery {
+    private(set) var id = 0
+    private(set) var text = ""
+    private(set) var mode: SearchMode = .contains
+
+    mutating func set(_ text: String, mode: SearchMode, recordingTo pasteboard: NSPasteboard? = nil) {
+        id += 1
+        self.text = text
+        self.mode = mode
+        if !text.isEmpty, let pasteboard {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
+    }
 }

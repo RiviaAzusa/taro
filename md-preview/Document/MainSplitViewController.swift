@@ -144,7 +144,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     /// shows the empty page, and the inspector reports nothing.
     func showEmptyDocumentState(onNewDocument: @escaping () -> Void, onOpenDocument: @escaping () -> Void) {
         editorViewController.showEmptyStatePage(onNewDocument: onNewDocument, onOpenDocument: onOpenDocument)
-        if isInspectorVisible { inspectorViewController?.display(metadata: DocumentMetadata.make(url: nil, markdown: "")) }
+        if isInspectorVisible { inspectorViewController?.display(metadata: DocumentMetadata()) }
     }
 
     /// The open file left and nothing took its place: the tree keeps its

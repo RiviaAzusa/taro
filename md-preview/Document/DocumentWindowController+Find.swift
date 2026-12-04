@@ -41,7 +41,7 @@ extension DocumentWindowController {
             return
         }
         let work = DispatchWorkItem { [weak self] in
-            self?.runFind(query: query)
+            self?.runFind(query: query, recordQuery: true)
         }
         pendingFindWork = work
         DispatchQueue.main.asyncAfter(
@@ -58,27 +58,18 @@ extension DocumentWindowController {
         runFind(query: "")
     }
 
-    private func runFind(query: String, step: Bool = false, backwards: Bool = false) {
+    private func runFind(query: String, step: Bool = false, backwards: Bool = false, recordQuery: Bool = false) {
         pendingFindWork?.cancel()
         pendingFindWork = nil
         lastFindQuery = query
-        guard let editor = mainSplit?.editorViewController else { return }
-        findRequest += 1
-        let request = findRequest
-        let completion: (FindResult) -> Void = { [weak self] result in
-            guard let self, self.findRequest == request else { return }
-            self.applyFindResult(result, query: query)
+        let editor = mainSplit?.editorViewController
+        if step && query == appliedFind.text && appliedFind.mode == searchMode {
+            editor?.moveFind(backwards: backwards)
+            return
         }
-        if step && query == appliedFindQuery && appliedSearchMode == searchMode {
-            editor.moveFind(backwards: backwards, completion: completion)
-        } else {
-            appliedFindQuery = query
-            appliedSearchMode = searchMode
-            let pasteboard = NSPasteboard(name: .find)
-            pasteboard.clearContents()
-            pasteboard.setString(query, forType: .string)
-            editor.find(query, beginsWith: searchMode == .beginsWith, completion: completion)
-        }
+        appliedFind.set(query, mode: searchMode, recordingTo: recordQuery ? NSPasteboard(name: .find) : nil)
+        if query.isEmpty { setFindBarVisible(false) }
+        editor?.find(query, beginsWith: searchMode == .beginsWith, queryID: appliedFind.id)
     }
 
     func control(_ control: NSControl,
@@ -100,11 +91,9 @@ extension DocumentWindowController {
         return true
     }
 
-    private func applyFindResult(_ result: FindResult, query: String) {
-        if query.isEmpty {
-            setFindBarVisible(false)
-            return
-        }
+    func updateDocumentFind(queryID: Int, result: FindResult) {
+        guard queryID == appliedFind.id, !appliedFind.text.isEmpty,
+              appliedFind.text == lastFindQuery else { return }
         installFindBar()
         findBar?.update(matchCount: result.total, currentIndex: result.index)
         setFindBarVisible(true)

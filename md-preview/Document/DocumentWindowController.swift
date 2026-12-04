@@ -43,6 +43,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     var currentFileURL: URL? { reloadSession.fileURL }
     var currentMarkdown: String? { reloadSession.diskMarkdown }
+    var liveDocumentSnapshot: EditorDocumentSnapshot? {
+        mainSplit?.editorViewController.documentSnapshot
+            ?? currentMarkdown.map { EditorDocumentSnapshot(markdown: $0, details: nil) }
+    }
     var reloadSession = DocumentReloadSession()
     var backHistory: [HistoryEntry] = []
     var forwardHistory: [HistoryEntry] = []
@@ -146,9 +150,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// its action again when focus moves in or out of it, and a repeat of
     /// the same query would advance to the next match.
     var lastFindQuery = ""
-    var appliedFindQuery = ""
-    var appliedSearchMode: SearchMode = .contains
-    var findRequest = 0
+    var appliedFind = DocumentFindQuery()
     static let findDebounceDelay: TimeInterval = 0.10
 
     var documentWindow: NSWindow {

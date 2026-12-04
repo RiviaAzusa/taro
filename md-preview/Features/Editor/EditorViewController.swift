@@ -12,8 +12,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var didRetryBundleLoad = false
     private var processRestartBudget = EditorProcessRestartBudget()
     private var needsDocumentLoad = false
-    private var knownMarkdown: String?
-    private var knownDraft: String?
+    private var documentContent = EditorDocumentContent()
+    var documentSnapshot: EditorDocumentSnapshot? { documentContent.snapshot }
     private var sourceURL: URL?
     private var assetBase: URL?
     private var bridgeReady = false
@@ -36,7 +36,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var docVersion = 0
     private(set) var hasLoadedDocument = false
     var recoveryCopy: EditorRecoveryCopy? {
-        EditorRecoveryCopy(lastReceivedDraft: knownDraft, isEditorLoaded: hasLoadedDocument,
+        EditorRecoveryCopy(lastReceivedDraft: documentContent.draftMarkdown, isEditorLoaded: hasLoadedDocument,
                            recoveryFailed: loadError != nil)
     }
     /// Whether the page area shows the empty page instead of a document.
@@ -51,6 +51,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var pageZoom = TextSizeSetting.currentZoom
     private(set) var scrollPosition: CGFloat = 0
 
+    var onDocumentDetailsChange: (() -> Void)?
+    var onFindResultChange: ((Int, FindResult) -> Void)?
     var onContentChange: ((Bool) -> Void)?
     var onDirtyChange: ((Bool) -> Void)?
     var onCompositionChange: ((Bool) -> Void)?
@@ -122,13 +124,13 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
         loadViewIfNeeded()
         hideEmptyStatePage()
-        if knownMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
+        if documentContent.diskMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
             processRestartBudget = EditorProcessRestartBudget()
         }
         loadError?.removeFromSuperview()
         loadError = nil
-        knownMarkdown = markdown
-        knownDraft = nil
+        documentContent.diskMarkdown = markdown
+        documentContent.draftMarkdown = nil
         setAssetBase(fileURL)
         self.mode = mode
         scrollPosition = 0
@@ -138,7 +140,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     private func queueDocumentLoad() {
         invalidateDocument()
-        needsDocumentLoad = knownMarkdown != nil
+        needsDocumentLoad = documentContent.diskMarkdown != nil
         guard !processRestartBudget.isExhausted else { showLoadError(); return }
         if bridgeReady { loadPendingDocument() }
         else if bundleNavigation == nil { bootstrapBundle() }
@@ -155,6 +157,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         imageSizePopover?.close()
         imageSizePopover = nil
         docVersion = issueDocVersion()
+        documentContent.details = nil
         mermaidEditorSheet?.cancel(nil)
         pendingReloadVersion = nil
         queuedReloadEvents.removeAll()
@@ -178,13 +181,16 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func loadPendingDocument() {
-        guard needsDocumentLoad, let knownMarkdown else { return }
+        guard needsDocumentLoad, let markdown = documentContent.diskMarkdown else { return }
         needsDocumentLoad = false
-        let request = EditorBridgeDocument(markdown: knownMarkdown, draftMarkdown: knownDraft, fileURL: sourceURL,
+        let request = EditorBridgeDocument(markdown: markdown, draftMarkdown: documentContent.draftMarkdown, fileURL: sourceURL,
                                            mode: mode, docVersion: docVersion,
                                            showSourceLineNumbers: SourceLineNumberSetting.current)
         applyAppearance()
-        call("return window.__taroEditor.loadDocument(request)", ["request": request.arguments]) { [weak self] result in
+        call("""
+        const editor = window.__taroEditor;
+        return { ...editor.loadDocument(request), details: editor.getDocumentDetails() };
+        """, ["request": request.arguments]) { [weak self] result in
             guard let self, self.docVersion == request.docVersion else { return }
             guard let state = EditorBridgeEvent.decode(result, as: LoadedState.self),
                   state.docVersion == request.docVersion else {
@@ -197,7 +203,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             self.loadError = nil
             self.webView.isHidden = false
             if self.scrollPosition > 0 { self.scroll(to: self.scrollPosition) }
-            self.onDirtyChange?(state.dirty)
+            if self.documentContent.details == nil {
+                self.documentContent.details = state.details
+                self.onDocumentDetailsChange?()
+                self.onDirtyChange?(state.dirty)
+            }
             self.applyMode(state.mode)
             self.onLoad?()
         }
@@ -207,8 +217,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         hideEmptyStatePage()
         loadError?.removeFromSuperview()
         loadError = nil
-        knownMarkdown = nil
-        knownDraft = nil
+        documentContent.diskMarkdown = nil
+        documentContent.draftMarkdown = nil
         needsDocumentLoad = false
         scrollPosition = 0
         setAssetBase(nil)
@@ -356,11 +366,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func markSaved(_ markdown: String, completion: @escaping (Bool) -> Void) {
-        knownMarkdown = markdown
-        if knownDraft?.utf8.elementsEqual(markdown.utf8) == true { knownDraft = nil }
+        documentContent.markSaved(markdown)
         guard hasLoadedDocument else {
             if bridgeReady { queueDocumentLoad() }
-            onDirtyChange?(knownDraft != nil)
+            onDirtyChange?(documentContent.draftMarkdown != nil)
             completion(true)
             return
         }
@@ -380,7 +389,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         const editor = window.__taroEditor;
         if (!editor) return { applied: false, reason: 'not-ready' };
         const result = editor.applyExternalReload(request);
-        return result.applied ? { ...result, state: editor.getState(), outline: editor.getOutline() } : result;
+        return result.applied
+            ? { ...result, state: { ...editor.getState(), details: editor.getDocumentDetails() }, outline: editor.getOutline() }
+            : result;
         """, ["request": ["markdown": markdown, "expectedDocVersion": expected, "docVersion": next]]) { [weak self] result in
             guard let self, self.docVersion == expected, self.pendingReloadVersion == next else {
                 completion(.versionMismatch)
@@ -407,8 +418,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             self.imageSizePopover?.close()
             self.activeHeadingIndex = -1
             self.onActiveHeadingChange?(-1)
-            self.knownMarkdown = markdown
-            self.knownDraft = nil
+            self.documentContent.diskMarkdown = markdown
+            self.documentContent.draftMarkdown = nil
+            self.documentContent.details = state.details
+            self.onDocumentDetailsChange?()
             self.acceptOutline(outline)
             self.formatting = state.formattingState
             self.onSelectionChange?(state.formattingState, state.selectionText)
@@ -424,6 +437,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let dirty: Bool
         let formattingState: EditorFormattingState
         let selectionText: String
+        let details: EditorDocumentDetails?
     }
 
     private struct ReloadReply: Decodable {
@@ -473,22 +487,21 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         applyAppearance()
     }
 
-    func find(_ query: String, beginsWith: Bool, completion: @escaping (FindResult) -> Void) {
-        runFind(query.isEmpty ? "return window.__taroEditor.clearFind()" : "return window.__taroEditor.find(query, { beginsWith })",
-                arguments: ["query": query, "beginsWith": beginsWith], completion: completion)
+    func find(_ query: String, beginsWith: Bool, queryID: Int) {
+        runFind("editor.find(query, { beginsWith }, queryID)",
+                arguments: ["query": query, "beginsWith": beginsWith, "queryID": queryID])
     }
 
-    func moveFind(backwards: Bool, completion: @escaping (FindResult) -> Void) {
-        runFind(backwards ? "return window.__taroEditor.findPrev()" : "return window.__taroEditor.findNext()", completion: completion)
+    func moveFind(backwards: Bool) {
+        runFind(backwards ? "editor.findPrev()" : "editor.findNext()")
     }
 
-    private func runFind(_ script: String, arguments: [String: Any] = [:], completion: @escaping (FindResult) -> Void) {
-        guard hasLoadedDocument else { completion(.none); return }
-        let version = docVersion
-        call(script, arguments) { [weak self] result in
-            guard self?.docVersion == version else { return }
-            completion(EditorBridgeEvent.decode(result, as: FindResult.self) ?? .none)
-        }
+    private func runFind(_ command: String, arguments: [String: Any] = [:]) {
+        guard hasLoadedDocument else { return }
+        call("""
+        const editor = window.__taroEditor;
+        if (editor.getState().docVersion === version) \(command);
+        """, arguments.merging(["version": docVersion]) { _, version in version })
     }
 
     func exec(_ nativeCommand: String) {
@@ -697,13 +710,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case .dirtyChanged:
             if let dirty = payload.dirty { onDirtyChange?(dirty) }
         case .contentChanged:
-            guard let dirty = payload.dirty else { return }
-            knownDraft = dirty ? payload.markdown : nil
+            guard let dirty = payload.dirty, documentContent.acceptEdit(payload) else { return }
             revision += 1
             onContentChange?(dirty)
         case .saveConfirmed:
             guard let dirty = payload.dirty else { return }
-            knownDraft = dirty ? payload.markdown : nil
+            documentContent.draftMarkdown = dirty ? payload.markdown : nil
+        case .findResultChanged:
+            if let update = event.findUpdate { onFindResultChange?(update.queryID, update.result) }
         case .compositionChanged:
             guard let isComposing = payload.isComposing else { return }
             compositionRevision += 1
@@ -721,6 +735,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             activeHeadingIndex = index
             onActiveHeadingChange?(index)
         case .modeChanged:
+            if let details = payload.details, details.contentRevision >= (documentContent.details?.contentRevision ?? -1) {
+                documentContent.details = details
+                onDocumentDetailsChange?()
+            }
             if let mode = payload.mode { applyMode(mode) }
         case .linkClicked:
             if let href = payload.href {
@@ -859,7 +877,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         bridgeReady = false
         bundleNavigation = nil
         invalidateDocument()
-        needsDocumentLoad = knownMarkdown != nil
+        needsDocumentLoad = documentContent.diskMarkdown != nil
         guard needsDocumentLoad else { return }
         guard !processRestartBudget.isExhausted else { showLoadError(); return }
         if afterProcessTermination {
