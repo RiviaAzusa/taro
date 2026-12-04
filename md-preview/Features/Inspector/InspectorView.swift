@@ -17,21 +17,18 @@ nonisolated struct DocumentMetadata: Equatable, Sendable {
     var imageCount: Int = 0
     var modifiedDate: Date?
     var fileSize: Int64?
-    var frontmatter: [FrontmatterEntry] = []
+    var frontmatter: EditorFrontmatter?
 }
 
 extension DocumentMetadata {
-    nonisolated static func make(url: URL?, markdown: String) -> DocumentMetadata {
+    nonisolated static func make(url: URL?, snapshot: EditorDocumentSnapshot) -> DocumentMetadata {
         var meta = DocumentMetadata()
         meta.fileURL = url
         meta.fileName = url?.lastPathComponent
             ?? NSLocalizedString("Untitled", comment: "Inspector file name when no document is open")
 
-        let split = MarkdownFrontmatter.split(markdown)
-        if let raw = split.raw {
-            meta.frontmatter = MarkdownFrontmatter.parse(raw, format: split.format ?? .yaml)
-        }
-        let counts = DocumentCounts(body: split.body)
+        meta.frontmatter = snapshot.details?.frontmatter
+        let counts = DocumentCounts(body: MarkdownFrontmatter.split(snapshot.markdown).body)
         meta.characterCount = counts.characters
         meta.wordCount = counts.words
         meta.lineCount = counts.lines
@@ -252,19 +249,33 @@ struct InspectorView: View {
 
     @ViewBuilder
     private var propertiesTab: some View {
-        if metadata.frontmatter.isEmpty {
-            Text(NSLocalizedString("No frontmatter", comment: "Inspector empty frontmatter message"))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
+        if let frontmatter = metadata.frontmatter, !frontmatter.entries.isEmpty || frontmatter.error != nil {
             Form {
                 Section {
-                    ForEach(metadata.frontmatter) { entry in
-                        LabeledContent(entry.key, value: entry.value)
+                    ForEach(frontmatter.entries) { entry in
+                        LabeledContent(entry.key) {
+                            if let values = entry.values {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    ForEach(values.indices, id: \.self) { index in
+                                        Text(values[index])
+                                    }
+                                }
+                            } else if let value = entry.value {
+                                Text(value)
+                                    .foregroundStyle(entry.isEmpty == true ? .secondary : .primary)
+                            }
+                        }
+                    }
+                    if let error = frontmatter.error {
+                        LabeledContent(NSLocalizedString("Parse Error", comment: "Frontmatter parse error label"), value: error)
                     }
                 }
             }
             .formStyle(.grouped)
+        } else {
+            Text(NSLocalizedString("No frontmatter", comment: "Inspector empty frontmatter message"))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

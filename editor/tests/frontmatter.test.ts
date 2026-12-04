@@ -1,3 +1,4 @@
+import fixtures from '../../tests/fixtures/rendering/frontmatter_cases.json'
 import { describe, expect, it } from 'vitest'
 import { appendToFirstTextblock, controllerFixture } from './helpers.ts'
 
@@ -49,5 +50,36 @@ describe('只读 Frontmatter', () => {
     expect(controller.getMarkdown()).toBe(`\uFEFF${raw}# Revised`)
     controller.setMode('wysiwyg')
     expect(controller.getMarkdown()).toBe(`\uFEFF${raw}# Revised`)
+  })
+})
+
+describe('原生属性快照', () => {
+  it.each(fixtures)('画布和桥接使用同一组属性值（$markdown）', ({ markdown, entries }) => {
+    const { controller, source, frontmatter, events } = controllerFixture(markdown)
+    expect(controller.getDocumentDetails().frontmatter?.entries).toEqual(entries)
+    const rows = [...frontmatter.querySelectorAll('tr')]
+    expect(rows.map(row => row.cells[0]?.textContent)).toEqual(entries.map(entry => entry.key))
+    for (const [i, entry] of entries.entries()) {
+      const cell = rows[i]!.cells[1]!
+      if (entry.values) {
+        expect([...cell.querySelectorAll('.md-fm-pill')].map(pill => pill.textContent)).toEqual(entry.values)
+      } else {
+        expect(cell.textContent).toBe(entry.value)
+      }
+    }
+
+    controller.setMode('source')
+    source.value += '!'
+    source.dispatchEvent(new InputEvent('input'))
+    const update = events.filter(event => event.type === 'contentChanged').at(-1)
+    expect(update?.payload.details.frontmatter?.entries).toEqual(entries)
+    expect(update?.payload.markdown).toBe(markdown + '!')
+  })
+
+  it('桥接保留画布显示的 Frontmatter 解析错误', () => {
+    const { controller, frontmatter } = controllerFixture('---\nkey: [\n---\n# Body')
+    const error = controller.getDocumentDetails().frontmatter?.error
+    expect(error).toBeTruthy()
+    expect(frontmatter.querySelector('td')?.textContent).toBe(error)
   })
 })

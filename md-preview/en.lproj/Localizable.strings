@@ -167,6 +167,7 @@
 "Links" = "Links";
 "Images" = "Images";
 "Modified" = "Modified";
+"Parse Error" = "Parse Error";
 "No frontmatter" = "No frontmatter";
 "Untitled" = "Untitled";
 

@@ -123,6 +123,10 @@ function result(state: FindPluginState | undefined): FindResult {
   return { activeIndex: state?.activeIndex ?? -1, total: state?.ranges.length ?? 0 }
 }
 
+export function getFindResult(editor: Editor): FindResult {
+  return result(findPluginKey.getState(editor.state))
+}
+
 function applyFind(transaction: Transaction, previous: FindPluginState, composing: boolean): FindPluginState {
   const meta = transaction.getMeta(findPluginKey) as FindMeta | undefined
   const inComposition = composing || transaction.getMeta('composition') != null

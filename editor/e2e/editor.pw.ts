@@ -488,3 +488,28 @@ for (const mode of ['wysiwyg', 'source'] as const) {
     if (mode === 'wysiwyg') expect(result.rendered).toEqual(images)
   })
 }
+
+for (const mode of ['wysiwyg', 'source'] as const) {
+  test(`删除唯一查找结果后同步原生计数（${mode}）`, async ({ page }) => {
+    await openEditor(page)
+    const updates: Array<import('../src/bridge/protocol.ts').NativeEventPayloads['findResultChanged']> = []
+    await page.exposeFunction('recordFindUpdate', (result: typeof updates[number]) => updates.push(result))
+    await page.evaluate(mode => {
+      const record = (window as Window & { recordFindUpdate?: (payload: unknown) => void }).recordFindUpdate!
+      window.webkit = {
+        messageHandlers: { taroEditor: { postMessage(event) {
+          if (event.type === 'findResultChanged') record(event.payload)
+        } } },
+      }
+      window.__taroEditor.loadDocument({ markdown: 'needle', mode, docVersion: 83 })
+      window.__taroEditor.find('needle', {}, 12)
+    }, mode)
+    await expect.poll(() => updates.at(-1)).toEqual({ docVersion: 83, queryId: 12, total: 1, activeIndex: 0 })
+
+    const editor = page.locator(mode === 'source' ? '#source' : '.tiptap')
+    await editor.press('Meta+a')
+    await editor.press('Backspace')
+    await expect.poll(() => updates.at(-1)).toEqual({ docVersion: 83, queryId: 12, total: 0, activeIndex: -1 })
+    await expect(page.locator('.taro-find-match')).toHaveCount(0)
+  })
+}

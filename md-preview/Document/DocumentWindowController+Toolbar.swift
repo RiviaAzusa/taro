@@ -322,7 +322,7 @@ extension DocumentWindowController {
 
     private func makeShareItem() -> NSToolbarItem {
         let item = ShareToolbarItem(itemIdentifier: .share)
-        item.hasItems = { [weak self] in self?.currentMarkdown != nil }
+        item.hasItems = { [weak self] in self?.liveDocumentSnapshot != nil }
         item.label = NSLocalizedString("Share", comment: "Share toolbar item label")
         item.paletteLabel = NSLocalizedString("Share", comment: "Share toolbar palette label")
         item.toolTip = NSLocalizedString("Share document", comment: "Share toolbar item tooltip")
@@ -545,12 +545,12 @@ extension DocumentWindowController {
     }
 
     func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {
-        guard let currentMarkdown else { return [] }
+        guard let snapshot = liveDocumentSnapshot else { return [] }
         // The item sets itself up: the plain text is enough for that. The
         // header, with its word count, is for the popover.
-        guard (pickerToolbarItem as? ShareToolbarItem)?.isAttaching != true else { return [currentMarkdown] }
+        guard (pickerToolbarItem as? ShareToolbarItem)?.isAttaching != true else { return [snapshot.markdown] }
         let title = currentFileURL?.lastPathComponent ?? documentWindow.title
-        return [SharePreviewItem.make(markdown: currentMarkdown, title: title, fileURL: currentFileURL)]
+        return [SharePreviewItem.make(snapshot: snapshot, title: title, fileURL: currentFileURL)]
     }
 
 

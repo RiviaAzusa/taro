@@ -28,6 +28,10 @@ extension DocumentWindowController {
             }
             self.scheduleInspectorRefresh()
         }
+        editor.onDocumentDetailsChange = { [weak self] in self?.scheduleInspectorRefresh() }
+        editor.onFindResultChange = { [weak self] queryID, result in
+            self?.updateDocumentFind(queryID: queryID, result: result)
+        }
         editor.onModeChange = { [weak self] in self?.updateEditorModeUI() }
         editor.onSelectionChange = { [weak self] formatting, selection in
             self?.updateFormattingSelection(heading: formatting.heading ?? 0, commands: formatting.commands)
@@ -37,27 +41,31 @@ extension DocumentWindowController {
     }
 
     func scheduleInspectorRefresh() {
-        guard pendingInspectorRefresh == nil, let split = mainSplit, split.isInspectorVisible else { return }
+        guard let split = mainSplit, split.isInspectorVisible else { return }
+        pendingInspectorComputation?.cancel()
+        guard pendingInspectorRefresh == nil else { return }
         let work = DispatchWorkItem { [weak self, weak split] in
             guard let self, let split else { return }
             self.pendingInspectorRefresh = nil
-            let version = split.editorViewController.docVersion
-            let revision = self.editorChangeRevision
+            let editor = split.editorViewController
+            guard let snapshot = self.liveDocumentSnapshot else { return }
+            let version = editor.docVersion
+            let mode = editor.mode
+            let revision = snapshot.details?.contentRevision
             let fileURL = self.currentFileURL
-            split.editorViewController.fetchMarkdown { [weak self] markdown in
-                guard let self, let markdown else { return }
-                self.pendingInspectorComputation?.cancel()
-                let work = DispatchWorkItem { @Sendable [weak self] in
-                    let metadata = DocumentMetadata.make(url: fileURL, markdown: markdown)
-                    DispatchQueue.main.async {
-                        guard let self, self.editorChangeRevision == revision, self.currentFileURL == fileURL,
-                              self.mainSplit?.editorViewController.docVersion == version else { return }
-                        self.mainSplit?.applyLiveInspectorUpdate(metadata)
-                    }
+            let work = DispatchWorkItem { @Sendable [weak self] in
+                let metadata = DocumentMetadata.make(url: fileURL, snapshot: snapshot)
+                DispatchQueue.main.async {
+                    guard let self, let split = self.mainSplit, split.isInspectorVisible,
+                          self.currentFileURL == fileURL,
+                          split.editorViewController.docVersion == version,
+                          split.editorViewController.mode == mode,
+                          self.liveDocumentSnapshot?.details?.contentRevision == revision else { return }
+                    split.applyLiveInspectorUpdate(metadata)
                 }
-                self.pendingInspectorComputation = work
-                self.inspectorComputationQueue.async(execute: work)
             }
+            self.pendingInspectorComputation = work
+            self.inspectorComputationQueue.async(execute: work)
         }
         pendingInspectorRefresh = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.inspectorRefreshInterval, execute: work)

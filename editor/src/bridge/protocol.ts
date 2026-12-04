@@ -1,11 +1,24 @@
 export type EditorMode = 'wysiwyg' | 'readonly' | 'source'
 export type EditorTheme = 'light' | 'dark'
 
-export interface FrontmatterState {
+export type FrontmatterEntry =
+  | { key: string; value: string; isEmpty?: true }
+  | { key: string; values: string[] }
+
+export interface FrontmatterDetails {
+  entries: FrontmatterEntry[]
+  error?: string
+}
+
+export interface DocumentDetails {
+  contentRevision: number
+  frontmatter: FrontmatterDetails | null
+}
+
+export interface FrontmatterState extends FrontmatterDetails {
   format: 'yaml' | 'toml'
   raw: string
   data: Readonly<Record<string, unknown>> | null
-  error?: string
 }
 
 export interface FormattingState {
@@ -126,6 +139,7 @@ export interface TaroEditorBridge {
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot
   applyExternalReload(request: ExternalReloadRequest): ExternalReloadResult
   getMarkdown(): string
+  getDocumentDetails(): DocumentDetails
   markSaved(markdown: string, docVersion: number): boolean
   setAssetBaseUrl(baseUrl: string): void
   getState(): EditorStateSnapshot
@@ -138,7 +152,7 @@ export interface TaroEditorBridge {
   getActiveHeading(): number
   scrollToHeading(index: number): boolean
   moveHeading(backwards: boolean): boolean
-  find(query: string, options?: FindOptions): FindResult
+  find(query: string, options?: FindOptions, queryId?: number): FindResult
   findNext(): FindResult
   findPrev(): FindResult
   clearFind(): FindResult
@@ -159,7 +173,8 @@ export interface NativeEventPayloads {
   ready: { version: 1 }
   compositionChanged: { docVersion: number; isComposing: boolean }
   dirtyChanged: { docVersion: number; dirty: boolean }
-  contentChanged: { docVersion: number; dirty: boolean; markdown?: string }
+  contentChanged: { docVersion: number; dirty: boolean; markdown?: string; details: DocumentDetails }
+  findResultChanged: FindResult & { docVersion: number; queryId: number }
   saveConfirmed: { docVersion: number; dirty: boolean; markdown?: string }
   selectionChanged: {
     docVersion: number
@@ -168,7 +183,7 @@ export interface NativeEventPayloads {
   }
   outlineChanged: Outline
   activeHeadingChanged: { docVersion: number; index: number }
-  modeChanged: { docVersion: number; mode: EditorMode }
+  modeChanged: { docVersion: number; mode: EditorMode; details?: DocumentDetails }
   linkClicked: { docVersion: number; href: string; resolvedHref: string; openInNewTab?: boolean }
   codeLanguageClicked: {
     docVersion: number

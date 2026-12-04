@@ -167,6 +167,7 @@
 "Links" = "链接";
 "Images" = "图像";
 "Modified" = "修改日期";
+"Parse Error" = "解析错误";
 "No frontmatter" = "无前置元数据";
 "Untitled" = "未命名";
 

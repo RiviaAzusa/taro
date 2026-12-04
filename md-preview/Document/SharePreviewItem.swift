@@ -21,7 +21,8 @@ import ObjectiveC
 enum SharePreviewItem {
     /// `fileURL` gives the header the document's own Finder icon, the same
     /// image the manage-sharing sheet shows.
-    static func make(markdown: String, title: String, fileURL: URL?) -> NSPreviewRepresentingActivityItem {
+    static func make(snapshot: EditorDocumentSnapshot, title: String, fileURL: URL?) -> NSPreviewRepresentingActivityItem {
+        let markdown = snapshot.markdown
         let image = fileURL.map(documentIcon) ?? headerIcon
         let preview = NSPreviewRepresentingActivityItem(
             item: markdown, title: title, image: image, icon: nil)
