@@ -8,6 +8,20 @@ import Foundation
 /// What a file or folder moved to the Trash takes with it among the open
 /// documents, and what each of their windows does afterwards.
 nonisolated enum DocumentTrashResolution {
+    struct Confirmation: OptionSet {
+        let rawValue: Int
+
+        static let nonEmptyFolder = Self(rawValue: 1 << 0)
+        static let unsavedDocuments = Self(rawValue: 1 << 1)
+    }
+
+    static func confirmation(for url: URL, hasUnsavedDocuments: Bool) -> Confirmation {
+        var reasons: Confirmation = []
+        if url.hasDirectoryPath, !FolderEmptiness.isEmpty(url) { reasons.insert(.nonEmptyFolder) }
+        if hasUnsavedDocuments { reasons.insert(.unsavedDocuments) }
+        return reasons
+    }
+
     /// How a window continues once its document left for the Trash.
     enum Disposition: Equatable {
         /// The window keeps its sidebar and shows the empty page.

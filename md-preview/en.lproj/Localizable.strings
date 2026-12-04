@@ -248,6 +248,13 @@
 "This folder is not empty. Everything inside it will be moved to the Trash." = "This folder is not empty. Everything inside it will be moved to the Trash.";
 "Documents inside it that are open in Taro will be closed." = "Documents inside it that are open in Taro will be closed.";
 "Taro couldn’t move “%@” to the Trash." = "Taro couldn’t move “%@” to the Trash.";
+"Open documents affected by this move have unsaved changes. Those changes will be lost." = "Open documents affected by this move have unsaved changes. Those changes will be lost.";
+"Taro couldn’t put back “%@”." = "Taro couldn’t put back “%@”.";
+"The original item is no longer in the Trash." = "The original item is no longer in the Trash.";
+"An item with the same name already exists in the original folder." = "An item with the same name already exists in the original folder.";
+"The item at the original location has been replaced." = "The item at the original location has been replaced.";
+"Undo Move to Trash" = "Undo Move to Trash";
+"Redo Move to Trash" = "Redo Move to Trash";
 
 /* Empty document page */
 "No Document Open" = "No Document Open";

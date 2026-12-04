@@ -248,6 +248,13 @@
 "This folder is not empty. Everything inside it will be moved to the Trash." = "该文件夹不是空的，其中的所有内容都将被移到废纸篓。";
 "Documents inside it that are open in Taro will be closed." = "其中在 Taro 中打开的文档将被关闭。";
 "Taro couldn’t move “%@” to the Trash." = "Taro 无法将“%@”移到废纸篓。";
+"Open documents affected by this move have unsaved changes. Those changes will be lost." = "受影响的已打开文档含有未保存的更改。继续将丢失这些更改。";
+"Taro couldn’t put back “%@”." = "Taro 无法将“%@”放回原处。";
+"The original item is no longer in the Trash." = "原项目已不在废纸篓中。";
+"An item with the same name already exists in the original folder." = "原文件夹中已存在同名项目。";
+"The item at the original location has been replaced." = "原位置上的项目已被替换。";
+"Undo Move to Trash" = "撤销移到废纸篓";
+"Redo Move to Trash" = "重做移到废纸篓";
 
 /* Empty document page */
 "No Document Open" = "无打开文档";
