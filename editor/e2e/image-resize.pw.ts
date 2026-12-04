@@ -89,7 +89,7 @@ test('Escape cancels the preview and read mode hides handles and ignores double-
 
   await image.dblclick()
   const event = await page.evaluate(() => window.imageResizeEvents.find(event => event.type === 'imageSizeClicked'))
-  expect(event?.payload).toMatchObject({ docVersion: 7, pos: 1, width: 120, naturalWidth: expect.any(Number) })
+  expect(event?.payload).toMatchObject({ docVersion: 7, target: { docVersion: 7, pos: 1, kind: 'image' }, width: 120, naturalWidth: expect.any(Number) })
   if (event?.type !== 'imageSizeClicked') throw new Error('Image size event is missing')
   expect(event.payload.rect.width).toBe(120)
   expect(event.payload.rect.height).toBe(80)

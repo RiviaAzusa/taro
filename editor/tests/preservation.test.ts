@@ -100,7 +100,7 @@ describe('文档信封与双基线', () => {
     const output = controller.getMarkdown()
     expect(controller.getState().dirty).toBe(true)
     expect(output.startsWith('---\r\ntitle: CRLF\r\n---\r\n')).toBe(true)
-    expect(output.endsWith('正文\r\n修订\r\n')).toBe(true)
+    expect(output.endsWith('正文\r\n修订')).toBe(true)
     expect(output).not.toMatch(/(?<!\r)\n/)
   })
 
@@ -262,4 +262,163 @@ describe('信封纯函数', () => {
     expect(controller.getState().mode).toBe('wysiwyg')
     expect(controller.getMarkdown()).toBe(markdown)
   })
+})
+
+describe('局部富文本编辑', () => {
+  it('只替换编辑过的块，保留围栏、原始块及块间空白', () => {
+    const tail = '\r\n \r\n~~~js title="demo"\nconsole.log(1)\r\n~~~~\n\n\n<div>原文</div>\r\n\r\n* 原列表\n\n'
+    const markdown = '正文' + tail
+    const { controller } = controllerFixture(markdown)
+    expect(controller.getMarkdown()).toBe(markdown)
+    appendToFirstTextblock(controller, '!')
+    expect(controller.getMarkdown()).toBe('正文!' + tail)
+    expect(controller.execCommand('undo')).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown)
+    expect(controller.getState().dirty).toBe(false)
+  })
+})
+
+describe('完整 Markdown 语法块', () => {
+  it('代码块内部编辑保留围栏及 info string，并在出现闭合标记时加长', () => {
+    const markdown = '  ~~~~ js title="demo"  \n  original\n  ~~~~~  \n\n* Tail'
+    const { controller } = controllerFixture(markdown)
+    appendToFirstTextblock(controller, '\n~~~~~~')
+    expect(controller.getMarkdown()).toBe(
+      '  ~~~~~~~ js title="demo"  \n  original\n  ~~~~~~\n  ~~~~~~~  \n\n* Tail',
+    )
+    expect(controller.execCommand('undo')).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
+  it('保留引用定义和引用拼写，即使引用的标签紧随定义', () => {
+    const markdown = 'First\r\n\r\n[ref]: /url "Title"\n\n[ref]\r\n\r\n* Tail'
+    const { controller } = controllerFixture(markdown)
+    appendToFirstTextblock(controller, '!')
+    expect(controller.getMarkdown()).toBe(markdown.replace('First', 'First!'))
+  })
+
+  it('合并列表时导出完整容器并保留两边原文', () => {
+    const markdown = 'Head\n\n* one\n\nBetween\n\n+ two\n\n\n~~~sh\nls\n~~~'
+    const { controller } = controllerFixture(markdown)
+    const { state, view } = controller.editor
+    const firstList = state.doc.child(1)
+    const secondList = state.doc.child(3)
+    const from = state.doc.child(0).nodeSize
+    const to = from + firstList.nodeSize + state.doc.child(2).nodeSize + secondList.nodeSize
+    view.dispatch(state.tr.replaceWith(from, to, firstList.copy(firstList.content.append(secondList.content))))
+    expect(controller.getMarkdown()).toBe('Head\n\n- one\n- two\n\n\n~~~sh\nls\n~~~')
+    expect(controller.execCommand('undo')).toBe(true)
+    expect(controller.getMarkdown()).toBe(markdown)
+  })
+
+  it('改掉分隔相邻段落的标题时，保留两个语法块', () => {
+    const { controller } = controllerFixture('# Head\nParagraph')
+    controller.editor.commands.setParagraph()
+    expect(controller.getMarkdown()).toBe('Head\n\nParagraph')
+  })
+
+  it('在两个块之间新增空段落时序列化空行', () => {
+    const { controller } = controllerFixture('First\n\nSecond')
+    const { state, view } = controller.editor
+    view.dispatch(state.tr.insert(state.doc.firstChild!.nodeSize, state.schema.nodes.paragraph!.create()))
+    expect(controller.getMarkdown()).toBe('First\n\n\n\nSecond')
+  })
+})
+
+it('拆分列表后保留相邻语法块和分隔空行', () => {
+  const markdown = 'Head\r\n \r\n* one\r\n* two\n* three\r\n\r\n\r\n~~~sh\nls\n~~~'
+  const { controller } = controllerFixture(markdown)
+  const { state, view } = controller.editor
+  const list = state.doc.child(1)
+  const from = state.doc.firstChild!.nodeSize
+  view.dispatch(state.tr.replaceWith(from, from + list.nodeSize, [
+    list.copy(list.content.cut(0, list.firstChild!.nodeSize)),
+    state.schema.nodes.paragraph!.create(null, state.schema.text('Between')),
+    list.copy(list.content.cut(list.firstChild!.nodeSize)),
+  ]))
+  expect(controller.getMarkdown()).toBe(
+    'Head\r\n \r\n- one\r\n\r\nBetween\r\n\r\n- two\r\n- three\r\n\r\n\r\n~~~sh\nls\n~~~',
+  )
+})
+
+it('移动整个语法块时保留移动块和跨过块的原文', () => {
+  const markdown = 'First\n\n~~~sh title=x\nls\n~~~~\n\n* list\n\n> quote\n\nLast'
+  const { controller } = controllerFixture(markdown)
+  const { state, view } = controller.editor
+  const [first, code, list, quote] = [state.doc.child(0), state.doc.child(1), state.doc.child(2), state.doc.child(3)]
+  const from = first.nodeSize
+  view.dispatch(state.tr.replaceWith(from, from + code.nodeSize + list.nodeSize + quote.nodeSize, [list, quote, code]))
+  expect(controller.getMarkdown()).toBe('First\n\n* list\n\n> quote\n\n~~~sh title=x\nls\n~~~~\n\nLast')
+})
+
+it('编辑相邻列表时保留用于区分容器的列表标记', () => {
+  const markdown = '* first\n\n- second'
+  const { controller } = controllerFixture(markdown)
+  appendToFirstTextblock(controller, '!')
+  expect(controller.getMarkdown()).toBe('* first!\n\n- second')
+  const reopened = controllerFixture(controller.getMarkdown()).controller
+  expect(reopened.editor.state.doc.childCount).toBe(2)
+})
+
+it('多次重载并编辑表格时保留两侧原始分隔空白', () => {
+  const before = 'Before\r\n \r\n'
+  const after = '\n\nAfter'
+  const { controller } = controllerFixture(before + '| a | b |\r\n| - | - |\r\n| 1 | 2 |' + after)
+
+  for (let version = 2; version <= 4; version += 1) {
+    const { state, view } = controller.editor
+    const previous = '1'.repeat(version - 1)
+    state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === previous) view.dispatch(state.tr.insertText('1', pos + previous.length))
+    })
+    const markdown = controller.getMarkdown()
+    expect(markdown.startsWith(before + '|')).toBe(true)
+    expect(markdown.endsWith('|' + after)).toBe(true)
+    controller.loadDocument({ markdown, docVersion: version })
+    expect(controller.editor.state.doc.child(1).textContent).toBe('ab' + '1'.repeat(version) + '2')
+  }
+})
+
+it.each([
+  ['', 'B!', ''],
+  ['\n', 'B!', '\n'],
+  ['\n\n', 'B\n\n!', '\n'],
+  ['\n\n   ', 'B\n\n   \n!', ''],
+  ['\n\n\n\n', 'B\n\n\n\n!', '\n'],
+  ['\r\n\n\r\n\r\n', 'B\r\n\n\r\n\r\n!', '\r\n'],
+])('文末续写只使用一次原始空行 %j', (tail, body, ending) => {
+  const prefix = 'A\n\n'
+  const { controller } = controllerFixture(prefix + 'B' + tail)
+  appendToLastTextblock(controller, '!')
+  const markdown = controller.getMarkdown()
+  expect(markdown).toBe(prefix + body + ending)
+  controller.loadDocument({ markdown, docVersion: 2 })
+  appendToLastTextblock(controller, '?')
+  expect(controller.getMarkdown()).toBe(prefix + body + '?' + ending)
+})
+
+it('文末空段按 Enter 后重载再续写，保留新增的空段且不复制尾部空行', () => {
+  const markdown = 'A\n\nB\n\n\n\n'
+  const { controller } = controllerFixture(markdown)
+  const { commands, state } = controller.editor
+  commands.setTextSelection(state.doc.content.size - 1)
+  expect(commands.splitBlock()).toBe(true)
+  const saved = controller.getMarkdown()
+  expect(saved).toBe(markdown + '\n\n')
+  controller.loadDocument({ markdown: saved, docVersion: 2 })
+  appendToLastTextblock(controller, 'Q')
+  expect(controller.getMarkdown()).toBe(saved + 'Q\n')
+  const continued = controller.getMarkdown()
+  controller.loadDocument({ markdown: continued, docVersion: 3 })
+  appendToLastTextblock(controller, 'R')
+  expect(controller.getMarkdown()).toBe(saved + 'QR\n')
+})
+
+it('文末新增块与没有末尾换行的引用定义分行', () => {
+  const markdown = 'Body\n\n[ref]: /url'
+  const { controller } = controllerFixture(markdown)
+  const { state, view } = controller.editor
+  const paragraph = state.schema.nodes.paragraph!.create(null, state.schema.text('Q'))
+  view.dispatch(state.tr.insert(state.doc.content.size, paragraph))
+  expect(controller.getMarkdown()).toBe(markdown + '\nQ')
 })

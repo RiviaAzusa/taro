@@ -342,9 +342,40 @@ export const MarkdownParagraph = Paragraph.extend({
   },
 })
 
+export const requestCodeLanguage = 'taro-request-code-language'
+
+const codeFenceOpening = /^( {0,3})(`{3,}|~{3,})([^\n]*)/
+
 export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions & {
   onCopyCode?: (text: string) => boolean
 }>({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      fence: { default: null, rendered: false },
+    }
+  },
+  parseMarkdown(token, helpers) {
+    const opening = codeFenceOpening.exec(token.raw ?? '')
+    if (!opening) return this.parent?.(token, helpers) ?? []
+    const [, indent = '', marker = '', info = ''] = opening
+    const lines = (token.raw ?? '').replace(/\n+$/, '').split('\n')
+    const last = lines.length > 1 ? lines.at(-1) ?? '' : ''
+    const end = /^([ ]{0,3})(`{3,}|~{3,})([ \t]*)$/.exec(last)
+    const closingMarker = end?.[2] ?? ''
+    const closing = closingMarker[0] === marker[0] && closingMarker.length >= marker.length ? last : ''
+    const language = /^\S+/.exec(info.trimStart())?.[0] ?? ''
+    const text: string = token.text ?? ''
+    const code = indent && marker[0] === '~'
+      ? text.replace(new RegExp(`^ {1,${indent.length}}`, 'gm'), '')
+      : text
+    return helpers.createNode('codeBlock', {
+      language: language || null,
+      fence: indent || marker !== '```' || info !== language || closing !== marker
+        ? { indent, marker, info, closing }
+        : null,
+    }, code ? [helpers.createTextNode(code)] : [])
+  },
   addKeyboardShortcuts() {
     const shortcuts = { ...this.parent?.() }
     delete shortcuts['Mod-Alt-c']
@@ -388,6 +419,14 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
 
       Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)).forEach(([name, value]) => {
         if (value !== null && value !== undefined) pre.setAttribute(name, String(value))
+      })
+      trigger.addEventListener('mousedown', event => event.preventDefault())
+      trigger.addEventListener('click', event => {
+        event.preventDefault()
+        const pos = getPos()
+        if (editor.isEditable && typeof pos === 'number') {
+          trigger.dispatchEvent(new CustomEvent(requestCodeLanguage, { bubbles: true, detail: pos }))
+        }
       })
       trigger.setAttribute('data-code-language-trigger', '')
       trigger.setAttribute('contenteditable', 'false')
@@ -434,7 +473,8 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
           syncLanguage(updatedNode)
           return true
         },
-        stopEvent: event => event.target instanceof Node && actions.contains(event.target),
+        stopEvent: event => event.target instanceof Node &&
+          (trigger.contains(event.target) || actions.contains(event.target)),
         ignoreMutation: mutation => toolbar.contains(mutation.target) ||
           (mutation.type === 'attributes' && (mutation.target === pre || mutation.target === code)),
       }
@@ -442,12 +482,26 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
   },
   renderMarkdown(node) {
     const code = node.content?.map(child => child.text ?? '').join('') ?? ''
-    const fenceLength = (code.match(/`{3,}/g) ?? []).reduce(
-      (length, run) => Math.max(length, run.length + 1),
-      3,
-    )
-    const fence = '`'.repeat(fenceLength)
-    return `${fence}${node.attrs?.language ?? ''}\n${code}\n${fence}`
+    const authored = node.attrs?.fence
+    const language = node.attrs?.language ?? ''
+    const indent = authored?.indent ?? ''
+    const marker = authored?.marker ?? '```'
+    const info: string = authored?.info ?? ''
+    const suffix = language
+      ? info.replace(/^([ \t]*)([^ \t]*)/, (_, space: string) => space + language)
+      : info.trim() ? '' : info
+    const char = marker[0] === '`' && suffix.includes('`') ? '~' : marker[0]
+    const closingPattern = new RegExp(`^ {0,3}(${char}{3,})[ \t]*$`)
+    const fenceLength = code.split('\n').reduce((length, line) => {
+      const run = closingPattern.exec(indent + line)?.[1]
+      return run ? Math.max(length, run.length + 1) : length
+    }, marker.length)
+    const fence = char.repeat(fenceLength)
+    const closing = authored?.closing
+      ? authored.closing.replace(/[`~]+/, (run: string) => char.repeat(Math.max(fenceLength, run.length)))
+      : indent + fence
+    const body = code.split('\n').map(line => indent + line).join('\n')
+    return `${indent}${fence}${suffix}\n${body}\n${closing}`
   },
 })
 

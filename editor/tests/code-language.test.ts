@@ -29,7 +29,7 @@ describe('代码块语言选择桥接', () => {
 
     expect(codeLanguageEvent(events)).toEqual({
       docVersion: 56,
-      pos: 0,
+      target: { docVersion: 56, contentRevision: 0, pos: 0, kind: 'codeBlock' },
       language: 'python',
       rect: { x: 12, y: 24, width: 48, height: 20 },
     } satisfies NativeEventPayloads['codeLanguageClicked'])
@@ -78,12 +78,16 @@ describe('代码块语言选择桥接', () => {
 
   it('NodeView 原地同步语言，并把语言触发区排除在 DOM observer 之外', async () => {
     const markdown = '```python\nconst answer = 42\n```'
-    const { controller, editor } = controllerFixture(markdown, { docVersion: 56 })
+    const { controller, editor, events } = controllerFixture(markdown, { docVersion: 56 })
     const pre = editor.querySelector('pre')!
     const trigger = pre.querySelector<HTMLElement>('[data-code-language-trigger]')!
     const code = pre.querySelector('code')!
 
-    expect(controller.setCodeBlockLanguage(56, 0, 'rust')).toBe(true)
+    const changeLanguage = (language: string) => {
+      trigger.click()
+      return controller.applyAtNodeTarget(codeLanguageEvent(events).target, { kind: 'codeBlock', language })
+    }
+    expect(changeLanguage('rust')).toBe(true)
     expect(editor.querySelector('pre')).toBe(pre)
     expect(editor.querySelector('[data-code-language-trigger]')).toBe(trigger)
     expect(editor.querySelector('code')).toBe(code)
@@ -91,7 +95,7 @@ describe('代码块语言选择桥接', () => {
     expect(trigger.textContent).toBe('rust')
     expect(code.getAttribute('class')).toBe('language-rust')
 
-    expect(controller.setCodeBlockLanguage(56, 0, '')).toBe(true)
+    expect(changeLanguage('')).toBe(true)
     expect(editor.querySelector('pre')).toBe(pre)
     expect(trigger.textContent).toBe('Plain Text')
     expect(trigger.classList.contains('is-empty')).toBe(true)
@@ -109,11 +113,22 @@ describe('代码块语言选择桥接', () => {
 
   it('校验版本和节点位置，更新语言并保留内容及撤销栈', () => {
     const markdown = '```python\nconst answer = 42\n```'
-    const { controller, editor } = controllerFixture(markdown, { docVersion: 56 })
+    const { controller, editor, events } = controllerFixture(markdown, { docVersion: 56 })
 
-    expect(controller.setCodeBlockLanguage(55, 0, 'rust')).toBe(false)
-    expect(controller.setCodeBlockLanguage(56, 1, 'rust')).toBe(false)
-    expect(controller.setCodeBlockLanguage(56, 0, '  rust  ')).toBe(true)
+    const trigger = editor.querySelector<HTMLElement>('[data-code-language-trigger]')!
+    const readTarget = () => {
+      trigger.click()
+      return codeLanguageEvent(events).target
+    }
+    const changeLanguage = (language: string) => controller.applyAtNodeTarget(readTarget(), { kind: 'codeBlock', language })
+    const target = readTarget()
+    const action = { kind: 'codeBlock', language: '  rust  ' } as const
+    expect(controller.applyAtNodeTarget({ ...target, docVersion: 55 }, action)).toBe(false)
+    expect(controller.applyAtNodeTarget({ ...target, pos: 1 }, action)).toBe(false)
+    expect(controller.applyAtNodeTarget(target, { kind: 'image', width: 300 })).toBe(false)
+    expect(controller.markSaved(markdown, 56)).toBe(true)
+    expect(controller.applyAtNodeTarget(target, action)).toBe(true)
+    expect(controller.applyAtNodeTarget(target, { ...action, language: 'ignored' })).toBe(false)
     expect(controller.getMarkdown()).toBe('```rust\nconst answer = 42\n```')
     expect(editor.querySelector('[data-code-language-trigger]')?.textContent).toBe('rust')
     expect(controller.getState().dirty).toBe(true)
@@ -124,10 +139,10 @@ describe('代码块语言选择桥接', () => {
     expect(controller.editor.commands.redo()).toBe(true)
     expect(controller.getMarkdown()).toBe('```rust\nconst answer = 42\n```')
 
-    expect(controller.setCodeBlockLanguage(56, 0, '')).toBe(true)
+    expect(changeLanguage('')).toBe(true)
     expect(controller.getMarkdown()).toBe('```\nconst answer = 42\n```')
     controller.setMode('readonly')
-    expect(controller.setCodeBlockLanguage(56, 0, 'python')).toBe(false)
+    expect(changeLanguage('python')).toBe(false)
   })
 })
 

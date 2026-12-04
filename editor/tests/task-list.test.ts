@@ -46,13 +46,13 @@ it('复选框标记与后续正文之间需要空白', () => {
   expect(doc.child(0).content.content.map(item => item.textContent)).toEqual(['[x]literal', '[x]bold', '[ ]'])
 })
 
-it('局部编辑后将松散任务项之间的空行归一化', () => {
+it('编辑其他段落时保留松散任务项之间的空行', () => {
   const markdown = '- [ ] first\n\n- [x] second\n\nOutside.'
   const { controller } = controllerFixture(markdown)
   expect(controller.getMarkdown()).toBe(markdown)
   appendToLastTextblock(controller, ' Edited.')
   expect(controller.getState().dirty).toBe(true)
-  expect(controller.getMarkdown()).toBe('- [ ] first\n- [x] second\n\nOutside. Edited.')
+  expect(controller.getMarkdown()).toBe(markdown + ' Edited.')
 })
 
 it('保留嵌套任务、段落、围栏代码、表格与相邻普通项目', () => {

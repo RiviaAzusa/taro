@@ -66,15 +66,15 @@ describe('Mermaid fences', () => {
     const { editor, controller, events } = controllerFixture(markdown)
     editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
     const event = events.find(event => event.type === 'mermaidEditClicked')!
-    const { docVersion, pos, source } = event.payload
+    const { target, source } = event.payload
     expect(source).toBe('graph LR\nA --> B')
-    expect(controller.setMermaidSource(docVersion, pos, source)).toBe(true)
+    expect(controller.applyAtNodeTarget(target, { kind: 'mermaid', source })).toBe(true)
     expect(controller.getMarkdown()).toBe(markdown)
     expect(controller.getState().dirty).toBe(false)
     expect(events.some(event => event.type === 'contentChanged')).toBe(false)
     expect(controller.execCommand('undo')).toBe(false)
 
-    expect(controller.setMermaidSource(docVersion, pos, 'graph LR\nA --> C')).toBe(true)
+    expect(controller.applyAtNodeTarget(target, { kind: 'mermaid', source: 'graph LR\nA --> C' })).toBe(true)
     expect(controller.getMarkdown()).toBe(markdown.replace('A --> B', 'A --> C'))
     expect(controller.getState().dirty).toBe(true)
     expect(controller.execCommand('undo')).toBe(true)
@@ -87,15 +87,16 @@ describe('Mermaid fences', () => {
     const markdown = 'Before\n\n```mermaid\ngraph LR\nA --> B\n```\n\n```math\nx\n```'
     const { editor, controller, events } = controllerFixture(markdown, { docVersion: 7 })
     editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
-    const { pos } = events.find(event => event.type === 'mermaidEditClicked')!.payload
-    const changed = 'graph LR\nA --> C'
-    expect(controller.setMermaidSource(6, pos, changed)).toBe(false)
+    const { target } = events.find(event => event.type === 'mermaidEditClicked')!.payload
+    const { pos } = target
+    const action = { kind: 'mermaid', source: 'graph LR\nA --> C' } as const
+    expect(controller.applyAtNodeTarget({ ...target, docVersion: 6 }, action)).toBe(false)
     for (const invalid of [-1, 0, pos + 0.5, pos + 1, Infinity, 1000]) {
-      expect(controller.setMermaidSource(7, invalid, changed)).toBe(false)
+      expect(controller.applyAtNodeTarget({ ...target, pos: invalid }, action)).toBe(false)
     }
     for (const mode of ['readonly', 'source'] as const) {
       controller.setMode(mode)
-      expect(controller.setMermaidSource(7, pos, changed)).toBe(false)
+      expect(controller.applyAtNodeTarget(target, action)).toBe(false)
       editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
     }
     expect(controller.getMarkdown()).toBe(markdown)
@@ -128,11 +129,39 @@ describe('Mermaid fences', () => {
     const key = new KeyboardEvent('keydown', { key: 'Enter', metaKey: apple, ctrlKey: !apple, bubbles: true })
     view.dom.dispatchEvent(key)
     expect(events.filter(event => event.type === 'mermaidEditClicked')).toEqual(
-      Array(3).fill({ type: 'mermaidEditClicked', payload: { docVersion: 9, pos, source: 'graph LR\nA --> B' } }),
+      Array(3).fill({ type: 'mermaidEditClicked', payload: { docVersion: 9, target: { docVersion: 9, contentRevision: 0, pos, kind: 'mermaid' }, source: 'graph LR\nA --> B' } }),
     )
     expect(block.querySelector('.mermaid-source, textarea')).toBeNull()
     expect(controller.getMarkdown()).toBe(markdown)
     expect(controller.getState().dirty).toBe(false)
+  })
+
+  it('clears the previous diagram and disables copying when a new render fails', async () => {
+    window.__taroMermaid = {
+      render: async (source) => {
+        if (source === 'invalid') throw new Error('Invalid diagram')
+        return '<svg><text>previous diagram</text></svg>'
+      },
+    }
+    const { editor, controller, events } = controllerFixture('```mermaid\ngraph LR\nA --> B\n```')
+    const preview = editor.querySelector<HTMLElement>('.mermaid-preview')!
+    const copy = editor.querySelector<HTMLButtonElement>('.mermaid-copy')!
+    await vi.waitFor(() => expect(preview.querySelector('svg')).not.toBeNull())
+    expect(copy.disabled).toBe(false)
+    editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    const { target } = events.find(event => event.type === 'mermaidEditClicked')!.payload
+    expect(controller.applyAtNodeTarget(target, { kind: 'mermaid', source: 'invalid' })).toBe(true)
+
+    const error = editor.querySelector<HTMLElement>('.mermaid-error')!
+    const fallback = editor.querySelector<HTMLElement>('.mermaid-block pre')!
+    await vi.waitFor(() => expect(error.hidden).toBe(false))
+    expect(error.textContent).toContain('Invalid diagram')
+    expect(fallback.hidden).toBe(false)
+    expect(fallback.textContent).toContain('invalid')
+    expect(preview.hidden).toBe(true)
+    expect(preview.querySelector('svg')).toBeNull()
+    expect(copy.hidden).toBe(true)
+    expect(copy.disabled).toBe(true)
   })
 
   it('keeps a Mermaid fence directly after list item text when editing elsewhere', () => {

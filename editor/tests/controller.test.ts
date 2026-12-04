@@ -286,7 +286,7 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.applyExternalReload({ markdown: 'external', expectedDocVersion: 22, docVersion: 23 }))
       .toEqual({ applied: false, reason: 'dirty' })
     controller.setMode('source')
-    source.value = baseline.slice(1)
+    source.value = baseline
     source.dispatchEvent(new InputEvent('input'))
     expect(controller.getMarkdown()).toBe(baseline)
     expect(controller.getState().dirty).toBe(false)
@@ -317,14 +317,16 @@ describe('外部重载与宿主安全契约', () => {
     expect(events.filter(event => event.type === 'contentError')).toHaveLength(1)
   })
 
-  it('source 中删除 BOM 或末尾换行不会形成永久假脏', () => {
+  it('source 中删除 BOM 和末尾换行可保存', () => {
     const markdown = '\uFEFF# 标题\n'
     const { controller, source } = controllerFixture(markdown)
     controller.setMode('source')
     source.value = '# 标题'
     source.dispatchEvent(new Event('input'))
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.getMarkdown()).toBe('# 标题')
+    expect(controller.markSaved('# 标题', 1)).toBe(true)
     expect(controller.getState().dirty).toBe(false)
-    expect(controller.getMarkdown()).toBe(markdown)
   })
 
   it('选区书签绑定版本，可在原位置插入链接与相对图片', () => {
@@ -394,7 +396,35 @@ describe('外部重载与宿主安全契约', () => {
     expect(controller.getMarkdown()).toBe(saved)
     expect(controller.getState().dirty).toBe(false)
     expect(events.slice(eventsBeforeEditing).filter(event => event.type === 'contentChanged').map(event => event.payload.dirty))
-      .toEqual([true, false, true, false])
+      .toEqual([true, true, false])
+  })
+
+  it('保存确认保留选区书签，真实编辑使书签失效', () => {
+    const { controller, events } = controllerFixture('hello')
+    appendToFirstTextblock(controller, '!')
+    controller.editor.commands.setTextSelection({ from: 1, to: 6 })
+    const bookmark = controller.captureSelectionBookmark()
+    const count = events.filter(event => event.type === 'contentChanged').length
+    expect(controller.markSaved(controller.getMarkdown(), 1)).toBe(true)
+    expect(controller.captureSelectionBookmark()).toEqual(bookmark)
+    expect(events.filter(event => event.type === 'contentChanged')).toHaveLength(count)
+    expect(controller.applyAtBookmark(bookmark, { type: 'insertText', text: 'Hi' })).toBe(true)
+    expect(controller.getMarkdown()).toBe('Hi!')
+    expect(controller.applyAtBookmark(bookmark, { type: 'insertText', text: 'Ignored' })).toBe(false)
+  })
+
+  it('确认较早的保存时发布当前草稿，保留正文修订号', () => {
+    const { controller, events } = controllerFixture('original')
+    appendToFirstTextblock(controller, ' edited')
+    const saved = controller.getMarkdown()
+    controller.execCommand('undo')
+    const { contentRevision } = controller.captureSelectionBookmark()
+    expect(controller.markSaved(saved, 1)).toBe(true)
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.captureSelectionBookmark().contentRevision).toBe(contentRevision)
+    expect(events.at(-1)).toEqual({
+      type: 'saveConfirmed', payload: { docVersion: 1, dirty: true, markdown: 'original' },
+    })
   })
 
   it('文档切换后拒绝旧版本的保存回执', () => {
@@ -752,4 +782,29 @@ describe('滚动激活章节', () => {
     expect(controller.getActiveHeading()).toBe(-1)
     expect(activePayloads(events).at(-1)).toEqual({ docVersion: 3, index: -1 })
   })
+})
+
+describe('源码字节保真', () => {
+  it.each([
+    ['abc', 'abc\n', 'abc\n'],
+    ['abc\n', 'abc', 'abc'],
+    ['a\r\nb\nc', 'a\nb\nC', 'a\r\nb\nC'],
+  ])('保留源码输入的末尾换行和未编辑的原始换行 %j', (markdown, value, expected) => {
+    const { controller, source } = controllerFixture(markdown, { mode: 'source' })
+    source.value = value
+    source.dispatchEvent(new Event('input'))
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.getMarkdown()).toBe(expected)
+    controller.setMode('wysiwyg')
+    expect(controller.getMarkdown()).toBe(expected)
+  })
+})
+
+it('源码退格删除相邻换行中的第一个时保留第二个原始换行', () => {
+  const { controller, source } = controllerFixture('a\r\n\nb', { mode: 'source' })
+  source.setSelectionRange(2, 2)
+  source.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward' }))
+  source.value = 'a\nb'
+  source.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }))
+  expect(controller.getMarkdown()).toBe('a\nb')
 })

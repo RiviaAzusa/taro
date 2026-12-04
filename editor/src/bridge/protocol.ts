@@ -105,6 +105,18 @@ export interface SelectionBookmark {
   to: number
 }
 
+export interface NodeTarget {
+  docVersion: number
+  contentRevision: number
+  pos: number
+  kind: 'codeBlock' | 'image' | 'mermaid'
+}
+
+export type NodeTargetAction =
+  | { kind: 'codeBlock'; language: string }
+  | { kind: 'image'; width: number | null }
+  | { kind: 'mermaid'; source: string }
+
 export type BookmarkAction =
   | { type: 'insertText'; text: string }
   | { type: 'insertLink'; href: string; text?: string }
@@ -130,9 +142,7 @@ export interface TaroEditorBridge {
   findNext(): FindResult
   findPrev(): FindResult
   clearFind(): FindResult
-  setCodeBlockLanguage(docVersion: number, pos: number, language: string): boolean
-  setImageWidth(docVersion: number, pos: number, width: number | null): boolean
-  setMermaidSource(docVersion: number, pos: number, source: string): boolean
+  applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
   captureSelectionBookmark(): SelectionBookmark
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean
@@ -150,6 +160,7 @@ export interface NativeEventPayloads {
   compositionChanged: { docVersion: number; isComposing: boolean }
   dirtyChanged: { docVersion: number; dirty: boolean }
   contentChanged: { docVersion: number; dirty: boolean; markdown?: string }
+  saveConfirmed: { docVersion: number; dirty: boolean; markdown?: string }
   selectionChanged: {
     docVersion: number
     selectionText: string
@@ -161,20 +172,20 @@ export interface NativeEventPayloads {
   linkClicked: { docVersion: number; href: string; resolvedHref: string; openInNewTab?: boolean }
   codeLanguageClicked: {
     docVersion: number
-    pos: number
+    target: NodeTarget
     language: string
     rect: { x: number; y: number; width: number; height: number }
   }
   imageSizeClicked: {
     docVersion: number
-    pos: number
+    target: NodeTarget
     width: number | null
     naturalWidth: number
     rect: { x: number; y: number; width: number; height: number }
   }
   mermaidEditClicked: {
     docVersion: number
-    pos: number
+    target: NodeTarget
     source: string
     rect?: { x: number; y: number; width: number; height: number }
   }
