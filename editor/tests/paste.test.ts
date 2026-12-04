@@ -97,16 +97,29 @@ it('识别 VS Code 的剪贴板数据类型', () => {
 })
 
 it.each([
-  ['1. See below', '<p>1. See below</p>', '1\\. See below'],
-  ['# 话题', '<p># 话题</p>', '\\# 话题'],
-  ['- 需要带上证件', '<p class="MsoNormal"><span>- 需要带上证件</span></p>', '\\- 需要带上证件'],
-  ['# Topic', '<div style="white-space: pre-wrap"># Topic</div>', '\\# Topic'],
-])('保留正文 HTML 中的字面分隔符 %s', (text, html, markdown) => {
+  ['1. See below', '<p>1. See below</p>'],
+  ['# 话题', '<p># 话题</p>'],
+  ['- 需要带上证件', '<p class="MsoNormal"><span>- 需要带上证件</span></p>'],
+  ['# Topic', '<div style="white-space: pre-wrap"># Topic</div>'],
+  ['**注意**', '<div>**注意**</div>'],
+])('保留正文 HTML 中的字面分隔符 %s', (text, html) => {
   const { controller } = controllerFixture('')
   paste(controller, text, html)
-  expect(controller.editor.state.doc.firstChild?.type.name).toBe('paragraph')
-  expect(controller.editor.state.doc.textContent).toBe(text)
-  expect(controller.getMarkdown()).toBe(markdown)
+  expect(controller.editor.getJSON()).toEqual({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  })
+  expect(controller.getMarkdown()).toBe(text)
+})
+
+it('粘贴 Markdown 源码时保留显式反斜杠转义', () => {
+  const { controller } = controllerFixture('')
+  paste(controller, '\\# 话题')
+  const paragraph = controller.editor.state.doc.firstChild
+  expect(paragraph?.type.name).toBe('paragraph')
+  expect(paragraph?.textContent).toBe('# 话题')
+  expect(paragraph?.firstChild?.marks[0]?.type.name).toBe('markdownEscape')
+  expect(controller.getMarkdown()).toBe('\\# 话题')
 })
 
 it.each([
