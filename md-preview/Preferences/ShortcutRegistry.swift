@@ -13,12 +13,19 @@ struct ShortcutBinding: Codable, Hashable {
     }
 
     init(event: NSEvent) {
+        let unmodified = event.charactersIgnoringModifiers ?? ""
+        // AppKit's modifier translation can replace function and navigation keys with control characters.
+        if let scalar = unmodified.unicodeScalars.first, unmodified.unicodeScalars.count == 1,
+           (NSUpArrowFunctionKey...NSModeSwitchFunctionKey).contains(Int(scalar.value)) {
+            self.init(unmodified, event.modifierFlags)
+            return
+        }
         let shift: NSEvent.ModifierFlags = event.modifierFlags.intersection(.shift)
-        let characters = event.characters(byApplyingModifiers: [.command, shift]) ?? event.charactersIgnoringModifiers ?? ""
+        let characters = event.characters(byApplyingModifiers: [.command, shift]) ?? unmodified
         let unshifted = event.characters(byApplyingModifiers: .command) ?? ""
         let key = unshifted.isEmpty ? event.characters(byApplyingModifiers: []) ?? characters : unshifted
         // A plus can be a shifted character or have a dedicated key.
-        self.init(characters == "+" ? characters : key, event.modifierFlags)
+        self.init(characters == "+" || unmodified == "+" ? "+" : key, event.modifierFlags)
     }
 
     static func functionKey(_ code: Int) -> String {

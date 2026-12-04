@@ -9,10 +9,13 @@ enum ShortcutSearch {
     private static let chinese = Bundle.main.path(forResource: "zh-Hans", ofType: "lproj").flatMap(Bundle.init(path:))
 
     @MainActor
-    static func results(for query: String, filter: Filter, store: ShortcutStore) -> [ShortcutDescriptor] {
+    static func results(for query: String, binding: ShortcutBinding? = nil,
+                        filter: Filter, store: ShortcutStore) -> [ShortcutDescriptor] {
         ShortcutRegistry.commands.filter { descriptor in
-            (filter == .all || store.isCustomized(descriptor.id)) &&
-                matches(query, descriptor: descriptor, bindings: store.bindings(for: descriptor))
+            guard filter == .all || store.isCustomized(descriptor.id) else { return false }
+            let bindings = store.bindings(for: descriptor)
+            if let binding, !bindings.contains(binding) { return false }
+            return matches(query, descriptor: descriptor, bindings: bindings)
         }
     }
 

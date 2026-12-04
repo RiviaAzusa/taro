@@ -3,22 +3,18 @@ import SwiftUI
 
 struct ShortcutsSettingsView: View {
     @ObservedObject var store: ShortcutStore = .shared
-    @State private var query = ""
     @State private var filter: ShortcutSearch.Filter = .all
     @State private var tabsExpanded = false
     @State private var appearanceExpanded = false
-    @State private var recording = ShortcutRecording()
+    @State private var capture = ShortcutSettingsCapture()
     @State private var confirmReset = false
 
     private let rowInsets = EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10)
-    private var hasQuery: Bool { query.contains { !$0.isWhitespace } }
+    private var hasQuery: Bool { capture.binding != nil || capture.query.contains { !$0.isWhitespace } }
 
     var body: some View {
         VStack(spacing: 10) {
-            TextField(text: $query, prompt: Text(localized("Search shortcuts"))) {
-                Text(localized("Search shortcuts"))
-            }
-            .textFieldStyle(.roundedBorder)
+            searchControls
 
             HStack {
                 Picker(localized("Shortcut Filter"), selection: $filter) {
@@ -32,20 +28,15 @@ struct ShortcutsSettingsView: View {
 
                 Spacer()
                 Button(localized("Restore All Defaults")) {
-                    recording.cancel()
+                    capture.cancel()
                     confirmReset = true
                 }
                 .disabled(!ShortcutRegistry.commands.contains { store.isCustomized($0.id) })
             }
 
-            let visible = ShortcutSearch.results(for: query, filter: filter, store: store)
+            let visible = ShortcutSearch.results(for: capture.query, binding: capture.binding, filter: filter, store: store)
             if visible.isEmpty {
-                let hasNoCustomizations = filter == .customized && !hasQuery
-                ContentUnavailableView(
-                    localized(hasNoCustomizations ? "No Customized Shortcuts" : "No Matching Shortcuts"),
-                    systemImage: hasNoCustomizations ? "keyboard" : "magnifyingglass"
-                )
-                .frame(maxHeight: .infinity)
+                emptyState.frame(maxHeight: .infinity)
             } else {
                 List {
                     ForEach(ShortcutDescriptor.Group.allCases, id: \.self) { group in
@@ -62,24 +53,76 @@ struct ShortcutsSettingsView: View {
         }
         .frame(height: 540)
         .background {
-            if recording.id != nil {
+            if capture.id != nil || capture.isCapturingFilter {
                 ShortcutKeyCapture(
-                    handle: { event in recording.handle(event, store: store) },
-                    cancel: { recording.cancel() }
+                    handle: { event in capture.handle(event, store: store) },
+                    cancel: { capture.cancel() }
                 )
             }
         }
-        .onChange(of: query) { recording.cancel() }
-        .onChange(of: filter) { recording.cancel() }
-        .onChange(of: tabsExpanded) { recording.cancel() }
-        .onChange(of: appearanceExpanded) { recording.cancel() }
-        .onDisappear { recording.cancel() }
+        .onChange(of: filter) { capture.cancel() }
+        .onChange(of: tabsExpanded) { capture.cancel() }
+        .onChange(of: appearanceExpanded) { capture.cancel() }
+        .onDisappear { capture.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: ShortcutStore.didReset, object: store)) { _ in
-            recording.cancel()
+            capture.cancel()
         }
         .alert(localized("Restore all default shortcuts?"), isPresented: $confirmReset) {
             Button(localized("Cancel"), role: .cancel) {}
             Button(localized("Restore All Defaults"), role: .destructive) { store.resetAll() }
+        }
+    }
+
+    private var searchControls: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                TextField(text: Binding(get: { capture.query }, set: { capture.setQuery($0) }),
+                          prompt: Text(localized("Search shortcuts"))) {
+                    Text(localized("Search shortcuts"))
+                }
+                .textFieldStyle(.roundedBorder)
+
+                if let binding = capture.binding {
+                    Button {
+                        capture.clearFilter()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(binding.display)
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel(localized("Clear Shortcut Filter"))
+                    .accessibilityValue(binding.display)
+                    .help(localized("Clear Shortcut Filter"))
+                }
+
+                Toggle(isOn: Binding(get: { capture.isCapturingFilter }, set: { enabled in
+                    if enabled { capture.startFilter() } else { capture.cancel() }
+                })) {
+                    Label(localized("Record Keys"), systemImage: "keyboard")
+                }
+                .toggleStyle(.button)
+                .labelStyle(.titleAndIcon)
+                .accessibilityHint(localized("Press a key combination to filter. Esc cancels."))
+            }
+
+            if capture.isCapturingFilter {
+                Text(localized("Press a key combination to filter. Esc cancels."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if capture.binding != nil {
+            ContentUnavailableView(localized("No Commands Match This Shortcut"), systemImage: "keyboard")
+        } else if filter == .customized && !hasQuery {
+            ContentUnavailableView(localized("No Customized Shortcuts"), systemImage: "keyboard")
+        } else {
+            ContentUnavailableView(localized("No Matching Shortcuts"), systemImage: "magnifyingglass")
         }
     }
 
@@ -145,7 +188,7 @@ struct ShortcutsSettingsView: View {
     private func row(_ descriptor: ShortcutDescriptor, indented: Bool = false) -> some View {
         let id = descriptor.id
         let title = localized(descriptor.titleKey)
-        let selected = recording.id == id
+        let selected = capture.id == id
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -156,9 +199,9 @@ struct ShortcutsSettingsView: View {
                 }
                 Spacer(minLength: 12)
                 Button {
-                    if selected { recording.cancel() } else { recording.start(id) }
+                    if selected { capture.cancel() } else { capture.startRecording(id) }
                 } label: {
-                    if selected && recording.pending == nil {
+                    if selected && capture.pending == nil {
                         Text(localized("Press keys…"))
                             .font(.callout)
                             .foregroundStyle(Color.accentColor)
@@ -172,9 +215,9 @@ struct ShortcutsSettingsView: View {
                 .accessibilityHint(localized("Record shortcut"))
 
                 Menu {
-                    Button(localized("Clear Binding")) { recording.apply(.unbound, to: id, store: store) }
+                    Button(localized("Clear Binding")) { capture.apply(.unbound, to: id, store: store) }
                         .disabled(store.bindings(for: descriptor).isEmpty)
-                    Button(localized("Restore Default")) { recording.apply(.restoreDefault, to: id, store: store) }
+                    Button(localized("Restore Default")) { capture.apply(.restoreDefault, to: id, store: store) }
                         .disabled(!store.isCustomized(id))
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -185,24 +228,23 @@ struct ShortcutsSettingsView: View {
             }
             .frame(minHeight: 30)
             if selected {
-                if let error = recording.validation.map(message) {
+                if let error = capture.validation.map(message) {
                     Label(error, systemImage: "exclamationmark.circle")
                         .foregroundStyle(Color.red)
                         .font(.callout)
                 }
-                HStack {
-                    if recording.pending != nil {
-                        Button(localized("Replace Binding")) { recording.replace(store: store) }
+                HStack(alignment: .firstTextBaseline) {
+                    if capture.pending != nil {
+                        Button(localized("Replace Binding")) { capture.replace(store: store) }
                         Text(localized("Press Return to replace or Esc to cancel"))
-                            .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         Text(localized("Press Esc to cancel"))
-                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Button(localized("Cancel")) { recording.cancel() }
+                    Button(localized("Cancel")) { capture.cancel() }
                 }
+                .font(.caption)
                 .buttonStyle(.borderless)
             }
         }
@@ -269,7 +311,7 @@ struct ShortcutsSettingsView: View {
         case .conflict(let conflicts):
             let names = conflicts.compactMap { ShortcutRegistry.byID[$0].map { localized($0.titleKey) } }
             let owners = ListFormatter.localizedString(byJoining: names)
-            if case .binding(let binding) = recording.pending {
+            if case .binding(let binding) = capture.pending {
                 return String(format: localized("%@ is already assigned to %@."), binding.display, owners)
             }
             return String(format: localized("Already assigned to %@."), owners)
@@ -282,7 +324,10 @@ struct ShortcutsSettingsView: View {
 }
 
 @MainActor
-struct ShortcutRecording {
+struct ShortcutSettingsCapture {
+    private(set) var query = ""
+    private(set) var binding: ShortcutBinding?
+    private(set) var isCapturingFilter = false
     private(set) var id: String?
     private(set) var validation: ShortcutStore.Validation?
     private(set) var pending: ShortcutStore.Change?
@@ -292,25 +337,56 @@ struct ShortcutRecording {
         return []
     }
 
-    mutating func start(_ id: String) {
+    mutating func setQuery(_ query: String) {
+        clearFilter()
+        self.query = query
+    }
+
+    mutating func startFilter() {
+        cancel()
+        isCapturingFilter = true
+    }
+
+    mutating func clearFilter() {
+        cancel()
+        binding = nil
+    }
+
+    mutating func startRecording(_ id: String) {
         cancel()
         self.id = id
     }
 
     mutating func cancel() {
-        self = ShortcutRecording()
+        isCapturingFilter = false
+        id = nil
+        validation = nil
+        pending = nil
     }
 
     mutating func handle(_ event: NSEvent, store: ShortcutStore) -> Bool {
-        guard let id else { return false }
+        guard id != nil || isCapturingFilter else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if event.keyCode == 53 && modifiers.isEmpty {
             cancel()
             return true
         }
+        // Preserve Tab navigation while keeping text out of the search field.
+        if isCapturingFilter || pending != nil,
+           event.keyCode == 48 && modifiers.subtracting(.shift).isEmpty { return false }
+        if isCapturingFilter {
+            if !event.isARepeat {
+                let candidate = ShortcutBinding(event: event)
+                if !candidate.key.isEmpty && (!modifiers.isEmpty || candidate.isValid) {
+                    binding = candidate
+                    query = ""
+                    cancel()
+                }
+            }
+            return true
+        }
+        guard let id else { return false }
         if pending != nil {
-            // Preserve Tab navigation while keeping text out of the search field.
-            if event.keyCode == 48 && modifiers.subtracting(.shift).isEmpty { return false }
             if !event.isARepeat && modifiers.isEmpty && [36, 76].contains(event.keyCode) {
                 replace(store: store)
             }
@@ -328,7 +404,7 @@ struct ShortcutRecording {
     }
 
     mutating func apply(_ change: ShortcutStore.Change, to id: String, store: ShortcutStore, replacing owners: [String] = []) {
-        start(id)
+        startRecording(id)
         let result = store.apply(change, to: id, replacing: owners)
         switch result {
         case .allowed:
