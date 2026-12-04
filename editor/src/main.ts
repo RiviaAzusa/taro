@@ -16,6 +16,7 @@ for (const id of ['mdp-theme-overrides', 'mdp-reader-layout']) {
 const controller = new TaroEditorController({
   editor: document.querySelector<HTMLElement>('#editor')!,
   source: document.querySelector<HTMLTextAreaElement>('#source')!,
+  sourceGutter: document.querySelector<HTMLElement>('#source-gutter')!,
   frontmatter: document.querySelector<HTMLElement>('#frontmatter')!,
 })
 window.__taroEditor = controller

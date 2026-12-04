@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let font: DocumentFontSetting
         let layout: ReaderLayoutSetting
         let alignment: TextAlignmentSetting
+        let showSourceLineNumbers: Bool
 
         static func current() -> SharedLook {
             SharedLook(preset: ThemePreset.applied(),
@@ -51,7 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                        colors: ThemeColorsSetting.current,
                        font: DocumentFontSetting.current,
                        layout: ReaderLayoutSetting.current,
-                       alignment: TextAlignmentSetting.current)
+                       alignment: TextAlignmentSetting.current,
+                       showSourceLineNumbers: SourceLineNumberSetting.current)
         }
     }
 
@@ -147,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             || model.documentFont != DocumentFontSetting.current
             || model.readerLayout != ReaderLayoutSetting.current
             || model.textAlignment != TextAlignmentSetting.current
+            || model.showSourceLineNumbers != SourceLineNumberSetting.current
         let languageChanged = model.appLanguage != AppLanguageSetting.selection()
         guard changed || languageChanged else { return }
         model.refreshFromExternalSources()
@@ -393,6 +396,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard setting != ContentWidthSetting.current else { return }
         ContentWidthSetting.current = setting
         syncContentWidthMenuState()
+        refreshDocumentEditorAppearance()
+    }
+
+    func applySourceLineNumberSetting(_ visible: Bool) {
+        guard visible != SourceLineNumberSetting.current else { return }
+        SourceLineNumberSetting.current = visible
         refreshDocumentEditorAppearance()
     }
 

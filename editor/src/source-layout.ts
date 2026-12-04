@@ -33,7 +33,9 @@ export class SourceLayout {
       const mirror = this.mirror ??= source.ownerDocument.createElement('div')
       const style = getComputedStyle(source)
       mirror.style.cssText = 'position: fixed; inset: 0 auto auto 0; visibility: hidden; pointer-events: none;'
-      mirror.style.width = `${width}px`
+      // Keep fractional widths at zoom levels where clientWidth rounds.
+      const textWidth = Number.parseFloat(style.width) - (source.offsetWidth - width)
+      mirror.style.width = `${textWidth}px`
       for (const property of textLayoutProperties) {
         mirror.style.setProperty(property, style.getPropertyValue(property))
       }
@@ -42,7 +44,7 @@ export class SourceLayout {
       if (!mirror.isConnected) source.after(mirror)
       this.value = source.value
       this.width = width
-      this.scale = mirror.getBoundingClientRect().width / width
+      this.scale = mirror.getBoundingClientRect().width / textWidth
       this.origin = this.measure(range, 0)
       this.tops.clear()
     }
@@ -52,6 +54,17 @@ export class SourceLayout {
     const top = (this.measure(range, offset) - this.origin) / this.scale
     this.tops.set(offset, top)
     return top
+  }
+
+  offsetAtOrBelow(top: number): number {
+    let low = 0
+    let high = this.source.value.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (this.topAt(middle) < top) low = middle + 1
+      else high = middle
+    }
+    return low
   }
 
   private measure(range: Range, offset: number): number {

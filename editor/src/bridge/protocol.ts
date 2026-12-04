@@ -34,6 +34,7 @@ export interface EditorStateSnapshot {
 export interface LoadDocumentRequest {
   markdown: string
   draftMarkdown?: string
+  showSourceLineNumbers?: boolean
   baseUrl?: string
   mode?: EditorMode
   docVersion: number
@@ -120,6 +121,7 @@ export interface TaroEditorBridge {
   setTheme(theme: EditorTheme): void
   setLanguage(language: string): void
   setZoom(factor: number): void
+  setSourceLineNumbers(visible: boolean): void
   getOutline(): Outline
   getActiveHeading(): number
   scrollToHeading(index: number): boolean

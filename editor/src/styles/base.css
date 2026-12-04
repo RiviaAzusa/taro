@@ -182,14 +182,17 @@ body {
   border-radius: 8px;
 }
 .tiptap .image-block > img { display: block; user-select: none; }
-.tiptap.ProseMirror-focused .image-block.ProseMirror-selectednode::after {
+.tiptap.ProseMirror-focused .image-block:is(.ProseMirror-selectednode, .taro-selected-block)::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  background: color-mix(in srgb, var(--link) 24%, transparent);
+  pointer-events: none;
+}
+.tiptap.ProseMirror-focused .image-block.ProseMirror-selectednode::after {
   background: color-mix(in srgb, var(--link) 16%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 65%, transparent);
-  pointer-events: none;
 }
 .tiptap .image-resize-handle {
   display: none;
@@ -572,9 +575,31 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 @keyframes taro-caret-blink { 50% { opacity: 0; } }
 .editor-mount[data-mode="readonly"] .taro-end-caret { display: none; }
 
+.source-pane {
+  display: flex;
+  font: 15px/1.6 var(--mdp-code-font);
+}
+.source-gutter {
+  position: relative;
+  flex: 0 0 calc(var(--source-line-digits, 3) * 1ch + 20px);
+  overflow: clip;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  pointer-events: none;
+}
+.source-gutter > span {
+  position: absolute;
+  inset-inline: 0 12px;
+  text-align: end;
+}
+.source-gutter > .is-active {
+  color: color-mix(in srgb, var(--text) 50%, var(--secondary));
+}
 .source-editor {
   display: block;
   scrollbar-gutter: stable;
+  min-width: 0;
   width: 100%;
   min-height: calc(100vh - 80px);
   margin: 0;
@@ -585,7 +610,7 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   background: transparent;
   color: var(--text);
   caret-color: var(--text);
-  font: 15px/1.6 var(--mdp-code-font);
+  font: inherit;
   tab-size: 4;
 }
 .tiptap::selection, .tiptap *::selection, .source-editor::selection {

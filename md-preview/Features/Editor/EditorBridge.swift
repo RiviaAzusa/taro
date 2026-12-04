@@ -34,17 +34,21 @@ nonisolated struct EditorBridgeDocument {
     let baseUrl: String?
     let mode: EditorMode.RawValue
     let docVersion: Int
+    let showSourceLineNumbers: Bool
 
-    init(markdown: String, draftMarkdown: String? = nil, fileURL: URL?, mode: EditorMode, docVersion: Int) {
+    init(markdown: String, draftMarkdown: String? = nil, fileURL: URL?, mode: EditorMode, docVersion: Int,
+         showSourceLineNumbers: Bool = true) {
         self.markdown = markdown
         self.draftMarkdown = draftMarkdown
         baseUrl = fileURL.map { MarkdownAssetResolution.baseHref(forFolder: $0.deletingLastPathComponent()) }
         self.mode = mode.rawValue
         self.docVersion = docVersion
+        self.showSourceLineNumbers = showSourceLineNumbers
     }
 
     var arguments: [String: Any] {
-        var values: [String: Any] = ["markdown": markdown, "mode": mode, "docVersion": docVersion]
+        var values: [String: Any] = ["markdown": markdown, "mode": mode, "docVersion": docVersion,
+                                     "showSourceLineNumbers": showSourceLineNumbers]
         values["baseUrl"] = baseUrl
         values["draftMarkdown"] = draftMarkdown
         return values

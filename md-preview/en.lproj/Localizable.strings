@@ -320,6 +320,7 @@
 "More Formatting" = "More Formatting";
 "None" = "None";
 "Text alignment" = "Text alignment";
+"Show Line Numbers in Source Mode" = "Show Line Numbers in Source Mode";
 "Left" = "Left";
 "Center" = "Center";
 "Right" = "Right";
