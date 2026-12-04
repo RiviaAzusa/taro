@@ -6,52 +6,6 @@
 import Cocoa
 import UniformTypeIdentifiers
 
-private final class FileNode: NSObject {
-    let url: URL
-    let isDirectory: Bool
-    let placeholderID: UUID?
-    private var loadedChildren: [FileNode]?
-
-    init(url: URL, isDirectory: Bool, placeholderID: UUID? = nil) {
-        self.url = url
-        self.isDirectory = isDirectory
-        self.placeholderID = placeholderID
-    }
-
-    var displayName: String { url.lastPathComponent }
-
-    static func orderedBefore(_ lhs: FileNode, _ rhs: FileNode) -> Bool {
-        if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
-        return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
-    }
-
-    /// Children if `children()` has populated the cache; nil otherwise.
-    var cachedChildren: [FileNode]? { loadedChildren }
-
-    func invalidateCache() { loadedChildren = nil }
-
-    func children() -> [FileNode] {
-        if let cached = loadedChildren { return cached }
-        guard isDirectory else {
-            loadedChildren = []
-            return []
-        }
-        let entries = (try? FileManager.default.contentsOfDirectory(
-            at: url,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles])) ?? []
-        let nodes: [FileNode] = entries.compactMap { entry in
-            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if isDir { return FileNode(url: entry, isDirectory: true) }
-            guard ProjectFileIndex.markdownExtensions.contains(entry.pathExtension.lowercased()) else { return nil }
-            return FileNode(url: entry, isDirectory: false)
-        }
-        let sorted = nodes.sorted(by: Self.orderedBefore)
-        loadedChildren = sorted
-        return sorted
-    }
-}
-
 final class ProjectNavigatorView: NSView {
 
     var onSelectFile: ((URL) -> Void)?
@@ -384,7 +338,7 @@ final class ProjectNavigatorView: NSView {
     private func showFiltered(_ visible: Set<String>) {
         let selectedURL = currentlySelectedURL()
         if visiblePaths == nil {
-            expandedBeforeFilter = collectExpandedURLs()
+            expandedBeforeFilter = NavigatorOutlineRefresh.expandedURLs(in: outlineView)
         }
         visiblePaths = visible
         visibleChildren.removeAll()
@@ -400,7 +354,7 @@ final class ProjectNavigatorView: NSView {
         visibleChildren.removeAll()
         mergedRootChildren = nil
         outlineView.reloadData()
-        if let rootNode { reExpand(rootNode, expanded: expandedBeforeFilter) }
+        if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedBeforeFilter) }
         syncWatchers()
         updateSelection()
     }
@@ -518,7 +472,7 @@ final class ProjectNavigatorView: NSView {
         }
         FolderWriteAccess.withAccess(to: folder, presenting: window, grantRoot: rootNode?.url, create, then: { [weak self] url in
             guard let self else { return }
-            self.refreshTree()
+            self.handleFolderChange(changedDirectory: folder)
             if let row = self.reveal(url) {
                 self.beginRenaming(url, row: row)
             } else if !isFolder {
@@ -547,7 +501,7 @@ final class ProjectNavigatorView: NSView {
                     remaining.removeFirst()
                 }
             }, then: { [weak self] in
-                self?.handleFolderChange()
+                self?.handleFolderChange(changedDirectory: folder)
             })
         }
     }
@@ -684,8 +638,8 @@ final class ProjectNavigatorView: NSView {
         var live: Set<URL> = []
         if let rootNode { collectLoadedDirectories(rootNode, into: &live) }
         for url in live where watchers[url] == nil {
-            watchers[url] = DirectoryWatcher(url: url) { [weak self] in
-                self?.handleFolderChange()
+            watchers[url] = DirectoryWatcher(url: url) { [weak self] changed in
+                self?.handleFolderChange(changedDirectory: changed)
             }
         }
         for (url, watcher) in watchers where !live.contains(url) {
@@ -708,13 +662,22 @@ final class ProjectNavigatorView: NSView {
         watchers.removeAll()
     }
 
-    private func handleFolderChange() {
+    /// Closing a window drops this view without switching roots, so the
+    /// watchers and their folder descriptors have to stop here.
+    isolated deinit {
+        cancelAllWatchers()
+    }
+
+    /// A folder in the tree changed. When the event names a folder whose
+    /// children are already loaded, only that node is reloaded: the other
+    /// branches keep their caches, their rows and their watchers.
+    private func handleFolderChange(changedDirectory: URL? = nil) {
         if renamingURL != nil {
             folderChangedWhileRenaming = true
             return
         }
         let selectedURL = currentlySelectedURL()
-        refreshTree()
+        if !refreshChildren(of: changedDirectory) { refreshTree() }
         restoreSelection(afterReload: selectedURL)
         // The file index is shared with Search for Document; drop its walk so
         // both see the change.
@@ -725,15 +688,29 @@ final class ProjectNavigatorView: NSView {
         }
     }
 
+    /// Reloads just the children of `directory`, if the event can be placed
+    /// in the tree. Returns false when it cannot, so the caller reloads all.
+    private func refreshChildren(of directory: URL?) -> Bool {
+        guard let rootNode, !isFiltering else { return false }
+        let scope = FolderChangeScope.select(
+            changedDirectory: directory,
+            root: rootNode.url,
+            loadedPaths: Set(watchers.keys.map(\.path)),
+            isDirectory: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true })
+        guard NavigatorOutlineRefresh.children(of: scope, in: outlineView, of: rootNode) else { return false }
+        syncWatchers()
+        return true
+    }
+
     /// Reloads the outline from disk while preserving expansion state.
     /// Selection is left to the caller.
     private func refreshTree() {
-        let expandedURLs = collectExpandedURLs()
+        let expandedURLs = NavigatorOutlineRefresh.expandedURLs(in: outlineView)
         if let rootNode { invalidateCaches(rootNode) }
         visibleChildren.removeAll()
         mergedRootChildren = nil
         outlineView.reloadData()
-        if let rootNode { reExpand(rootNode, expanded: expandedURLs) }
+        if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedURLs) }
         syncWatchers()
     }
 
@@ -745,38 +722,12 @@ final class ProjectNavigatorView: NSView {
         node.invalidateCache()
     }
 
-    private func collectExpandedURLs() -> Set<URL> {
-        var result: Set<URL> = []
-        func walk(_ item: Any?) {
-            let count = outlineView.numberOfChildren(ofItem: item)
-            for i in 0..<count {
-                let child = outlineView.child(i, ofItem: item)
-                if let node = child as? FileNode, outlineView.isItemExpanded(node) {
-                    result.insert(node.url.standardizedFileURL)
-                    walk(child)
-                }
-            }
-        }
-        walk(nil)
-        return result
-    }
-
     private func currentlySelectedURL() -> URL? {
         let row = outlineView.selectedRow
         guard row >= 0,
               let node = outlineView.item(atRow: row) as? FileNode,
               node.placeholderID == nil else { return nil }
         return node.url.standardizedFileURL
-    }
-
-    private func reExpand(_ node: FileNode, expanded: Set<URL>) {
-        guard node.isDirectory else { return }
-        for child in node.children() where child.isDirectory {
-            if expanded.contains(child.url.standardizedFileURL) {
-                outlineView.expandItem(child)
-                reExpand(child, expanded: expanded)
-            }
-        }
     }
 
     func setCurrentFile(_ url: URL?) {
@@ -1048,13 +999,15 @@ final class ProjectNavigatorView: NSView {
 
     func canPerformTrashHistory(_ operation: SidebarTrashHistory.Operation) -> Bool {
         guard let projectRoot = rootNode?.url else { return false }
-        return SidebarTrashHistories.shared.history(for: projectRoot).canPerform(operation)
+        return SidebarTrashHistories.shared.canPerform(operation, for: projectRoot)
     }
 
     func performTrashHistory(_ direction: SidebarTrashHistory.Operation) {
-        guard let window, let projectRoot = rootNode?.url else { return }
-        let history = SidebarTrashHistories.shared.history(for: projectRoot)
-        guard let operation = history.begin(direction, in: window) else { return }
+        guard let window, let projectRoot = rootNode?.url,
+              let started = SidebarTrashHistories.shared.begin(direction, for: projectRoot, in: window)
+        else { return }
+        let history = started.history
+        let operation = started.id
         guard let item = history.currentItem(for: operation) else { history.cancel(operation); return }
         if direction == .redo {
             trash(item.originalURL, projectRoot: projectRoot, history: history, operation: operation, redoing: item)
@@ -1155,7 +1108,7 @@ final class ProjectNavigatorView: NSView {
 
     private func didRestore(_ url: URL) {
         documentWindowController?.mainSplit?.setSidebarMode(.files)
-        handleFolderChange()
+        handleFolderChange(changedDirectory: url.deletingLastPathComponent())
         if reveal(url) == nil, isFiltering {
             filterBar.clearFilter()
             reveal(url)
@@ -1164,7 +1117,7 @@ final class ProjectNavigatorView: NSView {
 
     private func didTrash(_ url: URL) {
         DocumentWindowController.documentsLeftForTrash(at: url)
-        handleFolderChange()
+        handleFolderChange(changedDirectory: url.deletingLastPathComponent())
         // With nothing selected — the open file was the item — the folder
         // above takes the selection, as it does in Finder.
         let parent = url.deletingLastPathComponent().standardizedFileURL
@@ -1452,49 +1405,5 @@ private final class FileCellView: SidebarLabelCellView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-}
-
-private final class DirectoryWatcher {
-    private let onChange: () -> Void
-    private var source: DispatchSourceFileSystemObject?
-    private var fileDescriptor: Int32 = -1
-    private var debounce: DispatchWorkItem?
-
-    init(url: URL, onChange: @escaping () -> Void) {
-        self.onChange = onChange
-        let fd = Darwin.open(url.path, O_EVTONLY)
-        guard fd >= 0 else { return }
-        fileDescriptor = fd
-
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd,
-            eventMask: [.write, .extend, .delete, .rename, .revoke],
-            queue: .main
-        )
-        source.setEventHandler { [weak self] in self?.scheduleChange() }
-        source.setCancelHandler { [weak self] in
-            guard let self else { return }
-            if self.fileDescriptor >= 0 {
-                Darwin.close(self.fileDescriptor)
-                self.fileDescriptor = -1
-            }
-        }
-        self.source = source
-        source.resume()
-    }
-
-    /// FS events arrive in bursts (Finder rewrites + xattr updates). Coalesce.
-    private func scheduleChange() {
-        debounce?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.onChange() }
-        debounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
-    }
-
-    func cancel() {
-        debounce?.cancel()
-        source?.cancel()
-        source = nil
     }
 }
