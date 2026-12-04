@@ -2,28 +2,16 @@ import AppKit
 import SwiftUI
 
 struct ShortcutsSettingsView: View {
-    enum Filter: String, CaseIterable {
-        case all = "All"
-        case customized = "Customized"
-        case editable = "Customizable"
-    }
-
     @ObservedObject var store: ShortcutStore = .shared
     @State private var query = ""
-    @State private var filter: Filter = .all
+    @State private var filter: ShortcutSearch.Filter = .all
+    @State private var tabsExpanded = false
+    @State private var appearanceExpanded = false
     @State private var recording = ShortcutRecording()
     @State private var confirmReset = false
 
-    private var results: [ShortcutDescriptor] {
-        ShortcutRegistry.all.filter { descriptor in
-            switch filter {
-            case .all: break
-            case .customized: guard store.isCustomized(descriptor.id) else { return false }
-            case .editable: guard descriptor.category == .customizable else { return false }
-            }
-            return ShortcutSearch.matches(query, descriptor: descriptor, bindings: store.bindings(for: descriptor))
-        }
-    }
+    private let rowInsets = EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10)
+    private var hasQuery: Bool { query.contains { !$0.isWhitespace } }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -34,7 +22,7 @@ struct ShortcutsSettingsView: View {
 
             HStack {
                 Picker(localized("Shortcut Filter"), selection: $filter) {
-                    ForEach(Filter.allCases, id: \.self) { option in
+                    ForEach(ShortcutSearch.Filter.allCases, id: \.self) { option in
                         Text(localized(option.rawValue)).tag(option)
                     }
                 }
@@ -50,21 +38,21 @@ struct ShortcutsSettingsView: View {
                 .disabled(!ShortcutRegistry.commands.contains { store.isCustomized($0.id) })
             }
 
-            let visible = results
+            let visible = ShortcutSearch.results(for: query, filter: filter, store: store)
             if visible.isEmpty {
-                ContentUnavailableView(localized("No Matching Shortcuts"), systemImage: "magnifyingglass")
-                    .frame(maxHeight: .infinity)
+                let hasNoCustomizations = filter == .customized && !hasQuery
+                ContentUnavailableView(
+                    localized(hasNoCustomizations ? "No Customized Shortcuts" : "No Matching Shortcuts"),
+                    systemImage: hasNoCustomizations ? "keyboard" : "magnifyingglass"
+                )
+                .frame(maxHeight: .infinity)
             } else {
                 List {
                     ForEach(ShortcutDescriptor.Group.allCases, id: \.self) { group in
                         let commands = visible.filter { $0.group == group }
                         if !commands.isEmpty {
-                            Section(localized(group.rawValue)) {
-                                ForEach(commands) { descriptor in
-                                    row(descriptor)
-                                        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
-                                }
-                            }
+                            sectionHeading(group)
+                            sectionRows(commands, group: group)
                         }
                     }
                 }
@@ -83,6 +71,8 @@ struct ShortcutsSettingsView: View {
         }
         .onChange(of: query) { recording.cancel() }
         .onChange(of: filter) { recording.cancel() }
+        .onChange(of: tabsExpanded) { recording.cancel() }
+        .onChange(of: appearanceExpanded) { recording.cancel() }
         .onDisappear { recording.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: ShortcutStore.didReset, object: store)) { _ in
             recording.cancel()
@@ -93,49 +83,107 @@ struct ShortcutsSettingsView: View {
         }
     }
 
-    private func row(_ descriptor: ShortcutDescriptor) -> some View {
+    private func sectionHeading(_ group: ShortcutDescriptor.Group) -> some View {
+        Text(localized(group.rawValue))
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 22)
+            .listRowInsets(rowInsets)
+            .listRowBackground(Color(nsColor: .textBackgroundColor))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder
+    private func sectionRows(_ commands: [ShortcutDescriptor], group: ShortcutDescriptor.Group) -> some View {
+        let browsingAll = filter == .all && !hasQuery
+        if browsingAll && group == .file {
+            disclosureRows(commands, title: "Select Tab", isExpanded: $tabsExpanded) { $0.id.hasPrefix("tab.") }
+        } else if browsingAll && group == .view {
+            disclosureRows(commands, title: "Appearance and Layout", isExpanded: $appearanceExpanded) {
+                $0.id.hasPrefix("appearance.") || $0.id.hasPrefix("width.")
+            }
+        } else {
+            ForEach(commands) { row($0) }
+        }
+    }
+
+    private func disclosureRows(_ commands: [ShortcutDescriptor], title: String, isExpanded: Binding<Bool>,
+                                includes: (ShortcutDescriptor) -> Bool) -> some View {
+        let nested = commands.filter(includes)
+        let customized = nested.count { store.isCustomized($0.id) }
+        return Group {
+            ForEach(commands.filter { !includes($0) }) { row($0) }
+            Button {
+                isExpanded.wrappedValue.toggle()
+            } label: {
+                HStack(spacing: 10) {
+                    Text(localized(title))
+                    Spacer(minLength: 12)
+                    if !isExpanded.wrappedValue && customized > 0 {
+                        Text(String.localizedStringWithFormat(localized("%lld customized"), Int64(customized)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: isExpanded.wrappedValue ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(localized(isExpanded.wrappedValue ? "Expanded" : "Collapsed"))
+            .listRowInsets(rowInsets)
+            if isExpanded.wrappedValue {
+                ForEach(nested) { row($0, indented: true) }
+            }
+        }
+    }
+
+    private func row(_ descriptor: ShortcutDescriptor, indented: Bool = false) -> some View {
         let id = descriptor.id
         let title = localized(descriptor.titleKey)
         let selected = recording.id == id
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                     Text(scope(of: descriptor))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                if descriptor.category == .customizable {
-                    Button {
-                        if selected { recording.cancel() } else { recording.start(id) }
-                    } label: {
-                        if selected && recording.pending == nil {
-                            Text(localized("Press keys…"))
-                                .foregroundStyle(Color.accentColor)
-                        } else {
-                            keycaps(for: descriptor)
-                        }
+                Spacer(minLength: 12)
+                Button {
+                    if selected { recording.cancel() } else { recording.start(id) }
+                } label: {
+                    if selected && recording.pending == nil {
+                        Text(localized("Press keys…"))
+                            .font(.callout)
+                            .foregroundStyle(Color.accentColor)
+                    } else {
+                        keycaps(for: descriptor)
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(title + ", " + accessibleBindings(for: descriptor))
-                    .accessibilityHint(localized("Record shortcut"))
-
-                    Menu {
-                        Button(localized("Clear Binding")) { recording.apply(.unbound, to: id, store: store) }
-                            .disabled(store.bindings(for: descriptor).isEmpty)
-                        Button(localized("Restore Default")) { recording.apply(.restoreDefault, to: id, store: store) }
-                            .disabled(!store.isCustomized(id))
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityLabel(localized("Shortcut Actions"))
-                } else {
-                    keycaps(for: descriptor)
                 }
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .accessibilityLabel(title + ", " + accessibleBindings(for: descriptor))
+                .accessibilityHint(localized("Record shortcut"))
+
+                Menu {
+                    Button(localized("Clear Binding")) { recording.apply(.unbound, to: id, store: store) }
+                        .disabled(store.bindings(for: descriptor).isEmpty)
+                    Button(localized("Restore Default")) { recording.apply(.restoreDefault, to: id, store: store) }
+                        .disabled(!store.isCustomized(id))
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel(localized("Shortcut Actions"))
             }
+            .frame(minHeight: 30)
             if selected {
                 if let error = recording.validation.map(message) {
                     Label(error, systemImage: "exclamationmark.circle")
@@ -158,22 +206,35 @@ struct ShortcutsSettingsView: View {
                 .buttonStyle(.borderless)
             }
         }
+        .padding(.leading, indented ? 14 : 0)
+        .listRowInsets(rowInsets)
     }
 
     private func keycaps(for descriptor: ShortcutDescriptor) -> some View {
         let bindings = store.bindings(for: descriptor)
-        return HStack(spacing: 4) {
+        return HStack(spacing: 6) {
             if bindings.isEmpty {
                 Text(localized("Unassigned"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(bindings, id: \.self) { binding in
-                    Text(binding.display)
-                        .font(.system(.callout, design: .monospaced))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    let shape = RoundedRectangle(cornerRadius: 5)
+                    let glyphs = binding.keycapGlyphs
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        ForEach(glyphs.indices.dropLast(), id: \.self) { index in
+                            Text(glyphs[index])
+                                .font(.system(.callout, design: .monospaced, weight: .medium))
+                        }
+                        Text(glyphs.last ?? "")
+                            .font(.system(.callout, weight: .medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .frame(minWidth: 28)
+                    .background(shape.fill(Color(nsColor: .labelColor).opacity(0.06)))
+                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
                 }
             }
         }
@@ -187,17 +248,12 @@ struct ShortcutsSettingsView: View {
     }
 
     private func scope(of descriptor: ShortcutDescriptor) -> String {
-        switch descriptor.category {
-        case .system: localized("System · Read Only")
-        case .contextual: localized("In Context · Read Only")
-        case .customizable:
-            switch descriptor.group {
-            case .format: localized("Rich Text")
-            case .file where descriptor.id == "settings": localized("Application")
-            case .view where descriptor.id.hasPrefix("appearance.") || descriptor.id.hasPrefix("width."):
-                localized("Application")
-            default: localized("Document Window")
-            }
+        switch descriptor.group {
+        case .format: localized("Rich Text")
+        case .file where descriptor.id == "settings": localized("Application")
+        case .view where descriptor.id.hasPrefix("appearance.") || descriptor.id.hasPrefix("width."):
+            localized("Application")
+        default: localized("Document Window")
         }
     }
 

@@ -49,10 +49,12 @@ struct ShortcutBinding: Codable, Hashable {
     private static let printableKeys = CharacterSet.alphanumerics
         .union(.punctuationCharacters).union(.symbols)
 
-    var display: String {
-        let prefix = [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-            .filter { modifiers.contains($0.0) }.map(\.1).joined()
-        return prefix + keyLabel
+    var display: String { keycapGlyphs.joined() }
+
+    var keycapGlyphs: [String] {
+        let flags = modifiers
+        let glyphs = [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        return glyphs.compactMap { flags.contains($0.0) ? $0.1 : nil } + [keyLabel]
     }
 
     private var keyLabel: String {
