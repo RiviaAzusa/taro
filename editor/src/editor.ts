@@ -564,6 +564,7 @@ export function createEditor(
     enableContentCheck: true,
     // markdown-typing.ts handles real-time Markdown input for all extensions.
     enableInputRules: false,
+    enablePasteRules: false,
     extensions: [
       NativeMenuStarterKit.configure({
         code: false,

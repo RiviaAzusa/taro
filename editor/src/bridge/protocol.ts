@@ -158,6 +158,7 @@ export interface TaroEditorBridge {
   clearFind(): FindResult
   applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
+  pastePlainText(text: string, docVersion: number): boolean
   captureSelectionBookmark(): SelectionBookmark
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean
 }

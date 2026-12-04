@@ -31,6 +31,7 @@ import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd } from './end-of-document.ts'
+import { pasteContent } from './paste.ts'
 import { clearFind, findTextRanges, getFindResult, moveFind, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings } from './language.ts'
@@ -1272,6 +1273,12 @@ export class TaroEditorController implements TaroEditorBridge {
     view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw })))
     view.focus()
     return true
+  }
+
+  pastePlainText(text: string, docVersion: number): boolean {
+    if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
+    if (!this.currentEditor.view.hasFocus()) return false
+    return pasteContent(this.currentEditor, { text, literal: true })
   }
 
   execCommand(command: EditorCommand, payload: CommandPayload = {}): boolean {

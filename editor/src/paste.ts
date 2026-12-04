@@ -1,0 +1,305 @@
+import type { Editor, JSONContent } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
+import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { handlePaste as pasteIntoTable, isInTable } from '@tiptap/pm/tables'
+import { isVirtualEnd } from './end-of-document.ts'
+
+export const taroClipboardAttribute = 'data-taro-clipboard'
+
+const discarded = 'script, style, meta, link, noscript, svg, iframe, object, embed, template, head, title'
+const elements = new Set(
+  'h1 h2 h3 h4 h5 h6 p div br li blockquote table thead tbody tfoot tr th td hr a img strong em s code'.split(' '),
+)
+const aliases = new Map([
+  ['b', 'strong'], ['i', 'em'], ['del', 's'], ['strike', 's'],
+  ['article', 'div'], ['aside', 'div'], ['section', 'div'], ['main', 'div'], ['figure', 'div'],
+  ['figcaption', 'div'], ['header', 'div'], ['footer', 'div'],
+])
+const sourceWrappers = 'div, span, pre, code, br, font, p'
+const significantHTML = 'h1, h2, h3, h4, h5, h6, table, ul, ol, blockquote, hr, img, a[href]'
+const monospace = /monospace|menlo|monaco|consolas|courier|sf mono/i
+const bareURL = /^https?:\/\/[^\s<>"']+$/i
+
+function htmlContainer(document: Document, html: string): DocumentFragment {
+  // Template contents stay inert while styles, scripts and URLs are inspected.
+  const template = document.createElement('template')
+  template.innerHTML = html
+  return template.content
+}
+
+function plainText(element: Element | DocumentFragment): string {
+  let text = ''
+  for (const child of Array.from(element.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue ?? ''
+    if (child.nodeType !== Node.ELEMENT_NODE) continue
+    const tag = child as Element
+    if (tag.matches(discarded)) continue
+    if (tag.localName === 'br') text += '\n'
+    else if (tag.matches('div, p')) {
+      if (text && !text.endsWith('\n')) text += '\n'
+      text += plainText(tag)
+      if (tag.nextSibling && !text.endsWith('\n')) text += '\n'
+    } else text += plainText(tag)
+  }
+  return text.replaceAll('\u00a0', ' ')
+}
+
+function safeURL(value: string | null, image: boolean): string | null {
+  const url = value?.trim()
+  if (!url || /[\u0000-\u001f\u007f]/.test(url)) return null
+  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(url)?.[1]?.toLowerCase()
+  if (!scheme || ['http', 'https'].includes(scheme)) return url
+  if (!image && ['mailto', 'tel'].includes(scheme)) return url
+  if (image && /^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(url)) return url
+  return null
+}
+
+function appendList(source: Element, target: ParentNode, document: Document) {
+  const ordered = source.localName === 'ol'
+  const start = source.getAttribute('start') ?? ''
+  const firstNumber = /^\d{1,9}$/.test(start) ? Number(start) : 1
+  let index = 0
+  let list: HTMLElement | undefined
+  for (const item of Array.from(source.children)) {
+    if (item.localName !== 'li') continue
+    const checkbox = Array.from(item.querySelectorAll('input[type=checkbox]'))
+      .find(input => input.closest('li') === item)
+    const checked = checkbox?.hasAttribute('checked') ??
+      (item.matches('[data-type=taskItem]') ? item.getAttribute('data-checked') === 'true' : undefined)
+    const task = checked !== undefined
+    // TipTap task lists can only contain task items. Keep mixed list runs in
+    // order and retain the starting number of each ordinary ordered run.
+    if (!list || (list.dataset.type === 'taskList') !== task) {
+      list = document.createElement(ordered && !task ? 'ol' : 'ul')
+      if (task) list.dataset.type = 'taskList'
+      if (ordered && !task) list.setAttribute('start', String(firstNumber + index))
+      target.append(list)
+    }
+    const clean = list.appendChild(document.createElement('li'))
+    if (task) {
+      clean.dataset.type = 'taskItem'
+      clean.dataset.checked = String(checked)
+    }
+    appendChildren(item, clean, document)
+    index += 1
+  }
+}
+
+function appendChildren(source: Element | DocumentFragment, target: ParentNode, document: Document) {
+  for (const child of Array.from(source.childNodes)) appendClean(child, target, document)
+}
+
+function appendClean(source: Node, target: ParentNode, document: Document) {
+  if (source.nodeType === Node.TEXT_NODE) {
+    target.append((source.nodeValue ?? '').replaceAll('\u00a0', ' '))
+    return
+  }
+  if (source.nodeType !== Node.ELEMENT_NODE) return
+
+  const element = source as HTMLElement
+  if (!element.style || element.matches(discarded) || element.hasAttribute('hidden') ||
+      element.style.display === 'none' || element.style.visibility === 'hidden' ||
+      element.matches('input, button, select, textarea, .ProseMirror-trailingBreak')) return
+
+  const { fontWeight, fontStyle, textDecoration, textDecorationLine } = element.style
+  let tag = aliases.get(element.localName) ?? element.localName
+  if ((tag === 'strong' && (fontWeight === 'normal' || /^\d+$/.test(fontWeight) && Number(fontWeight) < 600)) ||
+      (tag === 'em' && fontStyle === 'normal')) tag = 'span'
+  if (tag === 'pre') {
+    const pre = document.createElement('pre')
+    const code = pre.appendChild(document.createElement('code'))
+    const classes = [element, element.querySelector('code')].map(node => node?.className ?? '').join(' ')
+    const language = /(?:^|\s)(?:language|lang)-([\w+#.-]+)(?=\s|$)/i.exec(classes)?.[1] ??
+      element.getAttribute('data-code-language')
+    if (language && /^[\w+#.-]+$/.test(language)) code.className = `language-${language}`
+    code.textContent = plainText(element)
+    target.append(pre)
+    return
+  }
+
+  if (tag === 'ul' || tag === 'ol') {
+    appendList(element, target, document)
+    return
+  }
+
+  const clean = elements.has(tag) ? document.createElement(tag) : null
+  if (tag === 'img') {
+    const src = safeURL(element.getAttribute('src'), true)
+    if (!src || !clean) {
+      target.append(element.getAttribute('alt') ?? '')
+      return
+    }
+    clean.setAttribute('src', src)
+    clean.setAttribute('alt', element.getAttribute('alt') ?? '')
+  }
+  if (tag === 'a' && clean) {
+    const href = safeURL(element.getAttribute('href'), false)
+    if (href) clean.setAttribute('href', href)
+  }
+  if (clean && (tag === 'img' || tag === 'a') && element.hasAttribute('title')) {
+    clean.setAttribute('title', element.getAttribute('title')!)
+  }
+  if ((tag === 'th' || tag === 'td') && clean) {
+    const align = element.style.textAlign || element.getAttribute('align')
+    if (align === 'left' || align === 'right' || align === 'center') clean.setAttribute('align', align)
+  }
+
+  const content = document.createDocumentFragment()
+  appendChildren(element, content, document)
+  if (tag === 'th' || tag === 'td') {
+    // GFM table cells contain inline content on a single line.
+    for (const block of content.querySelectorAll('br, p, div, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, li, hr, pre')) {
+      block.replaceWith(' ', ...block.childNodes, ' ')
+    }
+  }
+  let styled: ParentNode = clean ?? target
+  if (tag !== 'code' && content.childNodes.length) {
+    const marks = [
+      (fontWeight === 'bold' || fontWeight === 'bolder' || Number(fontWeight) >= 600) && 'strong',
+      /^(italic|oblique)/.test(fontStyle) && 'em',
+      /(?:^|\s)line-through(?:\s|$)/.test(textDecorationLine || textDecoration) && 's',
+    ]
+    for (const mark of marks) {
+      if (!mark || mark === tag) continue
+      const wrapper = document.createElement(mark)
+      styled.append(wrapper)
+      styled = wrapper
+    }
+  }
+  styled.append(content)
+  if (clean && (tag !== 'div' || clean.childElementCount || clean.textContent?.trim())) target.append(clean)
+}
+
+function cleanHTML(document: Document, html: DocumentFragment, schema: Schema): Fragment {
+  const container = document.createElement('div')
+  appendChildren(html, container, document)
+  return DOMParser.fromSchema(schema).parseSlice(container).content
+}
+
+function markdownContent(editor: Editor, text: string): JSONContent[] {
+  return editor.markdown!.parse(text).content ?? []
+}
+
+function isSourceHTML(html: DocumentFragment, content: JSONContent[]): boolean {
+  const copied = html.querySelector('[' + taroClipboardAttribute + ']')
+  if (copied) return !copied.matches('tr, td, th')
+  if (html.querySelector('[data-vscode-editor-data], [id="vscode-editor-data"], meta[name="vscode-editor-data"]')) return true
+  if (html.querySelector(significantHTML)) return false
+  const wrappers = Array.from(html.querySelectorAll('*')).filter(element => !element.matches(discarded))
+  if (!wrappers.length) return false
+  const text = html.textContent?.trim()
+  if (wrappers.some(element =>
+    monospace.test((element as HTMLElement).style?.fontFamily ?? '') && element.textContent?.trim() === text)) return true
+  if (wrappers.some(element => !element.matches(sourceWrappers))) return false
+  return Boolean(html.querySelector('pre:not(:has(> code)), [style*="white-space: pre"]')) ||
+    content.some(node => !['paragraph', 'htmlBlock'].includes(node.type ?? ''))
+}
+
+function standardMarkdown(editor: Editor, content: JSONContent[]): Fragment {
+  const { schema } = editor
+  return Fragment.fromArray(content.flatMap(node => {
+    if (node.type === 'htmlBlock') {
+      const html = cleanHTML(editor.view.dom.ownerDocument, htmlContainer(
+        editor.view.dom.ownerDocument, String(node.attrs?.raw ?? ''),
+      ), schema)
+      const blocks: ProseMirrorNode[] = []
+      html.forEach(block => blocks.push(block))
+      return blocks
+    }
+    if (node.type === 'htmlInline') return []
+    if (!node.content) return [schema.nodeFromJSON(node)]
+    const { type, attrs, marks } = schema.nodeFromJSON({ ...node, content: undefined })
+    return [type.create(attrs, standardMarkdown(editor, node.content), marks)]
+  }))
+}
+
+function textSlice(state: EditorState, text: string, inlineCode = false): Slice {
+  if (!text) return Slice.empty
+  const { schema, selection } = state
+  const marks = inlineCode ? [schema.marks.code!.create()] : state.storedMarks ?? selection.$from.marks()
+  const nodes = text.split('\n').map(line =>
+    schema.nodes.paragraph!.create(null, line ? schema.text(line, marks) : undefined))
+  return new Slice(Fragment.fromArray(nodes), 1, 1)
+}
+
+function blockSlice(content: Fragment): Slice {
+  return new Slice(content,
+    Number(content.firstChild?.type.name === 'paragraph'),
+    Number(content.lastChild?.type.name === 'paragraph'))
+}
+
+function isLiteralLine(markdown: JSONContent[], text: string): boolean {
+  if (/^[ \t]+$/.test(text)) return true
+  if (markdown.length !== 1 || text.includes('\n')) return false
+  const [block] = markdown
+  if (block?.type !== 'paragraph' || !block.content) return false
+  return block.content.every(node => node.type === 'text' && !node.marks?.length) &&
+    block.content.map(node => node.text).join('') === text
+}
+
+export function pasteContent(
+  editor: Editor,
+  { text, html = '', literal = false, sourceText = false, event }: {
+    text: string; html?: string; literal?: boolean; sourceText?: boolean; event?: ClipboardEvent
+  },
+): boolean {
+  const { view, state } = editor
+  if (!view.editable || view.composing) return false
+  const document = view.dom.ownerDocument
+  const { selection } = state
+  const { $from, $to } = selection
+  const code = $from.sameParent($to) && $from.parent.type.spec.code
+  const inlineCode = $from.sameParent($to) &&
+    state.schema.marks.code?.isInSet(state.storedMarks ?? (selection.empty ? $from.marks() : $from.marksAcross($to) ?? []))
+  text = text.replace(/\r\n?/g, '\n')
+  const rich = html ? htmlContainer(document, html) : null
+  const tr = state.tr
+  const dispatch = (transaction: Transaction) => {
+    view.dispatch(closeHistory(transaction).setMeta('paste', true).setMeta('uiEvent', 'paste')
+      .setMeta('preventAutolink', true).scrollIntoView())
+  }
+
+  if (literal || code || inlineCode) {
+    if (!text && rich) text = plainText(rich)
+    if (code && text) {
+      dispatch(tr.insertText(text))
+      return true
+    }
+  }
+
+  let slice: Slice
+  if (literal || inlineCode || code) {
+    slice = textSlice(state, text, Boolean(inlineCode))
+  } else {
+    const markdown = text ? markdownContent(editor, text) : []
+    if (rich && (!text || !sourceText && !isSourceHTML(rich, markdown))) {
+      slice = blockSlice(cleanHTML(document, rich, state.schema))
+    } else if (bareURL.test(text) && !selection.empty && $from.sameParent($to) && $from.parent.inlineContent) {
+      const link = state.schema.marks.link!.create({ href: text })
+      dispatch(tr.addMark($from.pos, $to.pos, link))
+      return true
+    } else if (isLiteralLine(markdown, text)) {
+      slice = textSlice(state, text)
+    } else {
+      slice = blockSlice(standardMarkdown(editor, markdown))
+    }
+  }
+
+  if (!slice.size) return Boolean(text || html)
+  if (event && isInTable(state)) {
+    const tablePaste = editor.captureTransaction(() => { pasteIntoTable(view, event, slice) })
+    if (tablePaste) {
+      dispatch(tablePaste)
+      return true
+    }
+  }
+  if (isVirtualEnd(view)) {
+    tr.insert(state.doc.content.size, slice.content)
+    tr.setSelection(Selection.atEnd(tr.doc))
+  } else {
+    tr.replaceSelection(slice)
+  }
+  dispatch(tr)
+  return true
+}
