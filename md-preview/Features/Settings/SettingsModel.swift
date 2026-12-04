@@ -36,9 +36,21 @@ enum SettingsChange: Equatable {
     /// Theme colors, reading face, layout, and appearance in one transaction.
     case readingLook
     /// Values another writer persisted behind this process (a second instance,
-    /// or a document window's zoom). `reappliesReadingLook` is false when only
-    /// the language changed, so the chrome is left alone.
-    case externalReload(reappliesReadingLook: Bool)
+    /// or a document window's zoom). See `ExternalSettingsChange`.
+    case externalReload(ExternalSettingsChange)
+}
+
+/// Which surfaces one external adoption changed. The observer replays exactly
+/// the ones that have live window state behind them, so a preference changed in
+/// another instance cannot leave this instance's windows on the old value.
+struct ExternalSettingsChange: Equatable {
+    /// Appearance, theme colors, font, layout, alignment, source line numbers.
+    var readingLook = false
+    var appLanguage = false
+    var contentWidth = false
+    var autoSaveInterval = false
+    var textSize = false
+    var alwaysOnTop = false
 }
 
 /// Receives the store's change notifications. The app delegate owns the windows
@@ -321,14 +333,12 @@ final class SettingsModel {
     }
 
     /// Saves the outgoing look under its own theme and restores the selected
-    /// theme's look — one commit, one repaint, no depth counter.
+    /// theme's look — one commit, one repaint.
     func applyThemePreset(_ preset: ThemePreset) {
         let current = state
-        current.appliedPreset.save(.init(colors: current.themeColors,
-                                         font: current.documentFont,
-                                         layout: current.readerLayout,
-                                         appearance: current.appearance),
-                                    in: defaults)
+        // Read the target's look before writing anything: re-selecting the
+        // applied theme restores its own look instead of re-saving the
+        // customized one over it.
         let look = preset.restoredLook(in: defaults)
 
         var next = current
@@ -337,14 +347,25 @@ final class SettingsModel {
         next.documentFont = look.font
         next.readerLayout = look.layout
         next.appearance = look.appearance
-        state = next
 
-        preset.recordApplied(in: defaults)
-        ThemeColorsSetting.write(next.themeColors, to: defaults)
-        DocumentFontSetting.write(next.documentFont, to: defaults)
-        ReaderLayoutSetting.write(next.readerLayout, to: defaults)
-        AppearanceMode.write(next.appearance, to: defaults)
-        observer?.settingsDidCommit(.readingLook, from: self)
+        commit(.readingLook,
+               persist: {
+                   // The look the reader leaves behind stays with the theme it
+                   // was edited in, so returning to that theme brings it back.
+                   if preset != current.appliedPreset {
+                       current.appliedPreset.save(.init(colors: current.themeColors,
+                                                        font: current.documentFont,
+                                                        layout: current.readerLayout,
+                                                        appearance: current.appearance),
+                                                  in: self.defaults)
+                   }
+                   preset.recordApplied(in: self.defaults)
+                   ThemeColorsSetting.write(next.themeColors, to: self.defaults)
+                   DocumentFontSetting.write(next.documentFont, to: self.defaults)
+                   ReaderLayoutSetting.write(next.readerLayout, to: self.defaults)
+                   AppearanceMode.write(next.appearance, to: self.defaults)
+               },
+               making: next)
     }
 
     // MARK: - External writers
@@ -352,20 +373,35 @@ final class SettingsModel {
     /// Adopts values another writer persisted: a second app instance, or a
     /// document window's zoom. One atomic snapshot swap, so there is no
     /// restoring flag and no per-field copy list. Returns whether anything
-    /// changed; publishes once when it did.
+    /// changed; publishes once with the surfaces the observer must replay.
     @discardableResult
     func refreshFromExternalChanges() -> Bool {
         let persisted = SettingsState.load(from: defaults, languageDomain: languageDomain)
         guard persisted != state else { return false }
-        let readingLookChanged = persisted.appearance != state.appearance
-            || persisted.themeColors != state.themeColors
-            || persisted.documentFont != state.documentFont
-            || persisted.readerLayout != state.readerLayout
-            || persisted.textAlignment != state.textAlignment
-            || persisted.showSourceLineNumbers != state.showSourceLineNumbers
+        let change = ExternalSettingsChange(
+            readingLook: persisted.appearance != state.appearance
+                || persisted.themeColors != state.themeColors
+                || persisted.documentFont != state.documentFont
+                || persisted.readerLayout != state.readerLayout
+                || persisted.textAlignment != state.textAlignment
+                || persisted.showSourceLineNumbers != state.showSourceLineNumbers,
+            appLanguage: persisted.appLanguage != state.appLanguage,
+            contentWidth: persisted.contentWidth != state.contentWidth,
+            autoSaveInterval: persisted.autoSaveIntervalMinutes != state.autoSaveIntervalMinutes,
+            textSize: persisted.textSize != state.textSize,
+            alwaysOnTop: persisted.isAlwaysOnTop != state.isAlwaysOnTop)
         state = persisted
-        observer?.settingsDidCommit(.externalReload(reappliesReadingLook: readingLookChanged), from: self)
+        observer?.settingsDidCommit(.externalReload(change), from: self)
         return true
+    }
+
+    /// Mirrors a zoom a document window already persisted. Silent on purpose:
+    /// that window applied it itself, and the other windows keep their own
+    /// zoom until the reader sets a text size in Settings.
+    func adoptDocumentZoom() {
+        let textSize = TextSizeSetting.read(from: defaults)
+        guard textSize != state.textSize else { return }
+        state.textSize = textSize
     }
 
     // MARK: - Commit
@@ -378,6 +414,12 @@ final class SettingsModel {
                         mutate: (inout SettingsState) -> Void) {
         var next = state
         mutate(&next)
+        commit(change, persist: persist, making: next)
+    }
+
+    private func commit(_ change: SettingsChange,
+                        persist: () -> Void,
+                        making next: SettingsState) {
         guard next != state else { return }
         state = next
         persist()

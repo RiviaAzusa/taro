@@ -284,6 +284,44 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(harness.model.readerLayout.boldText)
     }
 
+    // Clicking the card that is already applied changes nothing, so it must
+    // not republish and repaint the whole app.
+    @MainActor
+    func testReapplyingTheSelectedPresetPublishesNothing() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        harness.model.applyThemePreset(preset("Quiet"))
+        let afterFirstApply = harness.model.state
+        harness.observer.reset()
+
+        harness.model.applyThemePreset(preset("Quiet"))
+
+        XCTAssertEqual(harness.model.state, afterFirstApply)
+        XCTAssertTrue(harness.observer.changes.isEmpty)
+    }
+
+    // Re-selecting the applied card after customizing it restores the theme's
+    // own look rather than saving the customized one over itself.
+    @MainActor
+    func testReapplyingTheSelectedPresetRestoresItsOwnLook() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let quiet = preset("Quiet")
+        harness.model.applyThemePreset(quiet)
+
+        var customized = harness.model.readingLook
+        customized.documentFont = .georgia
+        customized.themeColors = ThemeColorsSetting()
+        harness.model.applyReadingLook(customized)
+        harness.observer.reset()
+
+        harness.model.applyThemePreset(quiet)
+
+        XCTAssertEqual(harness.observer.changes, [.readingLook])
+        XCTAssertEqual(harness.model.documentFont, quiet.font)
+        XCTAssertEqual(harness.model.themeColors, quiet.setting)
+    }
+
     @MainActor
     func testFixedAppearanceThemeOutranksTheRequestedAppearance() {
         let harness = makeHarness()
@@ -390,10 +428,36 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(harness.model.refreshFromExternalChanges())
         XCTAssertEqual(harness.model.appearance, .dark)
         XCTAssertEqual(harness.model.themeColors, graphite.setting)
-        XCTAssertEqual(harness.observer.changes, [.externalReload(reappliesReadingLook: true)])
+        XCTAssertEqual(harness.observer.changes,
+                       [.externalReload(ExternalSettingsChange(readingLook: true))])
 
         // Nothing new on disk: a second refresh stays silent.
         XCTAssertFalse(harness.model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.observer.changes.count, 1)
+    }
+
+    // Each of these has live window state behind it, so adoption must say
+    // which surfaces the app delegate has to replay.
+    @MainActor
+    func testExternalWindowPreferencesAreReportedPerSurface() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        ContentWidthSetting.write(.fullWidth, to: harness.defaults)
+        AlwaysOnTopPolicy.write(true, to: harness.defaults)
+        AutoSaveSetting.store(minutes: 5, in: harness.defaults)
+        TextSizeSetting.store(.large, in: harness.defaults)
+
+        XCTAssertTrue(harness.model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.model.contentWidth, .fullWidth)
+        XCTAssertTrue(harness.model.isAlwaysOnTop)
+        XCTAssertEqual(harness.model.autoSaveIntervalMinutes, 5)
+        XCTAssertEqual(harness.model.textSize, .large)
+        XCTAssertEqual(harness.observer.changes,
+                       [.externalReload(ExternalSettingsChange(contentWidth: true,
+                                                               autoSaveInterval: true,
+                                                               textSize: true,
+                                                               alwaysOnTop: true))])
         XCTAssertEqual(harness.observer.changes.count, 1)
     }
 
@@ -407,7 +471,23 @@ final class SettingsModelTests: XCTestCase {
 
         XCTAssertTrue(harness.model.refreshFromExternalChanges())
         XCTAssertEqual(harness.model.appLanguage, language)
-        XCTAssertEqual(harness.observer.changes, [.externalReload(reappliesReadingLook: false)])
+        XCTAssertEqual(harness.observer.changes,
+                       [.externalReload(ExternalSettingsChange(appLanguage: true))])
+    }
+
+    // The zoom a document window persists is mirrored into the store for the
+    // Reading pane, but must not be pushed back to the other windows.
+    @MainActor
+    func testDocumentZoomIsMirroredWithoutPushingToWindows() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        TextSizeSetting.storeZoom(1.25, in: harness.defaults)
+        harness.model.adoptDocumentZoom()
+
+        XCTAssertEqual(harness.model.textSize, .large)
+        XCTAssertTrue(harness.observer.changes.isEmpty)
+        XCTAssertFalse(harness.model.refreshFromExternalChanges())
     }
 
     @MainActor

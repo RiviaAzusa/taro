@@ -374,12 +374,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             syncAutoSaveMenuState()
         case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows:
             break
-        case .externalReload(let reappliesReadingLook):
+        case .externalReload(let change):
             syncAppearanceMenuState()
             syncContentWidthMenuState()
             syncThemesMenuState()
             syncAutoSaveMenuState()
-            if reappliesReadingLook { applyAppearanceMode(model.appearance, refreshEditorAppearance: true) }
+            if change.readingLook {
+                // Chrome, palette and canvas all come from one look.
+                applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
+            } else if change.contentWidth {
+                refreshDocumentEditorAppearance()
+            }
+            if change.autoSaveInterval {
+                documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
+            }
+            if change.textSize {
+                documentWindowControllers.forEach { $0.applyTextSizeSetting() }
+            }
+            if change.alwaysOnTop {
+                documentWindowControllers.forEach { $0.applyAlwaysOnTopSetting() }
+                settingsWindowController?.applyWindowLevel()
+            }
+            // A language another instance saved applies on relaunch; its
+            // restart offer belongs to the instance that changed it.
         }
     }
 
