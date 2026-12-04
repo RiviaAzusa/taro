@@ -136,6 +136,11 @@ final class ShortcutTests: XCTestCase {
         for (_, key, code, flags) in standard {
             XCTAssertFalse(surface.performKeyEquivalent(with: try event(key, flags: flags, keyCode: code)))
         }
+        let matchStyle = try XCTUnwrap(edit.item(withTitle: "pasteAsPlainText:"))
+        matchStyle.action = #selector(MenuTarget.pasteAsPlainTextFromMenu(_:))
+        let matchStyleKey = try event("v", flags: [.command, .option], keyCode: 9)
+        XCTAssertTrue(surface.performKeyEquivalent(with: matchStyleKey))
+        XCTAssertEqual(target.matchStylePastes, 1)
         XCTAssertFalse(surface.performKeyEquivalent(with: try event("y", flags: [.command, .control], keyCode: 16)))
         surface.pasteImageShortcut = { true }
         XCTAssertTrue(surface.performKeyEquivalent(with: try event("v", flags: .command, keyCode: 9)))
@@ -159,6 +164,8 @@ final class ShortcutTests: XCTestCase {
         target.allowsActions = true
         XCTAssertTrue(window.makeFirstResponder(other))
         XCTAssertFalse(surface.performKeyEquivalent(with: italic))
+        XCTAssertFalse(surface.performKeyEquivalent(with: matchStyleKey))
+        XCTAssertEqual(target.matchStylePastes, 1)
         XCTAssertEqual(target.titles, ["Bold", "Italic", "Bold"])
     }
 
@@ -392,9 +399,11 @@ final class ShortcutTests: XCTestCase {
 @MainActor
 private final class MenuTarget: NSObject, NSMenuItemValidation {
     private(set) var titles: [String] = []
+    private(set) var matchStylePastes = 0
     var allowsActions = true
 
     @objc func invoke(_ sender: NSMenuItem) { titles.append(sender.title) }
+    @objc func pasteAsPlainTextFromMenu(_ sender: NSMenuItem) { matchStylePastes += 1 }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { allowsActions }
 }

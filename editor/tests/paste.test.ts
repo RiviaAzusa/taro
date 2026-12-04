@@ -1,17 +1,27 @@
 import { undoDepth } from '@tiptap/pm/history'
 import { AllSelection, TextSelection } from '@tiptap/pm/state'
-import { CellSelection } from '@tiptap/pm/tables'
-import { expect, it } from 'vitest'
+import { CellSelection, TableMap } from '@tiptap/pm/tables'
+import { expect, it, vi } from 'vitest'
 import { focusDocumentEnd } from '../src/end-of-document.ts'
+import { pasteContent } from '../src/paste.ts'
 import { appendToLastTextblock, controllerFixture } from './helpers.ts'
 
-function paste(controller: ReturnType<typeof controllerFixture>['controller'], text = '', html = '') {
+function sendPaste(
+  controller: ReturnType<typeof controllerFixture>['controller'], text = '', html = '', extra: Record<string, string> = {},
+) {
   const event = new Event('paste', { bubbles: true, cancelable: true })
+  const data: Record<string, string> = { 'text/plain': text, 'text/html': html, ...extra }
   Object.defineProperty(event, 'clipboardData', {
-    value: { getData: (type: string) => ({ 'text/plain': text, 'text/html': html })[type] ?? '' },
+    value: { getData: (type: string) => data[type] ?? '' },
   })
   controller.editor.view.dom.dispatchEvent(event)
-  expect(event.defaultPrevented).toBe(true)
+  return event.defaultPrevented
+}
+
+function paste(
+  controller: ReturnType<typeof controllerFixture>['controller'], text = '', html = '', extra?: Record<string, string>,
+) {
+  expect(sendPaste(controller, text, html, extra)).toBe(true)
 }
 
 const blocks = [
@@ -71,13 +81,68 @@ it('清洗 Markdown 原文中的 HTML 块，保留围栏内的 HTML 源码', () 
 
 it.each([
   '<div data-vscode-editor-data="{}"><span style="color: red">example</span></div>',
-  '<div style="font-family: Menlo"><span>example</span></div>',
-  '<div><span># Head</span></div><div><span>- item</span></div>',
-  '<pre><span class="highlight"># Head</span></pre>',
+  '<meta name="vscode-editor-data"><pre><code><span># Head</span></code></pre>',
+  '<div style="font-family: Menlo"><span style="color: red"># Head</span><br>- item</div>',
+  '<div style="font-family: Consolas; white-space: pre-wrap"># Head<br>- item</div>',
 ])('从编辑器包装 %s 解析 Markdown 源码', html => {
   const { controller } = controllerFixture('')
   paste(controller, '# Head\n\n- item', html)
   expect(controller.editor.state.doc.content.content.map(node => node.type.name)).toEqual(['heading', 'bulletList'])
+})
+
+it('识别 VS Code 的剪贴板数据类型', () => {
+  const { controller } = controllerFixture('')
+  paste(controller, '# Head', '<div># Head</div>', { 'vscode-editor-data': '{}' })
+  expect(controller.editor.state.doc.firstChild?.type.name).toBe('heading')
+})
+
+it.each([
+  ['1. See below', '<p>1. See below</p>', '1\\. See below'],
+  ['# 话题', '<p># 话题</p>', '\\# 话题'],
+  ['- 需要带上证件', '<p class="MsoNormal"><span>- 需要带上证件</span></p>', '\\- 需要带上证件'],
+  ['# Topic', '<div style="white-space: pre-wrap"># Topic</div>', '\\# Topic'],
+])('保留正文 HTML 中的字面分隔符 %s', (text, html, markdown) => {
+  const { controller } = controllerFixture('')
+  paste(controller, text, html)
+  expect(controller.editor.state.doc.firstChild?.type.name).toBe('paragraph')
+  expect(controller.editor.state.doc.textContent).toBe(text)
+  expect(controller.getMarkdown()).toBe(markdown)
+})
+
+it.each([
+  '<pre>const a = 1</pre>',
+  '<pre style="font-family: monospace"><span style="color: red">const</span> a = 1</pre>',
+])('网页预格式化文本 %s 保留为代码块', html => {
+  const { controller } = controllerFixture('')
+  paste(controller, 'const a = 1', html)
+  expect(controller.editor.state.doc.firstChild?.type.name).toBe('codeBlock')
+  expect(controller.getMarkdown()).toBe('```\nconst a = 1\n```')
+})
+
+it('过滤变形协议和 HTML 数据链接，保留显示文本', () => {
+  const { controller } = controllerFixture('')
+  paste(controller, '', '<p><a href="jav&#x0A;ascript:invalid()">link</a> ' +
+    '<a href="data:text/html,example">data</a> <img src="data:text/html,example" alt="image"></p>')
+  expect(controller.getMarkdown()).toBe('link data image')
+  expect(controller.editor.state.doc.firstChild?.firstChild?.marks).toEqual([])
+})
+
+it('列表保留项目之间的直属文本和块，后续编号接续', () => {
+  const { controller } = controllerFixture('')
+  paste(controller, '', '<ol start="4"><li>First</li>Note<div><b>Details</b></div><li>Second</li></ol>')
+  const { doc } = controller.editor.state
+  expect(doc.content.content.map(node => [node.type.name, node.textContent])).toEqual([
+    ['orderedList', 'First'], ['paragraph', 'Note'], ['paragraph', 'Details'], ['orderedList', 'Second'],
+  ])
+  expect(doc.lastChild?.attrs.start).toBe(5)
+})
+
+it('URI 剪贴板回退去掉末尾换行，保留选区链接语义', () => {
+  const { controller } = controllerFixture('link')
+  const { view } = controller.editor
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 5)))
+  paste(controller, '', '', { 'text/uri-list': 'https://example.com/x\r\n' })
+  expect(controller.getMarkdown()).toBe('[link](https://example.com/x)')
 })
 
 it('清洗飞书、Notion 和网页的结构及浏览器剪贴板元数据', () => {
@@ -176,6 +241,44 @@ it('显式匹配样式保留 Markdown 字符，校验文档版本且可一次撤
   expect(view.state.doc.child(0).type.name).toBe('heading')
 })
 
+it('任务复选框聚焦时支持原生匹配样式', () => {
+  const { controller } = controllerFixture('- [ ] task')
+  const { view } = controller.editor
+  const checkbox = view.dom.querySelector<HTMLInputElement>('input[type=checkbox]')!
+  checkbox.focus()
+  expect(document.activeElement).toBe(checkbox)
+  expect(view.hasFocus()).toBe(false)
+  expect(controller.pastePlainText('**literal**', 1)).toBe(true)
+  expect(view.state.doc.textContent).toBe('**literal**task')
+})
+
+it('未完成的组合键事件不会改变后续普通粘贴的解析方式', () => {
+  const { controller } = controllerFixture('')
+  const { view } = controller.editor
+  view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'V', metaKey: true, shiftKey: true, bubbles: true }))
+  paste(controller, '# Heading')
+  expect(view.state.doc.firstChild?.type.name).toBe('heading')
+})
+
+it('只读模式拒绝普通粘贴和原生匹配样式', () => {
+  const { controller } = controllerFixture('keep', { mode: 'readonly' })
+  expect(sendPaste(controller, '# changed')).toBe(false)
+  expect(controller.pastePlainText('changed', 1)).toBe(false)
+  expect(controller.getMarkdown()).toBe('keep')
+  expect(undoDepth(controller.editor.state)).toBe(0)
+})
+
+it('IME 组字期间粘贴管线不提交事务', () => {
+  const { controller } = controllerFixture('keep')
+  const { view } = controller.editor
+  view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  expect(view.composing).toBe(true)
+  expect(sendPaste(controller, '# changed', '<h1>Changed</h1>')).toBe(false)
+  expect(controller.pastePlainText('changed', 1)).toBe(false)
+  expect(controller.getMarkdown()).toBe('keep')
+  expect(undoDepth(view.state)).toBe(0)
+})
+
 it.each([
   ['# heading\n\n- item', '', ['heading', 'bulletList']],
   ['', '<h2>Heading</h2><p><b>Body</b></p>', ['heading', 'paragraph']],
@@ -204,6 +307,24 @@ it('Taro 内部复制与粘贴往返保留所有常规结构', () => {
   expect(controller.getMarkdown()).not.toMatch(dirtyHTML)
 })
 
+it('Taro 内部复制与粘贴往返保留 Mermaid、数学块和脚注原文', () => {
+  const markdown = [
+    'Reference[^note] and $x$.', '```mermaid\ngraph LR\nA --> B\n```',
+    '$$\nx^2 + y^2\n$$', '[^note]: Example',
+  ].join('\n\n')
+  const { controller: source } = controllerFixture(markdown)
+  const { view } = source.editor
+  expect(view.state.doc.content.content.map(node => node.type.name)).toEqual([
+    'paragraph', 'mermaidOrMathFence', 'mathBlock', 'footnoteDefinition',
+  ])
+  view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+  const { text, dom } = view.serializeForClipboard(view.state.selection.content())
+  const { controller } = controllerFixture('')
+  paste(controller, text, dom.innerHTML)
+  expect(controller.editor.getJSON()).toEqual(source.editor.getJSON())
+  expect(controller.getMarkdown()).toBe(markdown)
+})
+
 it('复制单元格并粘贴到选定表格，整次替换可独立撤销', () => {
   const original = '| A | B |\n| --- | --- |\n| C | D |'
   const { controller } = controllerFixture(original)
@@ -221,4 +342,24 @@ it('复制单元格并粘贴到选定表格，整次替换可独立撤销', () =
   expect(undoDepth(view.state)).toBe(1)
   expect(controller.execCommand('undo')).toBe(true)
   expect(controller.getMarkdown()).toBe(original)
+})
+
+it('表格粘贴异常后仍可分发编辑事务', () => {
+  const original = '| A | B |\n| --- | --- |\n| C | D |'
+  const { controller } = controllerFixture(original)
+  const { editor } = controller
+  const { view } = editor
+  const table = view.state.doc.firstChild!
+  const firstCell = 2 + TableMap.get(table).map[0]!
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, firstCell + 1)))
+  const failure = new Error('Table paste failed')
+  const map = vi.spyOn(TableMap, 'get').mockImplementationOnce(() => { throw failure })
+  try {
+    expect(() => pasteContent(editor, { text: original, event: new Event('paste') as ClipboardEvent })).toThrow(failure)
+  } finally {
+    map.mockRestore()
+  }
+  expect(controller.getMarkdown()).toBe(original)
+  view.dispatch(view.state.tr.insertText('edit '))
+  expect(view.state.doc.textContent).toContain('edit A')
 })

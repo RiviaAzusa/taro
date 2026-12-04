@@ -16,8 +16,7 @@ const aliases = new Map([
   ['article', 'div'], ['aside', 'div'], ['section', 'div'], ['main', 'div'], ['figure', 'div'],
   ['figcaption', 'div'], ['header', 'div'], ['footer', 'div'],
 ])
-const sourceWrappers = 'div, span, pre, code, br, font, p'
-const significantHTML = 'h1, h2, h3, h4, h5, h6, table, ul, ol, blockquote, hr, img, a[href]'
+const sourceWrappers = 'div, span, br, font, p'
 const monospace = /monospace|menlo|monaco|consolas|courier|sf mono/i
 const bareURL = /^https?:\/\/[^\s<>"']+$/i
 
@@ -61,8 +60,17 @@ function appendList(source: Element, target: ParentNode, document: Document) {
   const firstNumber = /^\d{1,9}$/.test(start) ? Number(start) : 1
   let index = 0
   let list: HTMLElement | undefined
-  for (const item of Array.from(source.children)) {
-    if (item.localName !== 'li') continue
+  for (const child of Array.from(source.childNodes)) {
+    if (!(child instanceof Element) || child.localName !== 'li') {
+      const extra = document.createDocumentFragment()
+      appendClean(child, extra, document)
+      if (extra.childElementCount || extra.textContent?.trim()) {
+        list = undefined
+        target.append(extra)
+      }
+      continue
+    }
+    const item = child
     const checkbox = Array.from(item.querySelectorAll('input[type=checkbox]'))
       .find(input => input.closest('li') === item)
     const checked = checkbox?.hasAttribute('checked') ??
@@ -181,19 +189,21 @@ function markdownContent(editor: Editor, text: string): JSONContent[] {
   return editor.markdown!.parse(text).content ?? []
 }
 
-function isSourceHTML(html: DocumentFragment, content: JSONContent[]): boolean {
+// Prefer HTML semantics unless the clipboard identifies its producer or the
+// entire fragment is wrapped as highlighted source. Rendered <pre> is a code block.
+function isSourceHTML(html: DocumentFragment): boolean {
   const copied = html.querySelector('[' + taroClipboardAttribute + ']')
   if (copied) return !copied.matches('tr, td, th')
   if (html.querySelector('[data-vscode-editor-data], [id="vscode-editor-data"], meta[name="vscode-editor-data"]')) return true
-  if (html.querySelector(significantHTML)) return false
   const wrappers = Array.from(html.querySelectorAll('*')).filter(element => !element.matches(discarded))
-  if (!wrappers.length) return false
-  const text = html.textContent?.trim()
-  if (wrappers.some(element =>
-    monospace.test((element as HTMLElement).style?.fontFamily ?? '') && element.textContent?.trim() === text)) return true
   if (wrappers.some(element => !element.matches(sourceWrappers))) return false
-  return Boolean(html.querySelector('pre:not(:has(> code)), [style*="white-space: pre"]')) ||
-    content.some(node => !['paragraph', 'htmlBlock'].includes(node.type ?? ''))
+  const text = plainText(html).trim()
+  return Boolean(text) && wrappers.some(element => {
+    const { style } = element as HTMLElement
+    return monospace.test(style.fontFamily) && plainText(element).trim() === text &&
+      (/^pre(?:-wrap)?$/.test(style.whiteSpace) ||
+        Array.from(element.querySelectorAll('span')).some(span => Boolean(span.style.color)))
+  })
 }
 
 function standardMarkdown(editor: Editor, content: JSONContent[]): Fragment {
@@ -271,11 +281,11 @@ export function pasteContent(
   let slice: Slice
   if (literal || inlineCode || code) {
     slice = textSlice(state, text, Boolean(inlineCode))
+  } else if (rich && (!text || (!sourceText && !isSourceHTML(rich)))) {
+    slice = blockSlice(cleanHTML(document, rich, state.schema))
   } else {
     const markdown = text ? markdownContent(editor, text) : []
-    if (rich && (!text || !sourceText && !isSourceHTML(rich, markdown))) {
-      slice = blockSlice(cleanHTML(document, rich, state.schema))
-    } else if (bareURL.test(text) && !selection.empty && $from.sameParent($to) && $from.parent.inlineContent) {
+    if (bareURL.test(text) && !selection.empty && $from.sameParent($to) && $from.parent.inlineContent) {
       const link = state.schema.marks.link!.create({ href: text })
       dispatch(tr.addMark($from.pos, $to.pos, link))
       return true
@@ -288,7 +298,16 @@ export function pasteContent(
 
   if (!slice.size) return Boolean(text || html)
   if (event && isInTable(state)) {
-    const tablePaste = editor.captureTransaction(() => { pasteIntoTable(view, event, slice) })
+    let failure: { error: unknown } | undefined
+    const tablePaste = editor.captureTransaction(() => {
+      try {
+        pasteIntoTable(view, event, slice)
+      } catch (error) {
+        // TipTap clears its capture state only when the callback returns normally.
+        failure = { error }
+      }
+    })
+    if (failure) throw failure.error
     if (tablePaste) {
       dispatch(tablePaste)
       return true
