@@ -1,6 +1,7 @@
-import { Editor, Extension, markInputRule, mergeAttributes, nodeInputRule, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
+import { Editor, Extension, mergeAttributes, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
 import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
-import { NodeSelection, Plugin } from '@tiptap/pm/state'
+import { closeHistory } from '@tiptap/pm/history'
+import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
@@ -10,13 +11,14 @@ import { common, createLowlight } from 'lowlight'
 import { copyPlainText, MarkdownClipboard } from './clipboard.ts'
 import { EndOfDocument } from './end-of-document.ts'
 import { Find } from './find.ts'
-import { InlineCode, MarkdownWithCodeSpans, escapeParagraphBlockMarkers, exitMarkToRight } from './inline-code.ts'
+import { InlineCode, MarkdownEscape, MarkdownWithCodeSpans } from './inline-code.ts'
 import { bindCopyAction, blockAction } from './block-actions.ts'
 import { editorStrings } from './language.ts'
 import { BlockComposition } from './block-composition.ts'
 import { isMermaidFence } from './mermaid/fence.ts'
 import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
+import { MarkdownTyping } from './markdown-typing.ts'
 import { TabIndent } from './tab-indent.ts'
 
 const IMEKeyGuard = Extension.create({
@@ -80,8 +82,6 @@ const SpannedBlockHighlight = Extension.create({
   },
 })
 
-const thematicBreakInput = /^(?:(?:-{3,}|\*{3,}|_{3,})[ \t]|—-)$/
-
 const nativeRichTextFormatting = new Set([
   'formatBold', 'formatItalic', 'formatUnderline', 'formatStrikeThrough',
   'formatSuperscript', 'formatSubscript',
@@ -91,7 +91,7 @@ const nativeRichTextFormatting = new Set([
 ])
 
 // Format commands are dispatched by the native menu. Keep the schema,
-// commands and input rules, and leave structural editing keys in place.
+// commands and structural editing keys in place.
 const NativeMenuStarterKit = StarterKit.extend({
   addExtensions() {
     return (this.parent?.() ?? []).map(extension => {
@@ -100,44 +100,35 @@ const NativeMenuStarterKit = StarterKit.extend({
         case 'italic':
           return (extension as Mark).extend({
             addKeyboardShortcuts: () => ({}),
-            addInputRules() {
-              const find = extension.name === 'bold'
-                ? /(?<![\\*])\*\*((?!\s)[^*]*[^*\s])\*\*$/u
-                : /(?<![\\*])\*((?!\s)[^*]*[^*\s])\*$/u
-              const [, underscore] = this.parent?.() ?? []
-              const star = markInputRule({ find, type: this.type })
-              return underscore ? [star, underscore] : [star]
+            addAttributes() {
+              return { delimiter: { default: null, rendered: false } }
             },
-          })
-        case 'horizontalRule':
-          return (extension as TiptapNode).extend({
-            addInputRules() {
-              return [nodeInputRule({ find: thematicBreakInput, type: this.type })]
+            parseMarkdown(token, helpers) {
+              return helpers.applyMark(extension.name, helpers.parseInline(token.tokens ?? []), {
+                delimiter: token.raw?.startsWith('_') ? '_' : null,
+              })
             },
-            addKeyboardShortcuts() {
-              return {
-                Enter: () => {
-                  const { state, view } = this.editor
-                  const { empty, $head } = state.selection
-                  if (!empty || $head.parent.type !== state.schema.nodes.paragraph || $head.nodeAfter ||
-                      !thematicBreakInput.test(`${$head.parent.textContent} `)) return false
-                  const { pos } = $head
-                  return Boolean(view.someProp('handleTextInput', handle =>
-                    handle(view, pos, pos, ' ', () => state.tr.insertText(' '))))
-                },
-              }
+            renderMarkdown(node, helpers) {
+              const delimiter = (node.attrs?.delimiter ?? '*').repeat(extension.name === 'bold' ? 2 : 1)
+              return delimiter + helpers.renderChildren(node) + delimiter
             },
           })
         case 'link':
-          return (extension as Mark).extend({
-            exitable: false,
-            addKeyboardShortcuts() {
-              return { ...this.parent?.(), ArrowRight: () => exitMarkToRight(this.editor, this.type) }
+          return (extension as Mark).extend({ exitable: false })
+        case 'bulletList':
+          return (extension as TiptapNode).extend({
+            addKeyboardShortcuts: () => ({}),
+            addAttributes() {
+              return { marker: { default: null, rendered: false } }
+            },
+            parseMarkdown(token, helpers) {
+              if (token.ordered || !token.items) return []
+              return helpers.createNode('bulletList', { marker: bulletMarker(token.items[0]?.raw) },
+                helpers.parseChildren(token.items))
             },
           })
         case 'strike':
         case 'heading':
-        case 'bulletList':
           return extension.extend({ addKeyboardShortcuts: () => ({}) })
         case 'blockquote':
           return extension.extend({
@@ -162,9 +153,16 @@ const NativeMenuStarterKit = StarterKit.extend({
   },
 })
 
+function bulletMarker(raw?: string): string | null {
+  return /^ {0,3}([+*])[ \t]/.exec(raw ?? '')?.[1] ?? null
+}
+
 // Tiptap's lettered-list tokenizer adds one space to fenced code on each parse.
 // CommonMark's numeric lists already cover the document format supported here.
 export const CommonMarkOrderedList = OrderedList.extend({
+  addAttributes() {
+    return { ...this.parent?.(), delimiter: { default: null, rendered: false } }
+  },
   addKeyboardShortcuts: () => ({}),
   markdownTokenizer: {
     name: 'orderedList',
@@ -176,13 +174,19 @@ export const CommonMarkOrderedList = OrderedList.extend({
     if (token.type !== 'list' || !token.ordered) return []
     return {
       type: 'orderedList',
-      attrs: { start: token.start ?? 1 },
+      attrs: {
+        start: token.start ?? 1,
+        delimiter: /^ {0,3}\d{1,9}\)/.test(token.items?.[0]?.raw ?? '') ? ')' : null,
+      },
       content: helpers.parseChildren(token.items ?? []),
     }
   },
 })
 
 const MarkdownTaskList = TaskList.extend({
+  addAttributes() {
+    return { marker: { default: null, rendered: false } }
+  },
   addKeyboardShortcuts: () => ({}),
   // Run ahead of the default list handlers (priority 100) to split mixed GFM
   // list tokens into task and bullet lists before BulletList claims them.
@@ -211,12 +215,12 @@ const MarkdownTaskList = TaskList.extend({
     })
     if (items.every(({ checked }) => checked === null)) return []
 
-    const lists: { type: 'taskList' | 'bulletList'; content: JSONContent[] }[] = []
+    const lists: { type: 'taskList' | 'bulletList'; attrs: { marker: string | null }; content: JSONContent[] }[] = []
     for (const { item, checked, prefix } of items) {
       const type = checked === null ? 'bulletList' : 'taskList'
       let list = lists.at(-1)
       if (list?.type !== type) {
-        list = { type, content: [] }
+        list = { type, attrs: { marker: bulletMarker(item.raw) }, content: [] }
         lists.push(list)
       }
       if (checked === null) {
@@ -312,7 +316,16 @@ function hasUnsafeNestedLink(markdown: string): boolean {
 // opening fence onto the marker line so Markdown readers retain the list item.
 export const MarkdownListItem = ListItem.extend({
   renderMarkdown(node, helpers, context) {
-    let output = this.parent?.(node, helpers, context) ?? ''
+    const attrs = context.meta?.parentAttrs
+    const ordered = context.parentType === 'orderedList'
+    const start = attrs?.start as number | undefined
+    // The upstream list item renderer treats 0 as a missing start.
+    const renderContext = ordered && start === 0
+      ? { ...context, index: context.index + 1, meta: { ...context.meta, parentAttrs: { ...attrs, start: -1 } } }
+      : context
+    let output = this.parent?.(node, helpers, renderContext) ?? ''
+    if (ordered && attrs?.delimiter === ')') output = output.replace(/^(\d+)\./, '$1)')
+    else if (context.parentType === 'bulletList' && attrs?.marker) output = String(attrs.marker) + output.slice(1)
     const hasLeadingText = Boolean(node.content?.[0]?.content?.length)
     const next = node.content?.[1]
     const hasCodeBlock = next?.type === 'codeBlock'
@@ -323,6 +336,14 @@ export const MarkdownListItem = ListItem.extend({
       output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,}|~{3,})/, '$1 ')
     }
     return trimBlankLinesOutsideFences(output)
+  },
+})
+
+const MarkdownTaskItem = TaskItem.extend({
+  renderMarkdown(node, helpers, context) {
+    const output = this.parent?.(node, helpers, context) ?? ''
+    const marker = context.meta?.parentAttrs?.marker
+    return marker ? String(marker) + output.slice(1) : output
   },
 })
 
@@ -338,7 +359,7 @@ export const MarkdownParagraph = Paragraph.extend({
   },
   renderMarkdown(node, helpers, context) {
     const markdown = this.parent?.(node, helpers, context) ?? ''
-    return escapeParagraphBlockMarkers(markdown).replace(/^ +/, spaces => '&#32;'.repeat(spaces.length))
+    return markdown.replace(/^ +/, spaces => '&#32;'.repeat(spaces.length))
   },
 })
 
@@ -382,9 +403,20 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
     return {
       ...shortcuts,
       Backspace: () => {
-        const { empty, $head } = this.editor.state.selection
-        if (!empty || $head.parent.type !== this.type || $head.parentOffset !== 0) return false
-        if ($head.parent.content.size === 0) this.editor.commands.setParagraph()
+        const { state, view } = this.editor
+        const { selection } = state
+        if (!this.editor.isEditable || view.composing || !(selection instanceof TextSelection) || !selection.empty) return false
+        const { $head } = selection
+        if ($head.parent.type !== this.type || $head.parentOffset !== 0) return false
+        if ($head.parent.textContent.startsWith('\n')) {
+          const tr = closeHistory(state.tr).delete($head.pos, $head.pos + 1)
+          view.dispatch(tr.setSelection(TextSelection.create(tr.doc, $head.pos)))
+        } else if ($head.parent.content.size === 0) {
+          this.editor.chain().command(({ tr }) => {
+            closeHistory(tr)
+            return true
+          }).setParagraph().run()
+        }
         return true
       },
     }
@@ -530,6 +562,7 @@ export function createEditor(
     contentType: typeof content === 'string' ? 'markdown' : 'json',
     editable: options.editable ?? true,
     enableContentCheck: true,
+    enableInputRules: false,
     extensions: [
       NativeMenuStarterKit.configure({
         code: false,
@@ -547,6 +580,8 @@ export function createEditor(
       SpannedBlockHighlight,
       EndOfDocument,
       InlineCode,
+      MarkdownEscape,
+      MarkdownTyping,
       FencedCodeBlock.configure({ lowlight, onCopyCode: options.onCopyCode }),
       MarkdownListItem,
       BlockComposition,
@@ -556,7 +591,7 @@ export function createEditor(
       TableUX,
       TabIndent,
       MarkdownTaskList,
-      TaskItem.configure({ nested: true }),
+      MarkdownTaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions(options.onCopyImage),
       Find,
       MarkdownWithCodeSpans.configure({ markedOptions: { gfm: true } }),

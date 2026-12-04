@@ -161,3 +161,19 @@ it('源码模式点击文本区外空白聚焦输入框而不移动光标', () =
   expect(source.selectionStart).toBe(12)
   expect(controller.getState().dirty).toBe(false)
 })
+
+it('虚拟文末一次输入标题和行内标记可立即撤回规则', () => {
+  const { controller } = controllerFixture(markdown)
+  const { view } = controller.editor
+  focusDocumentEnd(view)
+  const { from, to } = view.state.selection
+  expect(view.someProp('handleTextInput', handler =>
+    handler(view, from, to, '## **Title**', () => view.state.tr))).toBe(true)
+  expect(view.state.doc.lastChild?.type.name).toBe('heading')
+  expect(view.dom.querySelector('h2 strong')?.textContent).toBe('Title')
+  expect(undoDepth(view.state)).toBe(1)
+  expect(view.someProp('handleKeyDown', handler =>
+    handler(view, new KeyboardEvent('keydown', { key: 'Backspace' })))).toBe(true)
+  expect(view.state.doc.lastChild?.type.name).toBe('paragraph')
+  expect(view.state.doc.lastChild?.textContent).toBe('## **Title**')
+})

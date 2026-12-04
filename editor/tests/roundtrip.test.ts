@@ -35,77 +35,29 @@ describe('TipTap Markdown 原型兼容性', () => {
     }
   })
 
-  it('同段的字面强调保留转义，普通符号仍可原样写出', () => {
-    const editor = createEditor('')
-    try {
-      editor.commands.insertContent({ type: 'text', text: '/* 2*3 snake_case a ***** b *literal*' })
-      const output = editor.getMarkdown()
-      expect(output).toBe('/* 2*3 snake_case a ***** b \\*literal\\*')
-      expect(roundTrip(output).doc.toJSON()).toEqual(editor.getJSON())
-    } finally {
-      editor.destroy()
-    }
-  })
-
   it.each(['**', '*****', '___', '---', '- list', '+ list', '1. list', '## heading', '> quote',
-    'a *literal* span', '**literal** and _literal_', '`literal` and C:\\path', 'escaped \\* text'])
-  ('字面文本 %s 可往返', text => {
+    '/* 2*3 snake_case a ***** b *literal*', '[todo]', '`literal` and C:\\path', 'escaped \\* text'])
+  ('字面文本 %s 按原字符写出', text => {
     const editor = createEditor('')
     try {
       editor.commands.insertContent({ type: 'text', text })
-      const output = editor.getMarkdown()
-      expect(roundTrip(output).doc.toJSON()).toEqual(editor.getJSON())
-      if (text === '**') expect(output).toBe('**')
+      expect(editor.getMarkdown()).toBe(text)
     } finally {
       editor.destroy()
     }
   })
 
-  it('复用未改段落和标题的转义判定，只重新解析改动的块', () => {
-    const markdown = '# snake_case\n\nLiteral \\*emphasis\\*\n\n2*3'
+  it.each(['# snake_case \\#', 'Literal \\*emphasis\\*', '**a \\* b**', '\\# heading',
+    '\\- item', '1\\. item', '\\---', 'a \\_ \\[ \\] \\\\ \\& \\<'])
+  ('加载 %s 后编辑原块仍保留显式转义', markdown => {
     const editor = createEditor(markdown)
     try {
       const parse = vi.spyOn(editor.markdown!, 'parse')
-      expect(editor.getMarkdown()).toBe(markdown)
-      expect(parse).toHaveBeenCalled()
-      parse.mockClear()
-      expect(editor.getMarkdown()).toBe(markdown)
+      const end = editor.state.doc.content.size - 1
+      editor.view.dispatch(editor.state.tr.insertText('!', end))
+      expect(editor.getMarkdown()).toBe(markdown.endsWith('**') ? markdown.slice(0, -2) + '!**' : markdown + '!')
       expect(parse).not.toHaveBeenCalled()
-
-      editor.view.dispatch(editor.state.tr.insertText('!', editor.state.doc.content.size - 1))
-      expect(editor.getMarkdown()).toBe(`${markdown}!`)
-      expect(parse.mock.calls.map(([text]) => text)).toEqual(['2\\*3!', '2*3!'])
-    } finally {
-      editor.destroy()
-    }
-  })
-
-  it('转义判定缓存到上限时回收旧结果', () => {
-    const editor = createEditor('')
-    try {
-      const manager = editor.markdown!
-      const render = (n: number) => manager.renderNodeToMarkdown({
-        type: 'paragraph', content: [{ type: 'text', text: `row ${n} snake_case` }],
-      })
-      const parse = vi.spyOn(manager, 'parse')
-      expect(render(0)).toBe('row 0 snake_case')
-      for (let n = 1; n <= 2000; n += 1) render(n)
-      parse.mockClear()
-      expect(render(0)).toBe('row 0 snake_case')
-      expect(parse).toHaveBeenCalledTimes(2)
-    } finally {
-      editor.destroy()
-    }
-  })
-
-  it.each([
-    ['--', '--'], ['- -', '\\- -'], ['---', '\\---'], ['-- -', '\\-- -'],
-  ])('短横线段落 %s 序列化为 %s', (text, expected) => {
-    const editor = createEditor('')
-    try {
-      editor.commands.insertContent({ type: 'text', text })
-      expect(editor.getMarkdown()).toBe(expected)
-      expect(roundTrip(expected).doc.toJSON()).toEqual(editor.getJSON())
+      expect(roundTrip(editor.getMarkdown()).doc.toJSON()).toEqual(editor.getJSON())
     } finally {
       editor.destroy()
     }

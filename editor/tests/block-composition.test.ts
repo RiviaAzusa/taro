@@ -71,3 +71,39 @@ it('代码块重建会清除落在 code 外的文本，文档内容保持一致'
   expect(rebuilt.querySelector('code')?.textContent).toBe('ni!')
   expect(controller.getMarkdown()).toBe('```txt\nni!\n```')
 })
+
+it.each(['s**df** *df* *?*', 's**df** *df* \\*?\\*'])('组字一次提交 %s 并作为单次撤销', async text => {
+  const { controller } = controllerFixture('中')
+  const { editor } = controller
+  const { view } = editor
+  view.focus()
+  editor.commands.setTextSelection(2)
+  view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  view.dispatch(view.state.tr.insertText(text).setMeta('composition', 1))
+  expect(view.dom.querySelector('strong')).toBeNull()
+  view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }))
+  await expect.poll(() => controller.getState().isComposing).toBe(false)
+  expect(view.dom.querySelector('strong')?.textContent).toBe('df')
+  expect([...view.dom.querySelectorAll('em')].map(node => node.textContent)).toEqual(
+    text.includes('\\') ? ['df'] : ['df', '?'])
+  expect(controller.getMarkdown()).toBe('中' + text)
+  expect(editor.commands.undo()).toBe(true)
+  expect(controller.getMarkdown()).toBe('中')
+  expect(editor.commands.redo()).toBe(true)
+  expect(view.dom.querySelector('strong')?.textContent).toBe('df')
+})
+
+it('组字取消或选区切走后废弃待执行的转换', async () => {
+  for (const cancel of [true, false]) {
+    const { controller } = controllerFixture('First\n\nSecond')
+    const { view } = controller.editor
+    view.focus()
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 6)))
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    view.dispatch(view.state.tr.insertText(' *a*').setMeta('composition', 1))
+    view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: cancel ? '' : '*a*' }))
+    if (!cancel) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.content.size - 1)))
+    await expect.poll(() => controller.getState().isComposing).toBe(false)
+    expect(view.dom.querySelector('em')).toBeNull()
+  }
+})

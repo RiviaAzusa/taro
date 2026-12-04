@@ -3,6 +3,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { closeHistory } from '@tiptap/pm/history'
 import { Plugin, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { Mappable } from '@tiptap/pm/transform'
+import { applyMarkdownTyping, typingLexer } from './markdown-typing.ts'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 
 class EndOfDocumentSelection extends Selection {
@@ -79,6 +80,12 @@ export const EndOfDocument = Extension.create({
 
   addProseMirrorPlugins() {
     const storage = this.storage
+    const lex = typingLexer(this.editor)
+    const commitText = (state: EditorState, text: string) => {
+      const tr = appendParagraph(state, text)
+      applyMarkdownTyping(tr, { from: state.doc.content.size + 1, to: tr.selection.head }, lex)
+      return tr
+    }
     return [new Plugin({
       props: {
         decorations(state) {
@@ -113,7 +120,7 @@ export const EndOfDocument = Extension.create({
         },
         handleTextInput(view, _from, _to, text) {
           if (!isVirtualEnd(view) || !text) return false
-          view.dispatch(appendParagraph(view.state, text))
+          view.dispatch(commitText(view.state, text))
           return true
         },
         handlePaste(view, _event, slice) {
@@ -132,7 +139,8 @@ export const EndOfDocument = Extension.create({
             event.preventDefault()
             const text = event.data ?? event.dataTransfer?.getData('text/plain')
             if (text || event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
-              view.dispatch(appendParagraph(view.state, text))
+              view.dispatch(event.inputType === 'insertText' && text
+                ? commitText(view.state, text) : appendParagraph(view.state, text))
             }
             return true
           },
@@ -144,7 +152,7 @@ export const EndOfDocument = Extension.create({
             view.dispatch(appendParagraph(view.state).setMeta('addToHistory', false))
             return false
           },
-          compositionend(view) {
+          compositionend(view, event) {
             const original = storage.compositionStart
             if (!original) return false
             // ProseMirror queues its final DOM flush after this handler returns.
@@ -170,7 +178,11 @@ export const EndOfDocument = Extension.create({
                 // Record the committed paragraph as one undo event. Preedit and
                 // cancellation are transient, so neither creates undo entries.
                 const tr = closeHistory(view.state.tr).insert(start, paragraph)
-                view.dispatch(tr.setSelection(Selection.fromJSON(tr.doc, state.selection.toJSON())))
+                tr.setSelection(Selection.fromJSON(tr.doc, state.selection.toJSON()))
+                if (atParagraph && paragraph.textContent === event.data) {
+                  applyMarkdownTyping(tr, { from: start + 1, to: start + 1 + event.data.length }, lex)
+                }
+                view.dispatch(tr)
               } else if (atParagraph && view.hasFocus()) {
                 placeNativeCaret(view)
               }
