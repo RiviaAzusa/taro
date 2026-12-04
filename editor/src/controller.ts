@@ -1277,7 +1277,6 @@ export class TaroEditorController implements TaroEditorBridge {
 
   pastePlainText(text: string, docVersion: number): boolean {
     if (this.mode !== 'wysiwyg' || docVersion !== this.docVersion) return false
-    if (!this.currentEditor.view.hasFocus()) return false
     return pasteContent(this.currentEditor, { text, literal: true })
   }
 

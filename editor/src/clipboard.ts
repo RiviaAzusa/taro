@@ -60,7 +60,6 @@ export const MarkdownClipboard = Extension.create({
   priority: 1200,
 
   addProseMirrorPlugins() {
-    let matchStyle = false
     const base = DOMSerializer.fromSchema(this.editor.schema)
     const serializer = new DOMSerializer(base.nodes, base.marks)
     serializer.serializeFragment = (fragment, options, target) => {
@@ -72,27 +71,13 @@ export const MarkdownClipboard = Extension.create({
       props: {
         clipboardSerializer: serializer,
         handleDOMEvents: {
-          keydown(_view, event) {
-            matchStyle = event.key.toLowerCase() === 'v' && (event.metaKey || event.ctrlKey) && event.shiftKey
-            return false
-          },
-          keyup() {
-            matchStyle = false
-            return false
-          },
-          blur() {
-            matchStyle = false
-            return false
-          },
           paste: (_view, event) => {
-            const literal = matchStyle
-            matchStyle = false
             const data = event.clipboardData
             if (!data) return false
-            const text = data.getData('text/plain') || data.getData('text/uri-list').replace(/\r?\n/g, ' ')
+            const text = data.getData('text/plain') || data.getData('text/uri-list').trim().replace(/\r?\n/g, ' ')
             const html = data.getData('text/html')
             const sourceText = Boolean(data.getData('vscode-editor-data'))
-            if (!pasteContent(this.editor, { text, html, literal, sourceText, event })) return false
+            if (!pasteContent(this.editor, { text, html, sourceText, event })) return false
             event.preventDefault()
             return true
           },
