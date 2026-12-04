@@ -59,7 +59,7 @@ function appendParagraph(state: EditorState, text?: string) {
   return tr.setSelection(TextSelection.create(tr.doc, end + 1 + (text?.length ?? 0))).scrollIntoView()
 }
 
-function isVirtualEnd(view: EditorView): boolean {
+export function isVirtualEnd(view: EditorView): boolean {
   return view.editable && view.state.selection instanceof EndOfDocumentSelection
 }
 

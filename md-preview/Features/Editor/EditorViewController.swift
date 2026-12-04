@@ -546,6 +546,20 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    func pastePlainText(from pasteboard: NSPasteboard) -> Bool {
+        guard hasLoadedDocument, mode == .wysiwyg else { return false }
+        guard !isComposing, pendingReloadVersion == nil,
+              let text = pasteboard.string(forType: .string), !text.isEmpty else {
+            NSSound.beep()
+            return true
+        }
+        call("return window.__taroEditor.pastePlainText(text, version)",
+             ["text": text, "version": docVersion]) { value in
+            if value as? Bool != true { NSSound.beep() }
+        }
+        return true
+    }
+
     func pasteImages(from pasteboard: NSPasteboard) -> Bool {
         guard hasLoadedDocument, mode != .readonly,
               let items = PasteboardImageImporter.items(from: pasteboard) else { return false }

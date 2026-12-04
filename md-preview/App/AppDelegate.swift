@@ -524,6 +524,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(pasteFromMenu(_:)):
             if let editor = focusedDocumentEditor { return editor.hasLoadedDocument && editor.mode != .readonly }
             return NSApp.target(forAction: NSSelectorFromString("paste:"), to: nil, from: menuItem) != nil
+        case #selector(pasteAsPlainTextFromMenu(_:)):
+            if let editor = focusedDocumentEditor { return editor.hasLoadedDocument && editor.mode != .readonly }
+            return NSApp.target(forAction: NSSelectorFromString("pasteAsPlainText:"), to: nil, from: menuItem) != nil
         case #selector(formatMarkdownFromMenu(_:)):
             return activeDocumentWindowController?.canFormatMarkdown ?? false
         case #selector(selectTabFromMenu(_:)):
@@ -1056,14 +1059,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func installEditorPasteMenuAction() {
-        guard let item = NSApp.mainMenu?.firstItem(where: { $0.action == NSSelectorFromString("paste:") }) else { return }
-        item.action = #selector(pasteFromMenu(_:))
-        item.target = self
+        for (selector, action) in [("paste:", #selector(pasteFromMenu(_:))),
+                                   ("pasteAsPlainText:", #selector(pasteAsPlainTextFromMenu(_:)))] {
+            guard let item = NSApp.mainMenu?.firstItem(where: { $0.action == NSSelectorFromString(selector) }) else { continue }
+            item.action = action
+            item.target = self
+        }
     }
 
     @objc private func pasteFromMenu(_ sender: NSMenuItem) {
         if focusedDocumentEditor?.pasteImages(from: .general) == true { return }
         NSApp.sendAction(NSSelectorFromString("paste:"), to: nil, from: sender)
+    }
+
+    @objc private func pasteAsPlainTextFromMenu(_ sender: NSMenuItem) {
+        if focusedDocumentEditor?.pastePlainText(from: .general) == true { return }
+        NSApp.sendAction(NSSelectorFromString("pasteAsPlainText:"), to: nil, from: sender)
     }
 
     private func installEditorHistoryMenuActions() {
