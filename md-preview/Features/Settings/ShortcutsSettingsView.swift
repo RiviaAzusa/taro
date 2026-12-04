@@ -92,15 +92,15 @@ struct ShortcutsSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .accessibilityLabel(localized("Clear Shortcut Filter"))
+                    .accessibilityLabel(localized("Clear Key Filter"))
                     .accessibilityValue(binding.display)
-                    .help(localized("Clear Shortcut Filter"))
+                    .help(localized("Clear Key Filter"))
                 }
 
                 Toggle(isOn: Binding(get: { capture.isCapturingFilter }, set: { enabled in
                     if enabled { capture.startFilter() } else { capture.cancel() }
                 })) {
-                    Label(localized("Record Keys"), systemImage: "keyboard")
+                    Label(localized("Filter by Keys"), systemImage: "keyboard")
                 }
                 .toggleStyle(.button)
                 .labelStyle(.titleAndIcon)
@@ -117,8 +117,9 @@ struct ShortcutsSettingsView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if capture.binding != nil {
-            ContentUnavailableView(localized("No Commands Match This Shortcut"), systemImage: "keyboard")
+        if let binding = capture.binding {
+            let title = filter == .customized ? "No Customized Commands Use %@" : "No Commands Use %@"
+            ContentUnavailableView(String(format: localized(title), binding.display), systemImage: "keyboard")
         } else if filter == .customized && !hasQuery {
             ContentUnavailableView(localized("No Customized Shortcuts"), systemImage: "keyboard")
         } else {
@@ -337,9 +338,10 @@ struct ShortcutSettingsCapture {
         return []
     }
 
-    mutating func setQuery(_ query: String) {
+    mutating func setQuery(_ newValue: String) {
+        guard query != newValue else { return }
         clearFilter()
-        self.query = query
+        query = newValue
     }
 
     mutating func startFilter() {
@@ -377,7 +379,7 @@ struct ShortcutSettingsCapture {
         if isCapturingFilter {
             if !event.isARepeat {
                 let candidate = ShortcutBinding(event: event)
-                if !candidate.key.isEmpty && (!modifiers.isEmpty || candidate.isValid) {
+                if !candidate.key.isEmpty && candidate.isValid {
                     binding = candidate
                     query = ""
                     cancel()
@@ -408,6 +410,9 @@ struct ShortcutSettingsCapture {
         let result = store.apply(change, to: id, replacing: owners)
         switch result {
         case .allowed:
+            if let binding, let descriptor = ShortcutRegistry.byID[id], !store.bindings(for: descriptor).contains(binding) {
+                self.binding = nil
+            }
             cancel()
         case .conflict:
             pending = change

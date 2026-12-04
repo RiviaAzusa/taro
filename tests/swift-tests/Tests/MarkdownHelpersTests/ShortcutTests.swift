@@ -228,6 +228,8 @@ final class ShortcutTests: XCTestCase {
         capture.startFilter()
         let letter = try event("E", flags: .capsLock, keyCode: 14)
         XCTAssertTrue(capture.handle(letter, store: store))
+        let shiftedLetter = try event("E", flags: .shift, keyCode: 14)
+        XCTAssertTrue(capture.handle(shiftedLetter, store: store))
         XCTAssertTrue(capture.isCapturingFilter)
         XCTAssertNil(capture.binding)
         XCTAssertEqual(capture.query, "Heading")
@@ -247,6 +249,9 @@ final class ShortcutTests: XCTestCase {
         XCTAssertTrue(capture.handle(f8, store: store))
         XCTAssertEqual(capture.binding, binding)
         XCTAssertFalse(capture.isCapturingFilter)
+        XCTAssertEqual(capture.query, "")
+        capture.setQuery("")
+        XCTAssertEqual(capture.binding, binding)
 
         capture.startFilter()
         XCTAssertTrue(capture.handle(escape, store: store))
@@ -289,9 +294,26 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(capture.binding, ShortcutBinding("i"))
         XCTAssertTrue(capture.handle(try event("e", flags: .command, keyCode: 14), store: store))
         XCTAssertNil(capture.id)
-        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+        XCTAssertNil(capture.binding)
         let descriptor = try XCTUnwrap(ShortcutRegistry.byID["italic"])
         XCTAssertEqual(store.bindings(for: descriptor), [ShortcutBinding("e")])
+    }
+
+    @MainActor
+    func testClearingBindingDismissesFilterWhenCommandStopsMatching() async throws {
+        let store = makeStore()
+        let descriptor = try XCTUnwrap(ShortcutRegistry.byID["italic"])
+        var capture = ShortcutSettingsCapture()
+        capture.startFilter()
+        XCTAssertTrue(capture.handle(try event("i", flags: .command, keyCode: 34), store: store))
+        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+
+        capture.apply(.restoreDefault, to: descriptor.id, store: store)
+        XCTAssertEqual(capture.binding, ShortcutBinding("i"))
+
+        capture.apply(.unbound, to: descriptor.id, store: store)
+        XCTAssertTrue(store.bindings(for: descriptor).isEmpty)
+        XCTAssertNil(capture.binding)
     }
 
     @MainActor
