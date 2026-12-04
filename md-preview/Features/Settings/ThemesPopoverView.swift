@@ -85,7 +85,7 @@ struct ThemesPopoverView: View {
         .padding(.bottom, 20)
         .frame(width: 286)
         .onAppear {
-            model.refreshFromExternalSources()
+            model.refreshFromExternalChanges()
             // Known before the first tap so the scale is already correct
             // when it appears, rather than filling in a step late.
             zoomStep = TextSizeSetting.zoomStepIndex(for: currentZoom())

@@ -1,0 +1,429 @@
+import Foundation
+import XCTest
+@testable import MarkdownHelpers
+
+/// The settings store is the one place a preference can change. These tests
+/// pin the two halves of that contract: every commit writes the same defaults
+/// key (and default value) the app used before, and every commit publishes
+/// exactly once — a theme change does not repaint five times.
+final class SettingsModelTests: XCTestCase {
+
+    // MARK: - Harness
+
+    @MainActor
+    private final class Harness {
+        let suite: String
+        let defaults: UserDefaults
+        let model: SettingsModel
+        let observer = ChangeObserver()
+
+        init() {
+            suite = "dev.azusa.taro.settings.\(UUID().uuidString)"
+            defaults = UserDefaults(suiteName: suite) ?? .standard
+            defaults.removePersistentDomain(forName: suite)
+            model = SettingsModel(defaults: defaults, languageDomain: suite)
+            model.observer = observer
+        }
+
+        /// A second store over the same defaults: the Settings window being
+        /// closed and reopened.
+        func reopenedModel() -> SettingsModel {
+            SettingsModel(defaults: defaults, languageDomain: suite)
+        }
+
+        func cleanup() {
+            defaults.removePersistentDomain(forName: suite)
+        }
+    }
+
+    @MainActor
+    private final class ChangeObserver: SettingsModelObserver {
+        private(set) var changes: [SettingsChange] = []
+
+        func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
+            changes.append(change)
+        }
+
+        func reset() {
+            changes.removeAll()
+        }
+    }
+
+    @MainActor
+    private func makeHarness() -> Harness {
+        Harness()
+    }
+
+    private func preset(_ name: String) -> ThemePreset {
+        guard let preset = ThemePreset.builtIn.first(where: { $0.name == name }) else {
+            fatalError("missing built-in theme \(name)")
+        }
+        return preset
+    }
+
+    // MARK: - Fresh state
+
+    @MainActor
+    func testFreshModelMatchesTheExistingDefaultsAndCommitsNothing() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let model = harness.model
+
+        XCTAssertEqual(model.appLanguage, AppLanguageSetting.systemDefault)
+        XCTAssertEqual(model.appearance, .automatic)
+        XCTAssertEqual(model.documentFont, .system)
+        XCTAssertEqual(model.textAlignment, .automatic)
+        XCTAssertEqual(model.readerLayout, ReaderLayoutSetting())
+        XCTAssertEqual(model.contentWidth, .normal)
+        XCTAssertTrue(model.showSourceLineNumbers)
+        XCTAssertEqual(model.autoSaveIntervalMinutes, AutoSaveSetting.defaultMinutes)
+        XCTAssertEqual(model.textSize, .medium)
+        XCTAssertFalse(model.isAlwaysOnTop)
+        XCTAssertFalse(model.opensDocumentsInTabs)
+        XCTAssertFalse(model.opensMarkdownLinksInNewWindows)
+        XCTAssertFalse(model.themeColors.isCustomized)
+        XCTAssertEqual(model.appliedPreset, .defaultPreset)
+        XCTAssertTrue(harness.observer.changes.isEmpty)
+    }
+
+    // MARK: - Scalar commits
+
+    @MainActor
+    func testAppearanceCommitWritesTheExistingKeyAndPublishesOnce() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setAppearance(.dark)
+
+        XCTAssertEqual(harness.defaults.string(forKey: AppearanceMode.defaultsKey), "dark")
+        XCTAssertEqual(AppearanceMode.read(from: harness.defaults), .dark)
+        XCTAssertEqual(harness.model.appearance, .dark)
+        XCTAssertEqual(harness.observer.changes, [.appearance])
+    }
+
+    @MainActor
+    func testContentWidthPersistsAndClearsItsKeyAtTheDefault() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setContentWidth(.fullWidth)
+        XCTAssertEqual(harness.defaults.string(forKey: ContentWidthSetting.defaultsKey), "fullWidth")
+        XCTAssertEqual(harness.observer.changes, [.contentWidth])
+
+        harness.model.setContentWidth(.normal)
+        XCTAssertNil(harness.defaults.object(forKey: ContentWidthSetting.defaultsKey))
+    }
+
+    // The source-line-number preference keeps its historical shape: on is the
+    // default and leaves no stored value, only the off switch is written.
+    @MainActor
+    func testLineNumbersKeepTheirDefaultAndStoreOnlyTheOffSwitch() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        XCTAssertEqual(SourceLineNumberSetting.defaultsKey, "MarkdownPreview.showSourceLineNumbers")
+        XCTAssertTrue(harness.model.showSourceLineNumbers)
+
+        harness.model.setShowSourceLineNumbers(false)
+        XCTAssertEqual(harness.defaults.object(forKey: SourceLineNumberSetting.defaultsKey) as? Bool, false)
+        XCTAssertFalse(harness.model.showSourceLineNumbers)
+
+        harness.model.setShowSourceLineNumbers(true)
+        XCTAssertNil(harness.defaults.object(forKey: SourceLineNumberSetting.defaultsKey))
+        XCTAssertEqual(harness.observer.changes, [.sourceLineNumbers, .sourceLineNumbers])
+    }
+
+    @MainActor
+    func testFontAlignmentAndReaderLayoutUseTheirExistingWriters() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setDocumentFont(.charter)
+        XCTAssertEqual(harness.defaults.string(forKey: DocumentFontSetting.defaultsKey), "charter")
+        XCTAssertEqual(DocumentFontSetting.read(from: harness.defaults), .charter)
+
+        harness.model.setTextAlignment(.justified)
+        XCTAssertEqual(TextAlignmentSetting.read(from: harness.defaults), .justified)
+
+        var layout = ReaderLayoutSetting()
+        layout.isCustomized = true
+        layout.lineSpacing = 1.8
+        layout.marginsPercent = 25
+        harness.model.setReaderLayout(layout)
+        XCTAssertEqual(ReaderLayoutSetting.read(from: harness.defaults), layout)
+
+        harness.model.setDocumentFont(.system)
+        XCTAssertNil(harness.defaults.object(forKey: DocumentFontSetting.defaultsKey))
+    }
+
+    @MainActor
+    func testAutoSaveClampsBeforePersisting() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setAutoSaveInterval(minutes: 999)
+        XCTAssertEqual(harness.model.autoSaveIntervalMinutes, AutoSaveSetting.maximumMinutes)
+        XCTAssertEqual(AutoSaveSetting.currentMinutes(from: harness.defaults), AutoSaveSetting.maximumMinutes)
+
+        harness.model.setAutoSaveInterval(minutes: AutoSaveSetting.instant)
+        XCTAssertEqual(harness.defaults.integer(forKey: AutoSaveSetting.defaultsKey), AutoSaveSetting.instant)
+    }
+
+    @MainActor
+    func testTextSizeStoresTheZoomOfItsStop() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setTextSize(.large)
+        XCTAssertEqual(harness.defaults.double(forKey: TextSizeSetting.defaultsKey), 1.25, accuracy: 0.001)
+        XCTAssertEqual(TextSizeSetting.read(from: harness.defaults), .large)
+
+        // A nil selection only means the picker has nothing highlighted; it
+        // must not erase the zoom the document windows are using.
+        harness.model.setTextSize(nil)
+        XCTAssertEqual(TextSizeSetting.read(from: harness.defaults), .large)
+
+        harness.model.setTextSize(.medium)
+        XCTAssertNil(harness.defaults.object(forKey: TextSizeSetting.defaultsKey))
+    }
+
+    @MainActor
+    func testBooleansClearTheirKeysWhenOffAndLinksKeepAnExplicitFalse() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setAlwaysOnTop(true)
+        XCTAssertEqual(AlwaysOnTopPolicy.read(from: harness.defaults), true)
+        harness.model.setAlwaysOnTop(false)
+        XCTAssertNil(harness.defaults.object(forKey: AlwaysOnTopPolicy.defaultsKey))
+
+        harness.model.setOpensDocumentsInTabs(true)
+        XCTAssertEqual(TabOpeningPolicy.read(from: harness.defaults), true)
+        harness.model.setOpensDocumentsInTabs(false)
+        XCTAssertNil(harness.defaults.object(forKey: TabOpeningPolicy.defaultsKey))
+
+        // This one has always stored `false` rather than clearing the key.
+        harness.model.setOpensMarkdownLinksInNewWindows(true)
+        XCTAssertEqual(harness.defaults.bool(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey), true)
+        harness.model.setOpensMarkdownLinksInNewWindows(false)
+        XCTAssertEqual(harness.defaults.object(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey) as? Bool,
+                       false)
+    }
+
+    @MainActor
+    func testThemeColorsPersistPerSchemeAndSlot() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        var colors = ThemeColorsSetting()
+        colors.setHex("#123456", .linkColor, .light)
+        harness.model.setThemeColors(colors)
+
+        XCTAssertEqual(harness.defaults.string(forKey: ThemeColorsSetting.defaultsKey(.light, .linkColor)),
+                       "#123456")
+        XCTAssertEqual(ThemeColorsSetting.read(from: harness.defaults), colors)
+        XCTAssertEqual(harness.observer.changes, [.themeColors])
+    }
+
+    @MainActor
+    func testEqualValueIsNotACommit() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setContentWidth(.normal)
+        harness.model.setShowSourceLineNumbers(true)
+        harness.model.setAppearance(.automatic)
+
+        XCTAssertTrue(harness.observer.changes.isEmpty)
+    }
+
+    // MARK: - Theme transactions
+
+    @MainActor
+    func testThemePresetIsOneCommitAndOneNotification() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let quiet = preset("Quiet")
+        let originalLook = harness.model.readingLook
+
+        harness.model.applyThemePreset(quiet)
+
+        XCTAssertEqual(harness.observer.changes, [.readingLook])
+        XCTAssertEqual(harness.model.appliedPreset, quiet)
+        XCTAssertEqual(ThemePreset.applied(in: harness.defaults), quiet)
+        XCTAssertEqual(harness.model.appearance, .dark)
+        XCTAssertEqual(AppearanceMode.read(from: harness.defaults), .dark)
+        XCTAssertEqual(ThemeColorsSetting.read(from: harness.defaults), quiet.setting)
+        XCTAssertEqual(DocumentFontSetting.read(from: harness.defaults), quiet.font)
+        XCTAssertEqual(ReaderLayoutSetting.read(from: harness.defaults),
+                       ReaderLayoutSetting(boldText: quiet.boldText))
+
+        // The outgoing look is retained under the theme it was edited in.
+        XCTAssertEqual(ThemePreset.defaultPreset.restoredLook(in: harness.defaults),
+                       ThemePreset.SavedLook(colors: originalLook.themeColors,
+                                             font: originalLook.documentFont,
+                                             layout: originalLook.readerLayout,
+                                             appearance: originalLook.appearance))
+    }
+
+    @MainActor
+    func testCustomizedLookComesBackWhenItsThemeIsReapplied() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        var customized = harness.model.readingLook
+        customized.documentFont = .georgia
+        customized.readerLayout.boldText = true
+        harness.model.applyReadingLook(customized)
+
+        harness.model.applyThemePreset(preset("Paper"))
+        XCTAssertEqual(harness.model.documentFont, .charter)
+
+        harness.model.applyThemePreset(.defaultPreset)
+        XCTAssertEqual(harness.model.documentFont, .georgia)
+        XCTAssertTrue(harness.model.readerLayout.boldText)
+    }
+
+    @MainActor
+    func testFixedAppearanceThemeOutranksTheRequestedAppearance() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.applyThemePreset(preset("Quiet"))
+        harness.observer.reset()
+
+        harness.model.setAppearance(.light)
+
+        XCTAssertEqual(harness.model.appearance, .dark)
+        XCTAssertEqual(AppearanceMode.read(from: harness.defaults), .dark)
+        XCTAssertTrue(harness.observer.changes.isEmpty)
+    }
+
+    @MainActor
+    func testReadingLookCommitWritesEveryDimensionOnce() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        var colors = ThemeColorsSetting()
+        colors.setHex("#010203", .textColor, .light)
+        var look = harness.model.readingLook
+        look.documentFont = .palatino
+        look.appearance = .light
+        look.themeColors = colors
+        look.readerLayout.isCustomized = true
+        look.readerLayout.lineSpacing = 1.7
+        look.readerLayout.boldText = true
+
+        harness.model.applyReadingLook(look)
+
+        XCTAssertEqual(harness.observer.changes, [.readingLook])
+        XCTAssertEqual(harness.model.readingLook, look)
+        XCTAssertEqual(DocumentFontSetting.read(from: harness.defaults), .palatino)
+        XCTAssertEqual(AppearanceMode.read(from: harness.defaults), .light)
+        XCTAssertEqual(ThemeColorsSetting.read(from: harness.defaults), colors)
+        XCTAssertEqual(ReaderLayoutSetting.read(from: harness.defaults), look.readerLayout)
+    }
+
+    // MARK: - No restore round-trip
+
+    // A menu action used to write defaults and then copy every persisted field
+    // back into the model. Now the model is the thing the menu changed: its
+    // observable value is already right, and refreshing from disk — what a
+    // reopened window does — has nothing left to adopt.
+    @MainActor
+    func testMenuDrivenChangeIsAlreadyInTheModelWithoutRestoring() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setContentWidth(.fullWidth)
+        harness.model.setShowSourceLineNumbers(false)
+        harness.model.setAppearance(.light)
+
+        XCTAssertEqual(harness.model.contentWidth, .fullWidth)
+        XCTAssertFalse(harness.model.showSourceLineNumbers)
+        XCTAssertEqual(harness.model.appearance, .light)
+
+        let commits = harness.observer.changes
+        XCTAssertFalse(harness.model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.observer.changes, commits)
+    }
+
+    // MARK: - Reopening
+
+    @MainActor
+    func testReopenedSettingsModelReadsTheLiveState() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+
+        harness.model.setContentWidth(.fullWidth)
+        harness.model.setShowSourceLineNumbers(false)
+        harness.model.setDocumentFont(.iowan)
+        harness.model.setTextAlignment(.center)
+        harness.model.setAutoSaveInterval(minutes: 5)
+        var colors = ThemeColorsSetting()
+        colors.setHex("#AABBCC", .windowBackground, .dark)
+        harness.model.setThemeColors(colors)
+        harness.model.applyThemePreset(preset("Paper"))
+
+        let reopened = harness.reopenedModel()
+        XCTAssertEqual(reopened.state, harness.model.state)
+        XCTAssertEqual(reopened.contentWidth, .fullWidth)
+        XCTAssertFalse(reopened.showSourceLineNumbers)
+        XCTAssertEqual(reopened.documentFont, preset("Paper").font)
+        XCTAssertEqual(reopened.textAlignment, .center)
+        XCTAssertEqual(reopened.autoSaveIntervalMinutes, 5)
+        XCTAssertEqual(reopened.appliedPreset, preset("Paper"))
+        XCTAssertEqual(reopened.themeColors, ThemeColorsSetting.read(from: harness.defaults))
+    }
+
+    // MARK: - Another writer
+
+    @MainActor
+    func testExternalReadingLookChangeIsAdoptedInOneNotification() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let graphite = preset("Graphite")
+
+        AppearanceMode.write(.dark, to: harness.defaults)
+        ThemeColorsSetting.write(graphite.setting, to: harness.defaults)
+
+        XCTAssertTrue(harness.model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.model.appearance, .dark)
+        XCTAssertEqual(harness.model.themeColors, graphite.setting)
+        XCTAssertEqual(harness.observer.changes, [.externalReload(reappliesReadingLook: true)])
+
+        // Nothing new on disk: a second refresh stays silent.
+        XCTAssertFalse(harness.model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.observer.changes.count, 1)
+    }
+
+    @MainActor
+    func testLanguageOnlyExternalChangeLeavesTheReadingLookAlone() throws {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let language = try XCTUnwrap(AppLanguageSetting.availableLanguages().first)
+
+        AppLanguageSetting.save(language, defaults: harness.defaults)
+
+        XCTAssertTrue(harness.model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.model.appLanguage, language)
+        XCTAssertEqual(harness.observer.changes, [.externalReload(reappliesReadingLook: false)])
+    }
+
+    @MainActor
+    func testLanguageCommitPersistsTheOverrideAndOffersARelaunch() throws {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let language = try XCTUnwrap(AppLanguageSetting.availableLanguages().first)
+
+        harness.model.setAppLanguage(language)
+        XCTAssertEqual(harness.model.appLanguage, language)
+        XCTAssertEqual(harness.defaults.persistentDomain(forName: harness.suite)?[AppLanguageSetting.defaultsKey]
+                        as? [String],
+                       [language])
+        XCTAssertEqual(harness.observer.changes, [.appLanguage])
+
+        harness.model.setAppLanguage(AppLanguageSetting.systemDefault)
+        XCTAssertNil(harness.defaults.persistentDomain(forName: harness.suite)?[AppLanguageSetting.defaultsKey])
+    }
+}

@@ -1,18 +1,25 @@
 import Foundation
 
 enum SourceLineNumberSetting {
-    private static let defaultsKey = "MarkdownPreview.showSourceLineNumbers"
+    static let defaultsKey = "MarkdownPreview.showSourceLineNumbers"
+    /// Line numbers are on from a fresh install; only turning them off is
+    /// stored, so an untouched preference leaves no trace.
+    static let defaultVisible = true
 
     static var current: Bool {
-        get {
-            UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true
-        }
-        set {
-            if newValue {
-                UserDefaults.standard.removeObject(forKey: defaultsKey)
-            } else {
-                UserDefaults.standard.set(false, forKey: defaultsKey)
-            }
+        get { read(from: .standard) }
+        set { write(newValue, to: .standard) }
+    }
+
+    static func read(from defaults: UserDefaults?) -> Bool {
+        defaults?.object(forKey: defaultsKey) as? Bool ?? defaultVisible
+    }
+
+    static func write(_ isVisible: Bool, to defaults: UserDefaults?) {
+        if isVisible {
+            defaults?.removeObject(forKey: defaultsKey)
+        } else {
+            defaults?.set(false, forKey: defaultsKey)
         }
     }
 }

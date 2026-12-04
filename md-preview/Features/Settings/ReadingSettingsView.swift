@@ -31,7 +31,7 @@ struct ReadingSettingsView: View {
         }
         .formStyle(.columns)
         .onAppear {
-            model.refreshFromExternalSources()
+            model.refreshFromExternalChanges()
         }
     }
 }

@@ -182,7 +182,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     /// it is open rather than showing the size it had when it appeared.
     private func persistZoom(_ factor: CGFloat) {
         editorViewController.setZoom(factor, persist: true)
-        if SettingsModel.hasLoadedShared { SettingsModel.shared.refreshFromExternalSources() }
+        SettingsModel.shared.refreshFromExternalChanges()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

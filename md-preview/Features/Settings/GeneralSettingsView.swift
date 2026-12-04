@@ -9,6 +9,7 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     @Bindable private var model = SettingsModel.shared
+    @Bindable private var openTargets = OpenTargetsModel.shared
     @State private var markdownHandler = DefaultHandlerPrompt.Status.current
 
     var body: some View {
@@ -56,12 +57,12 @@ struct GeneralSettingsView: View {
             }
 
             Section {
-                if model.openTargets.isEmpty {
+                if openTargets.choices.isEmpty {
                     LabeledContent(columnLabel("Open documents in")) {
                         Text(L("No apps available")).foregroundStyle(.secondary)
                     }
                 } else {
-                    Picker(columnLabel("Open documents in"), selection: $model.openTargetID) {
+                    Picker(columnLabel("Open documents in"), selection: $openTargets.openTargetID) {
                         aiAppItems
                         editorItems
                     }
@@ -71,8 +72,8 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.columns)
         .onAppear {
-            model.refreshFromExternalSources()
-            model.reloadOpenTargets()
+            model.refreshFromExternalChanges()
+            openTargets.reload()
             markdownHandler = .current
         }
     }
@@ -123,7 +124,7 @@ struct GeneralSettingsView: View {
 
     @ViewBuilder
     private var aiAppItems: some View {
-        let apps = model.openTargets.filter(\.isAIApp)
+        let apps = openTargets.choices.filter(\.isAIApp)
         if !apps.isEmpty {
             Section(L("AI apps")) {
                 ForEach(apps) { choice in
@@ -135,7 +136,7 @@ struct GeneralSettingsView: View {
 
     @ViewBuilder
     private var editorItems: some View {
-        let editors = model.openTargets.filter { !$0.isAIApp }
+        let editors = openTargets.choices.filter { !$0.isAIApp }
         if !editors.isEmpty {
             Section(L("Editors")) {
                 ForEach(editors) { choice in
