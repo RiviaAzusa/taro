@@ -24,44 +24,16 @@ private extension AppearanceMode {
 }
 
 @main
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation, SettingsModelObserver {
 
     /// The pictures of the menu items that the app adds, until they are
     /// set (`setSymbolImage`).
     private var pendingMenuItemSymbols: [(item: NSMenuItem, symbol: String, configuration: NSImage.SymbolConfiguration?)] = []
     private var didLoadMenuItemSymbols = false
     private var menuTrackingObserver: NSObjectProtocol?
-    /// The first window's reading preferences, checked again when deferred
-    /// settings initialization runs.
-    private var launchLook: SharedLook?
-
-    /// The values another instance can change behind this one's back; the
-    /// same set `applicationDidBecomeActive` compares.
-    private struct SharedLook: Equatable {
-        let preset: ThemePreset
-        let appearance: AppearanceMode
-        let colors: ThemeColorsSetting
-        let font: DocumentFontSetting
-        let layout: ReaderLayoutSetting
-        let alignment: TextAlignmentSetting
-        let showSourceLineNumbers: Bool
-
-        static func current() -> SharedLook {
-            SharedLook(preset: ThemePreset.applied(),
-                       appearance: AppearanceMode.current,
-                       colors: ThemeColorsSetting.current,
-                       font: DocumentFontSetting.current,
-                       layout: ReaderLayoutSetting.current,
-                       alignment: TextAlignmentSetting.current,
-                       showSourceLineNumbers: SourceLineNumberSetting.current)
-        }
-    }
 
     private let shortcutMenuBindings = ShortcutMenuBindings(store: .shared)
     private var settingsWindowController: SettingsWindowController?
-    /// Non-zero while `withCoalescedEditorAppearanceUpdates` is deferring updates.
-    private var coalescedAppearanceDepth = 0
-    private var needsCoalescedAppearanceUpdate = false
 
     private weak var sidebarToggleMenuItem: NSMenuItem?
     private weak var outlineMenuItem: NSMenuItem?
@@ -96,11 +68,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let launchedAsLoginItem = LaunchReason.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
         let signpost = LaunchSignposts.begin("didFinishLaunching")
         defer { LaunchSignposts.end(signpost) }
-        let storedAppearance = AppearanceMode.current
-        let appearanceMode = ThemePreset.applied().requiredAppearance ?? storedAppearance
-        if appearanceMode != storedAppearance { AppearanceMode.current = appearanceMode }
+        // The store reads every persisted preference once; the menus, Settings
+        // window and popover then edit that one copy.
+        let model = SettingsModel.shared
+        model.observer = self
+        // A fixed-appearance theme outranks the stored appearance.
+        let appearanceMode = model.appliedPreset.requiredAppearance ?? model.appearance
+        if appearanceMode != model.appearance { model.setAppearance(appearanceMode) }
         applyAppearanceMode(appearanceMode, refreshEditorAppearance: false)
-        launchLook = SharedLook.current()
         installStaticMenuShortcuts()
         installAppearanceMenuItems()
         installContentWidthMenuItems()
@@ -122,43 +97,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if !didReceiveOpenURLsDuringLaunch && !launchedAsLoginItem {
             scheduleDocumentPrompt(requiresNoDocuments: true)
         }
-        // Leave settings initialization and menu images until after the first frame.
+        // Leave the menu images until after the first frame.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
             self?.finishDeferredLaunch()
         }
     }
 
     private func finishDeferredLaunch() {
-        if let launchLook {
-            self.launchLook = nil
-            SettingsModel.shared.refreshFromExternalSources()
-            if launchLook != SharedLook.current() {
-                applyAppearanceMode(ThemePreset.applied().requiredAppearance ?? AppearanceMode.current,
-                                    refreshEditorAppearance: true)
-            }
-        }
+        // Another instance may have saved a preference while this one was
+        // launching; adopting it repaints through the same commit path.
+        SettingsModel.shared.refreshFromExternalChanges()
         loadMenuItemSymbols()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        guard hasFinishedLaunching, SettingsModel.hasLoadedShared else { return }
-        let model = SettingsModel.shared
-        let changed = model.appliedPreset != ThemePreset.applied()
-            || model.appearance != AppearanceMode.current
-            || model.themeColors != ThemeColorsSetting.current
-            || model.documentFont != DocumentFontSetting.current
-            || model.readerLayout != ReaderLayoutSetting.current
-            || model.textAlignment != TextAlignmentSetting.current
-            || model.showSourceLineNumbers != SourceLineNumberSetting.current
-        let languageChanged = model.appLanguage != AppLanguageSetting.selection()
-        guard changed || languageChanged else { return }
-        model.refreshFromExternalSources()
-        // A language another instance saved applies on relaunch; only refresh
-        // the picker. The restart offer belongs to the instance that changed it.
-        guard changed else { return }
-        // Repaint only when another instance changed the shared reading look.
-        applyAppearanceMode(ThemePreset.applied().requiredAppearance ?? AppearanceMode.current,
-                            refreshEditorAppearance: true)
+        guard hasFinishedLaunching else { return }
+        // A second instance writes the same defaults keys. The store adopts
+        // whatever changed in one snapshot and repaints once.
+        SettingsModel.shared.refreshFromExternalChanges()
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
@@ -341,8 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc func showSettingsWindow(_ sender: Any?) {
         finishDeferredLaunch()
-        SettingsModel.shared.refreshFromExternalSources()
-        SettingsModel.shared.reloadOpenTargets()
+        SettingsModel.shared.refreshFromExternalChanges()
+        OpenTargetsModel.shared.reload()
         let controller = settingsWindowController ?? SettingsWindowController()
         settingsWindowController = controller
         controller.show()
@@ -378,84 +334,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Applies an appearance chosen in Settings, keeping the View menu's check
-    /// marks and every open preview in step.
-    func applyAppearanceSetting(_ mode: AppearanceMode) {
-        let resolved = ThemePreset.applied().requiredAppearance ?? mode
-        AppearanceMode.current = resolved
-        applyAppearanceMode(resolved, refreshEditorAppearance: true)
-    }
-
-    func applyTextAlignmentSetting(_ setting: TextAlignmentSetting) {
-        guard setting != TextAlignmentSetting.current else { return }
-        TextAlignmentSetting.current = setting
-        refreshDocumentEditorAppearance()
-    }
-
-    func applyContentWidthSetting(_ setting: ContentWidthSetting) {
-        guard setting != ContentWidthSetting.current else { return }
-        ContentWidthSetting.current = setting
-        syncContentWidthMenuState()
-        refreshDocumentEditorAppearance()
-    }
-
-    func applySourceLineNumberSetting(_ visible: Bool) {
-        guard visible != SourceLineNumberSetting.current else { return }
-        SourceLineNumberSetting.current = visible
-        refreshDocumentEditorAppearance()
-    }
-
-    /// Applies a font chosen in Settings to every open document.
-    func applyDocumentFontSetting(_ setting: DocumentFontSetting) {
-        guard setting != DocumentFontSetting.current else { return }
-        DocumentFontSetting.current = setting
-        refreshDocumentEditorAppearance()
-    }
-
-    /// Applies reading layout chosen in Customize Theme (bold text and the
-    /// spacing sliders). The values are CSS custom properties, so open pages
-    /// are restyled in place rather than re-rendered — cheap enough to run on
-    /// every slider tick, which is what makes the document itself the
-    /// preview.
-    func applyReaderLayoutSetting(_ setting: ReaderLayoutSetting) {
-        guard setting != ReaderLayoutSetting.current else { return }
-        ReaderLayoutSetting.current = setting
-        documentWindowControllers.forEach { $0.applyEditorAppearance() }
-    }
-
-    /// Pushes a text size chosen in Settings into every open document. The
-    /// value is the same stored page zoom the windows already read, so this
-    /// only asks them to pick it up now instead of at next launch.
-    func applyTextSizeSetting(_ setting: TextSizeSetting) {
-        TextSizeSetting.store(setting)
-        documentWindowControllers.forEach { $0.applyTextSizeSetting() }
-    }
-
     private var documentWindowControllers: [DocumentWindowController] {
         NSDocumentController.shared.documents
             .flatMap(\.windowControllers)
             .compactMap { $0 as? DocumentWindowController }
     }
 
-    /// Applies the app-wide Always on Top preference. Every open preview window
-    /// takes the new level, and the Settings toggle, toolbar buttons and menu
-    /// item are all driven from the one stored value, so whichever of them the
-    /// reader used, the rest agree.
-    func applyAlwaysOnTopSetting(_ isEnabled: Bool) {
-        guard isEnabled != AlwaysOnTopPolicy.isEnabled else { return }
-        AlwaysOnTopPolicy.isEnabled = isEnabled
-        documentWindowControllers.forEach { $0.applyAlwaysOnTopSetting() }
-        settingsWindowController?.applyWindowLevel()
-        SettingsModel.shared.refreshFromExternalSources()
-    }
-
-    func applyAutoSaveIntervalSetting(_ minutes: Int) {
-        AutoSaveSetting.store(minutes: minutes)
-        documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
-        if SettingsModel.hasLoadedShared {
-            SettingsModel.shared.refreshAutoSaveInterval()
+    /// The window side of one settings commit. The store has already persisted
+    /// the new values; this only repaints what each kind of change reaches.
+    func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
+        switch change {
+        case .appLanguage:
+            guard AppLanguageSetting.relaunchChangesLanguage(
+                selection: model.appLanguage,
+                loadedLanguage: AppLanguageSetting.loadedLanguage()
+            ) else { return }
+            offerRelaunchForLanguageChange()
+        case .appearance:
+            applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
+        case .readingLook:
+            // A theme is one reading look: repaint chrome and canvas from the
+            // values already in the model, once for the whole change.
+            applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
+            syncThemesMenuState()
+        case .themeColors:
+            applyThemeColorsSetting()
+        case .documentFont, .textAlignment, .readerLayout, .sourceLineNumbers:
+            refreshDocumentEditorAppearance()
+        case .contentWidth:
+            syncContentWidthMenuState()
+            refreshDocumentEditorAppearance()
+        case .textSize:
+            documentWindowControllers.forEach { $0.applyTextSizeSetting() }
+        case .alwaysOnTop:
+            documentWindowControllers.forEach { $0.applyAlwaysOnTopSetting() }
+            settingsWindowController?.applyWindowLevel()
+        case .autoSaveInterval:
+            documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
+            syncAutoSaveMenuState()
+        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows:
+            break
+        case .externalReload(let change):
+            syncAppearanceMenuState()
+            syncContentWidthMenuState()
+            syncThemesMenuState()
+            syncAutoSaveMenuState()
+            if change.readingLook {
+                // Chrome, palette and canvas all come from one look.
+                applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
+            } else if change.contentWidth {
+                refreshDocumentEditorAppearance()
+            }
+            if change.autoSaveInterval {
+                documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
+            }
+            if change.textSize {
+                documentWindowControllers.forEach { $0.applyTextSizeSetting() }
+            }
+            if change.alwaysOnTop {
+                documentWindowControllers.forEach { $0.applyAlwaysOnTopSetting() }
+                settingsWindowController?.applyWindowLevel()
+            }
+            // A language another instance saved applies on relaunch; its
+            // restart offer belongs to the instance that changed it.
         }
-        syncAutoSaveMenuState()
     }
 
     /// Pushes theme colors chosen in Settings into every open document
@@ -526,30 +468,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
               let preset = ThemePreset.builtIn.first(where: { $0.id == id }) else { return }
         // The same path as the toolbar's theme gallery, so the highlighted
         // card there and the check mark here always name one theme.
-        SettingsModel.shared.applyPreset(preset)
-        syncThemesMenuState()
+        SettingsModel.shared.applyThemePreset(preset)
     }
 
     @objc private func selectAppearanceMode(_ sender: NSMenuItem) {
-        guard ThemePreset.applied().requiredAppearance == nil else { return }
         guard let rawValue = sender.representedObject as? String,
-              let mode = AppearanceMode(rawValue: rawValue),
-              mode != AppearanceMode.current else { return }
-
-        AppearanceMode.current = mode
-        applyAppearanceMode(mode, refreshEditorAppearance: true)
-        SettingsModel.shared.refreshFromExternalSources()
+              let mode = AppearanceMode(rawValue: rawValue) else { return }
+        SettingsModel.shared.setAppearance(mode)
     }
 
     @objc private func selectContentWidthSetting(_ sender: NSMenuItem) {
         guard let rawValue = sender.representedObject as? String,
-              let setting = ContentWidthSetting(rawValue: rawValue),
-              setting != ContentWidthSetting.current else { return }
-
-        ContentWidthSetting.current = setting
-        syncContentWidthMenuState()
-        refreshDocumentEditorAppearance()
-        SettingsModel.shared.refreshFromExternalSources()
+              let setting = ContentWidthSetting(rawValue: rawValue) else { return }
+        SettingsModel.shared.setContentWidth(setting)
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -721,7 +652,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc private func selectAutoSaveIntervalFromMenu(_ sender: NSMenuItem) {
-        applyAutoSaveIntervalSetting(sender.tag)
+        SettingsModel.shared.setAutoSaveInterval(minutes: sender.tag)
     }
 
     private func syncAutoSaveMenuState() {
@@ -982,24 +913,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func refreshDocumentEditorAppearance() {
-        guard coalescedAppearanceDepth == 0 else {
-            needsCoalescedAppearanceUpdate = true
-            return
-        }
-        NSDocumentController.shared.documents
-            .flatMap(\.windowControllers)
-            .compactMap { $0 as? DocumentWindowController }
-            .forEach { $0.applyEditorAppearance() }
-    }
-
-    /// Applies a preset's appearance changes together to the document canvas.
-    func withCoalescedEditorAppearanceUpdates(_ body: () -> Void) {
-        coalescedAppearanceDepth += 1
-        body()
-        coalescedAppearanceDepth -= 1
-        guard coalescedAppearanceDepth == 0, needsCoalescedAppearanceUpdate else { return }
-        needsCoalescedAppearanceUpdate = false
-        refreshDocumentEditorAppearance()
+        documentWindowControllers.forEach { $0.applyEditorAppearance() }
     }
 
     /// The built-in presets, in gallery order, applied through the same

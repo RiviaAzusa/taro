@@ -25,7 +25,7 @@ struct ThemePresetGallery: View {
                   spacing: spacing) {
             ForEach(ThemePreset.builtIn) { preset in
                 ThemePresetCard(preset: preset, isSelected: selected == preset) {
-                    model.applyPreset(preset)
+                    model.applyThemePreset(preset)
                 }
                 .padding(.horizontal, cardInset)
             }

@@ -7,7 +7,7 @@
 import CoreGraphics
 import Foundation
 
-enum TextSizeSetting: CaseIterable {
+enum TextSizeSetting: CaseIterable, Equatable {
     case small
     case medium
     case large
@@ -52,7 +52,11 @@ enum TextSizeSetting: CaseIterable {
     }
 
     static var currentZoom: CGFloat {
-        guard let stored = UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber else {
+        currentZoom(from: .standard)
+    }
+
+    static func currentZoom(from defaults: UserDefaults) -> CGFloat {
+        guard let stored = defaults.object(forKey: defaultsKey) as? NSNumber else {
             return 1.0
         }
         let value = CGFloat(truncating: stored)
@@ -63,18 +67,23 @@ enum TextSizeSetting: CaseIterable {
     /// to a size that isn't one of them. Settings shows no selection in that
     /// case rather than claiming a stop the document isn't actually at.
     static var current: TextSizeSetting? {
-        let zoom = currentZoom
+        read(from: .standard)
+    }
+
+    static func read(from defaults: UserDefaults) -> TextSizeSetting? {
+        let zoom = currentZoom(from: defaults)
         return allCases.first { abs($0.zoom - zoom) <= 0.001 }
     }
 
-    static func store(_ setting: TextSizeSetting) {
-        storeZoom(setting.zoom)
+    static func store(_ setting: TextSizeSetting, in defaults: UserDefaults) {
+        storeZoom(setting.zoom, in: defaults)
     }
-    static func storeZoom(_ zoom: CGFloat) {
+
+    static func storeZoom(_ zoom: CGFloat, in defaults: UserDefaults = .standard) {
         if abs(zoom - 1) <= 0.001 {
-            UserDefaults.standard.removeObject(forKey: defaultsKey)
+            defaults.removeObject(forKey: defaultsKey)
         } else {
-            UserDefaults.standard.set(Double(zoom), forKey: defaultsKey)
+            defaults.set(Double(zoom), forKey: defaultsKey)
         }
     }
 }

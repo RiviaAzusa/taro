@@ -9,10 +9,10 @@ import Cocoa
 
 extension DocumentWindowController {
     /// The toolbar button and the menu item both drive the one app-wide
-    /// preference, so the toggle goes through the app delegate rather than
+    /// preference, so the toggle goes through the settings store rather than
     /// changing this window: every open window follows, not just this one.
     @objc func toggleAlwaysOnTop(_ sender: Any?) {
-        (NSApp.delegate as? AppDelegate)?.applyAlwaysOnTopSetting(!isAlwaysOnTop)
+        SettingsModel.shared.setAlwaysOnTop(!isAlwaysOnTop)
     }
 
     /// Takes the current setting: called on every open window when it changes,

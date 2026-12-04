@@ -1,22 +1,26 @@
 import Foundation
 
-enum ContentWidthSetting: String, CaseIterable {
+enum ContentWidthSetting: String, CaseIterable, Equatable {
     case normal
     case fullWidth
 
-    private static let defaultsKey = "MarkdownPreview.contentWidth"
+    static let defaultsKey = "MarkdownPreview.contentWidth"
 
     static var current: ContentWidthSetting {
-        get {
-            UserDefaults.standard.string(forKey: defaultsKey)
-                .flatMap(ContentWidthSetting.init(rawValue:)) ?? .normal
-        }
-        set {
-            if newValue == .normal {
-                UserDefaults.standard.removeObject(forKey: defaultsKey)
-            } else {
-                UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey)
-            }
+        get { read(from: .standard) }
+        set { write(newValue, to: .standard) }
+    }
+
+    static func read(from defaults: UserDefaults?) -> ContentWidthSetting {
+        defaults?.string(forKey: defaultsKey)
+            .flatMap(ContentWidthSetting.init(rawValue:)) ?? .normal
+    }
+
+    static func write(_ setting: ContentWidthSetting, to defaults: UserDefaults?) {
+        if setting == .normal {
+            defaults?.removeObject(forKey: defaultsKey)
+        } else {
+            defaults?.set(setting.rawValue, forKey: defaultsKey)
         }
     }
 

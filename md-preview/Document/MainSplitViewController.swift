@@ -180,9 +180,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     /// A zoom from the menu or the toolbar popover is stored like a text
     /// size chosen in Settings, so the Reading pane is told about it while
     /// it is open rather than showing the size it had when it appeared.
+    /// Silent adoption: this window already applied the zoom, and the other
+    /// windows keep their own until the reader picks a size in Settings.
     private func persistZoom(_ factor: CGFloat) {
         editorViewController.setZoom(factor, persist: true)
-        if SettingsModel.hasLoadedShared { SettingsModel.shared.refreshFromExternalSources() }
+        SettingsModel.shared.adoptDocumentZoom()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
