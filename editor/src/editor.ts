@@ -562,6 +562,7 @@ export function createEditor(
     contentType: typeof content === 'string' ? 'markdown' : 'json',
     editable: options.editable ?? true,
     enableContentCheck: true,
+    // markdown-typing.ts handles real-time Markdown input for all extensions.
     enableInputRules: false,
     extensions: [
       NativeMenuStarterKit.configure({

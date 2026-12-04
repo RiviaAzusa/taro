@@ -79,19 +79,23 @@ export const MarkdownWithCodeSpans = Markdown.extend({
     const manager = this.storage.manager
     manager.registerExtension(CodeSpanOutput)
 
-    // Adapt the pinned MarkdownManager at its shared text codec. Both standalone
-    // and marked text use this codec. Preserve the upstream HTML character encoding.
+    // Both standalone and marked text use the pinned MarkdownManager's text codec.
     const codec = manager as unknown as {
       escapeMarkdownSyntax(text: string): string
       encodeTextForMarkdown(text: string, node: JSONContent, parent?: JSONContent): string
     }
-    codec.escapeMarkdownSyntax = text => text.replaceAll('&gt;', '>')
+    // Skip the upstream Markdown escapes and keep > literal. The upstream
+    // HTML encoding of & and < still protects text from being read as HTML.
+    codec.escapeMarkdownSyntax = htmlEncodedText => htmlEncodedText.replaceAll('&gt;', '>')
     const encode = codec.encodeTextForMarkdown.bind(manager)
     codec.encodeTextForMarkdown = (text, node, parent) => {
       const raw = node.marks?.find(mark => mark.type === 'markdownEscape')?.attrs?.raw
       if (typeof raw === 'string' && explicitEscape.test(raw) && text &&
           [...text].every(char => char === raw[1])) return raw.repeat(text.length)
-      return encode(text, node, parent)
+      const encoded = encode(text, node, parent)
+      if (!node.marks?.some(mark => mark.type === 'link')) return encoded
+      // Escape label brackets and backslashes that could consume a label delimiter.
+      return encoded.replace(/\\(?=[\\[\]]|$)|[\[\]]/g, '\\$&')
     }
 
     const serialize = manager.serialize.bind(manager)

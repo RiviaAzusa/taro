@@ -67,6 +67,28 @@ describe('TipTap Markdown 原型兼容性', () => {
     expect(roundTrip('Text\n\\--').output).toBe('Text\n\\--')
   })
 
+  it.each([
+    [']', '\\]'],
+    ['[', '\\['],
+    ['\\]', '\\\\\\]'],
+    ['C:\\path', 'C:\\path'],
+  ])('链接内插入 %s 后保留标签、链接和段落字面括号', (inserted, escaped) => {
+    const href = 'https://e.com'
+    const editor = createEditor(`[s\\]d](${href}) [todo]`)
+    try {
+      editor.view.dispatch(editor.state.tr.insertText(inserted, 2))
+      const output = editor.getMarkdown()
+      expect(output).toBe(`[s${escaped}\\]d](${href}) [todo]`)
+      const { doc } = roundTrip(output)
+      const label = Array.from({ length: doc.firstChild!.childCount }, (_, index) => doc.firstChild!.child(index))
+        .filter(node => node.marks.some(mark => mark.type.name === 'link' && mark.attrs.href === href))
+        .map(node => node.textContent).join('')
+      expect(label).toBe(`s${inserted}]d`)
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('样例的块级结构、代码原文、表格和复选状态往返不变', () => {
     const { doc, output } = roundTrip(sample)
     const codeBlocks: unknown[] = []
