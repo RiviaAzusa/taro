@@ -51,3 +51,14 @@ test('富文本经清洗后保留语义，匹配样式按字面插入', async ({
   await expect(page.locator('.tiptap > p')).toHaveText(['# literal', '**text**'])
   await expect(page.locator('.tiptap h1, .tiptap strong')).toHaveCount(0)
 })
+
+test('粘贴链接后继续键入时光标停在链接所在行', async ({ page }) => {
+  await load(page, '')
+  const paragraph = page.locator('.tiptap > p')
+  await paragraph.click()
+  await paste(page, 'first\nlink', '<p>first<br><a href="https://example.com">link</a><br></p>')
+  await page.keyboard.type(' next')
+  await expect(paragraph.locator('br')).toHaveCount(1)
+  await expect(paragraph).toHaveText('firstlink next')
+  await expect(paragraph.locator('a')).toHaveText('link')
+})

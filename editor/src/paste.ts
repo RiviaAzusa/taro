@@ -182,6 +182,18 @@ function appendClean(source: Node, target: ParentNode, document: Document) {
 function cleanHTML(document: Document, html: DocumentFragment, schema: Schema): Fragment {
   const container = document.createElement('div')
   appendChildren(html, container, document)
+  for (const block of [container, ...container.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, li, blockquote')]) {
+    // Inline wrappers and formatting whitespace can follow a clipboard placeholder.
+    const children = document.createTreeWalker(block, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node instanceof Element) return node.matches('a, strong, em, s, code')
+          ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
+        return node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+      },
+    })
+    const last = children.lastChild()
+    if (last instanceof HTMLBRElement) last.remove()
+  }
   return DOMParser.fromSchema(schema).parseSlice(container).content
 }
 

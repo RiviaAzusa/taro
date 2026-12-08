@@ -324,3 +324,100 @@ describe('统一 Markdown 键入', () => {
     expect(controller.getMarkdown()).toBe('`a: ``b`` \\* c`')
   })
 })
+
+const linkLine = 'URL: [example](https://example.com)'
+
+function pressKey(editor: Editor, key: string) {
+  const { view } = editor
+  return view.someProp('handleKeyDown', handler => handler(view, new KeyboardEvent('keydown', { key })))
+}
+
+describe('段内换行后的块级输入', () => {
+  it.each([
+    ['```python ', 'codeBlock'], ['~~~lang ', 'codeBlock'],
+    ['# ', 'heading'], ['> ', 'blockquote'], ['- ', 'bulletList'],
+    ['1. ', 'orderedList'], ['- [ ] ', 'taskList'], ['--- ', 'horizontalRule'],
+  ])('在链接后的空行键入 %s 转换为 %s', (marker, name) => {
+    const { controller } = controllerFixture(linkLine)
+    const { editor } = controller
+    const previous = editor.state.doc.firstChild!
+    editor.commands.setTextSelection(previous.nodeSize - 1)
+    editor.commands.setHardBreak()
+    type(editor, marker)
+    expect(editor.state.doc.firstChild!.eq(previous)).toBe(true)
+    expect(editor.state.doc.child(1).type.name).toBe(name)
+    expect(editor.state.selection.$head.node(1).type.name).toBe(name === 'horizontalRule' ? 'paragraph' : name)
+  })
+
+  it.each(['Enter', 'Space'])('用 %s 闭合新围栏并保留后续原文，支持单步撤回', trigger => {
+    const tail = '\r\n\r\n~~~~js\r\nuntouched\r\n~~~~\r\n'
+    const { controller } = controllerFixture(linkLine + tail)
+    const { editor } = controller
+    editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize - 1)
+    editor.commands.setHardBreak()
+    type(editor, '```python')
+    if (trigger === 'Enter') expect(pressKey(editor, 'Enter')).toBe(true)
+    else type(editor, ' ')
+    expect(controller.getMarkdown()).toBe(linkLine + '\r\n\r\n```python\r\n\r\n```' + tail)
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.firstChild!.lastChild!.text).toBe('```python' + (trigger === 'Space' ? ' ' : ''))
+    expect(editor.state.doc.firstChild!.child(2).type.name).toBe('hardBreak')
+    expect(controller.getMarkdown().endsWith(tail)).toBe(true)
+  })
+
+  it('只转换两次软换行之间的当前行，退格还原内容和选区', () => {
+    const { controller } = controllerFixture('first\nTitle\n*last*')
+    const { editor } = controller
+    editor.commands.setTextSelection(1 + 'first'.length + 1)
+    type(editor, '##')
+    const caret = editor.state.selection.head + 1
+    type(editor, ' ')
+    expect(controller.getMarkdown()).toBe('first\n\n## Title\n\n*last*')
+    expect(editor.state.selection.$head.parentOffset).toBe(0)
+    expect(pressKey(editor, 'Backspace')).toBe(true)
+    expect(editor.state.selection.head).toBe(caret)
+    expect(controller.getMarkdown()).toBe('first\n## Title\n*last*')
+  })
+
+  it('逐字输入任务项标记时保留同一行后方的文字及光标位置', () => {
+    const { controller } = controllerFixture('before\ntask')
+    const { editor } = controller
+    editor.commands.setTextSelection(1 + 'before'.length + 1)
+    type(editor, '- [ ] ')
+    expect(controller.getMarkdown()).toBe('before\n\n- [ ] task')
+    expect(editor.state.selection.$head.parentOffset).toBe(0)
+  })
+
+  it.each(['prefix', '*prefix*'])('保留视觉行中已有 %s 的字面围栏', prefix => {
+    const { controller } = controllerFixture('a  \n' + prefix)
+    const { editor } = controller
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    type(editor, '```python ')
+    expect(editor.state.doc.childCount).toBe(1)
+    expect(editor.state.doc.firstChild!.textContent).toBe('aprefix```python ')
+  })
+})
+
+describe('已有标题行首切换级别', () => {
+  it.each(['undo', 'Backspace'])('%s 还原标题级别、输入前缀和原行内格式', action => {
+    const { controller } = controllerFixture('### **标题** tail')
+    const { editor } = controller
+    editor.commands.setTextSelection(1)
+    type(editor, '##')
+    const before = editor.state.tr.insertText(' ').doc
+    type(editor, ' ')
+    expect(controller.getMarkdown()).toBe('## **标题** tail')
+    expect(editor.state.selection.head).toBe(1)
+    expect(action === 'undo' ? editor.commands.undo() : pressKey(editor, action)).toBe(true)
+    expect(editor.state.doc.eq(before)).toBe(true)
+    expect(editor.state.selection.head).toBe(4)
+  })
+
+  it('修改前缀以外的文字不触发转换', () => {
+    const { controller } = controllerFixture('### 标题')
+    const { editor } = controller
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    type(editor, ' ## ')
+    expect(controller.getMarkdown()).toBe('### 标题 ## ')
+  })
+})

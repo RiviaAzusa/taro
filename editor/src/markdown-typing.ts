@@ -2,7 +2,7 @@ import { Extension, type Editor, type MarkdownToken } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, type Mark, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
-import { canJoin, findWrapping } from '@tiptap/pm/transform'
+import { canJoin, canSplit, findWrapping } from '@tiptap/pm/transform'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { explicitEscape, hasCodePadding } from './inline-code.ts'
@@ -151,6 +151,7 @@ function convertInline(tr: Transaction, range: Range, lex: LexInline): string | 
 
 const taskMarker = /^\[([ xX])\] /
 const listMarker = /^ {0,3}(?:([-+*])|(\d{1,9})([.)])) /
+const lineBreaks = new Set(['hardBreak', 'softBreak'])
 
 function convertTaskItem(tr: Transaction, $caret: ResolvedPos, length: number, checked: boolean): boolean {
   const taskList = tr.doc.type.schema.nodes.taskList!
@@ -202,24 +203,70 @@ function convertTaskItem(tr: Transaction, $caret: ResolvedPos, length: number, c
   const fragment = Fragment.from(replacement)
   if (!parent.canReplace(first, last, fragment)) return false
   tr.replaceWith(before, after, fragment)
-  tr.setSelection(TextSelection.create(tr.doc, before + offset + 3 + paragraph.content.size))
+  tr.setSelection(TextSelection.create(tr.doc, before + offset + 3 + Math.max(0, $caret.parentOffset - length)))
+  return true
+}
+
+// Replace a break by a paragraph boundary, preserving positions in the text on either side.
+function splitAtBreak(tr: Transaction, pos: number): boolean {
+  if (!canSplit(tr.doc, pos)) return false
+  tr.delete(pos, pos + 1).split(pos)
   return true
 }
 
 function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
   const { selection } = tr
-  if (!(selection instanceof TextSelection) || !selection.empty) return 0
+  if (!(selection instanceof TextSelection) || !selection.empty || selection.head !== range.to) return 0
   const { $head } = selection
   const block = $head.parent
-  const caret = $head.pos
-  if (caret !== range.to || $head.parentOffset !== block.content.size ||
-      block.type.name !== 'paragraph' || !block.textContent) return 0
-  let literal = true
-  block.forEach(node => { if (!node.isText || node.marks.length) literal = false })
-  if (!literal) return 0
+  const start = $head.start()
+  if (range.from < start) return 0
 
+  if (block.type.name === 'heading' && !enter) {
+    const marker = /^(#{1,6}) /.exec(block.textBetween(0, Math.min(7, block.content.size), '', '\ufffc'))
+    if (!marker || range.from >= start + marker[0].length ||
+        block.rangeHasMark(0, marker[0].length, tr.doc.type.schema.marks.markdownEscape!) ||
+        block.rangeHasMark(0, marker[0].length, tr.doc.type.schema.marks.code!)) return 0
+    tr.delete(start, start + marker[0].length)
+    tr.setNodeMarkup(start - 1, block.type, { ...block.attrs, level: marker[1]!.length })
+    return marker[0].length
+  }
+
+  if (block.type.name !== 'paragraph') return 0
+  const { node, index, offset } = block.childBefore($head.parentOffset)
+  if (!node?.isText || node.marks.length) return 0
+  if (!index) {
+    if (block.childCount !== 1) return 0
+    if ($head.parentOffset !== block.content.size &&
+        (enter || $head.node(-1).type.name !== 'listItem' || !taskMarker.test(node.text!))) return 0
+    return convertParagraph(tr, range, enter)
+  }
+
+  const next = block.maybeChild(index + 1)
+  if (!lineBreaks.has(block.child(index - 1).type.name) || (next && !lineBreaks.has(next.type.name)) ||
+      range.from < start + offset || (enter && $head.parentOffset !== offset + node.nodeSize)) return 0
+  if (!enter && !node.text!.includes(' ') && node.text !== '—-') return 0
+
+  // Commit the splits only when the existing block rule accepts this visual line.
+  const draft = EditorState.create({ doc: tr.doc, selection }).tr
+  if (next && !splitAtBreak(draft, start + offset + node.nodeSize)) return 0
+  if (!splitAtBreak(draft, start + offset - 1)) return 0
+  draft.setSelection(TextSelection.create(draft.doc, selection.head + 1))
+  const length = convertParagraph(draft, { from: range.from + 1, to: range.to + 1 }, enter)
+  if (length) {
+    for (const step of draft.steps) tr.step(step)
+    tr.setSelection(draft.selection.getBookmark().resolve(tr.doc))
+  }
+  return length
+}
+
+function convertParagraph(tr: Transaction, range: Range, enter: boolean): number {
+  const { $head } = tr.selection
+  const block = $head.parent
+  const caret = $head.pos
   const text = block.textContent
   const start = $head.start()
+  const end = $head.end()
   const touched = (length: number) => enter || start + length > range.from
   const { nodes } = tr.doc.type.schema
   const parent = $head.node(-1)
@@ -234,7 +281,7 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
     const blocks = [type.create()]
     if (index + 1 === parent.childCount && parent.canReplace(index, index + 1,
       Fragment.from([...blocks, nodes.paragraph!.create()]))) blocks.push(nodes.paragraph!.create())
-    tr.replaceWith(start - 1, caret + 1, blocks)
+    tr.replaceWith(start - 1, end + 1, blocks)
     tr.setSelection(Selection.near(tr.doc.resolve(start), 1))
     return text.length
   }
@@ -242,10 +289,10 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
       parent.canReplaceWith(index, index + 1, nodes.codeBlock!)) {
     const [, indent = '', marker = '', info = ''] = fence
     const body = text.slice(fence[0].length)
-    tr.replaceWith(start - 1, caret + 1, nodes.codeBlock!.create({
+    tr.replaceWith(start - 1, end + 1, nodes.codeBlock!.create({
       language: info || null, fence: { indent, marker, info, closing: indent + marker },
     }, body ? tr.doc.type.schema.text(body) : null))
-    tr.setSelection(TextSelection.create(tr.doc, start + body.length))
+    tr.setSelection(TextSelection.create(tr.doc, start + Math.max(0, $head.parentOffset - fence[0].length)))
     return fence[0].length
   }
   if (enter) return 0

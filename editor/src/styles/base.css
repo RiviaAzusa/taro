@@ -144,8 +144,17 @@ body {
 .tiptap p { margin: 12px 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
-.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child)):where(:not(.taro-end-caret)) {
+.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child, .taro-break-caret)):where(:not(.taro-end-caret)) {
   transform: translateZ(0);
+}
+.tiptap.ProseMirror-focused[contenteditable="true"] :is(p, h1, h2, h3, h4, h5, h6):has(.taro-break-caret) { caret-color: transparent; }
+.tiptap.ProseMirror-focused[contenteditable="true"] .taro-break-caret::after {
+  content: "\200b";
+  border-inline-start: 2px solid var(--text);
+  clip-path: inset(0 0 1px 0 round 1px);
+  margin-inline-end: -2px;
+  pointer-events: none;
+  animation: taro-caret-blink 1s step-end infinite;
 }
 .tiptap :is(h1, h2, h3, h4, h5, h6) {
   margin: calc(0.6rem + 0.5em) 0 0;
@@ -623,7 +632,8 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
-  .tiptap.ProseMirror-focused .taro-end-caret > span::before { animation: none; }
+  .tiptap.ProseMirror-focused .taro-end-caret > span::before,
+  .tiptap.ProseMirror-focused .taro-break-caret::after { animation: none; }
 }
 
 .mermaid-measure {
