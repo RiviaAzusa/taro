@@ -376,3 +376,20 @@ it('表格粘贴异常后仍可分发编辑事务', () => {
   view.dispatch(view.state.tr.insertText('edit '))
   expect(view.state.doc.textContent).toContain('edit A')
 })
+
+it('去掉块末尾的剪贴板占位换行，保留块内换行与格式', () => {
+  const { controller } = controllerFixture('')
+  paste(controller, '', '<p>first<br><a href="https://example.com">link<br></a> </p>' +
+    '<div>middle<br><img src="photo.png">end<br></div><ul><li>item<br></li></ul>')
+  const { doc } = controller.editor.state
+  expect(doc.child(0).children.map(node => node.type.name)).toEqual(['text', 'hardBreak', 'text'])
+  expect(doc.child(0).lastChild?.marks[0]?.type.name).toBe('link')
+  expect(doc.child(1).children.map(node => node.type.name)).toEqual(['text', 'hardBreak', 'image', 'text'])
+  expect(doc.child(2).firstChild?.firstChild?.lastChild?.type.name).toBe('text')
+})
+
+it('连续的末尾换行仅清理最后一个占位符', () => {
+  const { controller } = controllerFixture('')
+  paste(controller, '', '<p>first<br><br></p><p>next</p>')
+  expect(controller.editor.state.doc.firstChild?.children.map(node => node.type.name)).toEqual(['text', 'hardBreak'])
+})

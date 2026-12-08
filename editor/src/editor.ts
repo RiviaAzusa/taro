@@ -56,16 +56,23 @@ const IMEKeyGuard = Extension.create({
 
 const lowlight = createLowlight(common)
 
-// WebKit does not paint a text selection over every kind of atom.
-const SpannedBlockHighlight = Extension.create({
-  name: 'spannedBlockHighlight',
+const EditorSelection = Extension.create({
+  name: 'editorSelection',
 
   addProseMirrorPlugins() {
     return [new Plugin({
       props: {
         decorations(state) {
           const { from, to, empty } = state.selection
-          if (empty) return null
+          if (empty) {
+            const { $head } = state.selection
+            const last = $head.nodeBefore
+            if ($head.nodeAfter || !last || !['hardBreak', 'softBreak'].includes(last.type.name)) return null
+            // Give the final visual line an inline box with the surrounding font metrics.
+            return DecorationSet.create(state.doc, [Decoration.node(from - last.nodeSize, from, {
+              nodeName: 'span', class: 'taro-break-caret',
+            })])
+          }
           const nodeSelection = state.selection instanceof NodeSelection ? state.selection.from : -1
           const decorations: Decoration[] = []
           state.doc.nodesBetween(from, to, (node, position) => {
@@ -579,7 +586,7 @@ export function createEditor(
       }),
       MarkdownParagraph,
       IMEKeyGuard,
-      SpannedBlockHighlight,
+      EditorSelection,
       EndOfDocument,
       InlineCode,
       MarkdownEscape,

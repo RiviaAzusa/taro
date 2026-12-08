@@ -449,3 +449,73 @@ test('逐字任务语法和显式反斜杠保留 Markdown 源码', async ({ page
   await page.evaluate(() => window.__taroEditor.setMode('source'))
   await expect(page.locator('textarea')).toHaveValue('- [ ] task\n\ns**df** *df* \\*?\\*')
 })
+
+for (const kind of ['hardBreak', 'softBreak']) {
+  test(`${kind} 的空行光标与正文字框对齐，跨段选择恢复合成层`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await loadMarkdown(page, 'Normal text\n\nURL: [example.com](https://example.com)' +
+      (kind === 'softBreak' ? '\nx' : '') + '\n\nFollowing paragraph')
+    const paragraph = page.locator('.tiptap > p').nth(1)
+    const link = paragraph.locator('a')
+    if (kind === 'softBreak') {
+      await placeCaret(paragraph, 'URL: example.comx'.length)
+      await page.keyboard.press('Backspace')
+    } else {
+      await placeCaret(link, 'example.com'.length)
+      await page.keyboard.press('Shift+Enter')
+    }
+
+    const anchor = paragraph.locator('.taro-break-caret')
+    await expect(anchor).toHaveCount(1)
+    await expect(paragraph).toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)')
+    await expect(paragraph).toHaveCSS('transform', 'none')
+    const geometry = await anchor.evaluate(anchor => {
+      const paragraph = anchor.closest('p')!
+      const text = document.createRange()
+      text.selectNodeContents(paragraph.querySelector('a')!)
+      const reference = text.getBoundingClientRect()
+      const line = Array.from(anchor.getClientRects()).at(-1)!
+      return {
+        offset: line.top - reference.top,
+        lineHeight: parseFloat(getComputedStyle(paragraph).lineHeight),
+        height: line.height,
+        textHeight: reference.height,
+        width: parseFloat(getComputedStyle(anchor, '::after').borderInlineStartWidth),
+      }
+    })
+    expect(geometry.height).toBeCloseTo(geometry.textHeight, 0)
+    expect(geometry.offset).toBeCloseTo(geometry.lineHeight, 0)
+    expect(geometry.width).toBeGreaterThan(0)
+
+    await page.keyboard.press('Meta+a')
+    await expect(anchor).toHaveCount(0)
+    await expect(paragraph).not.toHaveCSS('transform', 'none')
+    expect(await page.evaluate(() => getSelection()?.toString())).toContain('Following paragraph')
+  })
+}
+
+test('换行后输入围栏可直接写代码，撤回保留换行和后续代码块', async ({ page }) => {
+  const markdown = 'URL: [example](https://example.com)\n\n~~~js\nkept\n~~~'
+  await loadMarkdown(page, markdown)
+  await placeCaret(page.locator('.tiptap a'), 7)
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('```python')
+  await page.keyboard.press('Enter')
+  const blocks = page.locator('.tiptap pre')
+  await expect(blocks).toHaveCount(2)
+  await expect(blocks.first()).toHaveAttribute('data-code-language', 'python')
+  await expect(blocks.last().locator('code')).toHaveText('kept')
+  await page.keyboard.press('Meta+z')
+  await expect(blocks).toHaveCount(1)
+  await expect(page.locator('.tiptap > p')).toHaveText('URL: example```python')
+  await expect(page.locator('.tiptap > p > br')).toHaveCount(1)
+})
+
+test('在粗体标题前输入井号切换级别，退格还原', async ({ page }) => {
+  await loadMarkdown(page, '### **Title**')
+  await placeCaret(page.locator('.tiptap h3 strong'), 0)
+  await page.keyboard.type('## ')
+  await expect(page.locator('.tiptap h2 strong')).toHaveText('Title')
+  await page.keyboard.press('Backspace')
+  await expect(page.locator('.tiptap h3')).toHaveText('## Title')
+})
