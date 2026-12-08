@@ -513,3 +513,44 @@ for (const mode of ['wysiwyg', 'source'] as const) {
     await expect(page.locator('.taro-find-match')).toHaveCount(0)
   })
 }
+
+test('默认主题引用首标题留白、竖线缩进与粗体字重保持一致', async ({ page }) => {
+  await openEditor(page)
+  const markdown = [
+    '## 标题',
+    '',
+    '- 列表项',
+    '',
+    '```python',
+    'print(1)',
+    '```',
+    '',
+    '> ### 引用里的三级标题',
+    '>',
+    '> 支持 **粗体** 文本。',
+  ].join('\n')
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({
+    markdown, docVersion: 89, mode: 'wysiwyg',
+  }), markdown)
+
+  const metrics = await page.evaluate(() => {
+    const quote = document.querySelector('.tiptap blockquote')!
+    const quoteHeading = quote.querySelector('h3')!
+    const strong = quote.querySelector('strong')!
+    const code = document.querySelector('.tiptap pre > .code-toolbar + code')!
+    const bar = getComputedStyle(quote, '::before')
+    return {
+      quoteHeadingMarginTop: getComputedStyle(quoteHeading).marginTop,
+      barInset: Number.parseFloat(bar.insetInlineStart),
+      barRadius: bar.borderRadius,
+      strongWeight: getComputedStyle(strong).fontWeight,
+      codeMarginTop: Number.parseFloat(getComputedStyle(code).marginTop),
+    }
+  })
+
+  expect(metrics.quoteHeadingMarginTop).toBe('0px')
+  expect(metrics.barInset).toBeGreaterThan(0)
+  expect(metrics.barRadius).toBe('999px')
+  expect(metrics.strongWeight).toBe('600')
+  expect(metrics.codeMarginTop).toBeGreaterThan(0)
+})

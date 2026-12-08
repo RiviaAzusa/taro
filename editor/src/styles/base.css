@@ -1,5 +1,6 @@
 :root {
   color-scheme: light dark;
+  -webkit-font-smoothing: antialiased;
   --text: #000000;
   --secondary: rgba(0, 0, 0, 0.55);
   --tertiary: rgba(0, 0, 0, 0.35);
@@ -123,6 +124,8 @@ body {
   letter-spacing: var(--mdp-letter-spacing, normal);
   word-spacing: var(--mdp-word-spacing, normal);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  text-wrap: pretty;
 }
 
 .workspace {
@@ -143,6 +146,7 @@ body {
 .tiptap > :first-child { margin-top: 0 !important; }
 .tiptap p { margin: 12px 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
+.tiptap strong { font-weight: 600; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
 .tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child, .taro-break-caret)):where(:not(.taro-end-caret)) {
   transform: translateZ(0);
@@ -162,6 +166,9 @@ body {
   font-weight: 600;
   line-height: 1.25;
   scroll-margin-top: 32px;
+}
+.tiptap :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, pre) {
+  margin-top: 16px;
 }
 .tiptap h1 { font-size: 2em; }
 .tiptap h2 { font-size: 1.692em; }
@@ -305,6 +312,7 @@ body {
   font-size: var(--mdp-code-font-size, 0.9em);
   letter-spacing: normal;
   word-spacing: normal;
+  text-wrap: auto;
 }
 .tiptap :not(pre) > code { overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .tiptap pre {
@@ -318,14 +326,15 @@ body {
   font-family: var(--mdp-code-font);
   letter-spacing: normal;
   word-spacing: normal;
+  text-wrap: auto;
 }
 .tiptap pre > .code-toolbar {
   display: flex;
   align-items: center;
   gap: 4px;
   justify-content: space-between;
-  height: 33px;
-  margin: 5px 6px 0 12px;
+  height: 28px;
+  margin: 8px 6px 0 12px;
 }
 .tiptap pre .code-language {
   display: block;
@@ -412,7 +421,7 @@ body {
 .block-actions svg { width: 17px; height: 17px; }
 .block-actions [data-copied] .block-action-icon,
 .block-actions :not([data-copied]) > svg > .block-action-check { display: none; }
-.tiptap pre > .code-toolbar + code { margin-top: 0; }
+.tiptap pre > .code-toolbar + code { margin-top: 6px; }
 .tiptap pre code {
   display: block;
   margin: 8px 0 16px;
@@ -456,7 +465,8 @@ body {
 .tiptap blockquote {
   position: relative;
   margin: 18px 0 0;
-  padding: 0.4em 1em 0.4em 23px;
+  padding: 0.4em 1em;
+  padding-inline-start: round(calc(1.5 * var(--mdp-body-em, 1em)), 1px);
   border: 0;
   background: transparent;
   color: var(--secondary);
@@ -464,14 +474,14 @@ body {
 .tiptap blockquote::before {
   content: "";
   position: absolute;
-  inset-inline-start: 0;
+  inset-inline-start: 0.3em;
   top: 0.4em;
   bottom: 0.4em;
   width: 4px;
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--quote-border);
 }
-.tiptap blockquote p:first-child { margin-top: 0; }
+.tiptap blockquote > :first-child { margin-top: 0; }
 
 .tiptap .tableWrapper {
   width: fit-content;
@@ -587,6 +597,7 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 .source-pane {
   display: flex;
   font: 15px/1.6 var(--mdp-code-font);
+  text-wrap: auto;
 }
 .source-gutter {
   position: relative;

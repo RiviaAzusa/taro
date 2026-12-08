@@ -157,10 +157,10 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
         // Applying Original clears overrides instead of pinning a palette:
         // choosing it must leave the same native chrome as a fresh install.
         ThemePreset(name: "Original", flavor: .system,
-                    palette: Palette(pageBackground: "#FFFFFF", codeBackground: "#F5F5F7",
-                                     text: "#000000", accent: "#0066CC"),
-                    darkPalette: Palette(pageBackground: "#1C1C1C", codeBackground: "#2A2828",
-                                         text: "#F5F5F7", accent: "#2997FF"),
+                    palette: Palette(pageBackground: "#FFFFFF", codeBackground: "#F9F9F9",
+                                     text: "#000000", accent: "#0068DA"),
+                    darkPalette: Palette(pageBackground: "#1C1C1C", codeBackground: "#262626",
+                                         text: "#E6E6E6", accent: "#419CFF"),
                     usesDefaultColors: true),
         // Apple Books "Quiet": soft dark gray with bright ink — sampled from
         // a reading page, not from the gallery card, whose label is muted.
