@@ -6,6 +6,14 @@ final class ThemePresetTests: XCTestCase {
     func testOriginalDarkBackgroundMatchesRequestedRGB() {
         XCTAssertEqual(ThemeColorsSetting.hexString(from: ThemeColorsSetting.defaultColor(.windowBackground, .dark)), "#1C1C1C")
         XCTAssertEqual(ThemePreset.defaultPreset.darkPalette?.pageBackground, "#1C1C1C")
+        XCTAssertEqual(ThemeColorsSetting.hexString(from: ThemeColorsSetting.defaultColor(.codeBlockBackground, .light)),
+                       ThemePreset.defaultPreset.palette.codeBackground)
+        XCTAssertEqual(ThemeColorsSetting.hexString(from: ThemeColorsSetting.defaultColor(.codeBlockBackground, .dark)),
+                       ThemePreset.defaultPreset.darkPalette?.codeBackground)
+        XCTAssertEqual(ThemeColorsSetting.hexString(from: ThemeColorsSetting.defaultColor(.linkColor, .light)),
+                       ThemePreset.defaultPreset.palette.accent)
+        XCTAssertEqual(ThemeColorsSetting.hexString(from: ThemeColorsSetting.defaultColor(.linkColor, .dark)),
+                       ThemePreset.defaultPreset.darkPalette?.accent)
         XCTAssertFalse(ThemePreset.defaultPreset.setting.isCustomized)
     }
 

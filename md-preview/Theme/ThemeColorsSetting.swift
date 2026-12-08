@@ -144,20 +144,20 @@ nonisolated struct ThemeColorsSetting: Equatable, Codable, Sendable {
         case (.windowBackground, .dark):
             return NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1)
         case (.codeBlockBackground, .light):
-            // --code-bg in the editor stylesheet: #f5f5f7 / #2A2828.
-            return NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1)
+            // --code-bg in the editor stylesheet: #f9f9f9 / #262626.
+            return NSColor(srgbRed: 249 / 255, green: 249 / 255, blue: 249 / 255, alpha: 1)
         case (.codeBlockBackground, .dark):
-            return NSColor(srgbRed: 42 / 255, green: 40 / 255, blue: 40 / 255, alpha: 1)
+            return NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 38 / 255, alpha: 1)
         case (.textColor, .light):
-            // --text in the editor stylesheet: #000 / #f5f5f7.
+            // --text in the editor stylesheet: #000 / #e6e6e6.
             return NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
         case (.textColor, .dark):
-            return NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1)
+            return NSColor(srgbRed: 230 / 255, green: 230 / 255, blue: 230 / 255, alpha: 1)
         case (.linkColor, .light):
-            // --link in the editor stylesheet: #0066cc / #2997ff.
-            return NSColor(srgbRed: 0, green: 102 / 255, blue: 204 / 255, alpha: 1)
+            // --link in the editor stylesheet: #0068da / #419cff.
+            return NSColor(srgbRed: 0, green: 104 / 255, blue: 218 / 255, alpha: 1)
         case (.linkColor, .dark):
-            return NSColor(srgbRed: 41 / 255, green: 151 / 255, blue: 255 / 255, alpha: 1)
+            return NSColor(srgbRed: 65 / 255, green: 156 / 255, blue: 255 / 255, alpha: 1)
         }
     }
 
