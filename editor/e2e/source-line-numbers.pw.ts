@@ -32,7 +32,7 @@ async function measureLines(page: Page) {
     const measure = source.cloneNode() as HTMLTextAreaElement
     // Measure each prefix in a textarea with the same typography and wrap width.
     Object.assign(measure.style, {
-      position: 'absolute', visibility: 'hidden', height: '0', minHeight: '0',
+      position: 'absolute', visibility: 'hidden', height: '0', minHeight: '0', padding: '0',
       width: getComputedStyle(source).width,
     })
     source.after(measure)

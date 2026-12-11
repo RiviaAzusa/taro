@@ -739,6 +739,32 @@ describe('滚动激活章节', () => {
     expect(activePayloads(events).at(-1)).toEqual({ docVersion: 17, index: -1 })
   })
 
+  it.each(['wysiwyg', 'readonly', 'source'] as const)('%s 仅在可滚动且到达底部时提前高亮末标题', mode => {
+    const { controller, editor, source, events } = controllerFixture('# One\n\n## Two\n\nText', { mode })
+    const scroller = mode === 'source' ? source : document.scrollingElement ?? document.documentElement
+    const target = mode === 'source' ? source : window
+    const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!
+    onTestFinished(() => { Object.defineProperty(window, 'scrollY', originalScrollY) })
+    const setTop = (top: number) => {
+      if (mode === 'source') source.scrollTop = top
+      else Object.defineProperty(window, 'scrollY', { value: top })
+      scrollAndFlush(target)
+    }
+    source.style.lineHeight = '24px'
+    setHeadingTops(editor, [-20, 80])
+    vi.spyOn(scroller, 'clientHeight', 'get').mockReturnValue(600)
+    const scrollHeight = vi.spyOn(scroller, 'scrollHeight', 'get').mockReturnValue(600)
+
+    setTop(0)
+    expect(controller.getActiveHeading()).toBe(0)
+    scrollHeight.mockReturnValue(620)
+    setTop(18)
+    expect(controller.getActiveHeading()).toBe(0)
+    setTop(19.5)
+    expect(controller.getActiveHeading()).toBe(1)
+    expect(activePayloads(events).at(-1)).toEqual({ docVersion: 1, index: 1 })
+  })
+
   it('源码标题与行号按文本快照缓存，滚动不重复词法解析', () => {
     const { controller, source } = controllerFixture(
       '# One\n\ntext\n\n## Two\n\ntext', { docVersion: 17, mode: 'source' },
