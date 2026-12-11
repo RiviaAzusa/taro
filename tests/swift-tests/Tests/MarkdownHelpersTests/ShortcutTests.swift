@@ -20,6 +20,24 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutRegistry.byID["codeBlock"]?.defaults, [.init("c", [.command, .option])])
     }
 
+    func testFileTreeShortcutsDescribeRenameOpenNewTabAndTrash() {
+        XCTAssertEqual(
+            ShortcutRegistry.byID["File Tree.Rename Selected Item"]?.defaults,
+            [.init("\r", []), .init("\u{3}", [])]
+        )
+        XCTAssertEqual(
+            ShortcutRegistry.byID["File Tree.Open Selected File or Toggle Folder"]?.defaults,
+            [.init("o"), .init(ShortcutBinding.functionKey(NSDownArrowFunctionKey), .command)]
+        )
+        XCTAssertEqual(ShortcutRegistry.byID["File Tree.Open File in New Tab"]?.defaults, [.init("Click")])
+        XCTAssertEqual(ShortcutRegistry.byID["File Tree.Move to Trash"]?.defaults, [.init("\u{7f}")])
+        XCTAssertEqual(
+            ShortcutRegistry.byID["File Tree.Expand or Collapse Folder"]?.defaults,
+            [.init(" ", [])]
+        )
+        XCTAssertNil(ShortcutRegistry.byID["File Tree.Open Selected File"])
+    }
+
     @MainActor
     func testSettingsListContainsOnlyCustomizableTaroCommands() async {
         let store = makeStore()
