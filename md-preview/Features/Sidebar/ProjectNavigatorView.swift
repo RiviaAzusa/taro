@@ -544,7 +544,11 @@ final class ProjectNavigatorView: NSView {
         var finalURL = url
         if commit, let renamed = renamedURL(for: url, typed: label.stringValue) {
             do {
+                let original = URL(fileURLWithPath: url.persistedPath)
                 try FileManager.default.moveItem(at: url, to: renamed)
+                if !url.hasDirectoryPath {
+                    ViewStateStore.shared.migrateDocument(from: original, to: renamed)
+                }
                 finalURL = renamed
             } catch {
                 showError(error)

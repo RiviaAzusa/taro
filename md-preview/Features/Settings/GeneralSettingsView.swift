@@ -10,6 +10,7 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @Bindable private var model = SettingsModel.shared
     @Bindable private var openTargets = OpenTargetsModel.shared
+    @State private var favorites = FavoriteFolders.all
     @State private var markdownHandler = DefaultHandlerPrompt.Status.current
 
     var body: some View {
@@ -29,11 +30,39 @@ struct GeneralSettingsView: View {
             Section {
                 LabeledContent(columnLabel("Opening files")) {
                     VStack(alignment: .leading, spacing: 6) {
+                        Picker(L("Default opening mode"), selection: $model.defaultOpeningMode) {
+                            ForEach(openingModes, id: \.self) { mode in
+                                Text(openingModeTitle(mode)).tag(mode)
+                            }
+                        }
                         Toggle(L("Open documents in tabs"), isOn: $model.opensDocumentsInTabs)
                         Toggle(L("Open Markdown links in new windows"), isOn: $model.opensMarkdownLinksInNewWindows)
                     }
                 }
                 .settingsGroupGap()
+
+                if !favorites.isEmpty {
+                    LabeledContent(columnLabel("Favorite folder modes")) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(favorites, id: \.self) { folder in
+                                Picker(selection: Binding(
+                                    get: { model.favoriteOpeningMode(for: folder) },
+                                    set: { model.setFavoriteOpeningMode($0, for: folder) }
+                                )) {
+                                    Text(L("Use Default")).tag(nil as EditorMode?)
+                                    ForEach(openingModes, id: \.self) { mode in
+                                        Text(openingModeTitle(mode)).tag(Optional(mode))
+                                    }
+                                } label: {
+                                    Text(verbatim: folder.lastPathComponent)
+                                        .foregroundStyle(folder.isExistingDirectory ? .primary : .secondary)
+                                }
+                                .help(folder.path)
+                            }
+                        }
+                    }
+                    .settingsGroupGap()
+                }
 
                 LabeledContent(columnLabel("Windows")) {
                     Toggle(L("Always on Top"), isOn: $model.isAlwaysOnTop)
@@ -75,6 +104,20 @@ struct GeneralSettingsView: View {
             model.refreshFromExternalChanges()
             openTargets.reload()
             markdownHandler = .current
+            favorites = FavoriteFolders.all
+        }
+        .onReceive(NotificationCenter.default.publisher(for: FavoriteFolders.didChangeNotification)) { _ in
+            favorites = FavoriteFolders.all
+        }
+    }
+
+    private let openingModes: [EditorMode] = [.readonly, .wysiwyg, .source]
+
+    private func openingModeTitle(_ mode: EditorMode) -> String {
+        switch mode {
+        case .readonly: L("Read-Only")
+        case .wysiwyg: L("WYSIWYG")
+        case .source: L("Source")
         }
     }
 

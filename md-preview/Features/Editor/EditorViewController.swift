@@ -121,7 +121,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         formattingSlot.host(nil)
     }
 
-    func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
+    func load(markdown: String, fileURL: URL?, mode: EditorMode) {
         loadViewIfNeeded()
         hideEmptyStatePage()
         if documentContent.diskMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {

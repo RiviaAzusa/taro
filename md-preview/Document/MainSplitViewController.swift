@@ -18,6 +18,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     private var inspectorCollapseObservation: NSKeyValueObservation?
     private var fileName = ""
     private var pendingScroll: NavigationScrollTarget?
+    private var didRestoreSidebar = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -54,7 +55,6 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
             }
         }
         splitView.autosaveName = "MainSplitView"
-        DispatchQueue.main.async { [weak self] in self?.normalizeSidebarWidthIfNeeded() }
 
         editorViewController.onOutlineChange = { [weak self] outline in
             guard let self else { return }
@@ -79,7 +79,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         }
     }
 
-    func display(markdown: String, fileName: String, url: URL?, mode: EditorMode = .wysiwyg) {
+    func display(markdown: String, fileName: String, url: URL?, mode: EditorMode) {
         loadViewIfNeeded()
         self.fileName = fileName
         sidebarViewController?.prepare(for: url)
@@ -121,10 +121,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         inspectorViewController?.updateFileURL(url)
     }
 
-    func openFolder(_ folderURL: URL, selectedFileURL: URL?) {
+    func openFolder(_ folderURL: URL, selectedFileURL: URL?, revealSidebar: Bool = true) {
+        loadViewIfNeeded()
         sidebarViewController?.openFolder(folderURL, selectedFileURL: selectedFileURL)
         setSidebarMode(.files)
-        showSidebar()
+        if revealSidebar { showSidebar() }
     }
 
     func setLoadingFile(_ fileURL: URL?) {
@@ -221,6 +222,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     func toggleSidebar() -> Bool {
         guard let sidebar = splitViewItems.first else { return false }
         let shouldShow = sidebar.isCollapsed
+        SidebarVisibility.write(!shouldShow)
         sidebar.animator().isCollapsed = !shouldShow
         return shouldShow
     }
@@ -322,12 +324,14 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         }
 
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: Self.didSeedKey) else { return }
-
-        // Seed the expanded width so the toolbar toggle opens to a sensible size,
-        // then start collapsed (Preview-style for single-item docs).
-        splitView.setPosition(Self.minimumSidebarWidth, ofDividerAt: 0)
-        splitViewItems.first?.isCollapsed = true
-        defaults.set(true, forKey: Self.didSeedKey)
+        if !defaults.bool(forKey: Self.didSeedKey) {
+            splitView.setPosition(Self.minimumSidebarWidth, ofDividerAt: 0)
+            defaults.set(true, forKey: Self.didSeedKey)
+        }
+        guard !didRestoreSidebar else { return }
+        didRestoreSidebar = true
+        splitViewItems.first?.isCollapsed = SidebarVisibility.read()
+        splitViewItems.last?.isCollapsed = true
+        normalizeSidebarWidthIfNeeded()
     }
 }

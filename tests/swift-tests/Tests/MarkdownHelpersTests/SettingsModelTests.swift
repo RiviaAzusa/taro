@@ -86,6 +86,64 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(harness.observer.changes.isEmpty)
     }
 
+    @MainActor
+    func testOpeningModeUsesTheNearestExplicitFavoriteRule() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let model = harness.model
+        let outer = URL(fileURLWithPath: "/workspace")
+        let inner = outer.appending(path: "notes")
+        let file = inner.appending(path: "note.md")
+
+        XCTAssertEqual(model.openingMode(for: file), .readonly)
+        model.defaultOpeningMode = .source
+        XCTAssertEqual(model.openingMode(for: file), .source)
+        model.setFavoriteOpeningMode(.wysiwyg, for: outer)
+        XCTAssertEqual(model.openingMode(for: file), .wysiwyg)
+        model.setFavoriteOpeningMode(.readonly, for: inner)
+        XCTAssertEqual(harness.reopenedModel().openingMode(for: file), .readonly)
+        XCTAssertEqual(model.openingMode(for: URL(fileURLWithPath: "/workspace-other/note.md")), .source)
+        XCTAssertEqual(model.openingMode(for: nil), .wysiwyg)
+        model.defaultOpeningMode = .readonly
+        XCTAssertNil(harness.defaults.object(forKey: OpeningModeSetting.defaultsKey))
+    }
+
+    @MainActor
+    func testRemovingFavoriteCleansItsOpeningMode() throws {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "notes")
+        let alias = root.appending(path: "alias")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: folder)
+        harness.defaults.set([alias.path, "/elsewhere", folder.path], forKey: "ProjectNavigator.PinnedFolders")
+        harness.model.setFavoriteOpeningMode(.source, for: folder)
+        let file = folder.appending(path: "file.md")
+        XCTAssertEqual(harness.model.openingMode(for: file), .source)
+
+        FavoriteFolders.toggle(alias, defaults: harness.defaults)
+        harness.model.refreshFavoriteOpeningModes()
+        XCTAssertEqual(harness.defaults.stringArray(forKey: "ProjectNavigator.PinnedFolders"), ["/elsewhere"])
+        XCTAssertNil(harness.defaults.object(forKey: OpeningModeSetting.favoriteModesKey))
+        XCTAssertNil(harness.model.favoriteOpeningMode(for: folder))
+        XCTAssertEqual(harness.model.openingMode(for: file), .readonly)
+    }
+
+    @MainActor
+    func testSidebarVisibilityUsesItsOwnPreference() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        XCTAssertTrue(SidebarVisibility.read(from: harness.defaults))
+        SidebarVisibility.write(false, to: harness.defaults)
+        XCTAssertFalse(SidebarVisibility.read(from: harness.defaults))
+        SidebarVisibility.write(true, to: harness.defaults)
+        XCTAssertNil(harness.defaults.object(forKey: SidebarVisibility.key))
+        XCTAssertTrue(harness.observer.changes.isEmpty)
+    }
+
     // MARK: - Scalar commits
 
     @MainActor

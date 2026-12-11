@@ -30,6 +30,7 @@ enum SettingsChange: Equatable {
     case autoSaveInterval
     case textSize
     case alwaysOnTop
+    case openingMode
     case opensDocumentsInTabs
     case opensMarkdownLinksInNewWindows
     case themeColors
@@ -72,6 +73,8 @@ struct SettingsState: Equatable {
     var autoSaveIntervalMinutes: Int
     var textSize: TextSizeSetting?
     var isAlwaysOnTop: Bool
+    var defaultOpeningMode: EditorMode
+    var favoriteFolderOpeningModes: [String: EditorMode]
     var opensDocumentsInTabs: Bool
     var opensMarkdownLinksInNewWindows: Bool
     var themeColors: ThemeColorsSetting
@@ -88,6 +91,8 @@ struct SettingsState: Equatable {
              autoSaveIntervalMinutes: AutoSaveSetting.currentMinutes(from: defaults),
              textSize: TextSizeSetting.read(from: defaults),
              isAlwaysOnTop: AlwaysOnTopPolicy.read(from: defaults),
+             defaultOpeningMode: OpeningModeSetting.read(from: defaults),
+             favoriteFolderOpeningModes: OpeningModeSetting.readFavoriteModes(from: defaults),
              opensDocumentsInTabs: TabOpeningPolicy.read(from: defaults),
              opensMarkdownLinksInNewWindows: defaults.bool(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey),
              themeColors: ThemeColorsSetting.read(from: defaults),
@@ -129,6 +134,35 @@ final class SettingsModel {
         commit(.appLanguage,
                persist: { AppLanguageSetting.save(language, defaults: self.defaults) },
                mutate: { $0.appLanguage = language })
+    }
+
+    var defaultOpeningMode: EditorMode {
+        get { state.defaultOpeningMode }
+        set {
+            commit(.openingMode,
+                   persist: { OpeningModeSetting.write(newValue, to: defaults) },
+                   mutate: { $0.defaultOpeningMode = newValue })
+        }
+    }
+
+    func favoriteOpeningMode(for folder: URL) -> EditorMode? {
+        state.favoriteFolderOpeningModes[folder.persistedPath]
+    }
+
+    func setFavoriteOpeningMode(_ mode: EditorMode?, for folder: URL) {
+        var modes = state.favoriteFolderOpeningModes
+        modes[folder.persistedPath] = mode
+        commit(.openingMode,
+               persist: { OpeningModeSetting.writeFavoriteModes(modes, to: defaults) },
+               mutate: { $0.favoriteFolderOpeningModes = modes })
+    }
+
+    func openingMode(for file: URL?) -> EditorMode {
+        OpeningModeResolver.mode(for: file, overrides: state.favoriteFolderOpeningModes, default: defaultOpeningMode)
+    }
+
+    func refreshFavoriteOpeningModes() {
+        state.favoriteFolderOpeningModes = OpeningModeSetting.readFavoriteModes(from: defaults)
     }
 
     var opensDocumentsInTabs: Bool {

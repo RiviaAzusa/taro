@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(self, selector: #selector(favoriteFoldersDidChange),
+                                               name: FavoriteFolders.didChangeNotification, object: nil)
         // Read this synchronously: currentAppleEvent is only meaningful while
         // AppKit is dispatching the launch event, not in the deferred prompt.
         let launchedAsLoginItem = LaunchReason.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
@@ -250,6 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        ViewStateStore.shared.flushSync()
         relauncher.launchNewInstanceIfRequested()
     }
 
@@ -342,6 +345,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     /// The window side of one settings commit. The store has already persisted
     /// the new values; this only repaints what each kind of change reaches.
+    @objc private func favoriteFoldersDidChange() {
+        SettingsModel.shared.refreshFavoriteOpeningModes()
+    }
+
     func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
         switch change {
         case .appLanguage:
@@ -372,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case .autoSaveInterval:
             documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
             syncAutoSaveMenuState()
-        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows:
+        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows, .openingMode:
             break
         case .externalReload(let change):
             syncAppearanceMenuState()

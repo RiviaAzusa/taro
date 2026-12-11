@@ -299,6 +299,12 @@
 "This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
 "%@:" = "%@：";
 "Opening files" = "打开文件";
+"Default opening mode" = "默认打开模式";
+"Favorite folder modes" = "收藏工作区模式";
+"Use Default" = "使用默认模式";
+"Read-Only" = "只读预览";
+"WYSIWYG" = "所见即所得";
+"Source" = "源码";
 "Takes effect after you reopen Taro." = "重新打开 Taro 后生效。";
 "Bold Text" = "粗体文本";
 "Accessibility & Layout Options" = "辅助功能与布局选项";

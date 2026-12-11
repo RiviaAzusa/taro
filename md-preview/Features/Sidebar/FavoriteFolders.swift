@@ -20,19 +20,20 @@ enum FavoriteFolders {
     static var all: [URL] { storedFolders(forKey: defaultsKey) }
 
     static func contains(_ folder: URL) -> Bool {
-        all.contains(folder.standardizedFileURL)
+        all.contains(URL(fileURLWithPath: folder.persistedPath, isDirectory: true))
     }
 
     /// Adds `folder`, or removes it when it is a favorite already.
-    static func toggle(_ folder: URL) {
-        let folder = folder.standardizedFileURL
-        var folders = all
+    static func toggle(_ folder: URL, defaults: UserDefaults = .standard) {
+        let folder = URL(fileURLWithPath: folder.persistedPath, isDirectory: true)
+        var folders = storedFolders(forKey: defaultsKey, defaults: defaults)
         if let index = folders.firstIndex(of: folder) {
             folders.remove(at: index)
+            OpeningModeSetting.removeMode(for: folder.path, from: defaults)
         } else {
             folders.append(folder)
         }
-        UserDefaults.standard.set(folders.map(\.path), forKey: defaultsKey)
+        defaults.set(folders.map(\.path), forKey: defaultsKey)
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
     }
 
@@ -51,7 +52,7 @@ enum FavoriteFolders {
     /// The newest file of File > Open Recent that is inside `folder`.
     static func lastOpenedFile(in folder: URL) -> URL? {
         NSDocumentController.shared.recentDocumentURLs.first {
-            $0.standardizedFileURL.isDescendantOrSame(of: folder)
+            URL(fileURLWithPath: $0.persistedPath).isDescendantOrSame(of: folder)
                 && FileManager.default.fileExists(atPath: $0.path)
         }
     }
@@ -60,7 +61,7 @@ enum FavoriteFolders {
     /// a reader who adds a folder above an earlier favorite wants the
     /// larger view.
     static func root(containing fileURL: URL, among favorites: [URL]? = nil) -> URL? {
-        let file = fileURL.standardizedFileURL
+        let file = URL(fileURLWithPath: fileURL.persistedPath)
         return (favorites ?? all)
             .filter { file.isDescendantOrSame(of: $0) && $0.isExistingDirectory }
             .min { $0.pathComponents.count < $1.pathComponents.count }
@@ -71,7 +72,9 @@ enum FavoriteFolders {
     /// Nil when no favorite contains the file.
     static func root(for fileURL: URL, keeping current: URL?) -> URL? {
         guard let favorite = root(containing: fileURL) else { return nil }
-        if let current, favorite.isDescendantOrSame(of: current) { return current }
+        if let current, favorite.isDescendantOrSame(of: URL(fileURLWithPath: current.persistedPath)) {
+            return current
+        }
         return favorite
     }
 }
@@ -88,7 +91,7 @@ enum RecentFolders {
     static var recorded: [URL] { storedFolders(forKey: defaultsKey) }
 
     static func record(_ folder: URL) {
-        let folder = folder.standardizedFileURL
+        let folder = URL(fileURLWithPath: folder.persistedPath, isDirectory: true)
         let folders = [folder] + recorded.filter { $0 != folder }
         UserDefaults.standard.set(folders.prefix(storedLimit).map(\.path), forKey: defaultsKey)
     }
@@ -99,9 +102,10 @@ enum RecentFolders {
     static func menuFolders(root: URL, favorites: [URL]) -> [URL] {
         let documentFolders = NSDocumentController.shared.recentDocumentURLs.map {
             FavoriteFolders.root(containing: $0, among: favorites)
-                ?? $0.deletingLastPathComponent().standardizedFileURL
+                ?? URL(fileURLWithPath: $0.deletingLastPathComponent().persistedPath, isDirectory: true)
         }
         var seen = Set(favorites)
+        let root = URL(fileURLWithPath: root.persistedPath, isDirectory: true)
         return Array(([root] + recorded + documentFolders)
             .filter { seen.insert($0).inserted && $0.isExistingDirectory }
             .prefix(menuLimit))
@@ -109,7 +113,11 @@ enum RecentFolders {
 }
 
 @MainActor
-private func storedFolders(forKey key: String) -> [URL] {
-    (UserDefaults.standard.stringArray(forKey: key) ?? [])
-        .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
+private func storedFolders(forKey key: String, defaults: UserDefaults = .standard) -> [URL] {
+    var seen = Set<String>()
+    return (defaults.stringArray(forKey: key) ?? []).compactMap { path in
+        let canonical = URL(fileURLWithPath: path, isDirectory: true).persistedPath
+        guard seen.insert(canonical).inserted else { return nil }
+        return URL(fileURLWithPath: canonical, isDirectory: true)
+    }
 }
