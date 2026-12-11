@@ -332,6 +332,84 @@ for (const [name, markdown, selector, after] of [
   })
 }
 
+for (const preedit of ['j', 'j k']) {
+  test(`退格清空组字 ${preedit} 后保留新段落，再按普通退格才合并`, async ({ page }) => {
+    await openMarkdown(page, 'Previous')
+    const paragraphs = page.locator('.tiptap > p')
+    await paragraphs.first().evaluate(node => {
+      node.parentElement!.focus()
+      document.getSelection()!.collapse(node.firstChild, node.textContent!.length)
+    })
+    await page.keyboard.press('Enter')
+    await expect(paragraphs).toHaveCount(2)
+    const emptyLine = paragraphs.last()
+
+    await emptyLine.evaluate((node, preedit) => {
+      const text = document.createTextNode('')
+      node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      node.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: preedit }))
+      const input = { bubbles: true, inputType: 'insertCompositionText', isComposing: true, data: preedit }
+      node.dispatchEvent(new InputEvent('beforeinput', input))
+      text.data = preedit
+      node.replaceChildren(text)
+      document.getSelection()!.collapse(text, text.length)
+      node.dispatchEvent(new InputEvent('input', input))
+    }, preedit)
+    await expect(emptyLine).toHaveText(preedit)
+
+    if (preedit === 'j k') {
+      await emptyLine.evaluate(node => {
+        node.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'j' }))
+        const input = { bubbles: true, inputType: 'insertCompositionText', isComposing: true, data: 'j' }
+        node.dispatchEvent(new InputEvent('beforeinput', input))
+        const text = node.firstChild as Text
+        text.data = 'j'
+        document.getSelection()!.collapse(text, text.length)
+        node.dispatchEvent(new InputEvent('input', input))
+        node.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Backspace', keyCode: 229, bubbles: true, cancelable: true, isComposing: true,
+        }))
+      })
+      await expect(emptyLine).toHaveText('j')
+      expect(await page.evaluate(() => window.__taroEditor.getState().isComposing)).toBe(true)
+    }
+
+    const prevented = await emptyLine.evaluate(async node => {
+      const text = node.firstChild as Text
+      const input = { bubbles: true, inputType: 'deleteCompositionText', isComposing: true }
+      const deletion = new InputEvent('beforeinput', input)
+      Object.defineProperty(deletion, 'getTargetRanges', { value: () => [new StaticRange({
+        startContainer: text, endContainer: text, startOffset: 0, endOffset: text.length,
+      })] })
+      node.dispatchEvent(deletion)
+      node.replaceChildren(document.createElement('br'))
+      document.getSelection()!.collapse(node, 0)
+      node.dispatchEvent(new InputEvent('input', input))
+      node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+      // The native keydown arrives after WebKit's final composition DOM update has been processed.
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return !node.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Backspace', keyCode: 229, bubbles: true, cancelable: true, isComposing: false,
+      }))
+    })
+    await expect(paragraphs).toHaveCount(2)
+    expect(prevented).toBe(true)
+    await expect(emptyLine).toBeEmpty()
+    expect(await emptyLine.evaluate(node => {
+      const selection = document.getSelection()!
+      return selection.isCollapsed && node.contains(selection.anchorNode) && selection.anchorOffset === 0
+    })).toBe(true)
+
+    await page.keyboard.press('Backspace')
+    await expect(paragraphs).toHaveCount(1)
+    await expect(paragraphs.first()).toHaveText('Previous')
+    expect(await paragraphs.first().evaluate(node => {
+      const selection = document.getSelection()!
+      return selection.isCollapsed && selection.anchorNode === node.firstChild && selection.anchorOffset === node.textContent!.length
+    })).toBe(true)
+  })
+}
+
 for (const key of ['Enter', ' ']) {
   test(`代码块清除组字文本时模拟 WebKit 剪枝，${key === ' ' ? '空格' : key}确认后保留围栏`, async ({ page }) => {
     await openMarkdown(page, 'Previous\n\n```txt\nni\n```')

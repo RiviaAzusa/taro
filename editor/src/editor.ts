@@ -27,22 +27,31 @@ const IMEKeyGuard = Extension.create({
 
   addProseMirrorPlugins() {
     let endedAt = -Infinity
+    let endedEmpty = false
     return [new Plugin({
       props: {
         handleDOMEvents: {
           compositionstart() {
             endedAt = -Infinity
+            endedEmpty = false
             return false
           },
-          compositionend() {
+          compositionend(_view, event) {
             endedAt = performance.now()
+            endedEmpty = event.data === ''
             return false
           },
           keydown(view, event) {
-            const confirmsComposition = event.isComposing || (event.keyCode === 229 &&
-              (view.composing || performance.now() - endedAt < 500))
+            const imeKey = event.keyCode === 229
+            const recentlyEnded = imeKey && performance.now() - endedAt < 500
+            const confirmsComposition = (event.key === 'Enter' || event.key === 'Tab') &&
+              (event.isComposing || (imeKey && view.composing) || recentlyEnded)
+            // WebKit reports the same Backspace after the IME has erased the last marked character.
+            const clearedComposition = event.key === 'Backspace' && recentlyEnded && endedEmpty &&
+              !event.isComposing && !view.composing
             endedAt = -Infinity
-            if (!view.editable || !confirmsComposition || (event.key !== 'Enter' && event.key !== 'Tab')) {
+            endedEmpty = false
+            if (!view.editable || (!confirmsComposition && !clearedComposition)) {
               return false
             }
             event.preventDefault()
