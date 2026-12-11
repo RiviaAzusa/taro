@@ -153,6 +153,35 @@ final class ContextMenuResolutionTests: XCTestCase {
     }
 }
 
+final class ProjectNavigatorContextMenuTargetTests: XCTestCase {
+    func testFileTargetCreatesAlongsideAndRenamesCapturedRow() {
+        let target = ProjectNavigatorContextMenuTarget(
+            url: URL(fileURLWithPath: "/tmp/notes/Folder/entry.md"),
+            isDirectory: false,
+            row: 7
+        )
+
+        XCTAssertEqual(target.creationFolderURL, URL(fileURLWithPath: "/tmp/notes/Folder", isDirectory: true))
+        XCTAssertEqual(target.renameRow, 7)
+    }
+
+    func testFolderTargetCreatesInsideAndRenamesCapturedRow() {
+        let target = ProjectNavigatorContextMenuTarget(
+            url: URL(fileURLWithPath: "/tmp/notes/Folder", isDirectory: true),
+            isDirectory: true,
+            row: 3
+        )
+
+        XCTAssertEqual(target.creationFolderURL, target.url)
+        XCTAssertEqual(target.renameRow, 3)
+        XCTAssertNil(ProjectNavigatorContextMenuTarget(
+            url: target.url,
+            isDirectory: true,
+            row: -1
+        ).renameRow)
+    }
+}
+
 @MainActor
 final class AppKitContextMenuBuilderTests: XCTestCase {
     @objc private func invoke(_ sender: NSMenuItem) {}

@@ -243,6 +243,59 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         XCTAssertTrue(defaultButtonTriggered)
     }
 
+    func testReturnOnPlaceholderFallsBackToActivation() {
+        let (window, outline, _) = makeWindowWithOutline()
+        var renamedRows: [Int] = []
+        var activatedRows: [Int] = []
+        outline.canRenameRow = { $0 != 0 }
+        outline.onRenameRow = { renamedRows.append($0) }
+        outline.onActivateRow = { activatedRows.append($0) }
+        outline.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        let event = makeKeyEvent(characters: "\r", keyCode: 36)
+
+        outline.keyDown(with: event)
+        XCTAssertTrue(outline.performKeyEquivalent(with: event))
+
+        XCTAssertTrue(renamedRows.isEmpty)
+        XCTAssertEqual(activatedRows, [0, 0])
+    }
+
+    func testMainMenuOpenRouteRequiresKeyboardAndValidTreeFocus() {
+        let (window, outline, _) = makeWindowWithOutline()
+        var activatedRows: [Int] = []
+        var renaming = false
+        outline.isEditingRowLabel = { renaming }
+        outline.onActivateRow = { activatedRows.append($0) }
+        outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        XCTAssertTrue(window.makeFirstResponder(outline))
+
+        XCTAssertFalse(outline.activateSelectedRowFromMainMenu(eventType: .leftMouseDown))
+        XCTAssertTrue(outline.activateSelectedRowFromMainMenu(eventType: .keyDown))
+        XCTAssertEqual(activatedRows, [1])
+
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(outline.activateSelectedRowFromMainMenu(eventType: .keyDown))
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        renaming = true
+        XCTAssertFalse(outline.activateSelectedRowFromMainMenu(eventType: .keyDown))
+        renaming = false
+
+        let sheet = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.beginSheet(sheet)
+        defer { if window.attachedSheet === sheet { window.endSheet(sheet) } }
+        XCTAssertFalse(outline.activateSelectedRowFromMainMenu(eventType: .keyDown))
+        window.endSheet(sheet)
+        outline.deselectAll(nil)
+        XCTAssertFalse(outline.activateSelectedRowFromMainMenu(eventType: .keyDown))
+        XCTAssertEqual(activatedRows, [1])
+    }
+
     func testInlineRenamePreventsOutlineReturnAndSpaceInterception() throws {
         let (window, outline, _) = makeWindowWithOutline()
         var renamedRows: [Int] = []

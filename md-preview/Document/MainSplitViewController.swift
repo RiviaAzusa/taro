@@ -304,6 +304,10 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         sidebarViewController?.trashHistoryNavigator(inEmptyDocumentState: editorViewController.canvas.isEmpty)
     }
 
+    func activateMainMenuOpen(eventType: NSEvent.EventType?) -> Bool {
+        sidebarViewController?.activateMainMenuOpen(eventType: eventType) ?? false
+    }
+
     private var sidebarViewController: SidebarViewController? {
         splitViewItems.first?.viewController as? SidebarViewController
     }

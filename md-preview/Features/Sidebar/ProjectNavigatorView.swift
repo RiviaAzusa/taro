@@ -94,6 +94,10 @@ final class ProjectNavigatorView: NSView {
         outlineView.action = #selector(rowClicked)
         outlineView.indentationPerLevel = 14
         outlineView.isEditingRowLabel = { [weak self] in self?.renamingURL != nil }
+        outlineView.canRenameRow = { [weak self] row in
+            guard let node = self?.outlineView.item(atRow: row) as? FileNode else { return false }
+            return node.placeholderID == nil
+        }
         outlineView.onRenameRow = { [weak self] row in
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
                   node.placeholderID == nil else { return }
@@ -922,59 +926,53 @@ final class ProjectNavigatorView: NSView {
         }
     }
 
+    private func menuItemURL(_ sender: NSMenuItem) -> URL? {
+        if let target = sender.representedObject as? ProjectNavigatorContextMenuTarget {
+            return target.url
+        }
+        return sender.representedObject as? URL
+    }
+
     @objc private func showInFinder(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     @objc private func openInNewTab(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
+        guard let url = menuItemURL(sender),
               let controller = documentWindowController else { return }
         controller.openInNewTab(url)
     }
 
     @objc private func openInNewWindow(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
+        guard let url = menuItemURL(sender),
               let controller = documentWindowController else { return }
         controller.openInNewWindow(url)
     }
 
     @objc private func newFileFromContextMenu(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
-              let folder = contextMenuCreationFolder(for: url) else { return }
-        createItem(contents: Data(), in: folder)
+        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget else { return }
+        createItem(contents: Data(), in: target.creationFolderURL)
     }
 
     @objc private func newFolderFromContextMenu(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
-              let folder = contextMenuCreationFolder(for: url) else { return }
-        createItem(contents: nil, in: folder)
-    }
-
-    private func contextMenuCreationFolder(for url: URL) -> URL? {
-        guard let node = navigatorNode(for: url) else { return nil }
-        return node.isDirectory ? node.url : node.url.deletingLastPathComponent()
+        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget else { return }
+        createItem(contents: nil, in: target.creationFolderURL)
     }
 
     @objc private func renameFromContextMenu(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
-              let node = navigatorNode(for: url), node.placeholderID == nil else { return }
-        let row = outlineView.row(forItem: node)
-        guard row >= 0 else { return }
-        beginRenaming(node.url, row: row)
-    }
-
-    private func navigatorNode(for url: URL) -> FileNode? {
-        rootNode?.loadedNode(atPath: url.standardizedFileURL.path)
+        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget,
+              let row = target.renameRow else { return }
+        beginRenaming(target.url, row: row)
     }
 
     @objc private func toggleFavorite(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         FavoriteFolders.toggle(url)
     }
 
     @objc private func showFolderAsRoot(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         onRequestRoot?(url)
     }
 
@@ -1061,12 +1059,12 @@ final class ProjectNavigatorView: NSView {
     }
 
     @objc private func copyPath(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         ContextMenuPasteboard.copyPath(of: url)
     }
 
     @objc private func copyContents(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         Task { @concurrent in
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
             await MainActor.run {
@@ -1078,7 +1076,7 @@ final class ProjectNavigatorView: NSView {
     // MARK: - Moving to the Trash
 
     @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
-        guard let window, window.attachedSheet == nil, let url = sender.representedObject as? URL else { return }
+        guard let window, window.attachedSheet == nil, let url = menuItemURL(sender) else { return }
         moveToTrash(url)
     }
 
@@ -1092,6 +1090,10 @@ final class ProjectNavigatorView: NSView {
     func routesTrashHistory(for projectRoot: URL?, inEmptyDocumentState: Bool) -> Bool {
         guard let projectRoot, projectRoot == rootNode?.url else { return false }
         return outlineView.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState)
+    }
+
+    func activateSelectedRowFromMainMenu(eventType: NSEvent.EventType?) -> Bool {
+        outlineView.activateSelectedRowFromMainMenu(eventType: eventType)
     }
 
     func canPerformTrashHistory(_ operation: SidebarTrashHistory.Operation) -> Bool {
@@ -1300,7 +1302,12 @@ extension ProjectNavigatorView: NSMenuDelegate {
             context: context,
             blueprint: .sidebar(for: context.surface)
         )
-        let built = builder.makeMenu(from: resolved, representedObject: url) { item in
+        let target = ProjectNavigatorContextMenuTarget(
+            url: url,
+            isDirectory: node.isDirectory,
+            row: row
+        )
+        let built = builder.makeMenu(from: resolved, representedObject: target) { item in
             editorItemOverrides[item.spec.id]
         }
         menu.autoenablesItems = false

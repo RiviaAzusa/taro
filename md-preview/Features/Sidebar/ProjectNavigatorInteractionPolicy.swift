@@ -1,5 +1,19 @@
 import Foundation
 
+struct ProjectNavigatorContextMenuTarget: Equatable {
+    let url: URL
+    let isDirectory: Bool
+    let row: Int
+
+    var creationFolderURL: URL {
+        isDirectory ? url : url.deletingLastPathComponent()
+    }
+
+    var renameRow: Int? {
+        row >= 0 ? row : nil
+    }
+}
+
 enum ProjectNavigatorKeyAction {
     case rename
     case activate

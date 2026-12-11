@@ -431,6 +431,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @IBAction func openDocument(_ sender: Any?) {
+        let navigator = (NSApp.keyWindow?.windowController as? DocumentWindowController)?.mainSplit
+        if navigator?.activateMainMenuOpen(eventType: NSApp.currentEvent?.type) == true { return }
         NSDocumentController.shared.openDocument(sender)
     }
 

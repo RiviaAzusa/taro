@@ -300,6 +300,11 @@ final class SidebarViewController: NSViewController {
         return projectNavigator
     }
 
+    func activateMainMenuOpen(eventType: NSEvent.EventType?) -> Bool {
+        guard isViewLoaded, currentMode == .files else { return false }
+        return projectNavigator.activateSelectedRowFromMainMenu(eventType: eventType)
+    }
+
     /// Mounts an explicitly chosen folder as the Project Navigator root.
     /// If the current document is inside that folder, keep it selected.
     func openFolder(_ folderURL: URL, selectedFileURL: URL?) {

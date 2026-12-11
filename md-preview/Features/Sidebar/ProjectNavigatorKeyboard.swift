@@ -36,6 +36,7 @@ enum ProjectNavigatorSelectionPolicy {
 @MainActor
 final class NavigatorOutlineView: PersistentOutlineView {
     var isEditingRowLabel: (() -> Bool)?
+    var canRenameRow: ((Int) -> Bool)?
     var onRenameRow: ((Int) -> Void)?
     var onActivateRow: ((Int) -> Void)?
     var canToggleDirectoryAtRow: ((Int) -> Bool)?
@@ -54,6 +55,19 @@ final class NavigatorOutlineView: PersistentOutlineView {
             && !(window.firstResponder is NSText) && !(window.firstResponder is NSTextField)
     }
 
+    /// The main menu resolves Command-O before the view's key-equivalent chain.
+    /// Only that keyboard invocation is rerouted; clicking File > Open keeps
+    /// its normal document panel behavior.
+    func activateSelectedRowFromMainMenu(eventType: NSEvent.EventType?) -> Bool {
+        guard eventType == .keyDown,
+              let window, window.attachedSheet == nil,
+              ownsTreeFocus,
+              selectedRow >= 0,
+              item(atRow: selectedRow) != nil else { return false }
+        onActivateRow?(selectedRow)
+        return true
+    }
+
     private var isEditingDescendant: Bool {
         if isEditingRowLabel?() == true { return true }
         guard let responder = window?.firstResponder as? NSView else { return false }
@@ -70,14 +84,15 @@ final class NavigatorOutlineView: PersistentOutlineView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if handleTrashShortcut(event) { return true }
-        // Return must beat a default button; Command-O must beat Open Document.
+        // Return must beat a default button. Command-O normally arrives via
+        // activateSelectedRowFromMainMenu after the main menu resolves it.
         guard window?.firstResponder === self, selectedRow >= 0,
               let action = action(for: event) else {
             return super.performKeyEquivalent(with: event)
         }
         switch action {
         case .rename:
-            onRenameRow?(selectedRow)
+            renameOrActivateSelectedRow()
             return true
         case .activate:
             onActivateRow?(selectedRow)
@@ -95,7 +110,7 @@ final class NavigatorOutlineView: PersistentOutlineView {
         }
         switch action {
         case .rename:
-            onRenameRow?(selectedRow)
+            renameOrActivateSelectedRow()
         case .activate:
             onActivateRow?(selectedRow)
         case .toggleDirectory:
@@ -106,6 +121,15 @@ final class NavigatorOutlineView: PersistentOutlineView {
             onToggleDirectoryAtRow?(selectedRow)
         case .moveToTrash:
             super.keyDown(with: event)
+        }
+    }
+
+    private func renameOrActivateSelectedRow() {
+        let row = selectedRow
+        if canRenameRow?(row) == false {
+            onActivateRow?(row)
+        } else {
+            onRenameRow?(row)
         }
     }
 
