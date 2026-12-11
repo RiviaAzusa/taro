@@ -4,7 +4,7 @@ test('Frontmatter 在正文画布内只读显示并随源码更新', async ({ pa
   const markdown = '---\r\n# keep\r\ntitle: "Draft"\r\ncategory:\r\ntags: [one, two]\r\n---\r\n\r\n# Body'
   await page.goto(process.env.TARO_EDITOR_BASE_URL!)
   await page.waitForFunction(() => window.__taroEditor)
-  await page.evaluate(markdown => window.__taroEditor.loadDocument({ markdown, docVersion: 43 }), markdown)
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({ markdown, docVersion: 43, mode: 'wysiwyg' }), markdown)
 
   const panel = page.locator('#frontmatter')
   for (const mode of ['wysiwyg', 'readonly'] as const) {

@@ -6,6 +6,10 @@
 import Foundation
 
 extension URL {
+    nonisolated var persistedPath: String {
+        resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
     /// The reader's home folder. The sandbox remaps `NSHomeDirectory()` to
     /// the app's container, so ask the user database.
     nonisolated static let realHomeDirectory: URL = {

@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(self, selector: #selector(favoriteFoldersDidChange),
+                                               name: FavoriteFolders.didChangeNotification, object: nil)
         // Read this synchronously: currentAppleEvent is only meaningful while
         // AppKit is dispatching the launch event, not in the deferred prompt.
         let launchedAsLoginItem = LaunchReason.isLoginItemLaunch(NSAppleEventManager.shared().currentAppleEvent)
@@ -250,6 +252,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        documentWindowControllers.forEach { $0.mainSplit?.editorViewController.persistScrollPosition() }
+        ViewStateStore.shared.flushSync()
         relauncher.launchNewInstanceIfRequested()
     }
 
@@ -340,6 +344,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .compactMap { $0 as? DocumentWindowController }
     }
 
+    @objc private func favoriteFoldersDidChange() {
+        SettingsModel.shared.refreshFavoriteOpeningModes()
+    }
+
     /// The window side of one settings commit. The store has already persisted
     /// the new values; this only repaints what each kind of change reaches.
     func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
@@ -361,6 +369,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             applyThemeColorsSetting()
         case .documentFont, .textAlignment, .readerLayout, .sourceLineNumbers:
             refreshDocumentEditorAppearance()
+        case .codeWrap:
+            documentWindowControllers.forEach {
+                $0.mainSplit?.editorViewController.setDefaultCodeWrap(model.wrapsCodeBlocksByDefault)
+            }
         case .contentWidth:
             syncContentWidthMenuState()
             refreshDocumentEditorAppearance()
@@ -372,7 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case .autoSaveInterval:
             documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }
             syncAutoSaveMenuState()
-        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows:
+        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows, .openingMode:
             break
         case .externalReload(let change):
             syncAppearanceMenuState()
@@ -384,6 +396,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
             } else if change.contentWidth {
                 refreshDocumentEditorAppearance()
+            }
+            if change.codeWrap {
+                documentWindowControllers.forEach {
+                    $0.mainSplit?.editorViewController.setDefaultCodeWrap(model.wrapsCodeBlocksByDefault)
+                }
             }
             if change.autoSaveInterval {
                 documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }

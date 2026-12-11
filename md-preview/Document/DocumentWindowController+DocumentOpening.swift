@@ -254,8 +254,10 @@ extension DocumentWindowController {
         NSAlert(error: error).beginSheetModal(for: documentWindow)
     }
 
-    func renderCurrentDocument(text: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
-        mainSplit?.display(markdown: text, fileName: MarkdownDocument.displayName(for: fileURL), url: fileURL, mode: mode)
+    func renderCurrentDocument(text: String, fileURL: URL?, mode: EditorMode? = nil) {
+        let openingMode = mode ?? SettingsModel.shared.openingMode(for: fileURL)
+        mainSplit?.display(markdown: text, fileName: MarkdownDocument.displayName(for: fileURL),
+                           url: fileURL, mode: openingMode)
     }
 
     func editorDidLoad() {

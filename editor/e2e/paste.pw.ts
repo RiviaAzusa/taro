@@ -4,7 +4,7 @@ async function load(page: Page, markdown: string) {
   await page.goto(process.env.TARO_EDITOR_BASE_URL!)
   await page.waitForFunction(() => window.__taroEditor)
   await page.evaluate(markdown => {
-    window.__taroEditor.loadDocument({ markdown, docVersion: 1 })
+    window.__taroEditor.loadDocument({ markdown, docVersion: 1, mode: 'wysiwyg' })
   }, markdown)
 }
 

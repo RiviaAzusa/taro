@@ -15,6 +15,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var documentContent = EditorDocumentContent()
     var documentSnapshot: EditorDocumentSnapshot? { documentContent.snapshot }
     private var sourceURL: URL?
+    private var viewStateFileURL: URL?
     private var assetBase: URL?
     private var bridgeReady = false
     private var pendingReloadVersion: Int?
@@ -50,6 +51,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var activeHeadingIndex = -1
     private(set) var pageZoom = TextSizeSetting.currentZoom
     private(set) var scrollPosition: CGFloat = 0
+    private var isRestoringScroll = false
 
     var onDocumentDetailsChange: (() -> Void)?
     var onFindResultChange: ((Int, FindResult) -> Void)?
@@ -121,7 +123,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         formattingSlot.host(nil)
     }
 
-    func load(markdown: String, fileURL: URL?, mode: EditorMode = .wysiwyg) {
+    func load(markdown: String, fileURL: URL?, mode: EditorMode) {
+        persistScrollPosition()
         loadViewIfNeeded()
         hideEmptyStatePage()
         if documentContent.diskMarkdown == nil || sourceURL?.standardizedFileURL != fileURL?.standardizedFileURL {
@@ -133,7 +136,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         documentContent.draftMarkdown = nil
         setAssetBase(fileURL)
         self.mode = mode
-        scrollPosition = 0
+        scrollPosition = viewStateFileURL.flatMap { ViewStateStore.shared.document(for: $0)?.scrollY } ?? 0
         if !bridgeReady && bundleNavigation == nil { didRetryBundleLoad = false }
         queueDocumentLoad()
     }
@@ -162,6 +165,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         pendingReloadVersion = nil
         queuedReloadEvents.removeAll()
         hasLoadedDocument = false
+        isRestoringScroll = true
         isComposing = false
         formatting = nil
         headings = []
@@ -183,9 +187,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private func loadPendingDocument() {
         guard needsDocumentLoad, let markdown = documentContent.diskMarkdown else { return }
         needsDocumentLoad = false
+        let overrides = viewStateFileURL.flatMap { ViewStateStore.shared.document(for: $0)?.codeWrapOverrides }
         let request = EditorBridgeDocument(markdown: markdown, draftMarkdown: documentContent.draftMarkdown, fileURL: sourceURL,
                                            mode: mode, docVersion: docVersion,
-                                           showSourceLineNumbers: SourceLineNumberSetting.current)
+                                           showSourceLineNumbers: SourceLineNumberSetting.current,
+                                           defaultCodeWrap: SettingsModel.shared.wrapsCodeBlocksByDefault,
+                                           codeWrapOverrides: overrides)
         applyAppearance()
         call("""
         const editor = window.__taroEditor;
@@ -202,7 +209,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             self.loadError?.removeFromSuperview()
             self.loadError = nil
             self.webView.isHidden = false
-            if self.scrollPosition > 0 { self.scroll(to: self.scrollPosition) }
+            if request.defaultCodeWrap != SettingsModel.shared.wrapsCodeBlocksByDefault {
+                self.setDefaultCodeWrap(SettingsModel.shared.wrapsCodeBlocksByDefault)
+            }
             if self.documentContent.details == nil {
                 self.documentContent.details = state.details
                 self.onDocumentDetailsChange?()
@@ -214,6 +223,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func clearDocument() {
+        persistScrollPosition()
         hideEmptyStatePage()
         loadError?.removeFromSuperview()
         loadError = nil
@@ -389,8 +399,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         const editor = window.__taroEditor;
         if (!editor) return { applied: false, reason: 'not-ready' };
         const result = editor.applyExternalReload(request);
+        const source = document.getElementById('source');
         return result.applied
-            ? { ...result, state: { ...editor.getState(), details: editor.getDocumentDetails() }, outline: editor.getOutline() }
+            ? { ...result, state: { ...editor.getState(), details: editor.getDocumentDetails() },
+                outline: editor.getOutline(), scrollY: source.hidden ? window.scrollY : source.scrollTop }
             : result;
         """, ["request": ["markdown": markdown, "expectedDocVersion": expected, "docVersion": next]]) { [weak self] result in
             guard let self, self.docVersion == expected, self.pendingReloadVersion == next else {
@@ -398,6 +410,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 return
             }
             self.pendingReloadVersion = nil
+            defer { self.setDefaultCodeWrap(SettingsModel.shared.wrapsCodeBlocksByDefault) }
             let queuedEvents = self.queuedReloadEvents
             self.queuedReloadEvents.removeAll()
             guard let reload = EditorBridgeEvent.decode(result, as: ReloadReply.self) else {
@@ -415,6 +428,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 return
             }
             self.docVersion = next
+            if let y = reload.scrollY { self.scrollPosition = y }
             self.imageSizePopover?.close()
             self.activeHeadingIndex = -1
             self.onActiveHeadingChange?(-1)
@@ -445,10 +459,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let reason: EditorReloadResult?
         let state: LoadedState?
         let outline: EditorOutline?
+        let scrollY: Double?
     }
 
     private func setAssetBase(_ fileURL: URL?) {
         sourceURL = fileURL
+        viewStateFileURL = fileURL.map { URL(fileURLWithPath: $0.persistedPath) }
         assetBase = fileURL?.deletingLastPathComponent()
         assetScheme.setBaseURL(assetBase)
     }
@@ -458,6 +474,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         if let assetBase, bridgeReady {
             call("window.__taroEditor.setAssetBaseUrl(base)", ["base": MarkdownAssetResolution.baseHref(forFolder: assetBase)])
         }
+    }
+
+    func setDefaultCodeWrap(_ enabled: Bool) {
+        guard hasLoadedDocument, pendingReloadVersion == nil else { return }
+        call("""
+        const editor = window.__taroEditor;
+        if (editor.getState().docVersion === version) editor.setDefaultCodeWrap(enabled);
+        """, ["enabled": enabled, "version": docVersion])
     }
 
     func applyAppearance() {
@@ -666,19 +690,53 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     func scrollToAnchor(_ fragment: String) {
-        if fragment.isEmpty { scroll(to: 0); return }
-        let slug = "heading-" + fragment.precomposedStringWithCompatibilityMapping.lowercased()
-        if let heading = headings.first(where: { $0.id == fragment || $0.id == slug }) {
-            scrollToHeading(heading.index)
+        if fragment.isEmpty {
+            restoreNavigationScroll(to: .position(0))
+        } else if let index = headingIndex(for: fragment) {
+            scrollToHeading(index)
         }
     }
 
-    func scroll(to position: CGFloat) {
+    private func headingIndex(for fragment: String) -> Int? {
+        let slug = "heading-" + fragment.precomposedStringWithCompatibilityMapping.lowercased()
+        return headings.first { $0.id == fragment || $0.id == slug }?.index
+    }
+
+    func restoreNavigationScroll(to target: NavigationScrollTarget?) {
+        var top = scrollPosition
+        var anchor = ""
+        switch target {
+        case .anchor(let fragment):
+            if fragment.isEmpty { top = 0 }
+            else { anchor = fragment }
+        case .position(let position):
+            top = position
+        case nil:
+            break
+        }
+
+        let version = docVersion
         call("""
+        const editor = window.__taroEditor;
+        if (editor.getState().docVersion !== version) return null;
         const source = document.getElementById('source');
-        if (source.hidden) window.scrollTo(0, top);
-        else source.scrollTop = top;
-        """, ["top": Double(position)])
+        const heading = anchor && editor.getOutline().items.find(item => item.id === anchor || item.id === slug);
+        if (!heading || !editor.scrollToHeading(heading.index, 'instant')) {
+            if (source.hidden) window.scrollTo({ top, behavior: 'instant' });
+            else source.scrollTop = top;
+        }
+        return source.hidden ? window.scrollY : source.scrollTop;
+        """, ["version": version, "top": Double(top), "anchor": anchor,
+              "slug": "heading-" + anchor.precomposedStringWithCompatibilityMapping.lowercased()]) { [weak self] result in
+            guard let self, self.docVersion == version else { return }
+            self.isRestoringScroll = false
+            if let y = result as? Double { self.scrollPosition = y }
+        }
+    }
+
+    func persistScrollPosition() {
+        guard hasLoadedDocument, !isRestoringScroll, let file = viewStateFileURL else { return }
+        ViewStateStore.shared.updateDocument(for: file) { $0.scrollY = Double(scrollPosition) }
     }
 
     @objc func mdScrollPreviousHeading(_ sender: Any?) { moveHeading(backwards: true) }
@@ -696,7 +754,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     fileprivate func receive(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.webView === webView else { return }
         if message.name == "taroScroll" {
-            if let y = message.body as? Double { scrollPosition = y }
+            if hasLoadedDocument, !isRestoringScroll,
+               let update = EditorBridgeEvent.decode(message.body, as: EditorScrollUpdate.self),
+               update.docVersion == docVersion, update.scrollY.isFinite {
+                scrollPosition = max(0, update.scrollY)
+                persistScrollPosition()
+            }
             return
         }
         guard let event = EditorBridgeEvent.decode(message.body, as: EditorBridgeEvent.self) else { return }
@@ -714,12 +777,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case .ready:
             guard !bridgeReady, !processRestartBudget.isExhausted else { return }
             bridgeReady = true
-            call("""
-            const source = document.getElementById('source');
-            const report = () => window.webkit.messageHandlers.taroScroll.postMessage(source.hidden ? scrollY : source.scrollTop);
-            window.addEventListener('scroll', report, { passive: true });
-            source.addEventListener('scroll', report, { passive: true });
-            """)
             loadPendingDocument()
         case .dirtyChanged:
             if let dirty = payload.dirty { onDirtyChange?(dirty) }
@@ -769,6 +826,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         case .mermaidEditClicked:
             guard mode == .wysiwyg, let target = event.nodeTarget(for: .mermaid), let source = payload.source else { return }
             showMermaidEditor(target: target, source: source)
+        case .codeWrapChanged:
+            guard let file = viewStateFileURL, let overrides = payload.overrides else { return }
+            ViewStateStore.shared.updateDocument(for: file) { $0.codeWrapOverrides = overrides }
         case .copyCode:
             guard mode != .source else { return }
             event.copyCode(to: .general)

@@ -51,6 +51,7 @@ final class ProjectNavigatorView: NSView {
     /// The folders that were open before the filter took over the tree, so
     /// clearing the filter puts the tree back as the reader left it.
     private var expandedBeforeFilter: Set<URL> = []
+    private var expansion: OutlineExpansion { outlineView.expansion }
     private var isFiltering: Bool { !filterBar.filterText.isEmpty || filterBar.showsRecentOnly }
     /// The file whose document is actually open. Keep this separate from the
     /// outline's transient click selection so a pending Save/Don't Save/Cancel
@@ -275,7 +276,10 @@ final class ProjectNavigatorView: NSView {
         mergedRootChildren = nil
         expandedBeforeFilter = []
         rootNode = url.map { FileNode(url: $0.standardizedFileURL, isDirectory: true) }
-        outlineView.reloadData()
+        expansion.restore {
+            outlineView.reloadData()
+            if let rootNode { restoreSavedFolders(below: rootNode) }
+        }
         if rootNode != nil { syncWatchers() }
         if let url { RecentFolders.record(url) }
         showRootOnFolderButton()
@@ -298,7 +302,7 @@ final class ProjectNavigatorView: NSView {
         }
         let query = filterBar.filterText
         let recentPaths: Set<String>? = filterBar.showsRecentOnly
-            ? Set(NSDocumentController.shared.recentDocumentURLs.map(\.standardizedFileURL.path))
+            ? Set(NSDocumentController.shared.recentDocumentURLs.map { urlInTree($0).path })
             : nil
         let root = rootNode.url
         filterTask = Task { [weak self] in
@@ -343,18 +347,27 @@ final class ProjectNavigatorView: NSView {
         visiblePaths = visible
         visibleChildren.removeAll()
         mergedRootChildren = nil
-        outlineView.reloadData()
-        outlineView.expandItem(nil, expandChildren: true)
+        expansion.restore {
+            outlineView.reloadData()
+            outlineView.expandItem(nil, expandChildren: true)
+        }
+        syncWatchers()
         restoreSelection(afterReload: selectedURL)
     }
 
     private func clearFilter() {
         guard visiblePaths != nil else { return }
-        visiblePaths = nil
-        visibleChildren.removeAll()
-        mergedRootChildren = nil
-        outlineView.reloadData()
-        if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedBeforeFilter) }
+        expansion.restore {
+            outlineView.collapseItem(nil, collapseChildren: true)
+            visiblePaths = nil
+            visibleChildren.removeAll()
+            mergedRootChildren = nil
+            outlineView.reloadData()
+            if let rootNode {
+                NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedBeforeFilter)
+            }
+        }
+        expandedBeforeFilter.removeAll()
         syncWatchers()
         updateSelection()
     }
@@ -391,7 +404,7 @@ final class ProjectNavigatorView: NSView {
         }
         let selectedURL = currentlySelectedURL()
         mergedRootChildren = nil
-        outlineView.reloadData()
+        expansion.restore { outlineView.reloadData() }
         restoreSelection(afterReload: selectedURL)
     }
 
@@ -542,10 +555,24 @@ final class ProjectNavigatorView: NSView {
         label.isSelectable = false
         label.delegate = nil
         var finalURL = url
+        var openFileRename: (controller: DocumentWindowController, original: URL)?
         if commit, let renamed = renamedURL(for: url, typed: label.stringValue) {
             do {
+                let original = URL(fileURLWithPath: url.persistedPath)
+                let controller = documentWindowController
+                let openURL = controller?.currentFileURL
+                let openPath = openURL?.persistedPath
                 try FileManager.default.moveItem(at: url, to: renamed)
                 finalURL = renamed
+                if !url.hasDirectoryPath {
+                    let movesOpenFile = openURL == url.standardizedFileURL
+                        || (openPath == original.path && renamed.persistedPath != original.path)
+                    if let controller, movesOpenFile {
+                        openFileRename = (controller, original)
+                    } else {
+                        ViewStateStore.shared.migrateDocument(from: original, to: renamed)
+                    }
+                }
             } catch {
                 showError(error)
             }
@@ -558,7 +585,9 @@ final class ProjectNavigatorView: NSView {
         } else if finalURL != url {
             refreshTree()
         }
-        if finalURL.hasDirectoryPath {
+        if let openFileRename {
+            openFileRename.controller.handleRename(to: finalURL, originalURL: openFileRename.original)
+        } else if finalURL.hasDirectoryPath {
             reveal(finalURL)
         } else {
             onSelectFile?(finalURL)
@@ -591,9 +620,12 @@ final class ProjectNavigatorView: NSView {
         var path: [FileNode] = []
         guard collectPath(to: url.standardizedFileURL, from: rootNode, into: &path),
               let leaf = path.last else { return nil }
-        for ancestor in path.dropLast() {
-            outlineView.expandItem(ancestor)
+        expansion.restore {
+            for ancestor in path.dropLast() {
+                outlineView.expandItem(ancestor)
+            }
         }
+        syncWatchers()
         let row = outlineView.row(forItem: leaf)
         guard row >= 0 else { return nil }
         selectRow(row)
@@ -697,7 +729,10 @@ final class ProjectNavigatorView: NSView {
             root: rootNode.url,
             loadedPaths: Set(watchers.keys.map(\.path)),
             isDirectory: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true })
-        guard NavigatorOutlineRefresh.children(of: scope, in: outlineView, of: rootNode) else { return false }
+        let refreshed = expansion.restore {
+            NavigatorOutlineRefresh.children(of: scope, in: outlineView, of: rootNode)
+        }
+        guard refreshed else { return false }
         syncWatchers()
         return true
     }
@@ -709,8 +744,10 @@ final class ProjectNavigatorView: NSView {
         if let rootNode { invalidateCaches(rootNode) }
         visibleChildren.removeAll()
         mergedRootChildren = nil
-        outlineView.reloadData()
-        if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedURLs) }
+        expansion.restore {
+            outlineView.reloadData()
+            if let rootNode { NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedURLs) }
+        }
         syncWatchers()
     }
 
@@ -731,13 +768,14 @@ final class ProjectNavigatorView: NSView {
     }
 
     func setCurrentFile(_ url: URL?) {
-        let opensOtherFile = url?.standardizedFileURL != currentFileURL
-        currentFileURL = url?.standardizedFileURL
+        let treeURL = url.map(urlInTree)
+        let opensOtherFile = treeURL != currentFileURL
+        currentFileURL = treeURL
         // A newly opened file has just become recent; let it show. Before
         // the first filter result arrives, the pending match still holds
         // the recent list from before this open, so it is redone too.
-        if opensOtherFile, filterBar.showsRecentOnly, let url,
-           visiblePaths?.contains(url.standardizedFileURL.path) != true {
+        if opensOtherFile, filterBar.showsRecentOnly, let treeURL,
+           visiblePaths?.contains(treeURL.path) != true {
             applyFilter()
         }
         updateSelection()
@@ -780,8 +818,16 @@ final class ProjectNavigatorView: NSView {
         outlineView.deselectAll(nil)
     }
 
+    private func urlInTree(_ url: URL) -> URL {
+        let url = url.standardizedFileURL
+        guard let root = rootNode?.url, !url.isDescendantOrSame(of: root),
+              let path = WorkspaceFolderPath.relative(URL(fileURLWithPath: url.persistedPath),
+                                                      to: URL(fileURLWithPath: root.persistedPath)) else { return url }
+        return root.appending(path: path)
+    }
+
     func setLoadingFile(_ url: URL?) {
-        let target = url?.standardizedFileURL
+        let target = url.map(urlInTree)
         guard target != loadingFileURL else { return }
         loadingFileURL = target
         for row in 0..<outlineView.numberOfRows {
@@ -1338,8 +1384,32 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
-        // Newly-loaded subtree needs its own watcher.
+        guard !expansion.isRestoring else { return }
+        if let node = recordFolderExpansion(notification, expanded: true) {
+            expansion.restore { restoreSavedFolders(below: node) }
+        }
+        // Newly loaded subtrees need watchers.
         syncWatchers()
+    }
+
+    func outlineViewItemDidCollapse(_ notification: Notification) {
+        _ = recordFolderExpansion(notification, expanded: false)
+    }
+
+    private func recordFolderExpansion(_ notification: Notification, expanded: Bool) -> FileNode? {
+        guard let node = notification.userInfo?["NSObject"] as? FileNode,
+              expansion.shouldRecord(node, filtered: isFiltering || visiblePaths != nil),
+              let root = rootNode?.url, let path = WorkspaceFolderPath.relative(node.url, to: root) else { return nil }
+        ViewStateStore.shared.setFolder(path, expanded: expanded, for: root)
+        return node
+    }
+
+    private func restoreSavedFolders(below node: FileNode) {
+        guard let root = rootNode?.url else { return }
+        let paths = ViewStateStore.shared.expandedFolders(for: root)
+        guard !paths.isEmpty else { return }
+        let urls = WorkspaceFolderPath.urls(for: paths, under: root)
+        NavigatorOutlineRefresh.reExpand(node, in: outlineView, expanded: urls)
     }
 }
 

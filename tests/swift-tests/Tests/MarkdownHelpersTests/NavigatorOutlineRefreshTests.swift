@@ -7,8 +7,6 @@ import XCTest
 /// reloaded folder's cached children are dropped.
 @MainActor
 final class NavigatorOutlineRefreshTests: XCTestCase {
-    private var temporaryFolders: [URL] = []
-
     private final class TreeDataSource: NSObject, NSOutlineViewDataSource {
         private let root: FileNode
 
@@ -32,6 +30,70 @@ final class NavigatorOutlineRefreshTests: XCTestCase {
         private func node(_ item: Any?) -> FileNode? {
             item as? FileNode ?? root
         }
+    }
+
+    @MainActor
+    private final class ExpansionObserver: NSObject, NSOutlineViewDelegate {
+        var filtered = false
+        private(set) var changes: [String] = []
+
+        func outlineViewItemDidExpand(_ notification: Notification) {
+            record(notification, expanded: true)
+        }
+
+        func outlineViewItemDidCollapse(_ notification: Notification) {
+            record(notification, expanded: false)
+        }
+
+        private func record(_ notification: Notification, expanded: Bool) {
+            guard let outline = notification.object as? PersistentOutlineView,
+                  let folder = notification.userInfo?["NSObject"] as? FileNode,
+                  outline.expansion.shouldRecord(folder, filtered: filtered) else { return }
+            changes.append("\(folder.displayName):\(expanded)")
+        }
+    }
+
+    func testRestoredAndFilteredFoldersDoNotProduceManualChanges() throws {
+        let root = try makeFolder()
+        let docs = root.appending(path: "docs", directoryHint: .isDirectory)
+        let filtered = root.appending(path: "filtered", directoryHint: .isDirectory)
+        let nested = docs.appending(path: "guide", directoryHint: .isDirectory)
+        for folder in [nested, filtered] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            writeFile("page", in: folder)
+        }
+        let rootNode = FileNode(url: root, isDirectory: true)
+        let (window, outline, source) = makeOutline(root: rootNode)
+        defer {
+            withExtendedLifetime(source) {}
+            window.close()
+        }
+        let observer = ExpansionObserver()
+        outline.delegate = observer
+        let urls = WorkspaceFolderPath.urls(for: ["docs", "docs/guide", "gone"], under: root)
+        outline.expansion.restore {
+            NavigatorOutlineRefresh.reExpand(rootNode, in: outline, expanded: urls)
+        }
+        XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), [docs, nested])
+        XCTAssertEqual(observer.changes, [])
+
+        let beforeFiltering = NavigatorOutlineRefresh.expandedURLs(in: outline)
+        observer.filtered = true
+        outline.expandItem(nil, expandChildren: true)
+        XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), [docs, nested, filtered])
+        observer.filtered = false
+        outline.expansion.restore {
+            outline.collapseItem(nil, collapseChildren: true)
+            outline.reloadData()
+            NavigatorOutlineRefresh.reExpand(rootNode, in: outline, expanded: beforeFiltering)
+        }
+        XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), beforeFiltering)
+        XCTAssertEqual(observer.changes, [])
+
+        let docsNode = try XCTUnwrap(rootNode.children().first { $0.displayName == "docs" })
+        outline.collapseItem(docsNode)
+        outline.expandItem(docsNode)
+        XCTAssertEqual(observer.changes, ["docs:false", "docs:true"])
     }
 
     func testAnOpenSubfolderSurvivesARefreshOfItsParent() throws {
@@ -107,13 +169,13 @@ final class NavigatorOutlineRefreshTests: XCTestCase {
         window.close()
     }
 
-    private func makeOutline(root: FileNode) -> (NSWindow, NSOutlineView, TreeDataSource) {
+    private func makeOutline(root: FileNode) -> (NSWindow, PersistentOutlineView, TreeDataSource) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 360),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 360))
         window.contentView = content
-        let outline = NSOutlineView(frame: content.bounds)
+        let outline = PersistentOutlineView(frame: content.bounds)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("file"))
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
@@ -127,15 +189,8 @@ final class NavigatorOutlineRefreshTests: XCTestCase {
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        temporaryFolders.append(folder)
+        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
         return folder
-    }
-
-    override func tearDown() {
-        for folder in temporaryFolders {
-            try? FileManager.default.removeItem(at: folder)
-        }
-        temporaryFolders.removeAll()
     }
 
     private func writeFile(_ name: String, in folder: URL) {

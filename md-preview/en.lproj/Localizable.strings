@@ -299,6 +299,12 @@
 "This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
 "%@:" = "%@:";
 "Opening files" = "Opening files";
+"Default opening mode" = "Default opening mode";
+"Favorite folder modes" = "Favorite folder modes";
+"Use Default" = "Use Default";
+"Read-Only" = "Read-Only";
+"WYSIWYG" = "WYSIWYG";
+"Source" = "Source";
 "Takes effect after you reopen Taro." = "Takes effect after you reopen Taro.";
 "Bold Text" = "Bold Text";
 "Accessibility & Layout Options" = "Accessibility & Layout Options";
@@ -322,6 +328,7 @@
 "None" = "None";
 "Text alignment" = "Text alignment";
 "Show Line Numbers in Source Mode" = "Show Line Numbers in Source Mode";
+"Wrap Code Blocks by Default" = "Wrap Code Blocks by Default";
 "Left" = "Left";
 "Center" = "Center";
 "Right" = "Right";

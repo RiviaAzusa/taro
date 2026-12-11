@@ -48,6 +48,8 @@ export interface LoadDocumentRequest {
   markdown: string
   draftMarkdown?: string
   showSourceLineNumbers?: boolean
+  defaultCodeWrap?: boolean
+  codeWrapOverrides?: Record<string, boolean>
   baseUrl?: string
   mode?: EditorMode
   docVersion: number
@@ -148,9 +150,10 @@ export interface TaroEditorBridge {
   setLanguage(language: string): void
   setZoom(factor: number): void
   setSourceLineNumbers(visible: boolean): void
+  setDefaultCodeWrap(enabled: boolean): void
   getOutline(): Outline
   getActiveHeading(): number
-  scrollToHeading(index: number): boolean
+  scrollToHeading(index: number, behavior?: ScrollBehavior): boolean
   moveHeading(backwards: boolean): boolean
   find(query: string, options?: FindOptions, queryId?: number): FindResult
   findNext(): FindResult
@@ -205,6 +208,7 @@ export interface NativeEventPayloads {
     source: string
     rect?: { x: number; y: number; width: number; height: number }
   }
+  codeWrapChanged: { docVersion: number; overrides: Record<string, boolean> }
   copyCode: { docVersion: number; text: string }
   copyImage: { docVersion: number; png: string }
   contentError: { docVersion: number; mode: 'source'; message: string }
@@ -216,6 +220,7 @@ declare global {
     webkit?: {
       messageHandlers?: {
         taroEditor?: { postMessage(message: NativeEvent): void }
+        taroScroll?: { postMessage(message: { docVersion: number; scrollY: number }): void }
       }
     }
   }

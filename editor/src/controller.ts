@@ -29,6 +29,7 @@ import type {
 import { postToNative } from './bridge/protocol.ts'
 import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
+import { codeWrapKeys } from './code-wrap.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
 import { pasteContent } from './paste.ts'
@@ -180,6 +181,9 @@ export class TaroEditorController implements TaroEditorBridge {
   private readonly sourceLayout: SourceLayout
   private readonly sourceLineNumbers: SourceLineNumbers
   private showSourceLineNumbers = true
+  private defaultCodeWrap = false
+  private codeWrapOverrides = new Map<string, boolean>()
+  private codeWrapKeys = new Map<number, string>()
   private lastOutline: HeadingItem[] | null = null
   private richHeadingCache: { doc: ProseMirrorNode; entries: HeadingEntry[] } | null = null
   private headingRows: HeadingRow[] = []
@@ -350,10 +354,14 @@ export class TaroEditorController implements TaroEditorBridge {
       if (this.sourceFind) this.findInSource()
       recoverCompositionEnd(event)
     }, { signal })
-    window.addEventListener('scroll', () => this.scheduleActiveHeading(), { passive: true, signal })
+    window.addEventListener('scroll', () => {
+      this.scheduleActiveHeading()
+      if (this.mode !== 'source') this.publishScroll(window.scrollY)
+    }, { passive: true, signal })
     this.elements.source.addEventListener('scroll', () => {
       this.sourceLineNumbers.schedule()
       this.scheduleActiveHeading()
+      if (this.mode === 'source') this.publishScroll(this.elements.source.scrollTop)
     }, { passive: true, signal })
     this.elements.source.addEventListener('selectionchange', () => this.sourceLineNumbers.scheduleSelection(), { signal })
     for (const eventName of ['wheel', 'touchmove']) {
@@ -425,6 +433,7 @@ export class TaroEditorController implements TaroEditorBridge {
     let observedDoc: typeof this.currentEditor.state.doc
     const next = createEditor(envelope?.body ?? '', null, {
       editable,
+      onToggleCodeWrap: pos => this.toggleCodeWrap(pos),
       onCopyCode: text => this.sendEvent({
         type: 'copyCode',
         payload: { docVersion: this.docVersion, text },
@@ -440,6 +449,7 @@ export class TaroEditorController implements TaroEditorBridge {
         if (!ready || this.mode === 'source') return
         if (!observedDoc.eq(state.doc)) {
           observedDoc = state.doc
+          this.refreshCodeWrap()
           this.headingRowsDirty = true
           this.publishContentChange()
           this.publishSelection()
@@ -466,7 +476,64 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.editor.replaceChildren(...Array.from(staging.childNodes))
     this.markdownSource = markdownSource
     observedDoc = next.state.doc
+    this.refreshCodeWrap()
     ready = true
+  }
+
+  private publishScroll(scrollY: number): void {
+    window.webkit?.messageHandlers?.taroScroll?.postMessage({ docVersion: this.docVersion, scrollY })
+  }
+
+  private refreshCodeWrap(): void {
+    this.codeWrapKeys = codeWrapKeys(this.currentEditor.state.doc)
+    this.syncCodeWrap()
+  }
+
+  private syncCodeWrap(): void {
+    for (const [pos, key] of this.codeWrapKeys) {
+      this.applyCodeWrap(pos, this.codeWrapOverrides.get(key) ?? this.defaultCodeWrap)
+    }
+  }
+
+  private applyCodeWrap(pos: number, wrapping: boolean): void {
+    const pre = this.currentEditor.view.nodeDOM(pos)
+    if (!(pre instanceof HTMLElement)) return
+    pre.toggleAttribute('data-code-wrap', wrapping)
+    pre.querySelector('.code-wrap')?.setAttribute('aria-pressed', String(wrapping))
+  }
+
+  private toggleCodeWrap(pos: number): void {
+    const key = this.codeWrapKeys.get(pos)
+    if (key === undefined) return
+    const wrapping = !(this.codeWrapOverrides.get(key) ?? this.defaultCodeWrap)
+    if (wrapping === this.defaultCodeWrap) this.codeWrapOverrides.delete(key)
+    else this.codeWrapOverrides.set(key, wrapping)
+    this.applyCodeWrap(pos, wrapping)
+    this.publishCodeWrap()
+  }
+
+  private publishCodeWrap(): void {
+    this.sendEvent({
+      type: 'codeWrapChanged',
+      payload: { docVersion: this.docVersion, overrides: Object.fromEntries(this.codeWrapOverrides) },
+    })
+  }
+
+  setDefaultCodeWrap(enabled: boolean): void {
+    if (enabled === this.defaultCodeWrap) return
+    this.defaultCodeWrap = enabled
+    const changed = this.pruneCodeWrapOverrides()
+    this.syncCodeWrap()
+    this.scheduleActiveHeading()
+    if (changed) this.publishCodeWrap()
+  }
+
+  private pruneCodeWrapOverrides(): boolean {
+    const size = this.codeWrapOverrides.size
+    for (const [key, value] of this.codeWrapOverrides) {
+      if (value === this.defaultCodeWrap) this.codeWrapOverrides.delete(key)
+    }
+    return size !== this.codeWrapOverrides.size
   }
 
   private publishContentChange(): void {
@@ -543,7 +610,10 @@ export class TaroEditorController implements TaroEditorBridge {
     this.sourceLineEnding = this.envelope.lineEnding
     this.sourceFind = null
     this.findQueryId = undefined
-    this.mode = request.mode ?? 'wysiwyg'
+    this.mode = request.mode ?? 'readonly'
+    this.defaultCodeWrap = request.defaultCodeWrap ?? false
+    this.codeWrapOverrides = new Map(Object.entries(request.codeWrapOverrides ?? {}))
+    if (this.pruneCodeWrapOverrides()) this.publishCodeWrap()
     if (request.showSourceLineNumbers !== undefined) {
       this.showSourceLineNumbers = request.showSourceLineNumbers
     }
@@ -607,6 +677,8 @@ export class TaroEditorController implements TaroEditorBridge {
       baseUrl: request.baseUrl ?? this.baseUrl,
       docVersion: request.docVersion,
       mode: this.mode,
+      defaultCodeWrap: this.defaultCodeWrap,
+      codeWrapOverrides: Object.fromEntries(this.codeWrapOverrides),
     })
     if (focused && this.mode === 'wysiwyg') this.currentEditor.view.dom.focus({ preventScroll: true })
     source.scrollTop = sourceTop
@@ -1146,7 +1218,7 @@ export class TaroEditorController implements TaroEditorBridge {
     return low - 1
   }
 
-  scrollToHeading(index: number): boolean {
+  scrollToHeading(index: number, behavior: ScrollBehavior = 'smooth'): boolean {
     if (this.mode === 'source') {
       const entry = this.sourceHeadings()[index]
       if (!entry) return false
@@ -1159,7 +1231,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const dom = this.currentEditor.view.nodeDOM(entry.position)
     if (!(dom instanceof HTMLElement)) return false
     this.beginHeadingJump(index)
-    dom.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    dom.scrollIntoView?.({ block: 'start', behavior })
     return true
   }
 

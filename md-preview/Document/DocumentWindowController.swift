@@ -431,6 +431,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowWillClose(_ notification: Notification) {
+        mainSplit?.editorViewController.persistScrollPosition()
         removePendingPlaceholder()
         pendingNewDocument = nil
         navigationRequestID = nil
@@ -479,7 +480,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             renderCurrentDocument(text: markdown, fileURL: fileURL)
         }
         if let workspace = pendingNewDocument?.workspaceRoot {
-            mainSplit?.openFolder(workspace, selectedFileURL: nil)
+            mainSplit?.openFolder(workspace, selectedFileURL: nil, revealSidebar: false)
         }
         attachToolbarIfNeeded()
         attachToExistingTabGroupIfNeeded(preferredHost: tabHost, placement: placement)
@@ -563,12 +564,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         refreshOpenInLLMItem()
         refreshOpenActionsItem()
         updateEditToolbarItem()
-        // History restore wins over the link fragment — back/forward returns
-        // to where the user actually was.
-        if let restoredScrollPosition {
-            split?.prepareToScrollAfterNavigation(to: .position(restoredScrollPosition))
-        } else if let fragment {
+        if let fragment {
             split?.prepareToScrollAfterNavigation(to: .anchor(fragment))
+        } else if let restoredScrollPosition {
+            split?.prepareToScrollAfterNavigation(to: .position(restoredScrollPosition))
         } else {
             split?.prepareToScrollAfterNavigation(to: nil)
         }
@@ -650,9 +649,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             guard let self, self.reloadSession.generation == generation, self.currentFileURL == url else { return }
             self.requestExternalRecheck()
         }
+        let original = URL(fileURLWithPath: url.persistedPath)
         watcher.onRename = { [weak self] newURL in
             guard let self, self.reloadSession.generation == generation, self.currentFileURL == url else { return }
-            self.handleRename(to: newURL)
+            self.handleRename(to: newURL, originalURL: original)
         }
         fileWatcher = watcher
         requestExternalRecheck()
@@ -662,9 +662,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// Update the open URL and propagate it to the title, recent docs,
     /// Open With list, sidebar selection, and inspector — without
     /// re-rendering the WebView, since the markdown content didn't change.
-    func handleRename(to newURL: URL) {
-        guard currentFileURL != nil else { return }
+    func handleRename(to newURL: URL, originalURL: URL? = nil) {
+        guard let currentFileURL else { return }
         let newURL = newURL.standardizedFileURL
+        mainSplit?.editorViewController.persistScrollPosition()
+        ViewStateStore.shared.migrateDocument(from: originalURL ?? currentFileURL, to: newURL)
         reloadSession.move(to: newURL)
         markdownDocument?.replaceFileURL(newURL)
         documentWindow.title = MarkdownDocument.displayName(for: newURL)

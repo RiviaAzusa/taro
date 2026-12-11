@@ -27,9 +27,11 @@ enum SettingsChange: Equatable {
     case readerLayout
     case contentWidth
     case sourceLineNumbers
+    case codeWrap
     case autoSaveInterval
     case textSize
     case alwaysOnTop
+    case openingMode
     case opensDocumentsInTabs
     case opensMarkdownLinksInNewWindows
     case themeColors
@@ -46,6 +48,7 @@ enum SettingsChange: Equatable {
 struct ExternalSettingsChange: Equatable {
     /// Appearance, theme colors, font, layout, alignment, source line numbers.
     var readingLook = false
+    var codeWrap = false
     var appLanguage = false
     var contentWidth = false
     var autoSaveInterval = false
@@ -69,9 +72,12 @@ struct SettingsState: Equatable {
     var readerLayout: ReaderLayoutSetting
     var contentWidth: ContentWidthSetting
     var showSourceLineNumbers: Bool
+    var wrapsCodeBlocksByDefault: Bool
     var autoSaveIntervalMinutes: Int
     var textSize: TextSizeSetting?
     var isAlwaysOnTop: Bool
+    var defaultOpeningMode: EditorMode
+    var favoriteFolderOpeningModes: [String: EditorMode]
     var opensDocumentsInTabs: Bool
     var opensMarkdownLinksInNewWindows: Bool
     var themeColors: ThemeColorsSetting
@@ -85,9 +91,12 @@ struct SettingsState: Equatable {
              readerLayout: ReaderLayoutSetting.read(from: defaults),
              contentWidth: ContentWidthSetting.read(from: defaults),
              showSourceLineNumbers: SourceLineNumberSetting.read(from: defaults),
+             wrapsCodeBlocksByDefault: CodeWrapSetting.read(from: defaults),
              autoSaveIntervalMinutes: AutoSaveSetting.currentMinutes(from: defaults),
              textSize: TextSizeSetting.read(from: defaults),
              isAlwaysOnTop: AlwaysOnTopPolicy.read(from: defaults),
+             defaultOpeningMode: OpeningModeSetting.read(from: defaults),
+             favoriteFolderOpeningModes: OpeningModeSetting.readFavoriteModes(from: defaults),
              opensDocumentsInTabs: TabOpeningPolicy.read(from: defaults),
              opensMarkdownLinksInNewWindows: defaults.bool(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey),
              themeColors: ThemeColorsSetting.read(from: defaults),
@@ -129,6 +138,35 @@ final class SettingsModel {
         commit(.appLanguage,
                persist: { AppLanguageSetting.save(language, defaults: self.defaults) },
                mutate: { $0.appLanguage = language })
+    }
+
+    var defaultOpeningMode: EditorMode {
+        get { state.defaultOpeningMode }
+        set {
+            commit(.openingMode,
+                   persist: { OpeningModeSetting.write(newValue, to: defaults) },
+                   mutate: { $0.defaultOpeningMode = newValue })
+        }
+    }
+
+    func favoriteOpeningMode(for folder: URL) -> EditorMode? {
+        state.favoriteFolderOpeningModes[folder.persistedPath]
+    }
+
+    func setFavoriteOpeningMode(_ mode: EditorMode?, for folder: URL) {
+        var modes = state.favoriteFolderOpeningModes
+        modes[folder.persistedPath] = mode
+        commit(.openingMode,
+               persist: { OpeningModeSetting.writeFavoriteModes(modes, to: defaults) },
+               mutate: { $0.favoriteFolderOpeningModes = modes })
+    }
+
+    func openingMode(for file: URL?) -> EditorMode {
+        OpeningModeResolver.mode(for: file, overrides: state.favoriteFolderOpeningModes, default: defaultOpeningMode)
+    }
+
+    func refreshFavoriteOpeningModes() {
+        state.favoriteFolderOpeningModes = OpeningModeSetting.readFavoriteModes(from: defaults)
     }
 
     var opensDocumentsInTabs: Bool {
@@ -193,6 +231,15 @@ final class SettingsModel {
 
     var isAppearanceLocked: Bool {
         state.appliedPreset.requiredAppearance != nil
+    }
+
+    var wrapsCodeBlocksByDefault: Bool {
+        get { state.wrapsCodeBlocksByDefault }
+        set {
+            commit(.codeWrap,
+                   persist: { CodeWrapSetting.write(newValue, to: defaults) },
+                   mutate: { $0.wrapsCodeBlocksByDefault = newValue })
+        }
     }
 
     var documentFont: DocumentFontSetting {
@@ -385,6 +432,7 @@ final class SettingsModel {
                 || persisted.readerLayout != state.readerLayout
                 || persisted.textAlignment != state.textAlignment
                 || persisted.showSourceLineNumbers != state.showSourceLineNumbers,
+            codeWrap: persisted.wrapsCodeBlocksByDefault != state.wrapsCodeBlocksByDefault,
             appLanguage: persisted.appLanguage != state.appLanguage,
             contentWidth: persisted.contentWidth != state.contentWidth,
             autoSaveInterval: persisted.autoSaveIntervalMinutes != state.autoSaveIntervalMinutes,

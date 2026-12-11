@@ -17,7 +17,7 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS 原生 Markdown 写作与阅读应用（
 
 ## 核心架构契约
 
-1. **单层纯画布与原生边界**：主窗口只有单个透明 `WKWebView`（打开默认进入 `wysiwyg`，原生切换 `wysiwyg` / `readonly` / `source`）。WebView 内必须是纯文档画布，禁止自绘顶栏、浮窗或外层卡片；样式严格复用现有 CSS 变量及 `#mdp-theme-overrides` / `#mdp-reader-layout` 注入槽，窗口级控件一律由 AppKit 实现。
+1. **单层纯画布与原生边界**：主窗口只有单个透明 `WKWebView`（打开默认进入 `readonly`，可在设置中修改全局默认与收藏工作区覆写，原生切换 `wysiwyg` / `readonly` / `source`）。WebView 内必须是纯文档画布，禁止自绘顶栏、浮窗或外层卡片；样式严格复用现有 CSS 变量及 `#mdp-theme-overrides` / `#mdp-reader-layout` 注入槽，窗口级控件一律由 AppKit 实现。
 2. **Swift ↔ JS 桥接与版本守卫**：唯一桥接契约为 `editor/src/bridge/protocol.ts`（`window.__taroEditor`）↔ `EditorBridge.swift`。跨边界异步写操作（保存回执、外部重载、异步面板回填）必须校验 `docVersion`；跨原生弹窗的选区操作复用 `captureSelectionBookmark` / `applyAtBookmark`。
 3. **双基线与并发热重载**：严格分离「已提交磁盘原文（UTF-8 字节级）」与「编辑模型基线」；禁止用固定时间窗口丢弃 `FileWatcher` 事件。写盘、自写消重、IME 组字保护与外部重载统一收敛在 `EditSession` + `DocumentReloadSession`。
 4. **纯离线打包与资源安全**：`editor/` 的主包和按需加载的 `mermaid.js` 均须为可由 `WKWebView` 直接从 `file://` 加载的离线 classic IIFE。禁止引入在线 CDN 或依赖 `file://` CORS 的 ES module。本地相对资源统一经 `md-asset://` 与 `setAssetBaseUrl` 解析，序列化不得篡改 Markdown 原始相对路径。

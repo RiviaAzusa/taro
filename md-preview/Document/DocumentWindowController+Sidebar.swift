@@ -212,6 +212,7 @@ extension DocumentWindowController {
     @objc func selectOutlineMode(_ sender: Any?) {
         guard let split = documentWindow.contentViewController as? MainSplitViewController else { return }
         split.setSidebarMode(.outline)
+        SidebarVisibility.write(false)
         split.showSidebar()
         syncSidebarToolbarState()
     }
@@ -219,6 +220,7 @@ extension DocumentWindowController {
     @objc func selectFilesMode(_ sender: Any?) {
         guard let split = documentWindow.contentViewController as? MainSplitViewController else { return }
         split.setSidebarMode(.files)
+        SidebarVisibility.write(false)
         split.showSidebar()
         syncSidebarToolbarState()
     }

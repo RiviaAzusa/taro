@@ -18,13 +18,16 @@ final class SidebarViewController: NSViewController {
 
     private var contentContainer: NSView!
     private var scrollView: NSScrollView!
-    private var outlineView: NSOutlineView!
+    private var outlineView: PersistentOutlineView!
     private var projectNavigator: ProjectNavigatorView!
     private var roots: [TOCNode] = []
     private var titleItem: TitleItem?
     private var lastRenderedFileName: String?
     private var lastRenderedOutline: [TOCItem] = []
     private var resetOutlineState = false
+    private var expansion: OutlineExpansion { outlineView.expansion }
+    private var outlineFileURL: URL?
+    private var headingKeys: [Int: String] = [:]
     private var loadedFolderURL: URL?
     private var pendingFolderURL: URL?
     private var pendingFileURL: URL?
@@ -52,7 +55,7 @@ final class SidebarViewController: NSViewController {
         scrollView.drawsBackground = false
         contentContainer.addSubview(scrollView)
 
-        outlineView = NSOutlineView()
+        outlineView = PersistentOutlineView()
         outlineView.style = .sourceList
         outlineView.headerView = nil
         outlineView.allowsMultipleSelection = false
@@ -173,6 +176,7 @@ final class SidebarViewController: NSViewController {
     func prepare(for fileURL: URL?) {
         loadViewIfNeeded()
         let isOtherFile = pendingFileURL != fileURL?.standardizedFileURL
+        outlineFileURL = fileURL.map { URL(fileURLWithPath: $0.persistedPath) }
         setOpenFileURL(fileURL)
         activeHeadingID = nil
         guard isOtherFile else { return }
@@ -183,7 +187,8 @@ final class SidebarViewController: NSViewController {
         resetOutlineState = true
         titleItem = nil
         roots = []
-        outlineView.reloadData()
+        headingKeys = [:]
+        expansion.restore { outlineView.reloadData() }
     }
 
     func refreshOutline(outline: [TOCItem], fileName: String) {
@@ -198,22 +203,33 @@ final class SidebarViewController: NSViewController {
             return
         }
 
-        // The heading structure changed; use the original default expansion behavior.
         resetOutlineState = false
         lastRenderedOutline = outline
         lastRenderedFileName = fileName
         titleItem = fileName.isEmpty ? nil : TitleItem(title: fileName)
         roots = outline.map(TOCNode.init)
-        outlineView.reloadData()
-        // All rows in one call: with a call for each root, the outline
-        // view looks for the row of each root among all rows.
-        outlineView.expandItem(nil, expandChildren: true)
+        headingKeys = OutlineHeadingKey.keys(in: outline)
+        let collapsed = Set(outlineFileURL.flatMap { ViewStateStore.shared.document(for: $0)?.collapsedHeadings } ?? [])
+        expansion.restore {
+            outlineView.reloadData()
+            outlineView.expandItem(nil, expandChildren: true)
+            if !collapsed.isEmpty { restoreCollapsedHeadings(collapsed, in: roots) }
+        }
         outlineView.deselectAll(nil)
         if let activeHeadingID, findNode(withID: activeHeadingID, in: roots) != nil {
             setActiveHeading(activeHeadingID)
         } else {
             activeHeadingID = nil
             refreshRowTextColors()
+        }
+    }
+
+    private func restoreCollapsedHeadings(_ collapsed: Set<String>, in nodes: [TOCNode]) {
+        for node in nodes where !node.children.isEmpty {
+            restoreCollapsedHeadings(collapsed, in: node.children)
+            if let key = headingKeys[node.headingID], collapsed.contains(key) {
+                outlineView.collapseItem(node)
+            }
         }
     }
 
@@ -232,6 +248,7 @@ final class SidebarViewController: NSViewController {
     /// selection on the open file without rebuilding the TOC.
     func openFileURLDidChange(_ newURL: URL) {
         loadViewIfNeeded()
+        outlineFileURL = URL(fileURLWithPath: newURL.persistedPath)
         setOpenFileURL(newURL)
     }
 
@@ -241,6 +258,7 @@ final class SidebarViewController: NSViewController {
     func openFileClosed() {
         loadViewIfNeeded()
         pendingFileURL = nil
+        outlineFileURL = nil
         projectNavigator.setCurrentFile(nil)
     }
 
@@ -253,6 +271,7 @@ final class SidebarViewController: NSViewController {
     func pendingDocumentDidMaterialize(_ url: URL) {
         loadViewIfNeeded()
         pendingFileURL = url.standardizedFileURL
+        outlineFileURL = URL(fileURLWithPath: url.persistedPath)
         if currentMode == .files {
             projectNavigator.pendingDocumentDidMaterialize(url)
         } else {
@@ -363,8 +382,10 @@ final class SidebarViewController: NSViewController {
             refreshRowTextColors()
             return
         }
-        for ancestor in ancestors(of: node, in: roots) {
-            outlineView.expandItem(ancestor)
+        expansion.restore {
+            for ancestor in ancestors(of: node, in: roots) {
+                outlineView.expandItem(ancestor)
+            }
         }
         let row = outlineView.row(forItem: node)
         guard row >= 0 else { return }
@@ -544,6 +565,24 @@ extension SidebarViewController: NSOutlineViewDataSource {
 }
 
 extension SidebarViewController: NSOutlineViewDelegate {
+    func outlineViewItemDidExpand(_ notification: Notification) {
+        recordHeadingExpansion(notification, expanded: true)
+    }
+
+    func outlineViewItemDidCollapse(_ notification: Notification) {
+        recordHeadingExpansion(notification, expanded: false)
+    }
+
+    private func recordHeadingExpansion(_ notification: Notification, expanded: Bool) {
+        guard let file = outlineFileURL, let node = notification.userInfo?["NSObject"] as? TOCNode,
+              expansion.shouldRecord(node), let key = headingKeys[node.headingID] else { return }
+        ViewStateStore.shared.updateDocument(for: file) { state in
+            var collapsed = Set(state.collapsedHeadings ?? [])
+            if expanded { collapsed.remove(key) }
+            else { collapsed.insert(key) }
+            state.collapsedHeadings = collapsed.sorted()
+        }
+    }
 
     func outlineView(_ outlineView: NSOutlineView,
                      viewFor tableColumn: NSTableColumn?,
