@@ -52,3 +52,22 @@ enum NavigatorOutlineRefresh {
         }
     }
 }
+
+
+// AppKit also notifies for descendants it hides and shows with their parent.
+@MainActor
+class PersistentOutlineView: NSOutlineView {
+    let expansion = OutlineExpansion()
+
+    override func expandItem(_ item: Any?, expandChildren: Bool) {
+        expansion.changing(expandChildren ? nil : item as AnyObject?) {
+            super.expandItem(item, expandChildren: expandChildren)
+        }
+    }
+
+    override func collapseItem(_ item: Any?, collapseChildren: Bool) {
+        expansion.changing(collapseChildren ? nil : item as AnyObject?) {
+            super.collapseItem(item, collapseChildren: collapseChildren)
+        }
+    }
+}

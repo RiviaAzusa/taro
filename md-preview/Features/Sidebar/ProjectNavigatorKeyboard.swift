@@ -34,7 +34,7 @@ enum ProjectNavigatorSelectionPolicy {
 /// Outline view for the project file tree supporting Return/Enter activation
 /// and Space directory toggling without interfering with inline rename fields.
 @MainActor
-final class NavigatorOutlineView: NSOutlineView {
+final class NavigatorOutlineView: PersistentOutlineView {
     var isEditingRowLabel: (() -> Bool)?
     var onActivateRow: ((Int) -> Void)?
     var canToggleDirectoryAtRow: ((Int) -> Bool)?
