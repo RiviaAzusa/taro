@@ -30,7 +30,7 @@ import { postToNative } from './bridge/protocol.ts'
 import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
-import { focusDocumentEnd } from './end-of-document.ts'
+import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
 import { pasteContent } from './paste.ts'
 import { clearFind, findTextRanges, getFindResult, moveFind, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
@@ -117,7 +117,12 @@ function viewportPosition(top: number, height: number): number | null {
 }
 
 function documentScrollRange(): number {
-  return Math.max(0, (document.scrollingElement?.scrollHeight ?? 0) - window.innerHeight)
+  const scroller = document.scrollingElement ?? document.documentElement
+  return scroller.scrollHeight - scroller.clientHeight
+}
+
+function isScrolledToBottom(scrollTop: number, range: number): boolean {
+  return range > 1 && scrollTop >= range - 1
 }
 
 function headingSlug(text: string): string {
@@ -406,7 +411,11 @@ export class TaroEditorController implements TaroEditorBridge {
     const last = state.doc.lastChild!
     const dom = view.nodeDOM(end - last.nodeSize)
     if (!(dom instanceof Element) || event.clientY < dom.getBoundingClientRect().bottom) return
+    const wasAtBottom = isScrolledToBottom(window.scrollY, documentScrollRange())
     focusDocumentEnd(view)
+    if (wasAtBottom && isVirtualEnd(view)) {
+      window.scrollTo({ top: documentScrollRange(), behavior: 'instant' })
+    }
   }
 
   private recreateEditor(envelope: MarkdownEnvelope | null, editable: boolean): void {
@@ -787,15 +796,15 @@ export class TaroEditorController implements TaroEditorBridge {
     } else if (previousMode === 'source') {
       const source = this.elements.source
       const backwards = source.selectionDirection === 'backward'
+      const head = backwards ? source.selectionStart : source.selectionEnd
+      const { top, bottom } = source.getBoundingClientRect()
+      const caret = top + (this.sourceCaretCenter(head) - source.scrollTop) * this.zoomFactor
       const position: ModePosition = {
         from: source.selectionStart,
         to: source.selectionEnd,
         backwards,
         progress: source.scrollTop / Math.max(1, source.scrollHeight - source.clientHeight),
-        caretFraction: viewportPosition(
-          this.sourceLayout.topAt(backwards ? source.selectionStart : source.selectionEnd) - source.scrollTop,
-          source.clientHeight,
-        ),
+        caretFraction: caret >= top && caret < bottom ? viewportPosition(caret, window.innerHeight) : null,
       }
       const snapshot = this.snapshot()
       const nextMarkdown = snapshot.markdown
@@ -855,9 +864,10 @@ export class TaroEditorController implements TaroEditorBridge {
     source.setSelectionRange(position.from, Math.max(position.from, position.to),
       position.backwards ? 'backward' : 'forward')
     const head = position.backwards ? source.selectionStart : source.selectionEnd
+    const top = source.getBoundingClientRect().top
     source.scrollTop = position.caretFraction === null
       ? position.progress * (source.scrollHeight - source.clientHeight)
-      : this.sourceLayout.topAt(head) - position.caretFraction * source.clientHeight
+      : this.sourceCaretCenter(head) - (position.caretFraction * window.innerHeight - top) / this.zoomFactor
   }
 
   private restoreEditorPosition(position: ModePosition, body: string): void {
@@ -879,7 +889,7 @@ export class TaroEditorController implements TaroEditorBridge {
 
     const range = documentScrollRange()
     if (range > 0 || window.scrollY > 0) {
-      const caret = this.editorCaretTop(selection.head)
+      const caret = this.editorCaretCenter(selection.head)
       const top = caret === null || position.caretFraction === null
         ? position.progress * range
         : window.scrollY + caret - position.caretFraction * window.innerHeight
@@ -887,15 +897,21 @@ export class TaroEditorController implements TaroEditorBridge {
     }
   }
 
-  private editorCaretTop(position: number): number | null {
+  private sourceCaretCenter(position: number): number {
+    const { lineHeight } = getComputedStyle(this.elements.source)
+    return this.sourceLayout.topAt(position) + (Number.parseFloat(lineHeight) || 24) / 2
+  }
+
+  private editorCaretCenter(position: number): number | null {
     const view = this.currentEditor.view
     if (!view.dom.getClientRects().length) return null
-    return view.coordsAtPos(position).top
+    const { top, bottom } = view.coordsAtPos(position)
+    return (top + bottom) / 2
   }
 
   private editorCaretFraction(position: number): number | null {
-    const top = this.editorCaretTop(position)
-    return top === null ? null : viewportPosition(top, window.innerHeight)
+    const center = this.editorCaretCenter(position)
+    return center === null ? null : viewportPosition(center, window.innerHeight)
   }
 
   setLanguage(language: string): void {
@@ -1071,7 +1087,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (this.mode === 'source') return this.sourceActiveHeadingIndex()
     const rows = this.getHeadingRows()
     if (!rows.length) return -1
-    if (this.documentIsAtBottom()) return rows[rows.length - 1]!.index
+    if (isScrolledToBottom(window.scrollY, documentScrollRange())) return rows[rows.length - 1]!.index
 
     const anchor = ACTIVE_HEADING_TOP * this.zoomFactor
     const tops = rows.map(row => row.element.getBoundingClientRect().top)
@@ -1095,12 +1111,6 @@ export class TaroEditorController implements TaroEditorBridge {
     return rows[low - 1]?.index ?? -1
   }
 
-  private documentIsAtBottom(): boolean {
-    const scrollHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)
-    return scrollHeight > window.innerHeight + 1
-      && window.scrollY + window.innerHeight >= scrollHeight - 1
-  }
-
   private getHeadingRows(): HeadingRow[] {
     if (!this.headingRowsDirty && this.headingRows.every(row => row.element.isConnected)) {
       return this.headingRows
@@ -1122,8 +1132,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const source = this.elements.source
     const headings = this.sourceHeadings()
     if (!headings.length) return -1
-    if (source.scrollHeight > source.clientHeight + 1
-      && source.scrollTop + source.clientHeight >= source.scrollHeight - 1) {
+    if (isScrolledToBottom(source.scrollTop, source.scrollHeight - source.clientHeight)) {
       return headings.length - 1
     }
 

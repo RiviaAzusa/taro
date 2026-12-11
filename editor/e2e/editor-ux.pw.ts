@@ -603,11 +603,14 @@ test('源码大纲与查找按软换行后的视觉行定位', async ({ page }) 
   const markdown = '# First\n\n' + 'long repeated text '.repeat(400) + '\n\n## Wrapped heading\n\n' + tail
   await openMarkdown(page, markdown, 'source')
   const source = page.locator('#source')
-  const dimensions = async () => source.evaluate((node: HTMLTextAreaElement) => ({
-    top: node.scrollTop,
-    expected: node.scrollHeight - 92 * Number.parseFloat(getComputedStyle(node).lineHeight),
-    height: node.clientHeight,
-  }))
+  const dimensions = async () => source.evaluate((node: HTMLTextAreaElement) => {
+    const style = getComputedStyle(node)
+    return {
+      top: node.scrollTop,
+      expected: node.scrollHeight - Number.parseFloat(style.paddingBottom) - 92 * Number.parseFloat(style.lineHeight),
+      height: node.clientHeight,
+    }
+  })
   const verifyPosition = async () => {
     expect(await page.evaluate(() => window.__taroEditor.moveHeading(false))).toBe(true)
     const heading = await dimensions()

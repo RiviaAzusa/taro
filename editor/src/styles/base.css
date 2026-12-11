@@ -129,22 +129,31 @@ body {
 }
 
 .workspace {
+  --workspace-top: 32px;
+  /* Express viewport lengths in the zoomed canvas's CSS pixels. */
+  --editor-half-height: calc(50vh / var(--editor-zoom));
   max-width: 820px;
   margin: 0 auto;
-  padding: 32px calc(var(--mdp-page-padding, 40px) + var(--mdp-page-inset, 0px)) 48px;
+  padding: var(--workspace-top) calc(var(--mdp-page-padding, 40px) + var(--mdp-page-inset, 0px)) 0;
   zoom: var(--editor-zoom);
 }
 
+.workspace:has(.source-editor:not([hidden])) {
+  --source-bottom: min(48px, var(--editor-half-height) / 2);
+  padding-bottom: var(--source-bottom);
+}
+
 .tiptap {
+  --paragraph-gap: 12px;
   position: relative;
-  min-height: 60vh;
+  padding-bottom: max(0px, var(--editor-half-height) - 0.5lh);
   outline: none;
   overflow-wrap: break-word;
   caret-color: var(--text);
   line-height: var(--mdp-line-height, 1.6);
 }
 .tiptap > :first-child { margin-top: 0 !important; }
-.tiptap p { margin: 12px 0 0; line-height: inherit; }
+.tiptap p { margin: var(--paragraph-gap) 0 0; line-height: inherit; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
 .tiptap strong { font-weight: 600; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
@@ -574,6 +583,10 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   border-top: 1px solid var(--text);
 }
 .tiptap.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.tiptap[contenteditable="true"]:has(> .taro-end-caret) {
+  /* The absolute end caret occupies a paragraph below the last block. */
+  padding-bottom: calc(var(--editor-half-height) + var(--paragraph-gap) + 0.5lh);
+}
 .tiptap .taro-end-caret {
   position: absolute;
   inset-inline-start: 0;
@@ -621,9 +634,9 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   scrollbar-gutter: stable;
   min-width: 0;
   width: 100%;
-  min-height: calc(100vh - 80px);
+  height: calc(2 * var(--editor-half-height) - var(--workspace-top) - var(--source-bottom));
   margin: 0;
-  padding: 0;
+  padding: 0 0 max(0px, var(--editor-half-height) - var(--source-bottom) - 0.5lh);
   resize: none;
   border: 0;
   outline: none;
