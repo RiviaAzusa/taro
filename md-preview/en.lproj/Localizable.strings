@@ -328,6 +328,7 @@
 "None" = "None";
 "Text alignment" = "Text alignment";
 "Show Line Numbers in Source Mode" = "Show Line Numbers in Source Mode";
+"Wrap Code Blocks by Default" = "Wrap Code Blocks by Default";
 "Left" = "Left";
 "Center" = "Center";
 "Right" = "Right";

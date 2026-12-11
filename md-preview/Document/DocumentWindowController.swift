@@ -431,6 +431,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowWillClose(_ notification: Notification) {
+        mainSplit?.editorViewController.persistScrollPosition()
         removePendingPlaceholder()
         pendingNewDocument = nil
         navigationRequestID = nil
@@ -563,12 +564,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         refreshOpenInLLMItem()
         refreshOpenActionsItem()
         updateEditToolbarItem()
-        // History restore wins over the link fragment — back/forward returns
-        // to where the user actually was.
-        if let restoredScrollPosition {
-            split?.prepareToScrollAfterNavigation(to: .position(restoredScrollPosition))
-        } else if let fragment {
+        if let fragment {
             split?.prepareToScrollAfterNavigation(to: .anchor(fragment))
+        } else if let restoredScrollPosition {
+            split?.prepareToScrollAfterNavigation(to: .position(restoredScrollPosition))
         } else {
             split?.prepareToScrollAfterNavigation(to: nil)
         }
@@ -666,6 +665,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     func handleRename(to newURL: URL, originalURL: URL? = nil) {
         guard let currentFileURL else { return }
         let newURL = newURL.standardizedFileURL
+        mainSplit?.editorViewController.persistScrollPosition()
         ViewStateStore.shared.migrateDocument(from: originalURL ?? currentFileURL, to: newURL)
         reloadSession.move(to: newURL)
         markdownDocument?.replaceFileURL(newURL)

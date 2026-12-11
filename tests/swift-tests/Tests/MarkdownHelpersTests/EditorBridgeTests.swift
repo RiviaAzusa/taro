@@ -64,6 +64,22 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertEqual(MarkdownAssetResolution.fileURL(for: asset)?.path, "/tmp/A Folder/images/photo.png")
     }
 
+    func testCodeWrapPayloadsKeepExplicitBooleanValuesAndDocumentVersion() throws {
+        let overrides = ["96c46a5a#0": false]
+        let request = EditorBridgeDocument(markdown: "Code", fileURL: nil, mode: .readonly, docVersion: 7,
+                                           defaultCodeWrap: true, codeWrapOverrides: overrides)
+        XCTAssertEqual(request.arguments["defaultCodeWrap"] as? Bool, true)
+        XCTAssertEqual(request.arguments["codeWrapOverrides"] as? [String: Bool], overrides)
+        let event = try decode(["type": "codeWrapChanged", "payload": ["docVersion": 7, "overrides": overrides]])
+        XCTAssertEqual(event.payload.overrides, overrides)
+        XCTAssertTrue(event.applies(to: 7))
+        XCTAssertFalse(event.applies(to: 8))
+        XCTAssertNil(EditorBridgeEvent.decode(["scrollY": 32], as: EditorScrollUpdate.self))
+        let scroll = EditorBridgeEvent.decode(["docVersion": 7, "scrollY": 42.5], as: EditorScrollUpdate.self)
+        XCTAssertEqual(scroll?.docVersion, 7)
+        XCTAssertEqual(scroll?.scrollY, 42.5)
+    }
+
     func testReadyAndModeEventsAreVersioned() throws {
         let ready = try decode(["type": "ready", "payload": ["version": 1]])
         XCTAssertTrue(ready.applies(to: 22))

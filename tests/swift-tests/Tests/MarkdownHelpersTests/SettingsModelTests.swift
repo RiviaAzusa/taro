@@ -144,6 +144,22 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(harness.observer.changes.isEmpty)
     }
 
+    @MainActor
+    func testCodeWrapDefaultUsesSparsePreferenceAndBroadcasts() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let model = harness.model
+        XCTAssertFalse(model.wrapsCodeBlocksByDefault)
+        model.wrapsCodeBlocksByDefault = true
+        XCTAssertTrue(harness.reopenedModel().wrapsCodeBlocksByDefault)
+        XCTAssertEqual(harness.observer.changes, [.codeWrap])
+        model.wrapsCodeBlocksByDefault = false
+        XCTAssertNil(harness.defaults.object(forKey: CodeWrapSetting.defaultsKey))
+        harness.defaults.set(true, forKey: CodeWrapSetting.defaultsKey)
+        XCTAssertTrue(model.refreshFromExternalChanges())
+        XCTAssertEqual(harness.observer.changes.last, .externalReload(ExternalSettingsChange(codeWrap: true)))
+    }
+
     // MARK: - Scalar commits
 
     @MainActor

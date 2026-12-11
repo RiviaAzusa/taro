@@ -328,6 +328,7 @@
 "None" = "无";
 "Text alignment" = "文本对齐";
 "Show Line Numbers in Source Mode" = "源码模式显示行号";
+"Wrap Code Blocks by Default" = "默认自动换行代码块";
 "Left" = "左对齐";
 "Center" = "居中";
 "Right" = "右对齐";

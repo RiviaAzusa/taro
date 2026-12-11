@@ -27,6 +27,7 @@ enum SettingsChange: Equatable {
     case readerLayout
     case contentWidth
     case sourceLineNumbers
+    case codeWrap
     case autoSaveInterval
     case textSize
     case alwaysOnTop
@@ -47,6 +48,7 @@ enum SettingsChange: Equatable {
 struct ExternalSettingsChange: Equatable {
     /// Appearance, theme colors, font, layout, alignment, source line numbers.
     var readingLook = false
+    var codeWrap = false
     var appLanguage = false
     var contentWidth = false
     var autoSaveInterval = false
@@ -70,6 +72,7 @@ struct SettingsState: Equatable {
     var readerLayout: ReaderLayoutSetting
     var contentWidth: ContentWidthSetting
     var showSourceLineNumbers: Bool
+    var wrapsCodeBlocksByDefault: Bool
     var autoSaveIntervalMinutes: Int
     var textSize: TextSizeSetting?
     var isAlwaysOnTop: Bool
@@ -88,6 +91,7 @@ struct SettingsState: Equatable {
              readerLayout: ReaderLayoutSetting.read(from: defaults),
              contentWidth: ContentWidthSetting.read(from: defaults),
              showSourceLineNumbers: SourceLineNumberSetting.read(from: defaults),
+             wrapsCodeBlocksByDefault: CodeWrapSetting.read(from: defaults),
              autoSaveIntervalMinutes: AutoSaveSetting.currentMinutes(from: defaults),
              textSize: TextSizeSetting.read(from: defaults),
              isAlwaysOnTop: AlwaysOnTopPolicy.read(from: defaults),
@@ -227,6 +231,15 @@ final class SettingsModel {
 
     var isAppearanceLocked: Bool {
         state.appliedPreset.requiredAppearance != nil
+    }
+
+    var wrapsCodeBlocksByDefault: Bool {
+        get { state.wrapsCodeBlocksByDefault }
+        set {
+            commit(.codeWrap,
+                   persist: { CodeWrapSetting.write(newValue, to: defaults) },
+                   mutate: { $0.wrapsCodeBlocksByDefault = newValue })
+        }
     }
 
     var documentFont: DocumentFontSetting {
@@ -419,6 +432,7 @@ final class SettingsModel {
                 || persisted.readerLayout != state.readerLayout
                 || persisted.textAlignment != state.textAlignment
                 || persisted.showSourceLineNumbers != state.showSourceLineNumbers,
+            codeWrap: persisted.wrapsCodeBlocksByDefault != state.wrapsCodeBlocksByDefault,
             appLanguage: persisted.appLanguage != state.appLanguage,
             contentWidth: persisted.contentWidth != state.contentWidth,
             autoSaveInterval: persisted.autoSaveIntervalMinutes != state.autoSaveIntervalMinutes,

@@ -68,13 +68,8 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         }
         editorViewController.onLoad = { [weak self] in
             guard let self else { return }
-            if let target = self.pendingScroll {
-                self.pendingScroll = nil
-                switch target {
-                case .anchor(let fragment): self.editorViewController.scrollToAnchor(fragment)
-                case .position(let position): self.editorViewController.scroll(to: position)
-                }
-            }
+            self.editorViewController.restoreNavigationScroll(to: self.pendingScroll)
+            self.pendingScroll = nil
             (self.view.window?.windowController as? DocumentWindowController)?.editorDidLoad()
         }
     }

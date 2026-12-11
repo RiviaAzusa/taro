@@ -252,6 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        documentWindowControllers.forEach { $0.mainSplit?.editorViewController.persistScrollPosition() }
         ViewStateStore.shared.flushSync()
         relauncher.launchNewInstanceIfRequested()
     }
@@ -343,12 +344,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .compactMap { $0 as? DocumentWindowController }
     }
 
-    /// The window side of one settings commit. The store has already persisted
-    /// the new values; this only repaints what each kind of change reaches.
     @objc private func favoriteFoldersDidChange() {
         SettingsModel.shared.refreshFavoriteOpeningModes()
     }
 
+    /// The window side of one settings commit. The store has already persisted
+    /// the new values; this only repaints what each kind of change reaches.
     func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
         switch change {
         case .appLanguage:
@@ -368,6 +369,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             applyThemeColorsSetting()
         case .documentFont, .textAlignment, .readerLayout, .sourceLineNumbers:
             refreshDocumentEditorAppearance()
+        case .codeWrap:
+            documentWindowControllers.forEach {
+                $0.mainSplit?.editorViewController.setDefaultCodeWrap(model.wrapsCodeBlocksByDefault)
+            }
         case .contentWidth:
             syncContentWidthMenuState()
             refreshDocumentEditorAppearance()
@@ -391,6 +396,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
             } else if change.contentWidth {
                 refreshDocumentEditorAppearance()
+            }
+            if change.codeWrap {
+                documentWindowControllers.forEach {
+                    $0.mainSplit?.editorViewController.setDefaultCodeWrap(model.wrapsCodeBlocksByDefault)
+                }
             }
             if change.autoSaveInterval {
                 documentWindowControllers.forEach { $0.applyAutoSaveIntervalSetting() }

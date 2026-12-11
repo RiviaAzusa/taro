@@ -85,15 +85,20 @@ nonisolated struct EditorBridgeDocument {
     let mode: EditorMode.RawValue
     let docVersion: Int
     let showSourceLineNumbers: Bool
+    let defaultCodeWrap: Bool
+    let codeWrapOverrides: [String: Bool]?
 
     init(markdown: String, draftMarkdown: String? = nil, fileURL: URL?, mode: EditorMode, docVersion: Int,
-         showSourceLineNumbers: Bool = true) {
+         showSourceLineNumbers: Bool = true, defaultCodeWrap: Bool = false,
+         codeWrapOverrides: [String: Bool]? = nil) {
         self.markdown = markdown
         self.draftMarkdown = draftMarkdown
         baseUrl = fileURL.map { MarkdownAssetResolution.baseHref(forFolder: $0.deletingLastPathComponent()) }
         self.mode = mode.rawValue
         self.docVersion = docVersion
         self.showSourceLineNumbers = showSourceLineNumbers
+        self.defaultCodeWrap = defaultCodeWrap
+        self.codeWrapOverrides = codeWrapOverrides
     }
 
     var arguments: [String: Any] {
@@ -101,6 +106,8 @@ nonisolated struct EditorBridgeDocument {
                                      "showSourceLineNumbers": showSourceLineNumbers]
         values["baseUrl"] = baseUrl
         values["draftMarkdown"] = draftMarkdown
+        values["defaultCodeWrap"] = defaultCodeWrap
+        values["codeWrapOverrides"] = codeWrapOverrides
         return values
     }
 }
@@ -203,9 +210,14 @@ nonisolated struct EditorNodeTarget: Decodable {
     }
 }
 
+nonisolated struct EditorScrollUpdate: Decodable {
+    let docVersion: Int
+    let scrollY: Double
+}
+
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, copyCode, copyImage, contentError
+        case ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, copyCode, copyImage, contentError
     }
 
     struct Payload: Decodable {
@@ -234,6 +246,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let naturalWidth: Int?
         let text: String?
         let png: String?
+        let overrides: [String: Bool]?
         let message: String?
     }
 

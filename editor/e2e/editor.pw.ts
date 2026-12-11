@@ -118,7 +118,7 @@ test('读取大纲后的浏览器 DOM 观察周期保持标题节点和 Markdown
 
 test('宿主重载在组合和草稿期间保留画面，Undo 后接纳最新版本', async ({ page }) => {
   await openEditor(page)
-  await page.evaluate(() => window.__taroEditor.loadDocument({ markdown: '# Original', docVersion: 30 }))
+  await page.evaluate(() => window.__taroEditor.loadDocument({ markdown: '# Original', docVersion: 30, mode: 'wysiwyg' }))
   const heading = page.getByRole('heading', { name: 'Original' })
   const editor = page.locator('.tiptap')
   await heading.click()

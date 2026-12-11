@@ -385,6 +385,7 @@ const codeFenceOpening = /^( {0,3})(`{3,}|~{3,})([^\n]*)/
 
 export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions & {
   onCopyCode?: (text: string) => boolean
+  onToggleCodeWrap?: (pos: number) => void
 }>({
   addAttributes() {
     return {
@@ -484,8 +485,8 @@ export const FencedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions
       actions.className = 'block-actions'
       wrap.setAttribute('aria-pressed', 'false')
       wrap.addEventListener('click', () => {
-        const wrapping = pre.toggleAttribute('data-code-wrap')
-        wrap.setAttribute('aria-pressed', String(wrapping))
+        const pos = getPos()
+        if (typeof pos === 'number') this.options.onToggleCodeWrap?.(pos)
       })
       bindCopyAction(copy, () => {
         const pos = getPos()
@@ -560,6 +561,7 @@ export interface CreateEditorOptions {
   onTransaction?: (editor: Editor) => void
   onContentError?: (error: Error) => void
   onCopyCode?: (text: string) => boolean
+  onToggleCodeWrap?: (pos: number) => void
   onCopyImage?: (png: Promise<Blob>) => Promise<boolean>
 }
 
@@ -600,7 +602,7 @@ export function createEditor(
       InlineCode,
       MarkdownEscape,
       MarkdownTyping,
-      FencedCodeBlock.configure({ lowlight, onCopyCode: options.onCopyCode }),
+      FencedCodeBlock.configure({ lowlight, onCopyCode: options.onCopyCode, onToggleCodeWrap: options.onToggleCodeWrap }),
       MarkdownListItem,
       BlockComposition,
       CommonMarkOrderedList,
