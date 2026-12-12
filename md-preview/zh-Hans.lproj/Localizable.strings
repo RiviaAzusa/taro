@@ -517,3 +517,5 @@
 "Could not open %@." = "无法打开 %@。";
 "Prompt copied. Paste it in the app." = "提示词已复制，请在目标应用中粘贴。";
 "Could not copy the prompt." = "无法复制提示词。";
+
+"Open in another tab" = "已在另一标签打开";

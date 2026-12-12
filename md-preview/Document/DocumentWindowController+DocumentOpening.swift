@@ -206,7 +206,7 @@ extension DocumentWindowController {
     private static let fileLoadIndicatorDelay: TimeInterval = 0.2
 
     /// Returns this read's request ID; the newest read owns the spinner.
-    private func scheduleFileLoadIndicator(for url: URL) -> UUID {
+    func scheduleFileLoadIndicator(for url: URL) -> UUID {
         let url = url.standardizedFileURL
         let requestID = UUID()
         fileLoadIndicatorRequestID = requestID

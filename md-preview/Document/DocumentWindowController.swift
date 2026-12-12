@@ -522,33 +522,58 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         present(url: url, intent: .normal)
     }
 
+    static func openController(for url: URL) -> DocumentWindowController? {
+        let identity = FileSearchResults.resolvedIdentity(url)
+        return NSApp.windows.compactMap { $0.windowController as? DocumentWindowController }
+            .first { $0.currentFileURL.map(FileSearchResults.resolvedIdentity) == identity }
+    }
+
     func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true) {
-        let requestID = UUID()
-        navigationRequestID = requestID
+        navigationRequestID = nil
+        cancelFileLoadIndicator()
         let fragment = url.fragment?.removingPercentEncoding
         let url = Self.fileURLWithoutFragment(url)
         if url.isExistingDirectory {
             openFolder(url)
             return
         }
-        guard currentFileURL?.standardizedFileURL != url.standardizedFileURL else {
-            if let fragment { mainSplit?.scrollToAnchorWhenReady(fragment) }
-            return
+        func activateExisting() -> Bool {
+            guard let target = Self.openController(for: url) else { return false }
+            target.documentWindow.makeKeyAndOrderFront(nil)
+            if let fragment { target.mainSplit?.scrollToAnchorWhenReady(fragment) }
+            return true
         }
-        requestEndEditing { [weak self] success in
-            guard let self, success, self.navigationRequestID == requestID else { return }
-            self.navigationRequestID = nil
-            self.presentResolvedFile(url, intent: intent, fragment: fragment, focusEditor: focusEditor)
+        guard !activateExisting(), mainSplit?.editorViewController.isComposing != true else { return }
+        let requestID = scheduleFileLoadIndicator(for: url)
+        navigationRequestID = requestID
+        let generation = reloadSession.generation
+        Task { [weak self] in
+            let result = await Task.detached { Result { try MarkdownDocument.readMarkdown(from: url) } }.value
+            guard let self, navigationRequestID == requestID else { return }
+            cancelFileLoadIndicator()
+            guard reloadSession.generation == generation, documentWindow.attachedSheet == nil,
+                  !activateExisting(), mainSplit?.editorViewController.isComposing != true else { return }
+            switch result {
+            case .failure(let error):
+                _ = await NSAlert(error: error).beginSheetModal(for: documentWindow)
+            case .success(let markdown):
+                requestEndEditing(forNavigation: true) { [weak self] success in
+                    guard let self, success, self.navigationRequestID == requestID,
+                          self.reloadSession.generation == generation, !activateExisting(),
+                          self.mainSplit?.editorViewController.isComposing != true else { return }
+                    self.navigationRequestID = nil
+                    self.presentResolvedFile(url, intent: intent, fragment: fragment,
+                                             loadedMarkdown: markdown, focusEditor: focusEditor)
+                }
+            }
         }
     }
 
-    func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
-                             loadedMarkdown: String? = nil, focusEditor: Bool = true) {
+    private func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
+                                     loadedMarkdown: String, focusEditor: Bool) {
         let split = mainSplit
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
 
-        // Switching to a different file blanks the preview so the previous
-        // doc doesn't linger on screen during sheet dismissal + load.
         removePendingPlaceholder()
         pendingNewDocument = nil
         replaceReloadSession(with: DocumentReloadSession(fileURL: url))
@@ -572,11 +597,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         } else {
             split?.prepareToScrollAfterNavigation(to: nil)
         }
-        if let loadedMarkdown {
-            applyLoadedMarkdown(loadedMarkdown, fileURL: url)
-        } else {
-            loadFile(at: url)
-        }
+        applyLoadedMarkdown(loadedMarkdown, fileURL: url)
         startWatching(url)
         offerToBecomeDefaultHandlerIfNeeded()
     }
