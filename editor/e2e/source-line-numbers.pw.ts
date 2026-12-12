@@ -189,3 +189,20 @@ test('source gutter collapses and preserves selection, scroll, outline and find'
   await page.evaluate(() => window.__taroEditor.scrollToHeading(10))
   expect(await state()).toEqual(afterWrap)
 })
+
+test('420-wide source preserves text space at large zoom and restores preferred numbering', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 800 })
+  await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+  await page.waitForFunction(() => window.__taroEditor)
+  await page.evaluate(line => {
+    window.__taroEditor.loadDocument({ docVersion: 109, mode: 'source', markdown: '# 中文' + line })
+    window.__taroEditor.setSourceLineNumbers(true)
+  }, longLine)
+  for (const zoom of [2, 3]) {
+    await page.evaluate(zoom => window.__taroEditor.setZoom(zoom), zoom)
+    await expect(page.locator('.source-gutter')).toBeHidden()
+    expect(await page.locator('#source').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(360)
+  }
+  await page.evaluate(() => window.__taroEditor.setZoom(1))
+  await expect(page.locator('.source-gutter')).toBeVisible()
+})

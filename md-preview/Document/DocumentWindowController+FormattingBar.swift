@@ -239,6 +239,13 @@ extension DocumentWindowController {
 
         let container = EditAccessoryContainerView(floatingGlass: true)
         container.addSubview(groups)
+        container.widthChanged = { [weak self, weak headings, weak link, weak groupStack] width in
+            guard let self, let headings else { return }
+            link?.isHidden = width < 450
+            groupStack?.spacing = width < 480 ? 4 : 8
+            self.updateHeadingButton(headings, level: self.mainSplit?.editorViewController.formatting?.heading ?? 0,
+                                     width: width)
+        }
         container.cursorContentView = groups
         // macOS 27 supplies the native header edge; only macOS 26 needs this.
         if #unavailable(macOS 27.0) {
@@ -561,10 +568,13 @@ extension DocumentWindowController {
         update(editBar)
     }
 
-    private func updateHeadingButton(_ button: NSButton, level: Int) {
+    private func updateHeadingButton(_ button: NSButton, level: Int, width: CGFloat? = nil) {
         button.title = level == 0
             ? NSLocalizedString("Body", comment: "Formatting toolbar body style")
             : String(format: NSLocalizedString("Heading %d", comment: "Formatting toolbar heading"), level)
+        if level > 0, (width ?? editBar?.bounds.width ?? 0) < 480 {
+            button.title = "H\(level)"
+        }
         let padding: CGFloat
         if #available(macOS 27.0, *) {
             padding = 16
@@ -587,6 +597,10 @@ extension DocumentWindowController {
 
     @objc private func showMoreFormattingMenu(_ sender: NSButton) {
         let menu = NSMenu()
+        if #available(macOS 26.0, *), let bar = editBar, bar.bounds.width < 450 {
+            addFormattingItem(to: menu, title: NSLocalizedString("Link", comment: "Formatting menu"),
+                              symbol: "link", command: "link")
+        }
         let commands = [
             ("Block Quote", "text.quote", "quote"), ("Inline Code", "chevron.left.forwardslash.chevron.right", "code"),
             ("Code Block", "curlybraces.square", "codeBlock"), ("Horizontal Rule", "minus", "horizontalRule"),
@@ -620,7 +634,8 @@ extension DocumentWindowController {
 
     @objc private func formatMenuCommand(_ sender: NSMenuItem) {
         guard let command = sender.representedObject as? String else { return }
-        formatMarkdown(command)
+        if command == "link" { showLinkEditor() }
+        else { formatMarkdown(command) }
     }
 
     @objc private func headingCommand(_ sender: NSMenuItem) {

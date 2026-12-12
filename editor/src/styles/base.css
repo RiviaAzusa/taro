@@ -134,7 +134,9 @@ body {
   --editor-half-height: calc(50vh / var(--editor-zoom));
   max-width: 820px;
   margin: 0 auto;
-  padding: var(--workspace-top) calc(var(--mdp-page-padding, 40px) + var(--mdp-page-inset, 0px)) 0;
+  --page-padding: calc(var(--mdp-page-padding, 40px) + var(--mdp-page-inset, 0px));
+  --available-padding: max(10px / var(--editor-zoom), 50vw / var(--editor-zoom) - 240px);
+  padding: var(--workspace-top) min(var(--page-padding), var(--available-padding)) 0;
   zoom: var(--editor-zoom);
 }
 
@@ -608,22 +610,26 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
 .editor-mount[data-mode="readonly"] .taro-end-caret { display: none; }
 
 .source-pane {
+  container-type: inline-size;
   display: flex;
   font: 15px/1.6 var(--mdp-code-font);
   text-wrap: auto;
 }
 .source-gutter {
   position: relative;
-  flex: 0 0 calc(var(--source-line-digits, 3) * 1ch + 20px);
+  flex: 0 0 calc(var(--source-line-digits, 3) * 1ch + 20px / var(--editor-zoom));
   overflow: clip;
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
   user-select: none;
   pointer-events: none;
 }
+@container (max-width: 240px) {
+  .source-gutter { display: none; }
+}
 .source-gutter > span {
   position: absolute;
-  inset-inline: 0 12px;
+  inset-inline: 0 calc(12px / var(--editor-zoom));
   text-align: end;
 }
 .source-gutter > .is-active {

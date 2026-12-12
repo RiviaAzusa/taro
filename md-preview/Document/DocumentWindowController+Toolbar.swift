@@ -537,7 +537,7 @@ extension DocumentWindowController {
         setInspectorToggleSelected(split.toggleInspector())
     }
 
-    private func refreshInspectorToggleItem() {
+    func refreshInspectorToggleItem() {
         let isVisible = (documentWindow.contentViewController as? MainSplitViewController)?
             .isInspectorVisible ?? false
         setInspectorToggleSelected(isVisible)

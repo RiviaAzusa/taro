@@ -4,6 +4,18 @@ import XCTest
 
 @MainActor
 final class FindBarOverlayAndFocusTests: XCTestCase {
+    func testNarrowFindBarSeparatesModeAndNavigation() throws {
+        let bar = FindBar(frame: NSRect(x: 0, y: 0, width: 420, height: FindBar.preferredHeight))
+        bar.update(matchCount: 12345, currentIndex: 1234)
+        bar.layoutSubtreeIfNeeded()
+        let stacks = bar.subviews.compactMap { $0 as? NSStackView }
+        let menu = try XCTUnwrap(stacks.first?.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
+        XCTAssertFalse(menu.isHidden)
+        XCTAssertLessThanOrEqual(stacks[0].frame.maxX + 8, stacks[1].frame.minX)
+        bar.setFrameSize(NSSize(width: 650, height: FindBar.preferredHeight))
+        XCTAssertTrue(menu.isHidden)
+    }
+
     private struct EditorHost {
         let container: NSView
         let chrome: NSStackView

@@ -55,6 +55,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         }
         inspectorCollapseObservation = inspector.observe(\.isCollapsed, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { [weak self] in
+                (self?.view.window?.windowController as? DocumentWindowController)?.refreshInspectorToggleItem()
                 guard let self, self.isInspectorVisible else { return }
                 self.onLiveMetadataNeedsRefresh?()
             }
@@ -199,6 +200,33 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         return true
     }
 
+    private enum Panel { case sidebar, inspector }
+    private var preferredPanel = Panel.sidebar
+    private var temporarilyHidden: Panel?
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        guard splitViewItems.count == 3 else { return }
+        reconcilePanels()
+    }
+
+    private func reconcilePanels(showing panel: Panel? = nil) {
+        let items = splitViewItems
+        let required = items.reduce(2 * splitView.dividerThickness) { $0 + $1.minimumThickness }
+        let narrow = splitView.bounds.width < required
+        if let panel { preferredPanel = panel }
+        let sidebar = panel == .sidebar || isSidebarVisible || temporarilyHidden == .sidebar
+        let inspector = panel == .inspector || isInspectorVisible || temporarilyHidden == .inspector
+        temporarilyHidden = narrow && sidebar && inspector
+            ? (preferredPanel == .sidebar ? .inspector : .sidebar) : nil
+        let hideLeft = !sidebar || temporarilyHidden == .sidebar
+        let hideRight = !inspector || temporarilyHidden == .inspector
+        if hideLeft && isSidebarVisible { items[0].isCollapsed = true }
+        if hideRight && isInspectorVisible { items[2].isCollapsed = true }
+        if !hideLeft && !isSidebarVisible { items[0].isCollapsed = false }
+        if !hideRight && !isInspectorVisible { items[2].isCollapsed = false }
+    }
+
     var isInspectorVisible: Bool {
         !(splitViewItems.last?.isCollapsed ?? true)
     }
@@ -207,7 +235,8 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     func toggleInspector() -> Bool {
         guard let inspector = splitViewItems.last else { return false }
         let shouldShow = inspector.isCollapsed
-        inspector.animator().isCollapsed = !shouldShow
+        if !shouldShow { inspector.isCollapsed = true }
+        reconcilePanels(showing: shouldShow ? .inspector : nil)
         return shouldShow
     }
 
@@ -229,13 +258,14 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         guard let sidebar = splitViewItems.first else { return false }
         let shouldShow = sidebar.isCollapsed
         SidebarVisibility.write(!shouldShow)
-        sidebar.animator().isCollapsed = !shouldShow
+        if !shouldShow { sidebar.isCollapsed = true }
+        reconcilePanels(showing: shouldShow ? .sidebar : nil)
         return shouldShow
     }
 
     func showSidebar() {
         guard let sidebar = splitViewItems.first, sidebar.isCollapsed else { return }
-        sidebar.animator().isCollapsed = false
+        reconcilePanels(showing: .sidebar)
         editorViewController.refreshActiveHeading()
     }
 
