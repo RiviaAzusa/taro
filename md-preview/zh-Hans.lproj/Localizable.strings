@@ -540,3 +540,5 @@
 "Find in Document" = "在文稿中查找";
 "Copy Entire Code Block" = "拷贝整个代码块";
 "Finish typing before copying the document." = "请先完成输入，再拷贝文稿。";
+"Copy to assets" = "复制到 assets";
+"Choose Heading" = "选择标题";

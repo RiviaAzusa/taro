@@ -165,6 +165,7 @@ nonisolated struct EditorFormattingState: Decodable {
 
 nonisolated struct EditorOutline: Decodable {
     struct Heading: Decodable {
+        let anchor: String?
         let id: String
         let level: Int
         let text: String
@@ -218,6 +219,13 @@ nonisolated struct EditorScrollUpdate: Decodable {
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
         case contextMenu, ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, copyCode, copyImage, contentError
+    }
+
+    struct DropTarget: Decodable {
+        let bookmark: Bookmark
+        let x: CGFloat
+        let y: CGFloat
+        let height: CGFloat
     }
 
     struct Bookmark: Decodable {

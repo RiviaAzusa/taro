@@ -82,6 +82,35 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         config.userContentController.add(messages, name: "taroEditor")
         config.userContentController.add(messages, name: "taroScroll")
         let canvasView = EditorWebView(frame: .zero, configuration: config)
+        canvasView.registerForDraggedTypes(canvasView.registeredDraggedTypes + [.fileURL])
+        canvasView.canDrop = { [weak self] in
+            guard let self else { return false }
+            return self.hasLoadedDocument && self.mode != .readonly && self.sourceURL != nil &&
+                !self.isComposing && self.pendingReloadVersion == nil && !self.imagePasteInProgress
+        }
+        canvasView.locateDrop = { [weak self] point, completion in
+            guard let self else { return }
+            let version = self.docVersion
+            let revision = self.revision
+            self.call("return window.__taroEditor.dropTarget(x, y)", ["x": point.x, "y": point.y]) { [weak self] result in
+                guard self?.docVersion == version, self?.revision == revision else { completion(nil); return }
+                completion(EditorBridgeEvent.decode(result, as: EditorBridgeEvent.DropTarget.self))
+            }
+        }
+        canvasView.insertDrop = { [weak self] drop, bookmark in
+            guard let self, let file = self.sourceURL, self.pendingReloadVersion == nil,
+                  bookmark.docVersion == self.docVersion, bookmark.mode == self.mode,
+                  bookmark.contentRevision == self.documentContent.details?.contentRevision else { return }
+            switch drop {
+            case .images(let items):
+                _ = self.insertImages(items, at: bookmark.arguments)
+            case .link(let target):
+                guard let href = MarkdownAssetResolution.markdownPath(for: target, from: file) else { return }
+                let action = ["type": "insertLink", "href": href, "text": target.deletingPathExtension().lastPathComponent]
+                self.call("return window.__taroEditor.applyAtBookmark(bookmark, action)",
+                          ["bookmark": bookmark.arguments, "action": action])
+            }
+        }
         canvasView.buildMenu = { [weak self] menu, snapshot in
             self?.buildContextMenu(menu, snapshot: snapshot)
         }
@@ -569,6 +598,23 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    func linkHeadings(in file: URL) async -> [EditorOutline.Heading] {
+        let version = docVersion
+        let revision = revision
+        let read = Task { @concurrent in try? String(contentsOf: file, encoding: .utf8) }
+        guard let markdown = await read.value, !Task.isCancelled, self.docVersion == version,
+              self.revision == revision else { return [] }
+        return await withCheckedContinuation { continuation in
+            call("return window.__taroEditor.linkHeadings(markdown)", ["markdown": markdown]) { [weak self] result in
+                guard self?.docVersion == version, self?.revision == revision else {
+                    continuation.resume(returning: [])
+                    return
+                }
+                continuation.resume(returning: EditorBridgeEvent.decode(result, as: [EditorOutline.Heading].self) ?? [])
+            }
+        }
+    }
+
     static func validLink(_ url: String) -> Bool {
         guard !url.contains(where: \.isNewline),
               let address = MarkdownLinkTarget.url(forHref: url, assetBase: nil) else { return false }
@@ -608,6 +654,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     func pasteImages(from pasteboard: NSPasteboard, at location: [String: Any]? = nil) -> Bool {
         guard hasLoadedDocument, mode != .readonly,
               let items = PasteboardImageImporter.items(from: pasteboard) else { return false }
+        return insertImages(items, at: location)
+    }
+
+    private func insertImages(_ items: [PasteboardImageImporter.Item], at location: [String: Any]?) -> Bool {
         guard let file = sourceURL ?? pendingImageDestination?() else {
             showPasteHint(NSLocalizedString("Save this document before pasting images.", comment: "Image paste requires a file"))
             return true
@@ -734,14 +784,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     func scrollToAnchor(_ fragment: String) {
         if fragment.isEmpty {
             restoreNavigationScroll(to: .position(0))
-        } else if let index = headingIndex(for: fragment) {
-            scrollToHeading(index)
+        } else {
+            call("""
+            const editor = window.__taroEditor;
+            if (editor.getState().docVersion !== version) return;
+            const index = editor.headingIndex(fragment);
+            if (index >= 0) editor.scrollToHeading(index);
+            """, ["version": docVersion, "fragment": fragment])
         }
-    }
-
-    private func headingIndex(for fragment: String) -> Int? {
-        let slug = "heading-" + fragment.precomposedStringWithCompatibilityMapping.lowercased()
-        return headings.first { $0.id == fragment || $0.id == slug }?.index
     }
 
     func restoreNavigationScroll(to target: NavigationScrollTarget?) {
@@ -765,14 +815,13 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         const editor = window.__taroEditor;
         if (editor.getState().docVersion !== version) return null;
         const source = document.getElementById('source');
-        const heading = anchor && editor.getOutline().items.find(item => item.id === anchor || item.id === slug);
-        if (!heading || !editor.scrollToHeading(heading.index, 'instant')) {
+        const index = anchor ? editor.headingIndex(anchor) : -1;
+        if (index < 0 || !editor.scrollToHeading(index, 'instant')) {
             if (source.hidden) window.scrollTo({ top, behavior: 'instant' });
             else source.scrollTop = top;
         }
         return source.hidden ? window.scrollY : source.scrollTop;
-        """, ["version": version, "top": Double(top), "anchor": anchor,
-              "slug": "heading-" + anchor.precomposedStringWithCompatibilityMapping.lowercased()]) { [weak self] result in
+        """, ["version": version, "top": Double(top), "anchor": anchor]) { [weak self] result in
             guard let self, self.docVersion == version else { return }
             self.isRestoringScroll = false
             if let y = result as? Double { self.scrollPosition = y }
