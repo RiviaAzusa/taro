@@ -37,8 +37,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     struct HistoryEntry {
         let url: URL
-        /// Scroll offset when the user navigated away; restored on back/forward.
         let scrollPosition: CGFloat
+        let position: ReadingPosition?
+        let bookmark: EditorBridgeEvent.Bookmark?
+        let mode: EditorMode
     }
 
     var currentFileURL: URL? { reloadSession.fileURL }
@@ -200,6 +202,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
         split.onSelectPendingDocument = { [weak self] id in
             self?.showPendingDocument(id)
+        }
+        split.editorViewController.onDeparture = { [weak self] in
+            guard let self, let url = self.currentFileURL else { return }
+            _ = self.commitNavigation(to: url, intent: .normal)
         }
         split.onOpenMarkdownLink = { [weak self] url, openInNewTab in
             if openInNewTab {
@@ -539,6 +545,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         func activateExisting() -> Bool {
             guard let target = Self.openController(for: url) else { return false }
             target.documentWindow.makeKeyAndOrderFront(nil)
+            if target === self, intent != .normal, let editor = mainSplit?.editorViewController,
+               editor.hasLoadedDocument, !editor.isComposing,
+               let entry = commitNavigation(to: url, intent: intent) {
+                resetDocumentFind()
+                editor.restoreNavigationScroll(to: .history(entry))
+            }
             if let heading { target.mainSplit?.scrollToHeadingWhenReady(heading) }
             if let fragment { target.mainSplit?.scrollToAnchorWhenReady(fragment) }
             return true
@@ -599,7 +611,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         } else if let fragment {
             split?.prepareToScrollAfterNavigation(to: .anchor(fragment))
         } else if let restoredScrollPosition {
-            split?.prepareToScrollAfterNavigation(to: .position(restoredScrollPosition))
+            split?.prepareToScrollAfterNavigation(to: .history(restoredScrollPosition))
         } else {
             split?.prepareToScrollAfterNavigation(to: nil)
         }
@@ -607,15 +619,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         startWatching(url)
     }
 
-    /// Records the navigation in history, capturing the departing scroll
-    /// offset. Returns the position to restore for back/forward, nil otherwise.
-    private func commitNavigation(to url: URL, intent: NavigationIntent) -> CGFloat? {
-        guard let currentFileURL else { return nil }
-        let departed = HistoryEntry(
-            url: currentFileURL.standardizedFileURL,
-            scrollPosition: (documentWindow.contentViewController as? MainSplitViewController)?
-                .previewScrollPosition ?? 0
-        )
+    private func commitNavigation(to url: URL, intent: NavigationIntent) -> HistoryEntry? {
+        guard let currentFileURL, let editor = mainSplit?.editorViewController else { return nil }
+        let departed = HistoryEntry(url: currentFileURL.standardizedFileURL, scrollPosition: editor.scrollPosition,
+                                    position: editor.readingPosition, bookmark: editor.navigationBookmark,
+                                    mode: editor.mode)
         defer { updateNavigationItem() }
         switch intent {
         case .normal:
@@ -627,23 +635,19 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                   target.url == url.standardizedFileURL else { return nil }
             backHistory.removeLast()
             Self.appendHistory(departed, to: &forwardHistory)
-            return target.scrollPosition
+            return target
         case .forward:
             guard let target = forwardHistory.last,
                   target.url == url.standardizedFileURL else { return nil }
             forwardHistory.removeLast()
             Self.appendHistory(departed, to: &backHistory)
-            return target.scrollPosition
+            return target
         }
     }
 
     private static func appendHistory(_ entry: HistoryEntry, to history: inout [HistoryEntry]) {
-        if history.last?.url == entry.url {
-            // Same document again — keep one entry with the latest scroll.
-            history[history.count - 1] = entry
-        } else {
-            history.append(entry)
-        }
+        history.append(entry)
+        if history.count > 100 { history.removeFirst() }
     }
 
     static func fileURLWithoutFragment(_ url: URL) -> URL {

@@ -24,9 +24,11 @@ import type {
   NodeTarget,
   NodeTargetAction,
   Outline,
+  ReadingPosition,
   SelectionBookmark,
   TaroEditorBridge,
 } from './bridge/protocol.ts'
+import { ReadingIndex } from './reading-position.ts'
 import { postToNative } from './bridge/protocol.ts'
 import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
@@ -418,12 +420,12 @@ export class TaroEditorController implements TaroEditorBridge {
     }, { signal })
     window.addEventListener('scroll', () => {
       this.scheduleActiveHeading()
-      if (this.mode !== 'source') this.publishScroll(window.scrollY)
+      if (this.mode !== 'source') this.publishScroll()
     }, { passive: true, signal })
     this.elements.source.addEventListener('scroll', () => {
       this.sourceLineNumbers.schedule()
       this.scheduleActiveHeading()
-      if (this.mode === 'source') this.publishScroll(this.elements.source.scrollTop)
+      if (this.mode === 'source') this.publishScroll()
     }, { passive: true, signal })
     this.elements.source.addEventListener('selectionchange', () => this.sourceLineNumbers.scheduleSelection(), { signal })
     for (const eventName of ['wheel', 'touchmove']) {
@@ -556,8 +558,67 @@ export class TaroEditorController implements TaroEditorBridge {
     ready = true
   }
 
-  private publishScroll(scrollY: number): void {
-    window.webkit?.messageHandlers?.taroScroll?.postMessage({ docVersion: this.docVersion, scrollY })
+  private readingCache?: { key: string | ProseMirrorNode; index: ReadingIndex }
+  private findDepartureRecorded = false
+
+  private readingLayout() {
+    const source = this.elements.source
+    const raw = this.mode === 'source'
+    const key = raw ? source.value : this.currentEditor.state.doc
+    if (this.readingCache?.key !== key) {
+      const blocks: number[] = []
+      if (typeof key === 'string') {
+        for (const match of key.matchAll(/^\S.*|^[ \t]+\S.*/gm)) {
+          if (!match.index || /^\s*$/.test(key.slice(key.lastIndexOf('\n', match.index - 2) + 1, match.index))
+              || /^#{1,6}\s/.test(match[0])) blocks.push(match.index)
+        }
+      } else {
+        key.forEach((_, offset) => blocks.push(offset))
+      }
+      const headings = raw ? this.sourceHeadings() : this.headingEntries()
+      this.readingCache = { key, index: new ReadingIndex(blocks, headings) }
+    }
+    const top = (offset: number) => raw ? this.sourceLayout.topAt(offset)
+      : ((this.currentEditor.view.nodeDOM(offset) as HTMLElement | null)?.getBoundingClientRect().top ?? 0) + window.scrollY
+    return { index: this.readingCache.index, top, height: raw ? source.clientHeight : window.innerHeight,
+      range: raw ? source.scrollHeight - source.clientHeight : documentScrollRange() }
+  }
+
+  private scrollUpdate() {
+    const { index, top, height, range } = this.readingLayout()
+    const scrollY = this.mode === 'source' ? this.elements.source.scrollTop : window.scrollY
+    return { docVersion: this.docVersion, scrollY, position: index.capture(top, scrollY, height, range) }
+  }
+
+  private publishScroll(): void {
+    window.webkit?.messageHandlers?.taroScroll?.postMessage(this.scrollUpdate())
+  }
+
+  private recordDeparture(): void {
+    this.findDepartureRecorded = false
+    window.webkit?.messageHandlers?.taroScroll?.postMessage({
+      ...this.scrollUpdate(), departure: this.captureSelectionBookmark(),
+    })
+  }
+
+  restoreReadingPosition(position: ReadingPosition | null, fallback: number, bookmark: SelectionBookmark | null): number {
+    const source = this.elements.source
+    this.interruptHeadingJump()
+    if (bookmark && !this.composing) {
+      if (bookmark.mode !== this.mode) this.setMode(bookmark.mode)
+      if (this.mode === 'source') source.setSelectionRange(bookmark.from, bookmark.to)
+      else if (this.mode === bookmark.mode) this.currentEditor.commands.setTextSelection(bookmark)
+    }
+    let top = fallback
+    if (position) {
+      const layout = this.readingLayout()
+      const offset = layout.index.resolve(position)
+      top = offset === undefined ? layout.range * position.progress
+        : layout.top(offset) - position.fraction * layout.height
+    }
+    if (this.mode === 'source') source.scrollTop = top
+    else window.scrollTo({ top, behavior: 'instant' })
+    return this.mode === 'source' ? source.scrollTop : window.scrollY
   }
 
   private refreshCodeWrap(): void {
@@ -672,6 +733,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot {
+    this.findDepartureRecorded = false
     const markdown = request.draftMarkdown ?? request.markdown
     const hasDraft = markdown !== request.markdown
     this.resetActiveHeadingTracking()
@@ -855,6 +917,7 @@ export class TaroEditorController implements TaroEditorBridge {
       type: 'selectionChanged',
       payload: {
         docVersion: this.docVersion,
+        bookmark: this.captureSelectionBookmark(),
         selectionText: this.selectionText(),
         formattingState: this.formattingState(),
       },
@@ -1378,6 +1441,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (this.mode === 'source') {
       const entry = this.sourceHeadings()[index]
       if (!entry) return false
+      if (behavior !== 'instant') this.recordDeparture()
       this.keepManualPosition()
       this.beginHeadingJump(index)
       this.revealSourceRange(entry.position, entry.position, 'start')
@@ -1387,6 +1451,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (!entry) return false
     const dom = this.currentEditor.view.nodeDOM(entry.position)
     if (!(dom instanceof HTMLElement)) return false
+    if (behavior !== 'instant') this.recordDeparture()
     this.keepManualPosition()
     const { state, view } = this.currentEditor
     const end = entry.position + state.doc.nodeAt(entry.position)!.nodeSize - 1
@@ -1467,10 +1532,20 @@ export class TaroEditorController implements TaroEditorBridge {
     this.search = { query, options, restore: this.search?.restore ?? this.captureFindOrigin() }
     this.findQueryId = queryId
     this.lastFindResult = null
-    if (this.mode !== 'source') return setFind(this.currentEditor, query, options, near)
-
-    this.sourceFind = { query, options, index: -1 }
-    return this.findInSource(1, near)
+    const origin = !this.findDepartureRecorded && window.webkit?.messageHandlers?.taroScroll
+      ? { ...this.scrollUpdate(), departure: this.captureSelectionBookmark() } : null
+    let result: FindResult
+    if (this.mode === 'source') {
+      this.sourceFind = { query, options, index: -1 }
+      result = this.findInSource(1, near)
+    } else {
+      result = setFind(this.currentEditor, query, options, near)
+    }
+    if (origin && result.total) {
+      this.findDepartureRecorded = true
+      window.webkit?.messageHandlers?.taroScroll?.postMessage(origin)
+    }
+    return result
   }
 
   findNext(): FindResult {
@@ -1484,6 +1559,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   clearFind(cancel = false): FindResult {
+    this.findDepartureRecorded = false
     this.findQueryId = undefined
     if (cancel) this.search?.restore?.()
     else this.acceptMatch()

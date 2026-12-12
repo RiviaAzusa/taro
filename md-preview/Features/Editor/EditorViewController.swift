@@ -53,6 +53,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var activeHeadingIndex = -1
     private(set) var pageZoom = TextSizeSetting.currentZoom
     private(set) var scrollPosition: CGFloat = 0
+    private(set) var readingPosition: ReadingPosition?
+    private(set) var navigationBookmark: EditorBridgeEvent.Bookmark?
+    var onDeparture: (() -> Void)?
     private var isRestoringScroll = false
 
     var onDocumentDetailsChange: (() -> Void)?
@@ -172,7 +175,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         setAssetBase(fileURL)
         sourceEntryMode = .wysiwyg
         self.mode = mode
-        scrollPosition = viewStateFileURL.flatMap { ViewStateStore.shared.document(for: $0)?.scrollY } ?? 0
+        let saved = viewStateFileURL.flatMap { ViewStateStore.shared.document(for: $0) }
+        scrollPosition = saved?.scrollY ?? 0
+        readingPosition = saved?.position
+        navigationBookmark = nil
         if !bridgeReady && bundleNavigation == nil { didRetryBundleLoad = false }
         queueDocumentLoad()
     }
@@ -783,6 +789,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func scrollToAnchor(_ fragment: String) {
         if fragment.isEmpty {
+            onDeparture?()
             restoreNavigationScroll(to: .position(0))
         } else {
             call("""
@@ -796,32 +803,48 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func restoreNavigationScroll(to target: NavigationScrollTarget?) {
         var top = scrollPosition
+        var position = readingPosition
+        var bookmark: EditorBridgeEvent.Bookmark?
+        var targetMode = mode
         var anchor = ""
         switch target {
         case .heading(let index):
             scrollToHeading(index)
             return
         case .anchor(let fragment):
+            position = nil
             if fragment.isEmpty { top = 0 }
             else { anchor = fragment }
-        case .position(let position):
-            top = position
+        case .position(let pixels):
+            position = nil
+            top = pixels
+        case .history(let entry):
+            position = entry.position
+            top = entry.scrollPosition
+            targetMode = entry.mode
+            bookmark = entry.bookmark
         case nil:
             break
         }
 
         let version = docVersion
+        let revision = documentContent.details?.contentRevision ?? -1
+        isRestoringScroll = true
+        readingPosition = position
         call("""
         const editor = window.__taroEditor;
-        if (editor.getState().docVersion !== version) return null;
-        const source = document.getElementById('source');
+        if (editor.getState().docVersion !== version || editor.getState().isComposing ||
+            (revision >= 0 && editor.getDocumentDetails().contentRevision !== revision)) return null;
+        if (editor.getState().mode !== targetMode) editor.setMode(targetMode);
         const index = anchor ? editor.headingIndex(anchor) : -1;
-        if (index < 0 || !editor.scrollToHeading(index, 'instant')) {
-            if (source.hidden) window.scrollTo({ top, behavior: 'instant' });
-            else source.scrollTop = top;
+        if (index >= 0 && editor.scrollToHeading(index, 'instant')) {
+            const source = document.getElementById('source');
+            return source.hidden ? window.scrollY : source.scrollTop;
         }
-        return source.hidden ? window.scrollY : source.scrollTop;
-        """, ["version": version, "top": Double(top), "anchor": anchor]) { [weak self] result in
+        return editor.restoreReadingPosition(position, top, bookmark);
+        """, ["version": version, "revision": revision, "top": Double(top), "anchor": anchor,
+              "position": position?.arguments as Any? ?? NSNull(), "targetMode": targetMode.rawValue,
+              "bookmark": bookmark?.arguments as Any? ?? NSNull()]) { [weak self] result in
             guard let self, self.docVersion == version else { return }
             self.isRestoringScroll = false
             if let y = result as? Double { self.scrollPosition = y }
@@ -830,7 +853,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     func persistScrollPosition() {
         guard hasLoadedDocument, !isRestoringScroll, let file = viewStateFileURL else { return }
-        ViewStateStore.shared.updateDocument(for: file) { $0.scrollY = Double(scrollPosition) }
+        ViewStateStore.shared.updateDocument(for: file) {
+            $0.scrollY = Double(scrollPosition)
+            $0.position = readingPosition
+        }
     }
 
     @objc func mdScrollPreviousHeading(_ sender: Any?) { moveHeading(backwards: true) }
@@ -851,6 +877,13 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             if hasLoadedDocument, !isRestoringScroll,
                let update = EditorBridgeEvent.decode(message.body, as: EditorScrollUpdate.self),
                update.docVersion == docVersion, update.scrollY.isFinite {
+                readingPosition = update.position
+                if let departure = update.departure {
+                    navigationBookmark = departure
+                    scrollPosition = max(0, update.scrollY)
+                    onDeparture?()
+                    return
+                }
                 scrollPosition = max(0, update.scrollY)
                 persistScrollPosition()
             }
@@ -892,6 +925,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             onCompositionChange?(isComposing)
         case .selectionChanged:
             guard let state = payload.formattingState else { return }
+            navigationBookmark = payload.bookmark
             formatting = state
             onSelectionChange?(state, payload.selectionText ?? "")
         case .outlineChanged:

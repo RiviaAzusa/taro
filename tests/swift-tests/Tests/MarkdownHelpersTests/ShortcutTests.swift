@@ -48,7 +48,7 @@ final class ShortcutTests: XCTestCase {
             .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "inspector",
                     "mode.wysiwyg", "mode.readonly", "mode.source", "toggleSource",
                     "appearance.automatic", "appearance.light", "appearance.dark", "width.normal", "width.fullWidth"],
-            .navigation: ["previousHeading", "nextHeading"],
+            .navigation: ["back", "forward", "previousHeading", "nextHeading"],
             .format: (0...6).map { "h\($0)" } + ["bold", "italic", "strikethrough", "code", "link", "bulletList",
                       "orderedList", "taskList", "quote", "codeBlock", "horizontalRule", "insertTable"],
         ])

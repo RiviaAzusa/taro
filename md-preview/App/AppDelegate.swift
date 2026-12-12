@@ -764,6 +764,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let goTitle = L("Go")
         let menu = NSMenu(title: goTitle)
 
+        menu.addItem(makeItem("Back", action: #selector(DocumentWindowController.navigateBack(_:)),
+                              shortcut: "back", symbol: "chevron.backward"))
+        menu.addItem(makeItem("Forward", action: #selector(DocumentWindowController.navigateForward(_:)),
+                              shortcut: "forward", symbol: "chevron.forward"))
+        menu.addItem(.separator())
         menu.addItem(makeItem("Previous Item",
                               action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),
                               shortcut: "previousHeading",
