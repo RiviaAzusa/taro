@@ -30,7 +30,12 @@ final class EditorContextMenuTests: XCTestCase {
         XCTAssertEqual(menu(.richText, .mermaid), [[.copyMermaidAsImage, .copyMermaidSource, .editMermaid], [.deleteMermaid]])
         XCTAssertEqual(menu(.readOnly, .link), [[.openLink], [.copyLinkAddress]])
         XCTAssertEqual(menu(.readOnly, .image, local: true), [[.copyImage, .copyImagePath, .showInFinder]])
-        XCTAssertEqual(menu(.readOnly, .codeBlock), [[.copyCode]])
+        XCTAssertEqual(menu(.readOnly, .codeBlock), [[.copyCode, .toggleCodeWrapping]])
+        XCTAssertEqual(menu(.readOnly, .codeBlock, selection: true),
+                       [[.copyAsPlainText, .findSelection], [.copyCode, .toggleCodeWrapping]])
+        let context = ContextMenuContext(surface: .editorCanvas, editorMode: .richText, hitTarget: .link)
+        XCTAssertEqual(ContextMenuResolution.resolve(context: context, blueprint: .editor(context, inTable: true))
+            .itemIDsBySection.last, [.tableActions])
         XCTAssertEqual(menu(.readOnly, .mermaid), [[.copyMermaidAsImage, .copyMermaidSource]])
     }
 

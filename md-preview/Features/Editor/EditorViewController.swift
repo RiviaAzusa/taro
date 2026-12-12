@@ -671,7 +671,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
-    private func showPasteHint(_ message: String) {
+    func showPasteHint(_ message: String) {
         pasteHint?.removeFromSuperview()
         let label = NSTextField(labelWithString: message)
         label.backgroundColor = .windowBackgroundColor
@@ -1044,7 +1044,8 @@ extension EditorViewController {
                                          editorMode: mode == .source ? .markdownSource : mode == .readonly ? .readOnly : .richText,
                                          hasSelection: selected, hitTarget: snapshot.hit, docVersion: docVersion)
         let blueprint = ContextMenuBlueprint.editor(context, localMarkdown: localMarkdown, localImage: local != nil,
-                                                    linked: snapshot.href != nil, wrapping: snapshot.wrapping == true)
+                                                    linked: snapshot.href != nil, inTable: snapshot.cellBookmark != nil,
+                                                    wrapping: snapshot.wrapping == true)
         let revision = revision
         let built = AppKitContextMenuBuilder.menu(blueprint, in: context, override: { id in
             if id == .openWithExternalEditor { return external }

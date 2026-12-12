@@ -24,6 +24,12 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
   }
   const { view, state } = editor
   const element = event.target instanceof Element ? event.target : null
+  const point = typeof document.elementFromPoint === 'function'
+    ? view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos : undefined
+  const cell = element?.closest('th, td')
+  if (point != null && (point < bookmark.from || point > bookmark.to || bookmark.from === bookmark.to)) {
+    bookmark.from = bookmark.to = point
+  }
   const block = element?.closest('.mermaid-block') ?? element?.closest('.image-block, pre')
   if (block?.parentNode && view.dom.contains(block)) {
     const offset = Array.prototype.indexOf.call(block.parentNode.childNodes, block)
@@ -35,6 +41,9 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
         target: { ...target, kind: 'image' } }
     }
     if (node?.type.name === 'codeBlock') {
+      if (bookmark.from < bookmark.to && bookmark.from < pos + node.nodeSize && bookmark.to > pos) {
+        context.selectionText = state.doc.textBetween(bookmark.from, bookmark.to, '\n')
+      }
       return { ...context, hit: 'codeBlock', text: node.textContent, language: node.attrs.language ?? '',
         wrapping: block.hasAttribute('data-code-wrap'), target: { ...target, kind: 'codeBlock' } }
     }
@@ -42,13 +51,7 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
     if (fence) return { ...context, hit: 'mermaid', text: fence.source, target: { ...target, kind: 'mermaid' } }
   }
 
-  const point = typeof document.elementFromPoint === 'function'
-    ? view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos : undefined
-  const cell = element?.closest('th, td')
-  if (point != null && (point < bookmark.from || point > bookmark.to || bookmark.from === bookmark.to)) {
-    bookmark.from = bookmark.to = point
-  }
-  if (cell && view.dom.contains(cell) && mode === 'wysiwyg') {
+  if (cell && view.dom.contains(cell) && mode === 'wysiwyg' && bookmark.from === bookmark.to) {
     context.hit = 'table'
     const start = view.posAtDOM(cell, 0)
     const end = view.posAtDOM(cell, cell.childNodes.length)
@@ -63,7 +66,7 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
   }
 
   const anchor = element?.closest('a[href]')
-  if (anchor && context.hit !== 'table' && view.dom.contains(anchor)) {
+  if (anchor && view.dom.contains(anchor)) {
     const from = view.posAtDOM(anchor, 0)
     const to = view.posAtDOM(anchor, anchor.childNodes.length)
     if (bookmark.from === bookmark.to || (bookmark.from >= from && bookmark.to <= to)) {
