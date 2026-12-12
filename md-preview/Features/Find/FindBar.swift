@@ -61,6 +61,7 @@ final class FindBar: NSView {
         target: nil,
         action: nil
     )
+    private let modeMenu = NSPopUpButton()
     private let countLabel = NSTextField(labelWithString: "")
     private let navigationControl = NSSegmentedControl()
     private let doneButton = NSButton(
@@ -119,7 +120,13 @@ final class FindBar: NSView {
 
         searchField.isHidden = true
         searchField.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        let leadingStack = NSStackView(views: [searchField, modeLabel, containsButton, beginsWithButton])
+        modeMenu.addItems(withTitles: [containsButton.title, beginsWithButton.title])
+        modeMenu.controlSize = .small
+        modeMenu.target = self
+        modeMenu.action = #selector(menuChanged)
+        modeMenu.setAccessibilityLabel(modeLabel.stringValue)
+        let leadingStack = NSStackView(views: [searchField, modeLabel, containsButton, beginsWithButton, modeMenu])
+        updateWidth()
         leadingStack.orientation = .horizontal
         leadingStack.spacing = 8
         leadingStack.alignment = .centerY
@@ -141,9 +148,27 @@ final class FindBar: NSView {
             leadingStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             leadingStack.centerYAnchor.constraint(equalTo: centerYAnchor),
 
+            trailingStack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingStack.trailingAnchor, constant: 8),
             trailingStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             trailingStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateWidth()
+    }
+
+    private func updateWidth() {
+        let compact = bounds.width < 560
+        modeMenu.isHidden = !compact
+        for view in [modeLabel, containsButton, beginsWithButton, doneButton] {
+            view.isHidden = compact
+        }
+    }
+
+    @objc private func menuChanged() {
+        selectMode(modeMenu.indexOfSelectedItem == 1 ? .beginsWith : .contains)
     }
 
     private func configureModeButtons() {
@@ -222,6 +247,11 @@ final class FindBar: NSView {
         if #available(macOS 26.0, *) {
             guard containsButton.state != (mode == .contains ? .on : .off) else { return }
         }
+        selectMode(mode)
+    }
+
+    private func selectMode(_ mode: SearchMode) {
+        modeMenu.selectItem(at: mode == .beginsWith ? 1 : 0)
         containsButton.state = mode == .contains ? .on : .off
         beginsWithButton.state = mode == .beginsWith ? .on : .off
         updateLegacyModeAppearance()

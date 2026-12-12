@@ -733,6 +733,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     final class EditAccessoryContainerView: NSView {
         private let usesFloatingGlass: Bool
         private let usesOverlayBackdrop: Bool
+        var widthChanged: ((CGFloat) -> Void)?
+
         weak var cursorContentView: NSView?
 
         private var cursorRegion: NSRect {
@@ -865,7 +867,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
 
         override func setFrameSize(_ newSize: NSSize) {
+            let changed = frame.width != newSize.width
             super.setFrameSize(newSize)
+            if changed { widthChanged?(newSize.width) }
             window?.invalidateCursorRects(for: self)
         }
 
