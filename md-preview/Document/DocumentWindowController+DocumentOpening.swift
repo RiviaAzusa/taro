@@ -169,7 +169,7 @@ extension DocumentWindowController {
             "Choose a Markdown file or folder",
             comment: "Open panel prompt"
         )
-        panel.allowedContentTypes = Self.markdownFileExtensions
+        panel.allowedContentTypes = MarkdownFileTypes.openPanelExtensions
             .compactMap { UTType(filenameExtension: $0) }
         return panel
     }

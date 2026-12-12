@@ -509,7 +509,7 @@ final class ProjectNavigatorView: NSView {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = ProjectFileIndex.markdownExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = MarkdownFileTypes.extensions.compactMap { UTType(filenameExtension: $0) }
         panel.prompt = NSLocalizedString("Add", comment: "Project navigator add files panel button")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .OK else { return }

@@ -16,8 +16,6 @@ final class MarkdownDocumentController: NSDocumentController {
         NotificationCenter.default.post(name: Self.recentDocumentsDidClear, object: self)
     }
 
-    private static let markdownFileExtensions = ["md", "markdown", "mdown", "mdx", "txt"]
-
     override func beginOpenPanel(
         _ openPanel: NSOpenPanel,
         forTypes inTypes: [String]?
@@ -29,7 +27,7 @@ final class MarkdownDocumentController: NSDocumentController {
             "Choose a Markdown file or folder",
             comment: "Open panel prompt"
         )
-        openPanel.allowedContentTypes = Self.markdownFileExtensions
+        openPanel.allowedContentTypes = MarkdownFileTypes.openPanelExtensions
             .compactMap { UTType(filenameExtension: $0) }
         return await super.beginOpenPanel(openPanel, forTypes: inTypes)
     }

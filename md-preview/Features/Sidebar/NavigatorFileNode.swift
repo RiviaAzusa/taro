@@ -45,7 +45,7 @@ final class FileNode: NSObject {
         let nodes: [FileNode] = entries.compactMap { entry in
             let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             if isDir { return FileNode(url: entry, isDirectory: true) }
-            guard ProjectFileIndex.markdownExtensions.contains(entry.pathExtension.lowercased()) else { return nil }
+            guard MarkdownFileTypes.extensions.contains(entry.pathExtension.lowercased()) else { return nil }
             return FileNode(url: entry, isDirectory: false)
         }
         let sorted = nodes.sorted(by: Self.orderedBefore)
