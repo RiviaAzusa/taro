@@ -8,6 +8,10 @@ nonisolated enum EditorCommitOutcome: Equatable {
 }
 
 nonisolated struct AutoSaveSession {
+    static func shouldSaveOnNavigation(enabled: Bool, hasFile: Bool, recovering: Bool) -> Bool {
+        enabled && hasFile && !recovering
+    }
+
     private var waitingForComposition = false
 
     mutating func deferIfComposing(_ isComposing: Bool) -> Bool {

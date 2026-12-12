@@ -517,3 +517,5 @@
 "Could not open %@." = "Could not open %@.";
 "Prompt copied. Paste it in the app." = "Prompt copied. Paste it in the app.";
 "Could not copy the prompt." = "Could not copy the prompt.";
+
+"Open in another tab" = "Open in another tab";

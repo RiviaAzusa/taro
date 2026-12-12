@@ -2,6 +2,13 @@ import XCTest
 @testable import MarkdownHelpers
 
 final class AutoSaveSessionTests: XCTestCase {
+    func testOnlyBoundHealthyDocumentsAutoSaveOnNavigation() {
+        XCTAssertTrue(AutoSaveSession.shouldSaveOnNavigation(enabled: true, hasFile: true, recovering: false))
+        XCTAssertFalse(AutoSaveSession.shouldSaveOnNavigation(enabled: false, hasFile: true, recovering: false))
+        XCTAssertFalse(AutoSaveSession.shouldSaveOnNavigation(enabled: true, hasFile: false, recovering: false))
+        XCTAssertFalse(AutoSaveSession.shouldSaveOnNavigation(enabled: true, hasFile: true, recovering: true))
+    }
+
     func testTimerDefersDuringCompositionAndResumesOnce() {
         var session = AutoSaveSession()
 

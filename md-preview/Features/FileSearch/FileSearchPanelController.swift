@@ -619,6 +619,11 @@ extension FileSearchPanelController: NSTableViewDataSource, NSTableViewDelegate 
                        nameRanges: match?.nameRanges ?? [],
                        pathRanges: match?.pathRanges ?? [],
                        icon: NSWorkspace.shared.icon(forFile: entry.url.path))
+        if let controller = DocumentWindowController.openController(for: entry.url),
+           controller.documentWindow !== view.window?.parent {
+            let label = NSLocalizedString("Open in another tab", comment: "Search result status")
+            cell.appendStatus(label)
+        }
         return cell
     }
 
@@ -700,6 +705,12 @@ private final class FileSearchRowView: NSTableCellView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func appendStatus(_ label: String) {
+        let text = NSMutableAttributedString(attributedString: path.attributedStringValue)
+        text.append(NSAttributedString(string: " · " + label, attributes: [.font: Self.pathFont]))
+        path.attributedStringValue = text
     }
 
     func configure(fileName: String,

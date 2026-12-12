@@ -71,7 +71,7 @@ extension DocumentWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.inspectorRefreshInterval, execute: work)
     }
 
-    func requestEndEditing(completion: @escaping (Bool) -> Void) {
+    func requestEndEditing(forNavigation: Bool = false, completion: @escaping (Bool) -> Void) {
         if isResolvingDocumentExit {
             pendingDocumentExitCompletions.append(completion)
             return
@@ -79,7 +79,7 @@ extension DocumentWindowController {
         if reloadSession.isApplying {
             reloadSession.deferUntilReloadFinishes { [weak self] current in
                 guard current, let self else { completion(false); return }
-                self.requestEndEditing(completion: completion)
+                self.requestEndEditing(forNavigation: forNavigation, completion: completion)
             }
             return
         }
@@ -89,7 +89,7 @@ extension DocumentWindowController {
             pendingCommitCompletions.append { [weak self] outcome in
                 guard let self else { completion(false); return }
                 switch outcome {
-                case .saved: self.requestEndEditing(completion: completion)
+                case .saved: self.requestEndEditing(forNavigation: forNavigation, completion: completion)
                 case .recoveryCopyExported: completion(true)
                 case .failed, .deferredForComposition: completion(false)
                 }
@@ -100,7 +100,7 @@ extension DocumentWindowController {
             guard hasPendingEditorChanges else { completion(true); return }
             pendingDocumentExitCompletions.append(completion)
             isResolvingDocumentExit = true
-            resolveDocumentExit()
+            resolveDocumentExit(forNavigation: forNavigation)
             return
         }
         pendingDocumentExitCompletions.append(completion)
@@ -111,14 +111,14 @@ extension DocumentWindowController {
             guard let self else { return }
             guard let dirty else {
                 if self.mainSplit?.editorViewController.recoveryCopy != nil {
-                    self.resolveDocumentExit()
+                    self.resolveDocumentExit(forNavigation: forNavigation)
                 } else {
                     self.finishDocumentExit(false)
                 }
                 return
             }
             if self.editorChangeRevision == revision { self.hasUnsavedEditorChanges = dirty }
-            self.resolveDocumentExit()
+            self.resolveDocumentExit(forNavigation: forNavigation)
         }
     }
 
@@ -131,9 +131,9 @@ extension DocumentWindowController {
         recheckExternalChanges()
     }
 
-    private func resolveDocumentExit() {
+    private func resolveDocumentExit(forNavigation: Bool) {
         let hadChanges = hasPendingEditorChanges
-        resolveUnsavedEdits { [weak self] resolution in
+        resolveUnsavedEdits(forNavigation: forNavigation) { [weak self] resolution in
             guard let self else { return }
             switch resolution {
             case .save:
@@ -141,7 +141,7 @@ extension DocumentWindowController {
                     guard let self else { return }
                     switch outcome {
                     case .saved:
-                        if self.hasUnsavedEditorChanges { self.resolveDocumentExit() }
+                        if self.hasUnsavedEditorChanges { self.resolveDocumentExit(forNavigation: forNavigation) }
                         else { self.finishDocumentExit(true) }
                     case .recoveryCopyExported:
                         self.finishDocumentExit(true)
@@ -286,10 +286,19 @@ extension DocumentWindowController {
     }
 
     private func resolveUnsavedEdits(
+        forNavigation: Bool,
         completion: @escaping (UnsavedEditResolution) -> Void
     ) {
         guard hasPendingEditorChanges else {
             completion(.discard)
+            return
+        }
+
+        if forNavigation && AutoSaveSession.shouldSaveOnNavigation(
+            enabled: AutoSaveSetting.interval != nil, hasFile: currentFileURL != nil,
+            recovering: mainSplit?.editorViewController.recoveryCopy != nil
+        ) {
+            completion(.save)
             return
         }
 
