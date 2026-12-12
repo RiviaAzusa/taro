@@ -37,10 +37,14 @@ struct ShortcutBinding: Codable, Hashable {
         return Int(scalar.value)
     }
 
+    var isParagraphMovement: Bool {
+        modifiers == .option && (functionCode == NSUpArrowFunctionKey || functionCode == NSDownArrowFunctionKey)
+    }
+
     var isValid: Bool {
         guard let code = functionCode else { return false }
         if (NSF1FunctionKey...NSF35FunctionKey).contains(code) { return true }
-        if modifiers == .option && [NSUpArrowFunctionKey, NSDownArrowFunctionKey].contains(code) { return true }
+        if isParagraphMovement { return true }
         guard !modifiers.intersection([.command, .control]).isEmpty else { return false }
         switch code {
         case 0x08, 0x09, 0x0D, 0x20, 0x7F, NSUpArrowFunctionKey...NSRightArrowFunctionKey,
@@ -152,9 +156,9 @@ enum ShortcutRegistry {
             command("width.fullWidth", "Full Content Width", .view),
             command("back", "Back", .navigation, .init("[")),
             command("forward", "Forward", .navigation, .init("]")),
-            command("previousHeading", "Previous Item", .navigation, fn(NSUpArrowFunctionKey, .option),
+            command("previousHeading", "Previous Heading", .navigation, fn(NSUpArrowFunctionKey, .option),
                     keywords: "previous heading paragraph 上一个标题 段首"),
-            command("nextHeading", "Next Item", .navigation, fn(NSDownArrowFunctionKey, .option),
+            command("nextHeading", "Next Heading", .navigation, fn(NSDownArrowFunctionKey, .option),
                     keywords: "next heading paragraph 下一个标题 段尾"),
         ] + (0...6).map { level in
             command("h\(level)", level == 0 ? "Body" : "Heading \(level)", .format,

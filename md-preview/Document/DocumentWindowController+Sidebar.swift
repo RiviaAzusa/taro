@@ -214,6 +214,7 @@ extension DocumentWindowController {
         split.setSidebarMode(.outline)
         SidebarVisibility.write(false)
         split.showSidebar()
+        if sender is NSMenuItem, NSApp.currentEvent?.type == .keyDown { split.focusSidebarRows() }
         syncSidebarToolbarState()
     }
 
@@ -222,6 +223,7 @@ extension DocumentWindowController {
         split.setSidebarMode(.files)
         SidebarVisibility.write(false)
         split.showSidebar()
+        if sender is NSMenuItem, NSApp.currentEvent?.type == .keyDown { split.focusSidebarRows() }
         syncSidebarToolbarState()
     }
 

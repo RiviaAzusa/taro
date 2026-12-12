@@ -64,8 +64,8 @@
 
 /* Go menu */
 "Go" = "前往";
-"Previous Item" = "上一项";
-"Next Item" = "下一项";
+"Previous Heading" = "上一个标题";
+"Next Heading" = "下一个标题";
 
 /* Format menu and formatting bar */
 "Format" = "格式";
@@ -542,3 +542,11 @@
 "Finish typing before copying the document." = "请先完成输入，再拷贝文稿。";
 "Copy to assets" = "复制到 assets";
 "Choose Heading" = "选择标题";
+
+"Not customizable" = "不可改键";
+"System Shortcuts" = "系统快捷键";
+"File Tree" = "文件树";
+"Document Search" = "文稿搜索";
+"Find Bar" = "查找栏";
+"Dialogs and Popovers" = "对话框与弹出窗口";
+"Editor" = "编辑器";

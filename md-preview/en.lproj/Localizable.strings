@@ -64,8 +64,8 @@
 
 /* Go menu */
 "Go" = "Go";
-"Previous Item" = "Previous Item";
-"Next Item" = "Next Item";
+"Previous Heading" = "Previous Heading";
+"Next Heading" = "Next Heading";
 
 /* Format menu and formatting bar */
 "Format" = "Format";
@@ -542,3 +542,11 @@
 "Finish typing before copying the document." = "Finish typing before copying the document.";
 "Copy to assets" = "Copy to assets";
 "Choose Heading" = "Choose Heading";
+
+"Not customizable" = "Not customizable";
+"System Shortcuts" = "System Shortcuts";
+"File Tree" = "File Tree";
+"Document Search" = "Document Search";
+"Find Bar" = "Find Bar";
+"Dialogs and Popovers" = "Dialogs and Popovers";
+"Editor" = "Editor";

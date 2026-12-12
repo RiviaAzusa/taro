@@ -769,11 +769,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(makeItem("Forward", action: #selector(DocumentWindowController.navigateForward(_:)),
                               shortcut: "forward", symbol: "chevron.forward"))
         menu.addItem(.separator())
-        menu.addItem(makeItem("Previous Item",
+        menu.addItem(makeItem("Previous Heading",
                               action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),
                               shortcut: "previousHeading",
                               symbol: "arrow.up.document"))
-        menu.addItem(makeItem("Next Item",
+        menu.addItem(makeItem("Next Heading",
                               action: #selector(EditorViewController.mdScrollNextHeading(_:)),
                               shortcut: "nextHeading",
                               symbol: "arrow.down.document"))

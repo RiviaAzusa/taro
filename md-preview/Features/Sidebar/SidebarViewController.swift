@@ -63,6 +63,10 @@ final class SidebarViewController: NSViewController {
 
         let outline = HeadingOutlineView()
         outlineView = outline
+        outline.activateSelection = { [weak self] row in
+            guard let self, row >= 0, let node = self.outlineView.item(atRow: row) as? TOCNode else { return }
+            self.onSelectHeading?(node.headingID, node.sourceLine)
+        }
         outline.headingAtIndex = { [weak self] index in self?.headingAtIndex?(index) }
         outlineView.style = .sourceList
         outlineView.headerView = nil
@@ -139,6 +143,23 @@ final class SidebarViewController: NSViewController {
     func installNavigatorAccessories(on item: NSSplitViewItem) {
         loadViewIfNeeded()
         projectNavigator.installAccessories(on: item)
+    }
+
+    func focusRows(returnToDocument: @escaping () -> Void) {
+        func navigator(in root: NSView) -> NavigatorOutlineView? {
+            if let tree = root as? NavigatorOutlineView { return tree }
+            for child in root.subviews {
+                if let tree = navigator(in: child) { return tree }
+            }
+            return nil
+        }
+        let list: PersistentOutlineView? = currentMode == .files ? navigator(in: projectNavigator) : outlineView
+        guard let list, let window = view.window else { return }
+        list.returnToDocument = returnToDocument
+        let refuses = list.refusesFirstResponder
+        list.refusesFirstResponder = false
+        window.makeFirstResponder(list)
+        list.refusesFirstResponder = refuses
     }
 
     func setMode(_ newMode: Mode) {
@@ -657,6 +678,16 @@ extension SidebarViewController: NSOutlineViewDelegate {
 
 private final class HeadingOutlineView: PersistentOutlineView {
     var headingAtIndex: ((Int) -> HeadingMenuTarget?)?
+    var activateSelection: ((Int) -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if [36, 76].contains(event.keyCode) {
+            activateSelection?(selectedRow)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))

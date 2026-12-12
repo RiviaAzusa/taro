@@ -199,33 +199,40 @@ struct ShortcutsSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
-                Button {
-                    if selected { capture.cancel() } else { capture.startRecording(id) }
-                } label: {
-                    if selected && capture.pending == nil {
-                        Text(localized("Press keys…"))
-                            .font(.callout)
-                            .foregroundStyle(Color.accentColor)
-                    } else {
-                        keycaps(for: descriptor)
+                if descriptor.category != .customizable {
+                    Text(accessibleBindings(for: descriptor))
+                        .font(.system(.callout, design: .monospaced))
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 250, alignment: .trailing)
+                } else {
+                    Button {
+                        if selected { capture.cancel() } else { capture.startRecording(id) }
+                    } label: {
+                        if selected && capture.pending == nil {
+                            Text(localized("Press keys…"))
+                                .font(.callout)
+                                .foregroundStyle(Color.accentColor)
+                        } else {
+                            keycaps(for: descriptor)
+                        }
                     }
-                }
-                .buttonStyle(.borderless)
-                .fixedSize()
-                .accessibilityLabel(title + ", " + accessibleBindings(for: descriptor))
-                .accessibilityHint(localized("Record shortcut"))
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .accessibilityLabel(title + ", " + accessibleBindings(for: descriptor))
+                    .accessibilityHint(localized("Record shortcut"))
 
-                Menu {
-                    Button(localized("Clear Binding")) { capture.apply(.unbound, to: id, store: store) }
-                        .disabled(store.bindings(for: descriptor).isEmpty)
-                    Button(localized("Restore Default")) { capture.apply(.restoreDefault, to: id, store: store) }
-                        .disabled(!store.isCustomized(id))
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Menu {
+                        Button(localized("Clear Binding")) { capture.apply(.unbound, to: id, store: store) }
+                            .disabled(store.bindings(for: descriptor).isEmpty)
+                        Button(localized("Restore Default")) { capture.apply(.restoreDefault, to: id, store: store) }
+                            .disabled(!store.isCustomized(id))
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel(localized("Shortcut Actions"))
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .accessibilityLabel(localized("Shortcut Actions"))
             }
             .frame(minHeight: 30)
             if selected {
@@ -291,7 +298,13 @@ struct ShortcutsSettingsView: View {
     }
 
     private func scope(of descriptor: ShortcutDescriptor) -> String {
-        switch descriptor.group {
+        if descriptor.category != .customizable {
+            return localized(descriptor.group.rawValue) + " · " + NSLocalizedString("Not customizable", comment: "Fixed shortcut")
+        }
+        if ["previousHeading", "nextHeading"].contains(descriptor.id), !store.isCustomized(descriptor.id) {
+            return NSLocalizedString("Read-Only", comment: "Heading shortcut scope")
+        }
+        return switch descriptor.group {
         case .format: localized("Rich Text")
         case .file where descriptor.id == "settings": localized("Application")
         case .view where descriptor.id.hasPrefix("appearance.") || descriptor.id.hasPrefix("width."):
@@ -379,7 +392,7 @@ struct ShortcutSettingsCapture {
         if isCapturingFilter {
             if !event.isARepeat {
                 let candidate = ShortcutBinding(event: event)
-                if !candidate.key.isEmpty && candidate.isValid {
+                if candidate.isValid || ShortcutRegistry.contextual.contains(where: { $0.defaults.contains(candidate) }) {
                     binding = candidate
                     query = ""
                     cancel()
