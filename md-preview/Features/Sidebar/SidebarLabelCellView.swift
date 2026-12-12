@@ -22,44 +22,38 @@ class SidebarLabelCellView: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func beginRenaming(_ url: URL, delegate: NSTextFieldDelegate) -> Bool {
-        label.isBezeled = true
-        label.bezelStyle = .squareBezel
-        label.drawsBackground = true
-        label.backgroundColor = .textBackgroundColor
-        label.textColor = .controlTextColor
-        label.isEditable = true
-        label.isSelectable = true
-        label.delegate = delegate
-        label.invalidateIntrinsicContentSize()
-        layoutSubtreeIfNeeded()
-        guard window?.makeFirstResponder(label) == true, let editor = label.currentEditor() else { return false }
-        let stem = url.deletingPathExtension().lastPathComponent
-        editor.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
-        return true
-    }
-
-    static func finishRenaming(_ label: NSTextField) {
-        label.delegate = nil
-        label.isEditable = false
-        label.isSelectable = false
-        label.isBezeled = false
-        label.isBordered = false
-        label.drawsBackground = false
-        label.backgroundColor = .clear
-        label.textColor = .labelColor
-        label.invalidateIntrinsicContentSize()
-    }
-
     static func textColor(selected: Bool, accent: @autoclosure () -> NSColor) -> NSColor {
         if #available(macOS 27.0, *) { return .labelColor }
         return selected ? accent() : .labelColor
     }
 }
 
+private final class FileNameCell: NSTextFieldCell {
+    // AppKit uses the selection frame on entry and the drawing rect on resize.
+    private func editorFrame(_ rect: NSRect) -> NSRect {
+        rect.insetBy(dx: min(5, rect.width / 2), dy: 3)
+    }
+
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor: NSText,
+                         delegate: Any?, start: Int, length: Int) {
+        super.select(withFrame: editorFrame(rect), in: controlView, editor: editor,
+                     delegate: delegate, start: start, length: length)
+    }
+
+    override func drawingRect(forBounds bounds: NSRect) -> NSRect {
+        let rect = super.drawingRect(forBounds: bounds)
+        return isEditable ? editorFrame(rect) : rect
+    }
+}
+
 /// Icon and name, plus a trailing spinner while the file is loading. The
 /// name gives up the spinner's width only while it's shown.
-final class FileCellView: SidebarLabelCellView {
+final class FileCellView: SidebarLabelCellView, NSTextFieldDelegate {
+    private lazy var renameHeight = label.heightAnchor.constraint(equalTo: heightAnchor, constant: -4)
+    private weak var renameOutline: NSOutlineView?
+    private var onRenameEnd: ((NSTextField, Bool) -> Void)?
+    private var restoreEditor: (() -> Void)?
+
     private let spinner = NSProgressIndicator()
     private var nameTrailingToCell: NSLayoutConstraint!
     private var nameTrailingToSpinner: NSLayoutConstraint!
@@ -89,6 +83,14 @@ final class FileCellView: SidebarLabelCellView {
         self.imageView = imageView
 
         let textField = label
+        let name = FileNameCell(textCell: "")
+        name.font = textField.font
+        name.isBezeled = false
+        name.isBordered = false
+        name.drawsBackground = false
+        name.isEditable = false
+        name.isSelectable = false
+        textField.cell = name
         textField.lineBreakMode = .byTruncatingTail
         textField.cell?.usesSingleLineMode = true
         textField.maximumNumberOfLines = 1
@@ -111,7 +113,7 @@ final class FileCellView: SidebarLabelCellView {
             imageView.heightAnchor.constraint(equalToConstant: 16),
             textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
             textField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            textField.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor),
+            textField.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor, constant: -4),
             nameTrailingToCell,
             spinner.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -122,5 +124,86 @@ final class FileCellView: SidebarLabelCellView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func beginRenaming(_ url: URL, in outline: NSOutlineView, completion: @escaping (NSTextField, Bool) -> Void) {
+        renameOutline = outline
+        onRenameEnd = completion
+        label.focusRingType = .none
+        label.isBezeled = false
+        label.isBordered = false
+        label.isEditable = true
+        label.isSelectable = true
+        label.textColor = .controlTextColor
+        label.delegate = self
+        label.wantsLayer = true
+        label.layer?.borderWidth = 1
+        label.layer?.cornerRadius = 3
+        updateRenameColors()
+        renameHeight.isActive = true
+        layoutSubtreeIfNeeded()
+        guard window?.makeFirstResponder(label) == true, let editor = label.currentEditor() as? NSTextView else {
+            finishRenaming(commit: false, restoreFocus: false)
+            return
+        }
+
+        // AppKit shares the field editor with other controls in the window.
+        let background = editor.backgroundColor
+        let draws = editor.drawsBackground
+        restoreEditor = { [weak editor] in
+            editor?.backgroundColor = background
+            editor?.drawsBackground = draws
+        }
+        editor.drawsBackground = true
+        editor.backgroundColor = .textBackgroundColor
+        let stem = url.deletingPathExtension().lastPathComponent
+        editor.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if onRenameEnd != nil { updateRenameColors() }
+    }
+
+    private func updateRenameColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            label.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+            label.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        }
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        let movement = notification.userInfo?[NSText.movementUserInfoKey] as? Int
+        finishRenaming(commit: true, restoreFocus: movement == NSTextMovement.return.rawValue)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard commandSelector == #selector(cancelOperation(_:)) else { return false }
+        label.abortEditing()
+        finishRenaming(commit: false, restoreFocus: true)
+        return true
+    }
+
+    private func finishRenaming(commit: Bool, restoreFocus: Bool) {
+        guard let completion = onRenameEnd else { return }
+        let outline = renameOutline
+        onRenameEnd = nil
+        renameOutline = nil
+        restoreEditor?()
+        restoreEditor = nil
+        label.delegate = nil
+        label.isEditable = false
+        label.isSelectable = false
+        label.layer?.borderWidth = 0
+        label.layer?.borderColor = nil
+        label.layer?.backgroundColor = nil
+        label.layer?.cornerRadius = 0
+        label.focusRingType = .default
+        label.textColor = .labelColor
+        renameHeight.isActive = false
+        completion(label, commit)
+        if restoreFocus, let outline, let window = outline.window, window.attachedSheet == nil {
+            window.makeFirstResponder(outline)
+        }
     }
 }

@@ -7,6 +7,7 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
     private final class StubDataSource: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
         let items = ["Alpha.md", "Folder", "Beta.md"]
         var directories: Set<Int> = [1]
+        var useFileCells = false
 
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
             item == nil ? items.count : 0
@@ -21,6 +22,7 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+            if useFileCells { return FileCellView(identifier: .init("FileCell")) }
             let cell = NSTableCellView()
             let label = NSTextField(string: (item as? NSString as String?) ?? "")
             label.isBordered = false
@@ -506,41 +508,85 @@ extension ProjectNavigatorKeyboardTests {
         XCTAssertEqual(trashed, [0, 2])
     }
 
-    private final class RenameDelegate: NSObject, NSTextFieldDelegate {}
+    private func renameCell(in outline: NavigatorOutlineView, source: StubDataSource) throws -> FileCellView {
+        source.useFileCells = true
+        outline.style = .sourceList
+        outline.rowHeight = 24
+        outline.reloadData()
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        outline.window?.layoutIfNeeded()
+        return try XCTUnwrap(outline.view(atColumn: 0, row: 0, makeIfNecessary: true) as? FileCellView)
+    }
 
     func testRenameFieldAppearanceSelectionAndRestoration() throws {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 250, height: 24),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        let cell = FileCellView(identifier: .init("FileCell"))
-        window.contentView = cell
-        let delegate = RenameDelegate()
+        let (window, outline, source) = makeWindowWithOutline()
+        defer { withExtendedLifetime(source) {} }
+        let cell = try renameCell(in: outline, source: source)
         let label = cell.label
         let url = URL(fileURLWithPath: "/tmp/文稿📄.v1.md")
-        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        label.stringValue = url.lastPathComponent
+        label.textColor = .controlAccentColor
+        cell.beginRenaming(url, in: outline) { _, _ in }
+        let editor = try XCTUnwrap(label.currentEditor() as? NSTextView)
+        let layer = try XCTUnwrap(label.layer)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
             window.appearance = NSAppearance(named: appearance)
-            for cancel in [false, true] {
-                label.stringValue = url.lastPathComponent
-                label.textColor = .controlAccentColor
-                cell.isLoading = cancel
-                XCTAssertTrue(cell.beginRenaming(url, delegate: delegate))
-                window.layoutIfNeeded()
-                let editor = try XCTUnwrap(label.currentEditor())
-                XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: ("文稿📄.v1" as NSString).length))
-                XCTAssertTrue(label.drawsBackground && label.isBezeled && label.isEditable && label.isSelectable)
-                XCTAssertEqual(label.bezelStyle, .squareBezel)
-                XCTAssertEqual(label.backgroundColor, .textBackgroundColor)
-                XCTAssertEqual(label.textColor, .controlTextColor)
-                XCTAssertEqual(label.frame.midY, cell.bounds.midY, accuracy: 0.5)
-                XCTAssertGreaterThanOrEqual(label.frame.height, label.intrinsicContentSize.height - 0.5)
-                XCTAssertTrue(cell.bounds.contains(label.frame))
-                if cancel { label.abortEditing() } else { window.makeFirstResponder(nil) }
-                SidebarLabelCellView.finishRenaming(label)
-                window.layoutIfNeeded()
-                XCTAssertFalse(label.isEditable || label.isSelectable || label.isBordered || label.isBezeled || label.drawsBackground)
-                XCTAssertNil(label.delegate)
-                XCTAssertEqual(label.textColor, .labelColor)
-                XCTAssertEqual(label.frame.midY, cell.bounds.midY, accuracy: 0.5)
+            cell.isLoading = appearance == .darkAqua
+            window.layoutIfNeeded()
+            XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: ("文稿📄.v1" as NSString).length))
+            XCTAssertTrue(label.isEditable && label.isSelectable)
+            XCTAssertFalse(label.isBezeled || label.isBordered)
+            XCTAssertEqual(label.focusRingType, .none)
+            XCTAssertTrue(editor.drawsBackground)
+            XCTAssertEqual(editor.backgroundColor, .textBackgroundColor)
+            let visible = editor.convert(editor.visibleRect, to: label)
+            XCTAssertGreaterThanOrEqual(visible.minX, 2)
+            XCTAssertLessThanOrEqual(visible.maxX, label.bounds.maxX - 2)
+            XCTAssertGreaterThanOrEqual(visible.height, label.intrinsicContentSize.height - 0.5)
+            XCTAssertEqual(label.textColor, .controlTextColor)
+            XCTAssertEqual(layer.borderWidth, 1)
+            XCTAssertEqual(layer.cornerRadius, 3)
+            cell.effectiveAppearance.performAsCurrentDrawingAppearance {
+                XCTAssertEqual(layer.backgroundColor, NSColor.textBackgroundColor.cgColor)
+                XCTAssertEqual(layer.borderColor, NSColor.controlAccentColor.cgColor)
             }
+            XCTAssertEqual(label.frame.midY, cell.bounds.midY, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(label.frame.height, label.intrinsicContentSize.height - 0.5)
+            XCTAssertTrue(cell.bounds.insetBy(dx: 0, dy: 2).contains(label.frame))
         }
+        window.makeFirstResponder(nil)
+        window.layoutIfNeeded()
+        XCTAssertFalse(label.isEditable || label.isSelectable || label.isBordered || label.isBezeled || label.drawsBackground)
+        XCTAssertNil(label.delegate)
+        XCTAssertEqual(label.textColor, .labelColor)
+        XCTAssertEqual(label.focusRingType, .default)
+        XCTAssertEqual(layer.borderWidth, 0)
+        XCTAssertEqual(layer.cornerRadius, 0)
+        XCTAssertNil(layer.backgroundColor)
+        XCTAssertNil(layer.borderColor)
+    }
+
+    func testEscapeAndReturnRestoreTreeFocusButClickingAnotherFieldKeepsIt() throws {
+        let (window, outline, source) = makeWindowWithOutline()
+        defer { withExtendedLifetime(source) {} }
+        let cell = try renameCell(in: outline, source: source)
+        let url = URL(fileURLWithPath: "/tmp/Alpha.md")
+        let filter = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 22))
+        window.contentView?.addSubview(filter)
+        var commits: [Bool] = []
+        for command in [#selector(NSResponder.cancelOperation(_:)), #selector(NSResponder.insertNewline(_:)), nil] {
+            cell.label.stringValue = url.lastPathComponent
+            cell.beginRenaming(url, in: outline) { _, commit in commits.append(commit) }
+            let editor = try XCTUnwrap(cell.label.currentEditor() as? NSTextView)
+            if let command {
+                editor.doCommand(by: command)
+                XCTAssertTrue(window.firstResponder === outline)
+            } else {
+                XCTAssertTrue(window.makeFirstResponder(filter))
+                XCTAssertTrue(window.firstResponder === filter.currentEditor())
+            }
+            XCTAssertFalse(cell.label.isEditable)
+        }
+        XCTAssertEqual(commits, [false, true, true])
     }
 }

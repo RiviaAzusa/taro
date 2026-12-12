@@ -551,17 +551,16 @@ final class ProjectNavigatorView: NSView {
 
     private func beginRenaming(_ url: URL, row: Int) {
         guard let node = outlineView.item(atRow: row) as? FileNode, node.placeholderID == nil,
-              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarLabelCellView else { return }
+              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileCellView else { return }
         renamingURL = url
-        if !cell.beginRenaming(url, delegate: self) {
-            endRenaming(cell.label, commit: false)
+        cell.beginRenaming(url, in: outlineView) { [weak self] label, commit in
+            self?.endRenaming(label, commit: commit)
         }
     }
 
     private func endRenaming(_ label: NSTextField, commit: Bool) {
         guard let url = renamingURL else { return }
         renamingURL = nil
-        SidebarLabelCellView.finishRenaming(label)
         var finalURL = url
         var openFileRename: (controller: DocumentWindowController, original: URL)?
         if commit, let renamed = renamedURL(for: url, typed: label.stringValue) {
@@ -1224,25 +1223,6 @@ private struct TrashFailure: LocalizedError {
     }
 
     var recoverySuggestion: String? { underlying.localizedDescription }
-}
-
-extension ProjectNavigatorView: NSTextFieldDelegate {
-
-    func controlTextDidEndEditing(_ obj: Notification) {
-        guard let label = obj.object as? NSTextField else { return }
-        endRenaming(label, commit: true)
-    }
-
-    /// Escape keeps the name the item was made with.
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard commandSelector == #selector(cancelOperation(_:)),
-              let label = control as? NSTextField else { return false }
-        // abortEditing drops the typed text without the end-editing
-        // notification, which would commit it.
-        label.abortEditing()
-        endRenaming(label, commit: false)
-        return true
-    }
 }
 
 extension ProjectNavigatorView {
