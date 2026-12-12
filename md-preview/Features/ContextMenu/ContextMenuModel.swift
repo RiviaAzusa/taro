@@ -104,7 +104,7 @@ enum ContextMenuEditorMode {
     case markdownSource
 }
 
-enum ContextMenuHitTarget {
+nonisolated enum ContextMenuHitTarget: String, Decodable {
     case canvas
     case text
     case link

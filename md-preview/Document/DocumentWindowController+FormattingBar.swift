@@ -435,19 +435,25 @@ extension DocumentWindowController {
     func showLinkEditor() {
         guard let editor = mainSplit?.editorViewController else { return }
         editor.fetchLinkSelection { [weak self, weak editor] selection in
-            guard let self, let editor, let selection, self.documentWindow.attachedSheet == nil else { return }
-            let alert = NSAlert()
-            alert.messageText = NSLocalizedString("Insert Link", comment: "Link editing sheet title")
-            let address = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-            address.placeholderString = "https://"
-            alert.accessoryView = address
-            alert.window.initialFirstResponder = address
-            alert.addButton(withTitle: NSLocalizedString("Insert", comment: "Insert Link button"))
-            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Cancel Link editing"))
-            alert.beginSheetModal(for: self.documentWindow) { response in
-                guard response == .alertFirstButtonReturn else { return }
-                editor.insertLink(text: selection.text, url: address.stringValue, at: selection)
-            }
+            guard let self, editor === self.mainSplit?.editorViewController, let selection, self.documentWindow.attachedSheet == nil else { return }
+            self.showLinkEditor(selection, href: nil)
+        }
+    }
+
+    func showLinkEditor(_ selection: EditorViewController.LinkSelection, href: String?) {
+        guard let editor = mainSplit?.editorViewController, documentWindow.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString(href == nil ? "Insert Link" : "Edit Link…", comment: "Link editing sheet title")
+        let address = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        address.stringValue = href ?? ""
+        address.placeholderString = "https://"
+        alert.accessoryView = address
+        alert.window.initialFirstResponder = address
+        alert.addButton(withTitle: NSLocalizedString(href == nil ? "Insert" : "OK", comment: "Insert Link button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Cancel Link editing"))
+        alert.beginSheetModal(for: self.documentWindow) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            editor.insertLink(text: selection.text, url: address.stringValue, at: selection)
         }
     }
 

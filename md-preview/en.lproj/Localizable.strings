@@ -477,3 +477,28 @@
 "Click" = "Click";
 "%@ is already assigned to %@." = "%@ is already assigned to %@.";
 "Press Return to replace or Esc to cancel" = "Press Return to replace or Esc to cancel";
+
+"Copy as Plain Text" = "Copy as Plain Text";
+"Paste as Plain Text" = "Paste as Plain Text";
+"Find Selection in Document" = "Find Selection in Document";
+"Add Link…" = "Add Link…";
+"Edit Link…" = "Edit Link…";
+"Remove Link" = "Remove Link";
+"Open Link" = "Open Link";
+"Copy Link Address" = "Copy Link Address";
+"Adjust Image Size…" = "Adjust Image Size…";
+"Copy Image" = "Copy Image";
+"Copy Image Path" = "Copy Image Path";
+"Delete Image" = "Delete Image";
+"Copy Code" = "Copy Code";
+"Change Code Language…" = "Change Code Language…";
+"Toggle Word Wrap" = "Toggle Word Wrap";
+"Delete Code Block" = "Delete Code Block";
+"Copy as Image" = "Copy as Image";
+"Copy Source" = "Copy Source";
+"Edit Mermaid…" = "Edit Mermaid…";
+"Delete Diagram" = "Delete Diagram";
+"Table" = "Table";
+"Link…" = "Link…";
+
+"OK" = "OK";

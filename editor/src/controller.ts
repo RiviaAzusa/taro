@@ -29,6 +29,7 @@ import type {
 import { postToNative } from './bridge/protocol.ts'
 import { localizeBlockActions } from './block-actions.ts'
 import { copyPNG, pngBase64 } from './clipboard.ts'
+import { menuContext } from './context-menu.ts'
 import { codeWrapKeys } from './code-wrap.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
@@ -215,6 +216,23 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private bindDOMEvents(): void {
     const signal = this.abortController.signal
+    // WebKit may select a word before contextmenu. Capture the original selection
+    // on mouse down, with contextmenu as fallback for keyboard invocation.
+    let captured = false
+    const capture = (event: MouseEvent) => {
+      if (event.type === 'mousedown') {
+        captured = false
+        if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return
+      } else if (captured) {
+        captured = false
+        return
+      }
+      const payload = menuContext(this.currentEditor, this.elements.source, this.captureSelectionBookmark(), event)
+      this.sendEvent({ type: 'contextMenu', payload })
+      captured = event.type === 'mousedown'
+    }
+    document.addEventListener('mousedown', capture, { signal, capture: true })
+    document.addEventListener('contextmenu', capture, { signal, capture: true })
     const scheduleCompositionEnd = () => {
       if (!this.composing) return
       const sequence = this.compositionSequence
@@ -1330,6 +1348,51 @@ export class TaroEditorController implements TaroEditorBridge {
     return { docVersion: this.docVersion, contentRevision: this.contentRevision, pos, kind }
   }
 
+  performNodeAction(target: NodeTarget, action: 'edit' | 'delete' | 'wrap' | 'copyImage' | 'copyDiagram'): boolean {
+    if (this.composing || this.mode === 'source' || target.docVersion !== this.docVersion ||
+        target.contentRevision !== this.contentRevision) return false
+    const { pos, kind } = target
+    const node = this.nodeAt(pos)
+    const { view } = this.currentEditor
+    const dom = view.nodeDOM(pos)
+    if (!node || !(dom instanceof HTMLElement)) return false
+    if (kind === 'mermaid' ? node.type.name !== MermaidOrMathFence.name || !mermaidFence(node.attrs.raw)
+      : node.type.name !== kind) return false
+    if (action === 'copyImage') {
+      const image = dom.querySelector('img')
+      if (!image?.naturalWidth) return false
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const paint = canvas.getContext('2d')
+      if (!paint) return false
+      paint.drawImage(image, 0, 0)
+      const png = canvas.toDataURL().split(',')[1]
+      return !!png && this.sendEvent({ type: 'copyImage', payload: { docVersion: this.docVersion, png } }) !== false
+    }
+    if (action === 'copyDiagram') {
+      const button = dom.querySelector<HTMLButtonElement>('.mermaid-copy')
+      if (!button || button.disabled) return false
+      button.click()
+      return true
+    }
+    if (this.mode !== 'wysiwyg') return false
+    if (action === 'delete') {
+      view.dispatch(closeHistory(view.state.tr.delete(pos, pos + node.nodeSize)))
+      view.focus()
+      return true
+    }
+    if (action === 'wrap' && kind === 'codeBlock') {
+      this.toggleCodeWrap(pos)
+      return true
+    }
+    if (action !== 'edit') return false
+    const name = kind === 'image' ? requestImageSize : kind === 'mermaid' ? requestMermaidEdit : requestCodeLanguage
+    const trigger = dom.querySelector('.code-language') ?? dom
+    trigger.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: pos }))
+    return true
+  }
+
   applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean {
     if (this.mode !== 'wysiwyg' || !target || target.docVersion !== this.docVersion ||
         target.contentRevision !== this.contentRevision || target.kind !== action.kind) return false
@@ -1480,6 +1543,21 @@ export class TaroEditorController implements TaroEditorBridge {
       || bookmark.contentRevision !== this.contentRevision || bookmark.mode !== this.mode) return false
     if (this.mode === 'source') {
       const source = this.elements.source
+      if (action.type === 'selectAll') {
+        source.focus()
+        source.select()
+        return true
+      }
+      if (action.type === 'command') return false
+      if (action.type === 'cut' || action.type === 'paste') {
+        source.focus()
+        source.setSelectionRange(bookmark.from, bookmark.to)
+        const text = action.type === 'cut' ? '' : action.text
+        if (document.execCommand?.('insertText', false, text)) return true
+        source.setRangeText(text, bookmark.from, bookmark.to, 'end')
+        source.dispatchEvent(new Event('input', { bubbles: true }))
+        return true
+      }
       const selected = source.value.slice(bookmark.from, bookmark.to)
       let replacement = ''
       if (action.type === 'insertText') replacement = action.text
@@ -1506,6 +1584,15 @@ export class TaroEditorController implements TaroEditorBridge {
     const from = Math.min(Math.max(0, bookmark.from), maximum)
     const to = Math.min(Math.max(from, bookmark.to), maximum)
     const range = { from, to }
+    if (action.type === 'selectAll') return this.currentEditor.commands.selectAll()
+    if (action.type === 'command' || action.type === 'paste' || action.type === 'cut') {
+      const editor = this.currentEditor
+      editor.commands.setTextSelection(range)
+      editor.view.focus()
+      if (action.type === 'command') return this.execCommand(action.command, action.payload)
+      if (action.type === 'cut') return editor.commands.deleteSelection()
+      return pasteContent(editor, action)
+    }
     if (action.type === 'insertImage') {
       const { state, view } = this.currentEditor
       const image = state.schema.nodes.image!

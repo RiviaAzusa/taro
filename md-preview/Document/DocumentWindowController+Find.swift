@@ -49,6 +49,12 @@ extension DocumentWindowController {
         )
     }
 
+    func findSelection(_ text: String) {
+        searchField?.stringValue = text
+        runFind(query: text, recordQuery: true)
+        focusToolbarSearch()
+    }
+
     func refreshDocumentFind() {
         if !lastFindQuery.isEmpty { runFind(query: lastFindQuery) }
     }

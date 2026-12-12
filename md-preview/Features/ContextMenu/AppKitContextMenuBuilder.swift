@@ -4,10 +4,11 @@ import AppKit
 struct AppKitContextMenuBuilder {
     typealias ItemProvider = (ResolvedContextMenuItem) -> NSMenuItem?
 
-    let target: AnyObject
+    private var handler: ((ContextMenuItemID) -> Void)?
+    let target: AnyObject?
     let actions: [ContextMenuItemID: Selector]
 
-    init(target: AnyObject, actions: [ContextMenuItemID: Selector]) {
+    init(target: AnyObject?, actions: [ContextMenuItemID: Selector]) {
         self.target = target
         self.actions = actions
     }
@@ -53,6 +54,13 @@ struct AppKitContextMenuBuilder {
         item.target = action == nil ? nil : target
         item.representedObject = representedObject
         item.isEnabled = resolved.isEnabled && (action != nil || resolved.submenu != nil)
+        if let handler, resolved.submenu == nil {
+            let invocation = MenuAction { handler(spec.id) }
+            item.target = invocation
+            item.action = #selector(MenuAction.invoke(_:))
+            item.representedObject = invocation
+            item.isEnabled = resolved.isEnabled
+        }
         item.toolTip = spec.toolTip
         item.state = controlState(resolved.state)
         if let shortcut = spec.shortcut {
@@ -101,5 +109,29 @@ struct AppKitContextMenuBuilder {
         if modifiers.contains(.control) { flags.insert(.control) }
         if modifiers.contains(.shift) { flags.insert(.shift) }
         return flags
+    }
+}
+
+@MainActor
+private final class MenuAction: NSObject {
+    let perform: () -> Void
+
+    init(_ perform: @escaping () -> Void) {
+        self.perform = perform
+    }
+
+    @objc func invoke(_ sender: NSMenuItem) {
+        perform()
+    }
+}
+
+extension AppKitContextMenuBuilder {
+    static func menu(_ blueprint: ContextMenuBlueprint, in context: ContextMenuContext,
+                     override: @escaping (ContextMenuItemID) -> NSMenuItem? = { _ in nil },
+                     perform: @escaping (ContextMenuItemID) -> Void) -> NSMenu {
+        let resolved = ContextMenuResolution.resolve(context: context, blueprint: blueprint)
+        var builder = Self(target: nil, actions: [:])
+        builder.handler = perform
+        return builder.makeMenu(from: resolved) { override($0.spec.id) }
     }
 }

@@ -15,14 +15,9 @@ extension ContextMenuBlueprint {
     static var sidebarFile: ContextMenuBlueprint {
         ContextMenuBlueprint(sections: [
             [
-                ContextMenuItemSpec(id: .openInNewTab, titleKey: "Open in New Tab", symbolName: "macwindow"),
-                ContextMenuItemSpec(id: .openInNewWindow, titleKey: "Open in New Window", symbolName: "macwindow.badge.plus"),
-                ContextMenuItemSpec(
-                    id: .openWithExternalEditor,
-                    titleKey: "Open with External Editor",
-                    symbolName: "arrow.up.right.square",
-                    isEnabled: { $0.hasExternalEditor }
-                ),
+                .newTab,
+                .newWindow,
+                .externalEditor,
                 ContextMenuItemSpec(
                     id: .openAs,
                     titleKey: "Open As",
@@ -42,9 +37,9 @@ extension ContextMenuBlueprint {
                 ContextMenuItemSpec(id: .rename, titleKey: "Rename", symbolName: "pencil"),
             ],
             [
-                ContextMenuItemSpec(id: .showInFinder, titleKey: "Show in Finder", symbolName: "folder"),
+                .finder,
                 ContextMenuItemSpec(id: .copyFileContents, titleKey: "Copy File Contents", symbolName: "document.on.clipboard"),
-                ContextMenuItemSpec(id: .copyPath, titleKey: "Copy Path", symbolName: "document.on.document"),
+                .path,
             ],
             [
                 ContextMenuItemSpec(
@@ -85,8 +80,8 @@ extension ContextMenuBlueprint {
                 ),
             ],
             [
-                ContextMenuItemSpec(id: .showInFinder, titleKey: "Show in Finder", symbolName: "folder"),
-                ContextMenuItemSpec(id: .copyPath, titleKey: "Copy Path", symbolName: "document.on.document"),
+                .finder,
+                .path,
             ],
             [
                 ContextMenuItemSpec(

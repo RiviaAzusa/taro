@@ -217,10 +217,27 @@ nonisolated struct EditorScrollUpdate: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, copyCode, copyImage, contentError
+        case contextMenu, ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, copyCode, copyImage, contentError
+    }
+
+    struct Bookmark: Decodable {
+        let docVersion: Int
+        let contentRevision: Int
+        let mode: EditorMode
+        let from: Int
+        let to: Int
+
+        var arguments: [String: Any] {
+            ["docVersion": docVersion, "contentRevision": contentRevision, "mode": mode.rawValue,
+             "from": from, "to": to]
+        }
     }
 
     struct Payload: Decodable {
+        let bookmark: Bookmark?
+        let hit: ContextMenuHitTarget?
+        let src: String?
+        let wrapping: Bool?
         let version: Int?
         let docVersion: Int?
         let dirty: Bool?

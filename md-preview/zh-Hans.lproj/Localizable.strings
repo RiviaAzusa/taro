@@ -477,3 +477,28 @@
 "Click" = "点击";
 "%@ is already assigned to %@." = "%@ 已分配给「%@」。";
 "Press Return to replace or Esc to cancel" = "按回车键替换，或按 Esc 取消";
+
+"Copy as Plain Text" = "拷贝为纯文本";
+"Paste as Plain Text" = "粘贴为纯文本";
+"Find Selection in Document" = "在文档中查找所选内容";
+"Add Link…" = "添加链接…";
+"Edit Link…" = "编辑链接…";
+"Remove Link" = "移除链接";
+"Open Link" = "打开链接";
+"Copy Link Address" = "拷贝链接地址";
+"Adjust Image Size…" = "调整图片尺寸…";
+"Copy Image" = "拷贝图片";
+"Copy Image Path" = "拷贝图片路径";
+"Delete Image" = "删除图片";
+"Copy Code" = "拷贝代码";
+"Change Code Language…" = "切换代码语言…";
+"Toggle Word Wrap" = "切换自动换行";
+"Delete Code Block" = "删除代码块";
+"Copy as Image" = "拷贝为图片";
+"Copy Source" = "拷贝源码";
+"Edit Mermaid…" = "编辑 Mermaid…";
+"Delete Diagram" = "删除图表";
+"Table" = "表格";
+"Link…" = "链接…";
+
+"OK" = "好";
