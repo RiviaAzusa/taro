@@ -306,7 +306,7 @@ nonisolated enum MarkdownLinkTarget: Equatable {
     }
 
     static func isMarkdownDocument(_ url: URL) -> Bool {
-        ["md", "markdown", "mdown", "mkdn", "mkd", "mdx"].contains(url.pathExtension.lowercased())
+        MarkdownFileTypes.extensions.contains(url.pathExtension.lowercased())
     }
 
     static func reattachingFragment(of source: URL, to target: URL) -> URL {

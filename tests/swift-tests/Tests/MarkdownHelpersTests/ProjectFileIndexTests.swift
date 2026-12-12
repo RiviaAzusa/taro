@@ -38,6 +38,15 @@ final class ProjectFileIndexTests: XCTestCase {
 
     // MARK: - What gets indexed
 
+    func testRegisteredExtensionsAreIndexedCaseInsensitively() throws {
+        let names: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdtxt", "mdtext", "mdx"]
+        XCTAssertEqual(MarkdownFileTypes.extensions, names)
+        XCTAssertEqual(MarkdownFileTypes.openPanelExtensions, names.union(["txt"]))
+        let files = names.map { "note." + $0.uppercased() }
+        for file in files + ["note.txt", "note.pdf"] { try write(file) }
+        XCTAssertEqual(paths(), files.sorted())
+    }
+
     func testNestedFilesAreFound() throws {
         try write("README.md")
         try write("docs/guide.md")
@@ -52,20 +61,6 @@ final class ProjectFileIndexTests: XCTestCase {
         let candidate = try XCTUnwrap(ProjectFileIndex.build(root: root).candidates.first)
         XCTAssertEqual(candidate.relativePath, "docs/guide.md")
         XCTAssertEqual(candidate.fileName, "guide.md")
-    }
-
-    func testEveryMarkdownExtensionTheNavigatorShowsIsIndexed() throws {
-        for ext in ProjectFileIndex.markdownExtensions {
-            try write("file-\(ext).\(ext)")
-        }
-
-        XCTAssertEqual(paths().count, ProjectFileIndex.markdownExtensions.count)
-    }
-
-    func testTheExtensionMatchIsCaseInsensitive() throws {
-        try write("SHOUTING.MD")
-
-        XCTAssertEqual(paths(), ["SHOUTING.MD"])
     }
 
     // MARK: - What gets skipped

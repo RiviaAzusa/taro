@@ -122,7 +122,6 @@ enum OpenTargetCatalog {
 
     // MARK: - Editors
 
-    private static let markdownDocTypeExtensions: Set<String> = ["md", "markdown", "mdown", "mdx"]
     private static let strongMarkdownUTIs: Set<String> = ["net.daringfireball.markdown"]
     private static let plainTextUTIs: Set<String> = [
         "public.plain-text", "public.text",
@@ -331,7 +330,7 @@ enum OpenTargetCatalog {
             let rank = (docType["LSHandlerRank"] as? String) ?? "Default"
 
             let hasMarkdownUTI = !strongMarkdownUTIs.isDisjoint(with: utis)
-            let hasMarkdownExtension = !markdownDocTypeExtensions.isDisjoint(with: extensions)
+            let hasMarkdownExtension = !MarkdownFileTypes.extensions.isDisjoint(with: extensions)
             // A generic plain-text claim only counts as "real text editor" when the entry's UTI
             // list is purely text-flavored and isn't ranked Alternate. That filters Postico
             // (Alternate) and Numbers (bundles public.plain-text with CSV/TSV import UTIs).
