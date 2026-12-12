@@ -99,6 +99,11 @@ final class SettingsModelTests: XCTestCase {
         model.defaultOpeningMode = .source
         XCTAssertEqual(model.openingMode(for: file), .source)
         model.setFavoriteOpeningMode(.wysiwyg, for: outer)
+        let parent = OpeningModeResolver.inheritedMode(for: inner, overrides: model.state.favoriteFolderOpeningModes)
+        XCTAssertEqual(parent?.folder.path, outer.path)
+        XCTAssertEqual(parent?.mode, .wysiwyg)
+        let other = URL(fileURLWithPath: "/other/notes")
+        XCTAssertEqual(OpeningModeResolver.displayPath(for: inner, among: [other, inner]), "workspace/notes")
         XCTAssertEqual(model.openingMode(for: file), .wysiwyg)
         model.setFavoriteOpeningMode(.readonly, for: inner)
         XCTAssertEqual(harness.reopenedModel().openingMode(for: file), .readonly)
@@ -559,6 +564,15 @@ final class SettingsModelTests: XCTestCase {
         TextSizeSetting.storeZoom(1.25, in: harness.defaults)
         harness.model.adoptDocumentZoom()
 
+        XCTAssertEqual(harness.model.state.newWindowZoom, 1.25)
+        for zoom in [CGFloat(1.5), 1.75] {
+            TextSizeSetting.storeZoom(zoom, in: harness.defaults)
+            harness.model.adoptDocumentZoom()
+            XCTAssertNil(harness.model.textSize)
+            XCTAssertEqual(harness.model.state.newWindowZoom, zoom)
+        }
+        TextSizeSetting.storeZoom(1.25, in: harness.defaults)
+        harness.model.adoptDocumentZoom()
         XCTAssertEqual(harness.model.textSize, .large)
         XCTAssertTrue(harness.observer.changes.isEmpty)
         XCTAssertFalse(harness.model.refreshFromExternalChanges())

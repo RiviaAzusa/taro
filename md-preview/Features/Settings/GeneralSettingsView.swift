@@ -51,12 +51,12 @@ struct GeneralSettingsView: View {
                                     get: { model.favoriteOpeningMode(for: folder) },
                                     set: { model.setFavoriteOpeningMode($0, for: folder) }
                                 )) {
-                                    Text(L("Use Default")).tag(nil as EditorMode?)
+                                    Text(verbatim: inheritanceTitle(for: folder)).tag(nil as EditorMode?)
                                     ForEach(openingModes, id: \.self) { mode in
                                         Text(openingModeTitle(mode)).tag(Optional(mode))
                                     }
                                 } label: {
-                                    Text(verbatim: folder.lastPathComponent)
+                                    Text(verbatim: OpeningModeResolver.displayPath(for: folder, among: favorites))
                                         .foregroundStyle(folder.isExistingDirectory ? .primary : .secondary)
                                 }
                                 .help(folder.path)
@@ -111,6 +111,14 @@ struct GeneralSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: FavoriteFolders.didChangeNotification)) { _ in
             favorites = FavoriteFolders.all
         }
+    }
+
+    private func inheritanceTitle(for folder: URL) -> String {
+        let parent = OpeningModeResolver.inheritedMode(for: folder, overrides: model.state.favoriteFolderOpeningModes)
+        let origin = parent.map { OpeningModeResolver.displayPath(for: $0.folder, among: favorites) }
+            ?? NSLocalizedString("Global Default", comment: "Opening mode source")
+        return String(format: NSLocalizedString("Inherit %@ · %@", comment: "Inherited favorite mode"),
+                      origin, openingModeTitle(parent?.mode ?? model.defaultOpeningMode))
     }
 
     private let openingModes: [EditorMode] = [.readonly, .wysiwyg, .source]

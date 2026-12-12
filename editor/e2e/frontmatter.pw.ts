@@ -45,3 +45,25 @@ test('源码键盘编辑保留混合换行并提交增删的末尾换行', async
   await edit('abc\n', ['Backspace'], 'abc')
   await edit('a\r\nb\nc', ['Backspace', 'Shift+C'], 'a\r\nb\nC')
 })
+
+test('property and parse error jumps respect the live revision and preserve source bytes', async ({ page }) => {
+  await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+  await page.waitForFunction(() => window.__taroEditor)
+  for (const [markdown, key, expected] of [
+    ['---\r\nfirst: one\r\n标题: 二\r\n---\r\n正文', '标题', '标题: 二'],
+    ['+++\nfirst = 1\nsecond = 2\n+++\n', 'second', 'second = 2'],
+    ['---\nfirst: one\nbad: ]\n---\n正文', null, 'bad: ]'],
+  ] as const) {
+    const result = await page.evaluate(({ markdown, key }) => {
+      const editor = window.__taroEditor
+      editor.loadDocument({ markdown, mode: 'readonly', docVersion: 101 })
+      const revision = editor.getDocumentDetails().contentRevision
+      const stale = editor.locateProperty(key, 101, revision + 1)
+      const jumped = editor.locateProperty(key, 101, revision)
+      const source = document.querySelector<HTMLTextAreaElement>('#source')!
+      return { stale, jumped, selected: source.value.slice(source.selectionStart, source.selectionEnd),
+        markdown: editor.getMarkdown(), dirty: editor.getState().dirty }
+    }, { markdown, key })
+    expect(result).toEqual({ stale: false, jumped: true, selected: expected, markdown, dirty: false })
+  }
+})

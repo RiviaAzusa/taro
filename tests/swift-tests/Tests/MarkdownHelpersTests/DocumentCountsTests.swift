@@ -3,32 +3,30 @@ import XCTest
 @testable import MarkdownHelpers
 
 final class DocumentCountsTests: XCTestCase {
-    /// The rules of the inspector as it had them, with the strings of
-    /// Foundation: what `DocumentCounts` must give for each text.
-    private func reference(_ body: String) -> DocumentCounts {
-        var counts = DocumentCounts()
-        let lines = body.components(separatedBy: .newlines)
-        counts.characters = body.count
-        counts.words = body.split { $0.isWhitespace }.count
-        counts.lines = body.isEmpty ? 0 : lines.count
-        counts.headings = lines.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }.count
-        let references = max(0, body.components(separatedBy: "](").count - 1)
-        counts.images = max(0, body.components(separatedBy: "![").count - 1)
-        counts.links = max(0, references - counts.images)
-        return counts
-    }
-
-    func testCountsOfPlainText() {
-        let counts = DocumentCounts(body: "# Title\n\nTwo words [a](b) ![c](d)\n  ## Sub\n")
-        XCTAssertEqual(counts.words, 8)
-        XCTAssertEqual(counts.lines, 5)
-        XCTAssertEqual(counts.headings, 2)
+    func testReadableCharactersExcludeMarkupAndFrontmatter() {
+        let source = "---\r\ntitle: 草稿\r\n---\r\n# 标题\r\n\r\n**你好** [世界](https://example.com) ![图](a.png)\r\n"
+        let counts = DocumentCounts(markdown: source)
+        XCTAssertEqual(counts.characters, 6)
+        XCTAssertEqual(counts.lines, 7)
+        XCTAssertEqual(counts.headings, 1)
         XCTAssertEqual(counts.links, 1)
         XCTAssertEqual(counts.images, 1)
-        XCTAssertEqual(DocumentCounts(body: ""), DocumentCounts())
+        XCTAssertEqual(DocumentCounts(markdown: "").lines, 1)
+        XCTAssertEqual(DocumentCounts.characterCount("你好 👨‍👩‍👧‍👦"), 3)
     }
 
-    func testSameNumbersAsTheStringRules() {
+    func testCodeCommentsAndSetextHeadings() {
+        let counts = DocumentCounts(markdown: "Title\n=====\n\n```sh\n# comment\n# comment\n```")
+        XCTAssertEqual(counts.headings, 1)
+    }
+
+    private static let breaks = try! NSRegularExpression(pattern: #"\r\n|\r|\n"#)
+
+    private func reference(_ text: String) -> Int {
+        1 + Self.breaks.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    func testSourceLineCountsAsTheStringRules() {
         let cases = [
             "", " ", "\n", "a", "a\n", "\r\n", "a\r\nb", "a\rb\n\nc", "a\u{0B}b\u{0C}c",
             "a\u{85}b", "a\u{2028}b\u{2029}c", "\t# heading after a tab\n #", "#\n# \n#x",
@@ -41,11 +39,11 @@ final class DocumentCountsTests: XCTestCase {
             "tab\tseparated\twords", "trailing spaces   \n   leading", "\u{FEFF}# after a mark",
         ]
         for text in cases {
-            XCTAssertEqual(DocumentCounts(body: text), reference(text), text.debugDescription)
+            XCTAssertEqual(DocumentCounts.sourceLines(text), reference(text), text.debugDescription)
         }
     }
 
-    func testSameNumbersForTheSampleDocuments() throws {
+    func testSourceLineCountsForTheSampleDocuments() throws {
         let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../samples")
         let files = try FileManager.default.contentsOfDirectory(at: samples, includingPropertiesForKeys: nil)
@@ -53,11 +51,11 @@ final class DocumentCountsTests: XCTestCase {
         XCTAssertFalse(files.isEmpty)
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertEqual(DocumentCounts(body: text), reference(text), file.lastPathComponent)
+            XCTAssertEqual(DocumentCounts.sourceLines(text), reference(text), file.lastPathComponent)
         }
     }
 
-    func testSameNumbersForRandomText() {
+    func testSourceLineCountsForRandomText() {
         // With characters that join the space beside them into one
         // character: marks, joiners, signs that go before a letter, emoji
         // modifiers, Hangul parts, tag characters.
@@ -73,7 +71,7 @@ final class DocumentCountsTests: XCTestCase {
             for _ in 0..<Int.random(in: 0...24, using: &generator) {
                 text += pieces.randomElement(using: &generator)!
             }
-            let got = DocumentCounts(body: text), want = reference(text)
+            let got = DocumentCounts.sourceLines(text), want = reference(text)
             if got != want {
                 XCTFail("round \(round): \(text.debugDescription): \(got), not \(want)")
                 return

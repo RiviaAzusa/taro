@@ -64,6 +64,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
         editorViewController.onOutlineChange = { [weak self] outline in
             guard let self else { return }
+            if self.isInspectorVisible { self.onLiveMetadataNeedsRefresh?() }
             self.sidebarViewController?.refreshOutline(outline: outline.tree, fileName: self.fileName)
         }
         editorViewController.onActiveHeadingChange = { [weak self] index in
@@ -98,6 +99,17 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     }
 
     func applyLiveInspectorUpdate(_ metadata: DocumentMetadata) {
+        var metadata = metadata
+        if editorViewController.hasLoadedDocument {
+            metadata.headingCount = editorViewController.headings.count
+        }
+        let editor = editorViewController
+        let version = editor.docVersion
+        let revision = editor.documentSnapshot?.details?.contentRevision
+        inspectorViewController?.locateProperty = { [weak editor] key in
+            guard let revision else { return }
+            editor?.locateProperty(key, version: version, revision: revision)
+        }
         inspectorViewController?.display(metadata: metadata)
     }
 

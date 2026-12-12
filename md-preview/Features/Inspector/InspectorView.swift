@@ -11,6 +11,7 @@ nonisolated struct DocumentMetadata: Equatable, Sendable {
     var fileURL: URL?
     var wordCount: Int = 0
     var characterCount: Int = 0
+    var sourceCharacterCount = 0
     var lineCount: Int = 0
     var headingCount: Int = 0
     var linkCount: Int = 0
@@ -28,7 +29,8 @@ extension DocumentMetadata {
             ?? NSLocalizedString("Untitled", comment: "Inspector file name when no document is open")
 
         meta.frontmatter = snapshot.details?.frontmatter
-        let counts = DocumentCounts(body: MarkdownFrontmatter.split(snapshot.markdown).body)
+        let counts = DocumentCounts(markdown: snapshot.markdown)
+        meta.sourceCharacterCount = snapshot.markdown.count
         meta.characterCount = counts.characters
         meta.wordCount = counts.words
         meta.lineCount = counts.lines
@@ -47,13 +49,14 @@ extension DocumentMetadata {
     /// The inspector's word count without the rest of `make`, for callers that
     /// need only this number.
     nonisolated static func wordCount(of markdown: String) -> Int {
-        DocumentCounts(body: MarkdownFrontmatter.split(markdown).body).words
+        DocumentCounts(markdown: markdown).words
     }
 }
 
 struct InspectorView: View {
     let metadata: DocumentMetadata
     let showsSelectionCounts: Bool
+    var locateProperty: (String?) -> Void = { _ in }
     @State private var tab: Tab = .document
     @State private var pathExpanded = false
 
@@ -147,7 +150,7 @@ struct InspectorView: View {
                 )
                 if let size = metadata.fileSize {
                     LabeledContent(
-                        NSLocalizedString("File Size", comment: "Inspector field label"),
+                        NSLocalizedString("Size on Disk", comment: "Inspector field label"),
                         value: size.formatted(.byteCount(style: .file))
                     )
                     .copyableStatistic(size.formatted(.byteCount(style: .file)))
@@ -156,23 +159,25 @@ struct InspectorView: View {
 
             Section {
                 LabeledContent {
-                    Text(metadata.wordCount.formatted())
-                } label: {
-                    countLabel("Words")
-                }
-                .copyableStatistic(metadata.wordCount.formatted())
-                LabeledContent {
                     Text(metadata.characterCount.formatted())
                 } label: {
-                    countLabel("Characters")
+                    countLabel(showsSelectionCounts
+                               ? NSLocalizedString("Characters", comment: "Selected characters")
+                               : NSLocalizedString("Readable Characters", comment: "Visible text excluding whitespace"))
                 }
                 .copyableStatistic(metadata.characterCount.formatted())
                 LabeledContent {
-                    Text(metadata.lineCount.formatted())
+                    Text(metadata.wordCount.formatted())
                 } label: {
-                    countLabel("Lines")
+                    countLabel(NSLocalizedString("Words", comment: "Inspector words"))
                 }
-                .copyableStatistic(metadata.lineCount.formatted())
+                .copyableStatistic(metadata.wordCount.formatted())
+                LabeledContent(NSLocalizedString("Source Characters", comment: "Full Markdown character count"),
+                               value: metadata.sourceCharacterCount.formatted())
+                    .copyableStatistic(metadata.sourceCharacterCount.formatted())
+                LabeledContent(NSLocalizedString("Source Lines", comment: "Full Markdown line count"),
+                               value: metadata.lineCount.formatted())
+                    .copyableStatistic(metadata.lineCount.formatted())
             }
 
             Section {
@@ -205,8 +210,7 @@ struct InspectorView: View {
     }
 
     @ViewBuilder
-    private func countLabel(_ key: String) -> some View {
-        let title = NSLocalizedString(key, comment: "Inspector field label")
+    private func countLabel(_ title: String) -> some View {
         if showsSelectionCounts {
             let suffix = "- " + NSLocalizedString("Selected", comment: "Inspector selected-range count label")
 
@@ -253,8 +257,17 @@ struct InspectorView: View {
         if let frontmatter = metadata.frontmatter, !frontmatter.entries.isEmpty || frontmatter.error != nil {
             Form {
                 Section {
+                    Button(NSLocalizedString("Locate in Source", comment: "Jump to frontmatter or parse error")) {
+                        locateProperty(frontmatter.entries.first?.key)
+                    }
                     ForEach(frontmatter.entries) { entry in
                         LabeledContent(entry.key) {
+                            Button { locateProperty(entry.key) } label: {
+                                Image(systemName: "arrow.right.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(NSLocalizedString("Locate in Source", comment: "Jump to property"))
+                            .accessibilityLabel(NSLocalizedString("Locate in Source", comment: "Jump to property"))
                             if let values = entry.values {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     ForEach(values.indices, id: \.self) { index in

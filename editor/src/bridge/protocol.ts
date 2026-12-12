@@ -195,6 +195,7 @@ export interface TaroEditorBridge {
   headingIndex(fragment: string): number
   dropTarget(x: number, y: number): { bookmark: SelectionBookmark; x: number; y: number; height: number } | null
   getActiveHeading(): number
+  locateProperty(key: string | null, docVersion: number, contentRevision: number): boolean
   restoreReadingPosition(position: ReadingPosition | null, fallback: number, bookmark: SelectionBookmark | null): number
   scrollToHeading(index: number, behavior?: ScrollBehavior): boolean
   moveHeading(backwards: boolean): boolean

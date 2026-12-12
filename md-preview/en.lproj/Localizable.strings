@@ -550,3 +550,12 @@
 "Find Bar" = "Find Bar";
 "Dialogs and Popovers" = "Dialogs and Popovers";
 "Editor" = "Editor";
+"Global Default" = "Global Default";
+"Inherit %@ · %@" = "Inherit %@ · %@";
+"New windows %d%%" = "New windows %d%%";
+"Changes here apply to all windows." = "Changes here apply to all windows.";
+"Size on Disk" = "Size on Disk";
+"Readable Characters" = "Readable Characters";
+"Source Characters" = "Source Characters";
+"Locate in Source" = "Locate in Source";
+"Source Lines" = "Source Lines";

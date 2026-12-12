@@ -52,6 +52,7 @@ import { SourceLineNumbers } from './source-line-numbers.ts'
 import {
   applySourceEdit,
   normalizeLineEndings,
+  propertyLine,
   parseMarkdownEnvelope,
   rawOffsetAt,
   wrapMarkdownBody,
@@ -1597,6 +1598,21 @@ export class TaroEditorController implements TaroEditorBridge {
     const result = { activeIndex: search.index, total }
     this.publishFindResult(result)
     return result
+  }
+
+  locateProperty(key: string | null, docVersion: number, contentRevision: number): boolean {
+    const frontmatter = this.envelope.frontmatter
+    if (!frontmatter || this.docVersion !== docVersion || this.contentRevision !== contentRevision
+        || this.getState().isComposing) return false
+    const line = propertyLine(frontmatter, key)
+    this.recordDeparture()
+    if (this.setMode('source').mode !== 'source') return false
+    const source = this.elements.source
+    const lines = source.value.split('\n', line + 1)
+    const start = lines.slice(0, line).join('\n').length + 1
+    source.focus({ preventScroll: true })
+    this.revealSourceRange(start, start + (lines[line]?.length ?? 0))
+    return true
   }
 
   private revealSourceRange(from: number, to: number, block: 'start' | 'center' = 'center'): void {

@@ -775,6 +775,17 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         }
     }
 
+    func locateProperty(_ key: String?, version: Int, revision: Int) {
+        guard hasLoadedDocument, docVersion == version, !isComposing, pendingReloadVersion == nil,
+              documentContent.details?.contentRevision == revision else { return }
+        call("return window.__taroEditor.locateProperty(key, version, revision)",
+             ["key": key as Any? ?? NSNull(), "version": version, "revision": revision]) { [weak self] result in
+            guard let self, result as? Bool == true, self.docVersion == version,
+                  self.documentContent.details?.contentRevision == revision else { return }
+            self.view.window?.makeFirstResponder(self.webView)
+        }
+    }
+
     func scrollToHeading(_ index: Int) {
         call("return window.__taroEditor.scrollToHeading(index)", ["index": index])
     }
