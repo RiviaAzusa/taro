@@ -69,6 +69,7 @@ final class FileSearchPanelController: NSViewController {
     /// A Return pressed while the list was still catching up with the field.
     /// Honoured once the ranking for the current text lands, so the file
     /// opened is the one the reader was about to see at the top.
+    private var manualSelection: URL?
     private var pendingActivation: OpenTarget?
 
     init(projectRoot: URL?, index: ProjectFileIndex = .shared) {
@@ -348,7 +349,10 @@ final class FileSearchPanelController: NSViewController {
         tableView.reloadData()
         scrollView.isHidden = results.isEmpty
         if !results.isEmpty {
-            selectRow(results.firstIndex { $0.entry != nil } ?? 0)
+            let retained = manualSelection.flatMap { identity in
+                results.firstIndex { $0.entry.map { FileSearchResults.resolvedIdentity($0.url) } == identity }
+            }
+            selectRow(retained ?? results.firstIndex { $0.entry != nil } ?? 0, manual: false)
         }
         updateStatus()
         updatePanelSize()
@@ -362,7 +366,7 @@ final class FileSearchPanelController: NSViewController {
     /// field, with nothing newer scheduled or in flight.
     private var resultsAreCurrent: Bool {
         rankedQuery == queryField.stringValue && debounce == nil && rankTask == nil
-            && !(hasSearchQuery && results.isEmpty && projectRoot != nil && snapshot == nil)
+            && !(hasSearchQuery && manualSelection == nil && projectRoot != nil && snapshot == nil)
     }
 
     private func updateStatus() {
@@ -374,6 +378,15 @@ final class FileSearchPanelController: NSViewController {
             openFolderButton.isHidden = projectRoot != nil
             statusLabel.isHidden = false
             return
+        }
+        if hasSearchQuery, !UserDefaults.standard.bool(forKey: "FileSearch.didShowPathHint") {
+            let names = results.compactMap { $0.entry?.candidate.fileName.lowercased() }
+            if Set(names).count < names.count {
+                statusLabel.stringValue = NSLocalizedString("Narrow by folder, e.g. api/readme", comment: "Duplicate file names")
+                statusLabel.isHidden = false
+                UserDefaults.standard.set(true, forKey: "FileSearch.didShowPathHint")
+                return
+            }
         }
         if hasSearchQuery && snapshot?.isTruncated == true {
             statusLabel.stringValue = String(
@@ -395,7 +408,7 @@ final class FileSearchPanelController: NSViewController {
         max(1, tableView.rows(in: tableView.visibleRect).length - 1)
     }
 
-    private func selectRow(_ row: Int) {
+    private func selectRow(_ row: Int, manual: Bool = true) {
         guard !results.isEmpty else { return }
         let firstFile = results.firstIndex { $0.entry != nil } ?? 0
         let clamped = min(max(row, firstFile), results.count - 1)
@@ -404,6 +417,7 @@ final class FileSearchPanelController: NSViewController {
         while results.indices.contains(target), results[target].entry == nil { target += direction }
         guard results.indices.contains(target) else { return }
         tableView.selectRowIndexes([target], byExtendingSelection: false)
+        if manual { manualSelection = selectedURL.map(FileSearchResults.resolvedIdentity) }
         tableView.scrollRowToVisible(target)
     }
 
@@ -416,6 +430,7 @@ final class FileSearchPanelController: NSViewController {
     /// depend on that being true. Whichever runs first consumes the key, so
     /// the two cannot both act on one press.
     private func handleNavigationKey(_ event: NSEvent) -> Bool {
+        guard (queryField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard !modifiers.contains(.control) else { return false }
 
@@ -517,6 +532,7 @@ final class FileSearchPanelController: NSViewController {
 extension FileSearchPanelController: NSTextFieldDelegate {
 
     func controlTextDidChange(_ obj: Notification) {
+        manualSelection = nil
         // A Return waiting on the old text must not fire on the new one.
         pendingActivation = nil
         debounce?.cancel()
@@ -537,6 +553,7 @@ extension FileSearchPanelController: NSTextFieldDelegate {
     func control(_ control: NSControl,
                  textView: NSTextView,
                  doCommandBy commandSelector: Selector) -> Bool {
+        guard !textView.hasMarkedText() else { return false }
         switch commandSelector {
         case #selector(NSResponder.moveUp(_:)):
             moveSelection(by: -1)
@@ -628,7 +645,9 @@ extension FileSearchPanelController: NSTableViewDataSource, NSTableViewDelegate 
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        results[row].entry != nil
+        guard let entry = results[row].entry else { return false }
+        manualSelection = FileSearchResults.resolvedIdentity(entry.url)
+        return true
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {

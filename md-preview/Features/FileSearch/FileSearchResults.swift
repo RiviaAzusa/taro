@@ -1,6 +1,6 @@
 import Foundation
 
-/// Combines app-wide history with project search without changing either ranking.
+/// Project matches precede recent files from other folders.
 nonisolated enum FileSearchResults {
     struct Entry: Sendable, Equatable {
         let url: URL
@@ -36,17 +36,45 @@ nonisolated enum FileSearchResults {
         var seen = Set<URL>()
         let uniqueRecent = rankedRecent.filter { seen.insert(resolvedIdentity(recent[$0].url)).inserted }
         let recentIndices = blank ? Array(uniqueRecent.prefix(10)) : uniqueRecent
-        let displayedRecentURLs = Set(recentIndices.map { resolvedIdentity(recent[$0].url) })
-        var rows: [Row] = recentIndices.isEmpty ? [] : [.recentHeading]
-        rows += recentIndices.map { .file(recent[$0]) }
-        guard !blank, let snapshot else { return rows }
-        let ranked = try FileSearchMatcher.rankCancellably(query: query, candidates: snapshot.candidates)
-        let files = ranked.compactMap { index -> Row? in
-            guard let url = snapshot.url(at: index) else { return nil }
-            if !displayedRecentURLs.isEmpty, displayedRecentURLs.contains(resolvedIdentity(url)) { return nil }
-            return .file(Entry(url: url, candidate: snapshot.candidates[index], projectRoot: snapshot.root))
+        var history = recentIndices.map { recent[$0] }
+        var rows: [Row] = []
+        if !blank, let snapshot {
+            let ranked = try FileSearchMatcher.rankCancellably(query: query, candidates: snapshot.candidates)
+            let root = resolvedIdentity(snapshot.root)
+            var exact: [Entry] = []
+            var local: [Entry] = []
+            var files: [Entry] = []
+            var matched = Set<URL>()
+            let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            for index in ranked {
+                try Task.checkCancellation()
+                guard let url = snapshot.url(at: index) else { continue }
+                let entry = Entry(url: url, candidate: snapshot.candidates[index], projectRoot: snapshot.root)
+                let isRecent = !history.isEmpty && seen.contains(resolvedIdentity(url))
+                if isRecent { matched.insert(resolvedIdentity(url)) }
+                if entry.candidate.fileName.localizedCaseInsensitiveCompare(needle) == .orderedSame {
+                    exact.append(entry)
+                } else if isRecent {
+                    local.append(entry)
+                } else {
+                    files.append(entry)
+                }
+            }
+            history.removeAll { entry in
+                let identity = resolvedIdentity(entry.url)
+                if matched.contains(identity) { return true }
+                if identity.pathComponents.starts(with: root.pathComponents) {
+                    local.append(entry)
+                    return true
+                }
+                return false
+            }
+            if !exact.isEmpty || !local.isEmpty || !files.isEmpty {
+                rows.append(.filesHeading)
+                rows += (exact + local + files).map(Row.file)
+            }
         }
-        if !files.isEmpty { rows += [.filesHeading] + files }
+        if !history.isEmpty { rows += [.recentHeading] + history.map(Row.file) }
         return rows
     }
 }

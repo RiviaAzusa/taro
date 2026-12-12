@@ -522,3 +522,4 @@
 "First edit will save to %@" = "首次输入将存入 %@";
 "Enter a valid name" = "请输入有效名称";
 "Name taken. Try %@" = "已有同名文件，试试 %@";
+"Narrow by folder, e.g. api/readme" = "加目录名缩小范围，如 api/readme";
