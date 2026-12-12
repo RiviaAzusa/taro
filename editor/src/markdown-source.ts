@@ -81,8 +81,8 @@ export class MarkdownSource {
   private readonly origins = new WeakMap<Node, number>()
   private readonly indexes = new Map<number, number>()
 
-  constructor(private readonly editor: Editor, private readonly envelope: MarkdownEnvelope) {
-    this.nodes = children(editor.state.doc)
+  constructor(private readonly editor: Editor, private readonly envelope: MarkdownEnvelope, doc = editor.state.doc) {
+    this.nodes = children(doc)
     const manager = editor.markdown!
     const { body, rawBody } = envelope
     let nodeIndex = 0

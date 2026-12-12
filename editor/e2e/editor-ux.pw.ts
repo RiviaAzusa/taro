@@ -865,3 +865,20 @@ test('查找跨模式保留第二处，完成后续写，取消回到大纲落�
   await page.keyboard.insertText('?')
   expect(await page.locator('.tiptap h2').textContent()).toBe('End?')
 })
+
+test('源码往返单步撤销和重做衔接富文本历史，保留前言与换行', async ({ page }) => {
+  const original = '---\r\ntitle: old\r\n---\r\n\r\nalpha\r\n\r\n* keep\r\n'
+  await openMarkdown(page, original)
+  await page.locator('.tiptap > p').first().click()
+  await page.keyboard.press('Meta+ArrowRight')
+  await page.keyboard.insertText('!')
+  const rich = original.replace('alpha', 'alpha!')
+  const changed = rich.replace('old', 'new').replace('alpha', 'Xalpha')
+  await page.evaluate(() => window.__taroEditor.setMode('source'))
+  await page.locator('#source').fill(changed)
+  await page.evaluate(() => window.__taroEditor.setMode('wysiwyg'))
+  for (const [command, expected] of [['undo', rich], ['undo', original], ['redo', rich], ['redo', changed]] as const) {
+    expect(await page.evaluate(command => window.__taroEditor.execCommand(command), command)).toBe(true)
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(expected)
+  }
+})

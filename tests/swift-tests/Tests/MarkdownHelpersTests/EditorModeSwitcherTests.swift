@@ -31,6 +31,13 @@ final class EditorModeSwitcherTests: XCTestCase {
         XCTAssertEqual(EditorModeCycle.next(after: .source), .wysiwyg)
     }
 
+    func testSourceToggleReturnsToEntryMode() {
+        for mode in [EditorMode.readonly, .wysiwyg] {
+            XCTAssertEqual(EditorModeCycle.togglingSource(from: mode, returningTo: mode), .source)
+            XCTAssertEqual(EditorModeCycle.togglingSource(from: .source, returningTo: mode), mode)
+        }
+    }
+
     func testCycleVisitsEveryModeExactlyOnce() {
         XCTAssertEqual(EditorModeCycle.order, [.wysiwyg, .readonly, .source])
     }

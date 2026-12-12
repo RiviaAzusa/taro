@@ -113,9 +113,6 @@ extension DocumentWindowController {
                 mainSplit?.editorViewController.focusEditor()
             }
         }
-        if lastKnownEditorMode != editorMode {
-            lastKnownEditorMode = editorMode
-        }
     }
 
     @objc func cycleEditorMode(_ sender: Any?) {
@@ -133,6 +130,7 @@ extension DocumentWindowController {
     }
 
     func toggleEditorSourceMode() {
-        setEditorMode(editorMode == .source ? .wysiwyg : .source)
+        guard let editor = mainSplit?.editorViewController else { return }
+        setEditorMode(EditorModeCycle.togglingSource(from: editorMode, returningTo: editor.sourceEntryMode))
     }
 }
