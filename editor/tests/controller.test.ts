@@ -947,3 +947,20 @@ describe('查找结果同步', () => {
     ])
   })
 })
+
+it('光标在链接内部时原位修改整条链接，捕获不改变选区', () => {
+  const { controller } = controllerFixture('[详情](note.md)')
+  controller.editor.commands.setTextSelection(2)
+  const selection = controller.captureLinkSelection()!
+  expect(selection).toMatchObject({ href: 'note.md', text: '详情', bookmark: { from: 1, to: 3 } })
+  expect(controller.editor.state.selection.from).toBe(2)
+  expect(controller.applyAtBookmark(selection.bookmark, { type: 'insertLink', href: 'new.md' })).toBe(true)
+  expect(controller.getMarkdown()).toBe('[详情](new.md)')
+})
+
+it.each(['', '<a href="https://example.org">https://example.org</a>'])('选文粘贴 URL 保留文字 %s', html => {
+  const { controller } = controllerFixture('查看规范')
+  controller.editor.commands.setTextSelection({ from: 1, to: 5 })
+  controller.applyAtBookmark(controller.captureSelectionBookmark(), { type: 'paste', literal: false, text: 'https://example.org', html })
+  expect(controller.getMarkdown()).toBe('[查看规范](https://example.org)')
+})

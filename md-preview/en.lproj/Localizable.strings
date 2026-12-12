@@ -534,3 +534,5 @@
 "Reading outline…" = "Reading outline…";
 "Tab for outline" = "Tab for outline";
 "Draft preview" = "Draft preview";
+
+"Enter an HTTP(S) URL, relative path or heading anchor." = "Enter an HTTP(S) URL, relative path or heading anchor.";

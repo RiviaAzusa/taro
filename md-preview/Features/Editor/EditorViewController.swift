@@ -551,27 +551,36 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     struct LinkSelection {
         let bookmark: [String: Any]
         let text: String
+        let href: String?
         let revision: Int
     }
 
-    func fetchLinkSelection(_ completion: @escaping (LinkSelection?) -> Void) {
+    func fetchLinkSelection(at location: [String: Any]?, _ completion: @escaping (LinkSelection?) -> Void) {
         let revision = revision
         let version = docVersion
         call("""
         const editor = window.__taroEditor;
-        return { bookmark: editor.captureSelectionBookmark(), text: editor.getState().selectionText };
-        """) { [weak self] value in
+        return editor.captureLinkSelection(location ?? undefined);
+        """, ["location": (location as Any?) ?? NSNull()]) { [weak self] value in
             guard let self, self.docVersion == version, self.revision == revision,
                   let result = value as? [String: Any], let bookmark = result["bookmark"] as? [String: Any],
                   let text = result["text"] as? String else { completion(nil); return }
-            completion(LinkSelection(bookmark: bookmark, text: text, revision: revision))
+            completion(LinkSelection(bookmark: bookmark, text: text, href: result["href"] as? String, revision: revision))
+        }
+    }
+
+    static func validLink(_ url: String) -> Bool {
+        guard !url.contains(where: \.isNewline),
+              let address = MarkdownLinkTarget.url(forHref: url, assetBase: nil) else { return false }
+        switch address.scheme?.lowercased() {
+        case "http", "https": return address.host?.isEmpty == false
+        case MarkdownAssetResolution.scheme: return address.host?.isEmpty != false
+        default: return false
         }
     }
 
     func insertLink(text: String, url: String, at selection: LinkSelection) {
-        guard mode == .wysiwyg, revision == selection.revision,
-              let address = MarkdownLinkTarget.url(forHref: url, assetBase: assetBase),
-              ["http", "https", MarkdownAssetResolution.scheme].contains(address.scheme?.lowercased() ?? "") else {
+        guard mode == .wysiwyg, revision == selection.revision, Self.validLink(url) else {
             NSSound.beep()
             return
         }
@@ -1071,8 +1080,7 @@ extension EditorViewController {
             case .adjustImageSize, .changeCodeLanguage, .editMermaid: self.nodeAction("edit", snapshot.target)
             case .findSelection: window.findSelection(snapshot.selectionText ?? "")
             case .addLink, .editLink, .insertLink:
-                let selection = LinkSelection(bookmark: bookmark.arguments, text: snapshot.selectionText ?? "", revision: revision)
-                window.showLinkEditor(selection, href: snapshot.href)
+                window.showLinkEditor(at: bookmark.arguments)
             case .copyAsPlainText: ContextMenuPasteboard.copyText(snapshot.selectionText ?? "")
             case .copy, .cut:
                 guard let text = snapshot.markdown, !text.isEmpty else { return }

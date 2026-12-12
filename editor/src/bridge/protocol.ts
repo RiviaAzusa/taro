@@ -194,6 +194,7 @@ export interface TaroEditorBridge {
   applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
   pastePlainText(text: string, docVersion: number): boolean
+  captureLinkSelection(bookmark?: SelectionBookmark): { bookmark: SelectionBookmark; text: string; href?: string } | null
   captureSelectionBookmark(): SelectionBookmark
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean
 }

@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/core'
+import { getMarkRange, type Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Step, StepResult } from '@tiptap/pm/transform'
@@ -346,6 +346,7 @@ export class TaroEditorController implements TaroEditorBridge {
       const anchor = target?.closest('a[href]')
       if (!anchor) return
       event.preventDefault()
+      if (this.mode === 'wysiwyg' && !event.metaKey) return
       const href = anchor.getAttribute('href') ?? ''
       let resolvedHref = href
       try {
@@ -1692,6 +1693,19 @@ export class TaroEditorController implements TaroEditorBridge {
       if (changed) tr.scrollIntoView()
       return changed
     }).run()
+  }
+
+  captureLinkSelection(bookmark = this.captureSelectionBookmark()) {
+    if (this.mode !== 'wysiwyg' || bookmark.mode !== this.mode || this.composing ||
+        bookmark.docVersion !== this.docVersion || bookmark.contentRevision !== this.contentRevision) return null
+    const { doc, schema } = this.currentEditor.state
+    const link = schema.marks.link!
+    const range = getMarkRange(doc.resolve(bookmark.from), link)
+    if (range && bookmark.to <= range.to) {
+      const href = link.isInSet(doc.nodeAt(range.from)!.marks)?.attrs.href as string
+      return { bookmark: { ...bookmark, ...range }, text: doc.textBetween(range.from, range.to), href }
+    }
+    return { bookmark, text: doc.textBetween(bookmark.from, bookmark.to, '\n') }
   }
 
   captureSelectionBookmark(): SelectionBookmark {

@@ -186,6 +186,7 @@ it('复制代码正文并重置反馈计时器，保留选区与文档状态', a
 describe('文档链接新标签页修饰键', () => {
   it('普通点击和 Command 点击分别上报目标打开方式', () => {
     const { editor, events } = controllerFixture('[Next](next.md#part)', {
+      mode: 'readonly',
       baseUrl: 'https://example.test/guide/',
       docVersion: 56,
     })
