@@ -104,6 +104,8 @@ final class ProjectNavigatorView: NSView {
         outlineView.allowsEmptySelection = true
         outlineView.dataSource = self
         outlineView.delegate = self
+        outlineView.setDraggingSourceOperationMask(.link, forLocal: true)
+        outlineView.setDraggingSourceOperationMask([], forLocal: false)
         outlineView.target = self
         outlineView.action = #selector(rowClicked)
         outlineView.indentationPerLevel = 14
@@ -1434,6 +1436,12 @@ extension ProjectNavigatorView {
 }
 
 extension ProjectNavigatorView: NSOutlineViewDataSource {
+
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
+        guard let node = item as? FileNode, !node.isDirectory, node.placeholderID == nil,
+              MarkdownLinkTarget.isMarkdownDocument(node.url) else { return nil }
+        return node.url as NSURL
+    }
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
         if let node = item as? FileNode { return childrenShown(of: node).count }

@@ -67,6 +67,7 @@ export type ExternalReloadResult =
   | { applied: false; reason: 'composing' | 'version-mismatch' | 'dirty' | 'not-ready' }
 
 export interface HeadingItem {
+  anchor: string
   id: string
   level: number
   text: string
@@ -183,6 +184,9 @@ export interface TaroEditorBridge {
   setDefaultCodeWrap(enabled: boolean): void
   getOutline(): Outline
   getSectionMarkdown(index: number): string | null
+  linkHeadings(markdown: string): HeadingItem[]
+  headingIndex(fragment: string): number
+  dropTarget(x: number, y: number): { bookmark: SelectionBookmark; x: number; y: number; height: number } | null
   getActiveHeading(): number
   scrollToHeading(index: number, behavior?: ScrollBehavior): boolean
   moveHeading(backwards: boolean): boolean

@@ -92,10 +92,10 @@ describe('大纲与 Decoration 查找', () => {
     expect(controller.getOutline()).toEqual({
       docVersion: 42,
       items: [
-        { id: 'heading-one', level: 1, text: 'One', index: 0 },
-        { id: 'heading-two', level: 2, text: 'Two', index: 1 },
-        { id: 'heading-one-2', level: 1, text: 'One', index: 2 },
-        { id: 'heading-section', level: 2, text: '', index: 3 },
+        { id: 'heading-one', anchor: 'one', level: 1, text: 'One', index: 0 },
+        { id: 'heading-two', anchor: 'two', level: 2, text: 'Two', index: 1 },
+        { id: 'heading-one-2', anchor: 'one-1', level: 1, text: 'One', index: 2 },
+        { id: 'heading-section', anchor: '', level: 2, text: '', index: 3 },
       ],
     })
     const target = editor.querySelector('h2')!
@@ -963,4 +963,26 @@ it.each(['', '<a href="https://example.org">https://example.org</a>'])('选文�
   controller.editor.commands.setTextSelection({ from: 1, to: 5 })
   controller.applyAtBookmark(controller.captureSelectionBookmark(), { type: 'paste', literal: false, text: 'https://example.org', html })
   expect(controller.getMarkdown()).toBe('[查看规范](https://example.org)')
+})
+
+it('resolves GitHub and legacy anchors across repeated sections and numeric suffixes', () => {
+  const markdown = '# Parent\n\n## Release\n\n## Release\n\n# Parent\n\n## Release-1\n\n## 标题！\n\n## 标题？\n\n## A_B  C'
+  const { controller } = controllerFixture(markdown)
+  for (const mode of ['readonly', 'source', 'wysiwyg'] as const) {
+    controller.setMode(mode)
+    expect(controller.getOutline().items.map(item => item.anchor)).toEqual([
+      'parent', 'release', 'release-1', 'parent-1', 'release-1-1', '标题', '标题-1', 'a_b--c',
+    ])
+    expect(controller.headingIndex('release-1')).toBe(2)
+    expect(controller.headingIndex('heading-release-2')).toBe(2)
+    expect(controller.headingIndex('heading-release-1')).toBe(4)
+    expect(controller.getMarkdown()).toBe(markdown)
+  }
+})
+
+it('local link suggestions share heading anchors without loading the target into the editor', () => {
+  const { controller } = controllerFixture('draft')
+  const headings = controller.linkHeadings('---\na: b\n---\n## Release\n\n## Release')
+  expect(headings.map(heading => heading.anchor)).toEqual(['release', 'release-1'])
+  expect(controller.getMarkdown()).toBe('draft')
 })

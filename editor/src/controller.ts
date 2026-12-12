@@ -165,6 +165,16 @@ function headingID(text: string, identifiers: Map<string, number>): string {
   return occurrence === 1 ? base : `${base}-${occurrence}`
 }
 
+function githubAnchor(text: string, used: Map<string, number>): string {
+  const base = text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').replace(/ /g, '-')
+  let anchor = base
+  let suffix = used.get(base) ?? 0
+  while (used.has(anchor)) anchor = base + '-' + ++suffix
+  used.set(base, suffix)
+  used.set(anchor, used.get(anchor) ?? 0)
+  return anchor
+}
+
 function selectedListRange({ $from, $to }: Selection) {
   return $from.blockRange($to, node => node.type.isInGroup('list'))
 }
@@ -1166,12 +1176,12 @@ export class TaroEditorController implements TaroEditorBridge {
     const source = this.elements.source.value
     if (this.sourceHeadingCache?.source === source) return this.sourceHeadingCache.entries
 
-    const entries = this.markdownHeadings(source, this.envelope.body)
+    const entries = this.parseHeadings(source, this.envelope.body)
     this.sourceHeadingCache = { source, entries }
     return entries
   }
 
-  private markdownHeadings(source: string, body: string): HeadingEntry[] {
+  private parseHeadings(source: string, body: string): HeadingEntry[] {
     const marked = this.currentEditor.markdown?.instance
     const entries: HeadingEntry[] = []
     if (marked) {
@@ -1204,7 +1214,7 @@ export class TaroEditorController implements TaroEditorBridge {
   getSectionMarkdown(index: number): string | null {
     const markdown = this.getMarkdown()
     const { body, rawBody } = parseMarkdownEnvelope(markdown)
-    const headings = this.markdownHeadings(body, body)
+    const headings = this.parseHeadings(body, body)
     const heading = headings[index]
     if (!heading || this.getOutline().items[index]?.level !== heading.level) return null
     const next = headings.slice(index + 1).find(item => item.level <= heading.level)
@@ -1214,12 +1224,27 @@ export class TaroEditorController implements TaroEditorBridge {
     return rawBody.slice(start, end)
   }
 
+  linkHeadings(markdown: string): HeadingItem[] {
+    const body = parseMarkdownEnvelope(markdown).body
+    return this.outlineItems(this.parseHeadings(body, body))
+  }
+
+  headingIndex(fragment: string): number {
+    const { items } = this.getOutline()
+    const legacy = 'heading-' + fragment.normalize('NFKC').toLowerCase()
+    return items.find(item => item.anchor === fragment)?.index ??
+      items.find(item => item.id === fragment)?.index ??
+      items.find(item => item.id === legacy)?.index ?? -1
+  }
+
+  private outlineItems(entries: HeadingEntry[]): HeadingItem[] {
+    const anchors = new Map<string, number>()
+    return entries.map(({ id, level, text, index }) => ({ id, anchor: githubAnchor(text, anchors), level, text, index }))
+  }
+
   getOutline(): Outline {
     const entries = this.mode === 'source' ? this.sourceHeadings() : this.headingEntries()
-    return {
-      docVersion: this.docVersion,
-      items: entries.map(({ id, level, text, index }) => ({ id, level, text, index })),
-    }
+    return { docVersion: this.docVersion, items: this.outlineItems(entries) }
   }
 
   private resetActiveHeadingTracking(): void {
@@ -1695,6 +1720,25 @@ export class TaroEditorController implements TaroEditorBridge {
     }).run()
   }
 
+  dropTarget(x: number, y: number) {
+    if (this.mode === 'readonly' || this.composing) return null
+    const bookmark = this.captureSelectionBookmark()
+    if (this.mode === 'source') {
+      const caret = this.sourceLayout.caretAt(x, y)
+      if (!caret) return null
+      bookmark.from = bookmark.to = caret.offset
+      return { bookmark, x: caret.x, y: caret.y, height: caret.height }
+    }
+    const { view, state } = this.currentEditor
+    const point = view.posAtCoords({ left: x, top: y })
+    if (!point) return null
+    const parent = state.doc.resolve(point.pos).parent
+    if (!parent.inlineContent || parent.type.spec.code) return null
+    const rect = view.coordsAtPos(point.pos)
+    bookmark.from = bookmark.to = point.pos
+    return { bookmark, x: rect.left, y: rect.top, height: rect.bottom - rect.top }
+  }
+
   captureLinkSelection(bookmark = this.captureSelectionBookmark()) {
     if (this.mode !== 'wysiwyg' || bookmark.mode !== this.mode || this.composing ||
         bookmark.docVersion !== this.docVersion || bookmark.contentRevision !== this.contentRevision) return null
@@ -1748,16 +1792,22 @@ export class TaroEditorController implements TaroEditorBridge {
       const selected = source.value.slice(bookmark.from, bookmark.to)
       let replacement = ''
       if (action.type === 'insertText') replacement = action.text
-      if (action.type === 'insertLink') replacement = `[${action.text ?? (selected || action.href)}](${action.href})`
+      if (action.type === 'insertLink') {
+        const label = (action.text ?? (selected || action.href)).replace(/([\\[\]])/g, '\\$1')
+        replacement = `[${label}](${action.href})`
+      }
       if (action.type === 'insertImage') {
         const title = action.title ? ` "${action.title.replace(/(["\\])/g, '\\$1')}"` : ''
         const images = [`![${action.alt ?? ''}](${markdownImageDestination(action.src)}${title})`]
         for (const src of action.additionalSources ?? []) images.push(`![](${markdownImageDestination(src)})`)
+        replacement = images.join(' ')
+      }
+      if (action.type === 'insertImage' || action.type === 'insertLink') {
         // Editing through WebKit keeps the textarea's native undo history.
         const { selectionStart, selectionEnd, selectionDirection } = source
         source.focus()
         source.setSelectionRange(bookmark.from, bookmark.to)
-        if (document.execCommand('insertText', false, images.join(' '))) return true
+        if (document.execCommand('insertText', false, replacement)) return true
         source.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
         return false
       }

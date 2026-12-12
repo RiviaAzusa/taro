@@ -434,15 +434,18 @@ extension DocumentWindowController {
         editor.fetchLinkSelection(at: location) { [weak self, weak sender, weak editor] selection in
             guard let self, let sender, let editor, let selection, sender.window != nil,
                   self.canFormatMarkdown, self.formattingPopover === popover else { return }
-            let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, url: selection.href ?? "", cancel: { [weak self, weak editor] in
-                defer { editor?.focusEditor() }
-                self?.formattingPopover?.close()
-                self?.formattingPopover = nil
-            }, save: { [weak self, weak editor] text, url in
-                self?.formattingPopover?.close()
-                self?.formattingPopover = nil
-                editor?.insertLink(text: text, url: url, at: selection)
-            }))
+            let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, url: selection.href ?? "",
+                file: self.currentFileURL, root: self.projectRootURL, headings: { [weak editor] target in
+                    await editor?.linkHeadings(in: target) ?? []
+                }, cancel: { [weak self, weak editor] in
+                    self?.formattingPopover?.close()
+                    self?.formattingPopover = nil
+                    editor?.focusEditor()
+                }, save: { [weak self, weak editor] text, url in
+                    self?.formattingPopover?.close()
+                    self?.formattingPopover = nil
+                    editor?.insertLink(text: text, url: url, at: selection)
+                }))
             host.sizingOptions = .preferredContentSize
             popover.contentViewController = host
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
@@ -676,6 +679,12 @@ private struct ListFormatPopover: View {
 private struct LinkFormatPopover: View {
     @State var text: String
     @State var url: String
+    let file: URL?
+    let root: URL?
+    let headings: (URL) async -> [EditorOutline.Heading]
+    @State private var matches: [URL] = []
+    @State private var chosen: URL?
+    @State private var sections: [EditorOutline.Heading] = []
     private enum Field { case text, address }
     @FocusState private var focused: Field?
     let cancel: () -> Void
@@ -701,6 +710,28 @@ private struct LinkFormatPopover: View {
                 }
             }
             .textFieldStyle(.plain)
+            if let file {
+                ForEach(matches, id: \.self) { target in
+                    if let path = MarkdownAssetResolution.markdownPath(for: target, from: file) {
+                        Button {
+                            chosen = target
+                            url = path
+                            if text.isEmpty { text = target.deletingPathExtension().lastPathComponent }
+                        } label: {
+                            Text(verbatim: path.removingPercentEncoding ?? path)
+                                .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if let chosen, !sections.isEmpty, let path = MarkdownAssetResolution.markdownPath(for: chosen, from: file) {
+                    Menu(NSLocalizedString("Choose Heading", comment: "Local link target")) {
+                        ForEach(sections, id: \.index) { heading in
+                            Button { url = path + heading.anchorLink } label: { Text(verbatim: heading.text) }
+                        }
+                    }
+                }
+            }
             if !destination.isEmpty && !canSave {
                 Text(NSLocalizedString("Enter an HTTP(S) URL, relative path or heading anchor.", comment: "Invalid link"))
                     .foregroundStyle(.red)
@@ -717,6 +748,33 @@ private struct LinkFormatPopover: View {
         .padding(16)
         .frame(width: 320)
         .onAppear { focused = text.isEmpty ? .text : .address }
+        .task(id: chosen) {
+            sections = []
+            guard let chosen else { return }
+            matches = []
+            let result = await headings(chosen)
+            if !Task.isCancelled { sections = result }
+        }
+        .task(id: destination) {
+            matches = []
+            guard let file else { return }
+            if let chosen, let path = MarkdownAssetResolution.markdownPath(for: chosen, from: file),
+               destination == path || destination.hasPrefix(path + "#") { return }
+            chosen = nil
+            guard !destination.isEmpty, !destination.contains(":"), !destination.contains("#") else { return }
+            let query = destination.removingPercentEncoding ?? destination
+            let snapshot = await ProjectFileIndex.shared.snapshot(for: root ?? file.deletingLastPathComponent())
+            let search = Task { @concurrent in
+                Array(snapshot.candidates.indices.lazy.compactMap { index -> URL? in
+                    guard let target = snapshot.url(at: index),
+                          let path = MarkdownAssetResolution.relativePath(from: file, to: target),
+                          path.localizedCaseInsensitiveContains(query) else { return nil }
+                    return target
+                }.prefix(5))
+            }
+            let result = await search.value
+            if !Task.isCancelled { matches = result }
+        }
     }
 }
 

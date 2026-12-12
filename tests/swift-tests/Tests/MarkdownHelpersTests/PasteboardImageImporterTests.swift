@@ -139,3 +139,28 @@ final class PasteboardImageImporterTests: XCTestCase {
         }
     }
 }
+
+extension PasteboardImageImporterTests {
+    @MainActor
+    func testFileDropAcceptsOneMarkdownReferenceOrAnImageBatch() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let document = URL(fileURLWithPath: "/tmp/notes/复盘.md")
+        let guide = URL(fileURLWithPath: "/tmp/docs/API Guide.md")
+        XCTAssertTrue(board.writeObjects([guide as NSURL]))
+        guard case .link(let file) = EditorWebView.FileDrop(board) else { return XCTFail("Expected Markdown link") }
+        XCTAssertEqual(MarkdownAssetResolution.markdownPath(for: file, from: document), "../docs/API%20Guide.md")
+
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([document, guide] as [NSURL]))
+        XCTAssertNil(EditorWebView.FileDrop(board))
+        let images = ["a.jpg", "b.png"].map { URL(fileURLWithPath: "/tmp/" + $0) }
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects(images as [NSURL]))
+        guard case .images(let items) = EditorWebView.FileDrop(board) else { return XCTFail("Expected images") }
+        XCTAssertEqual(items.count, 2)
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects((images + [guide]) as [NSURL]))
+        XCTAssertNil(EditorWebView.FileDrop(board))
+    }
+}

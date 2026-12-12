@@ -75,8 +75,8 @@ extension EditorContextMenuTests {
         XCTAssertEqual(ids(.fileSearch, .fileSearch), [[.openInNewTab, .openInNewWindow], [.showInFinder, .copyPath]])
         XCTAssertEqual(ids(.inspector, .inspectorPath), [[.copyPath, .showInFinder]])
         XCTAssertEqual(ids(.inspector, .inspectorValue), [[.copy]])
-        let heading = EditorOutline.Heading(id: "heading-标题-2", level: 2, text: "标题", index: 1)
-        XCTAssertEqual(heading.anchorLink.removingPercentEncoding, "#heading-标题-2")
+        let heading = EditorOutline.Heading(anchor: "标题-1", id: "heading-标题-2", level: 2, text: "标题", index: 1)
+        XCTAssertEqual(heading.anchorLink.removingPercentEncoding, "#标题-1")
     }
 
     @MainActor
@@ -124,5 +124,18 @@ final class EditorWebViewMenuTests: XCTestCase {
         XCTAssertTrue(menu.items.first === original.first)
         view.willOpenMenu(menu, with: event)
         XCTAssertTrue(menu.items.isEmpty)
+    }
+}
+
+extension EditorContextMenuTests {
+    func testDropTargetRequiresVersionedBookmark() throws {
+        var payload: [String: Any] = ["x": 12.5, "y": 21, "height": 17]
+        XCTAssertNil(EditorBridgeEvent.decode(payload, as: EditorBridgeEvent.DropTarget.self))
+        payload["bookmark"] = ["docVersion": 42, "mode": "wysiwyg", "contentRevision": 5, "from": 7, "to": 7]
+        let target = try XCTUnwrap(EditorBridgeEvent.decode(payload, as: EditorBridgeEvent.DropTarget.self))
+        XCTAssertEqual(target.x, 12.5)
+        XCTAssertEqual(target.bookmark.docVersion, 42)
+        XCTAssertEqual(target.bookmark.contentRevision, 5)
+        XCTAssertEqual(target.bookmark.from, 7)
     }
 }

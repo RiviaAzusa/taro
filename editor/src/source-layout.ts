@@ -56,6 +56,37 @@ export class SourceLayout {
     return top
   }
 
+  caretAt(x: number, y: number) {
+    const source = this.source
+    const bounds = source.getBoundingClientRect()
+    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null
+    this.topAt(0)
+    const mirror = this.mirror
+    if (!mirror?.firstChild) return null
+    const style = getComputedStyle(source)
+    const dx = bounds.left + (parseFloat(style.paddingLeft) + source.clientLeft - source.scrollLeft) * this.scale
+    const dy = bounds.top + (parseFloat(style.paddingTop) + source.clientTop - source.scrollTop) * this.scale
+    const range = source.ownerDocument.createRange()
+    const rectAt = (offset: number) => {
+      range.setStart(mirror.firstChild!, offset)
+      range.setEnd(mirror.firstChild!, offset + 1)
+      return range.getBoundingClientRect()
+    }
+    const lineHeight = parseFloat(style.lineHeight) || 24
+    const line = Math.max(0, Math.floor((y - dy) / this.scale / lineHeight))
+    let low = this.offsetAtOrBelow(line * lineHeight - 0.5)
+    let high = Math.max(low, this.offsetAtOrBelow((line + 1) * lineHeight - 0.5) - 1)
+    if (this.topAt(source.value.length) < (line + 1) * lineHeight - 0.5) high = source.value.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      const rect = rectAt(mid)
+      if (dx + rect.left + rect.width / 2 < x) low = mid + 1
+      else high = mid
+    }
+    const rect = rectAt(low)
+    return { offset: low, x: dx + rect.left, y: dy + rect.top, height: rect.height }
+  }
+
   offsetAtOrBelow(top: number): number {
     let low = 0
     let high = this.source.value.length

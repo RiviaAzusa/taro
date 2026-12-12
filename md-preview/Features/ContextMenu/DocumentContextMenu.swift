@@ -17,7 +17,8 @@ extension ContextMenuBlueprint {
 
 extension EditorOutline.Heading {
     var anchorLink: String {
-        "#" + (id.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? id)
+        let fragment = anchor ?? id
+        return "#" + (fragment.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? fragment)
     }
 }
 
