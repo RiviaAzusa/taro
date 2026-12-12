@@ -502,3 +502,13 @@
 "Link…" = "链接…";
 
 "OK" = "好";
+
+"Insert Row Above" = "在上方插入行";
+"Insert Row Below" = "在下方插入行";
+"Insert Column Left" = "在左侧插入列";
+"Insert Column Right" = "在右侧插入列";
+"Delete Row" = "删除行";
+"Delete Column" = "删除列";
+"Delete Table" = "删除表格";
+"Copy Heading" = "拷贝标题";
+"Copy Anchor Link" = "拷贝锚点链接";

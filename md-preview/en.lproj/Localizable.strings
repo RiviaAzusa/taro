@@ -502,3 +502,13 @@
 "Link…" = "Link…";
 
 "OK" = "OK";
+
+"Insert Row Above" = "Insert Row Above";
+"Insert Row Below" = "Insert Row Below";
+"Insert Column Left" = "Insert Column Left";
+"Insert Column Right" = "Insert Column Right";
+"Delete Row" = "Delete Row";
+"Delete Column" = "Delete Column";
+"Delete Table" = "Delete Table";
+"Copy Heading" = "Copy Heading";
+"Copy Anchor Link" = "Copy Anchor Link";

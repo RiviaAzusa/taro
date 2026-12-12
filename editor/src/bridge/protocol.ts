@@ -102,6 +102,13 @@ export type EditorCommand =
   | 'horizontalRule'
   | 'link'
   | 'insertTable'
+  | 'addRowBefore'
+  | 'addRowAfter'
+  | 'addColumnBefore'
+  | 'addColumnAfter'
+  | 'deleteRow'
+  | 'deleteColumn'
+  | 'deleteTable'
   | 'undo'
   | 'redo'
 
@@ -136,6 +143,9 @@ export interface EditorMenuContext {
   mode: EditorMode
   docVersion: number
   bookmark: SelectionBookmark
+  cellBookmark?: SelectionBookmark
+  localMarkdown?: boolean
+  localImage?: boolean
   hit: 'canvas' | 'image' | 'codeBlock' | 'mermaid' | 'link' | 'table'
   selectionText: string
   markdown?: string

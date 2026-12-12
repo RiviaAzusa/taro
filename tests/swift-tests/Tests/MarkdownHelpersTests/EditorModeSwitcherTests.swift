@@ -66,6 +66,7 @@ final class EditorModeSwitcherTests: XCTestCase {
                                        isEnabled: true,
                                        target: recorder,
                                        action: #selector(ActionRecorder.selectEditorMode(_:)))
+        XCTAssertFalse(menu.allowsContextMenuPlugIns)
         XCTAssertEqual(menu.items.map(\.title), EditorModeCycle.order.map(\.title))
         XCTAssertEqual(menu.items.map { $0.state == .on },
                        [false, true, false])

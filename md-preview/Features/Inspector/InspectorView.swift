@@ -136,15 +136,9 @@ struct InspectorView: View {
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { pathExpanded.toggle() }
-                    .contextMenu {
-                        Button(NSLocalizedString("Copy Path", comment: "Inspector context menu item")) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(url.path, forType: .string)
-                        }
-                        Button(NSLocalizedString("Show in Finder", comment: "Inspector reveal button tooltip")) {
-                            NSWorkspace.shared.activateFileViewerSelecting([url])
-                        }
-                    }
+                    .overlay(InspectorMenu {
+                        AppKitContextMenuBuilder.fileMenu(.inspectorPath, surface: .inspector, url: url)
+                    })
                     .help(url.path)
                 }
                 LabeledContent(
@@ -156,6 +150,7 @@ struct InspectorView: View {
                         NSLocalizedString("File Size", comment: "Inspector field label"),
                         value: size.formatted(.byteCount(style: .file))
                     )
+                    .copyableStatistic(size.formatted(.byteCount(style: .file)))
                 }
             }
 
@@ -165,16 +160,19 @@ struct InspectorView: View {
                 } label: {
                     countLabel("Words")
                 }
+                .copyableStatistic(metadata.wordCount.formatted())
                 LabeledContent {
                     Text(metadata.characterCount.formatted())
                 } label: {
                     countLabel("Characters")
                 }
+                .copyableStatistic(metadata.characterCount.formatted())
                 LabeledContent {
                     Text(metadata.lineCount.formatted())
                 } label: {
                     countLabel("Lines")
                 }
+                .copyableStatistic(metadata.lineCount.formatted())
             }
 
             Section {
@@ -182,14 +180,17 @@ struct InspectorView: View {
                     NSLocalizedString("Headings", comment: "Inspector field label"),
                     value: metadata.headingCount.formatted()
                 )
+                .copyableStatistic(metadata.headingCount.formatted())
                 LabeledContent(
                     NSLocalizedString("Links", comment: "Inspector field label"),
                     value: metadata.linkCount.formatted()
                 )
+                .copyableStatistic(metadata.linkCount.formatted())
                 LabeledContent(
                     NSLocalizedString("Images", comment: "Inspector field label"),
                     value: metadata.imageCount.formatted()
                 )
+                .copyableStatistic(metadata.imageCount.formatted())
             }
 
             if let modified = metadata.modifiedDate {
@@ -299,5 +300,38 @@ private struct TabPickerSizing: ViewModifier {
         } else {
             content.fixedSize()
         }
+    }
+}
+
+private extension View {
+    func copyableStatistic(_ value: String) -> some View {
+        overlay(InspectorMenu {
+            AppKitContextMenuBuilder.menu(.inspectorValue, in: ContextMenuContext(surface: .inspector)) { _ in
+                ContextMenuPasteboard.copyText(value)
+            }
+        })
+    }
+}
+
+private struct InspectorMenu: NSViewRepresentable {
+    let makeMenu: () -> NSMenu
+
+    final class MenuView: NSView {
+        var makeMenu: (() -> NSMenu)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent,
+                  event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
+    }
+
+    func makeNSView(context: Context) -> MenuView { MenuView() }
+
+    func updateNSView(_ view: MenuView, context: Context) {
+        view.makeMenu = makeMenu
     }
 }

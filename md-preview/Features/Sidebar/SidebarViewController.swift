@@ -12,6 +12,7 @@ final class SidebarViewController: NSViewController {
         case files = 1
     }
 
+    var headingAtIndex: ((Int) -> EditorOutline.Heading?)?
     var onSelectHeading: ((Int, Int) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
@@ -55,7 +56,9 @@ final class SidebarViewController: NSViewController {
         scrollView.drawsBackground = false
         contentContainer.addSubview(scrollView)
 
-        outlineView = PersistentOutlineView()
+        let outline = HeadingOutlineView()
+        outlineView = outline
+        outline.headingAtIndex = { [weak self] index in self?.headingAtIndex?(index) }
         outlineView.style = .sourceList
         outlineView.headerView = nil
         outlineView.allowsMultipleSelection = false
@@ -671,5 +674,18 @@ extension SidebarViewController: NSOutlineViewDelegate {
         }
         cell.textField?.stringValue = titleItem.title
         return cell
+    }
+}
+
+private final class HeadingOutlineView: PersistentOutlineView {
+    var headingAtIndex: ((Int) -> EditorOutline.Heading?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0, let node = item(atRow: row) as? TOCNode,
+              let heading = headingAtIndex?(node.headingID) else { return nil }
+        return AppKitContextMenuBuilder.menu(.outline, in: ContextMenuContext(surface: .outline)) { id in
+            ContextMenuPasteboard.copyText(id == .copyHeading ? heading.text : heading.anchorLink)
+        }
     }
 }

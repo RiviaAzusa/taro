@@ -3,6 +3,16 @@ import { TextSelection } from '@tiptap/pm/state'
 import type { EditorMenuContext, SelectionBookmark } from './bridge/protocol.ts'
 import { mermaidFence } from './mermaid/fence.ts'
 
+function localPath(value: string): string | null {
+  if (!value || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value)) return null
+  try {
+    const url = new URL(value, 'md-asset:///')
+    return url.host ? null : decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+}
+
 export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmark: SelectionBookmark,
   event: MouseEvent): EditorMenuContext {
   const { mode, docVersion, contentRevision } = bookmark
@@ -14,14 +24,15 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
   }
   const { view, state } = editor
   const element = event.target instanceof Element ? event.target : null
-  const block = element?.closest('.image-block, .mermaid-block, pre')
+  const block = element?.closest('.mermaid-block') ?? element?.closest('.image-block, pre')
   if (block?.parentNode && view.dom.contains(block)) {
     const offset = Array.prototype.indexOf.call(block.parentNode.childNodes, block)
     const pos = view.posAtDOM(block.parentNode, offset)
     const node = state.doc.nodeAt(pos)
     const target = { pos, docVersion, contentRevision }
     if (node?.type.name === 'image') {
-      return { ...context, hit: 'image', src: node.attrs.src, target: { ...target, kind: 'image' } }
+      return { ...context, hit: 'image', src: node.attrs.src, localImage: localPath(node.attrs.src) !== null,
+        target: { ...target, kind: 'image' } }
     }
     if (node?.type.name === 'codeBlock') {
       return { ...context, hit: 'codeBlock', text: node.textContent, language: node.attrs.language ?? '',
@@ -34,25 +45,36 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
   const point = typeof document.elementFromPoint === 'function'
     ? view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos : undefined
   const cell = element?.closest('th, td')
-  if (cell && mode === 'wysiwyg') {
+  if (point != null && (point < bookmark.from || point > bookmark.to || bookmark.from === bookmark.to)) {
+    bookmark.from = bookmark.to = point
+  }
+  if (cell && view.dom.contains(cell) && mode === 'wysiwyg') {
     context.hit = 'table'
     const start = view.posAtDOM(cell, 0)
     const end = view.posAtDOM(cell, cell.childNodes.length)
     if (bookmark.from <= start || bookmark.to >= end) {
       bookmark.from = bookmark.to = point && point > start && point < end ? point : start + 1
     }
-  } else if (point != null && (point < bookmark.from || point > bookmark.to || bookmark.from === bookmark.to)) {
-    bookmark.from = bookmark.to = point
+    if (bookmark.from === bookmark.to) {
+      context.cellBookmark = { ...bookmark, from: start + 1, to: end - 1 }
+      const content = state.doc.nodeAt(start)
+      if (content) context.markdown = editor.markdown!.serialize(content.toJSON())
+    }
   }
 
   const anchor = element?.closest('a[href]')
-  if (anchor && !cell) {
-    context.href = anchor.getAttribute('href') ?? ''
-    context.resolvedHref = (anchor as HTMLAnchorElement).href
+  if (anchor && context.hit !== 'table' && view.dom.contains(anchor)) {
+    const from = view.posAtDOM(anchor, 0)
+    const to = view.posAtDOM(anchor, anchor.childNodes.length)
+    if (bookmark.from === bookmark.to || (bookmark.from >= from && bookmark.to <= to)) {
+      context.href = anchor.getAttribute('href') ?? ''
+      context.resolvedHref = (anchor as HTMLAnchorElement).href
+      context.localMarkdown = /\.(?:md|markdown|mdown|mkdn|mkd|mdx)$/i.test(localPath(context.href) ?? '')
+    }
     if (bookmark.from === bookmark.to) {
       context.hit = 'link'
-      bookmark.from = view.posAtDOM(anchor, 0)
-      bookmark.to = view.posAtDOM(anchor, anchor.childNodes.length)
+      bookmark.from = from
+      bookmark.to = to
       return context
     }
   }

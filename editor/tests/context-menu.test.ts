@@ -13,7 +13,7 @@ function context(target: Element, events: NativeEvent[]) {
 it('targets a link without changing the active selection', () => {
   const { controller, editor, events } = controllerFixture('start [label](notes.md)')
   const menu = context(editor.querySelector('a')!, events)
-  expect(menu).toMatchObject({ hit: 'link', href: 'notes.md', bookmark: { from: 7, to: 12 } })
+  expect(menu).toMatchObject({ hit: 'link', href: 'notes.md', localMarkdown: true, bookmark: { from: 7, to: 12 } })
   expect(controller.applyAtBookmark(menu.bookmark, { type: 'command', command: 'link' })).toBe(true)
   expect(controller.getMarkdown()).toBe('start label')
 })
@@ -26,7 +26,7 @@ it.each([
   const { controller, editor, events } = controllerFixture('first\n\n' + markdown)
   const menu = context(editor.querySelector(selector)!, events)
   expect(menu).toMatchObject({ hit: kind, target: { kind, docVersion: 1 } })
-  if (kind === 'image') expect(menu.src).toBe('a.png')
+  if (kind === 'image') expect(menu).toMatchObject({ src: 'a.png', localImage: true })
   if (kind === 'codeBlock') {
     expect(menu.language).toBe('ts')
     expect(controller.performNodeAction(menu.target!, 'wrap')).toBe(true)
@@ -64,4 +64,70 @@ it('protects read mode and restores a source selection', () => {
   source.setSelectionRange(0, 0)
   expect(controller.applyAtBookmark(menu.bookmark, { type: 'cut' })).toBe(true)
   expect(source.value).toBe('ho')
+})
+
+const table = 'before\n\n| A | B |\n| --- | --- |\n| c | d |\n| e | f |\n\nafter'
+
+it.each([
+  ['addRowBefore', ['AB', '', 'cd', 'ef']],
+  ['addRowAfter', ['AB', 'cd', '', 'ef']],
+  ['addColumnBefore', ['AB', 'cd', 'ef']],
+  ['addColumnAfter', ['AB', 'cd', 'ef']],
+  ['deleteRow', ['AB', 'ef']],
+  ['deleteColumn', ['A', 'c', 'e']],
+  ['deleteTable', []],
+] as const)('applies %s to the clicked cell and round trips', (command, expected) => {
+  const { controller, editor, events } = controllerFixture(table)
+  const menu = context(editor.querySelectorAll('td')[1]!, events)
+  expect(menu.hit).toBe('table')
+  expect(controller.applyAtBookmark(menu.bookmark, { type: 'command', command })).toBe(true)
+  const markdown = controller.getMarkdown()
+  expect(markdown).toContain('before')
+  expect(markdown).toContain('after')
+  const loaded = controllerFixture(markdown)
+  const rows = (root: Element) => Array.from(root.querySelectorAll('tr'), row =>
+    Array.from(row.querySelectorAll('td, th'), cell => cell.textContent))
+  expect(rows(editor).map(row => row.join(''))).toEqual(expected)
+  expect(rows(loaded.editor)).toEqual(rows(editor))
+  if (command === 'addColumnBefore') expect(rows(editor)[1]).toEqual(['c', '', 'd'])
+  if (command === 'addColumnAfter') expect(rows(editor)[1]).toEqual(['c', 'd', ''])
+  expect(controller.execCommand('undo')).toBe(true)
+  expect(controller.getMarkdown()).toBe(table)
+})
+
+it.each(['addRowBefore', 'deleteRow'] as const)('preserves one GFM header after %s on row zero', command => {
+  const { controller, editor, events } = controllerFixture(table)
+  const menu = context(editor.querySelector('th')!, events)
+  expect(controller.applyAtBookmark(menu.bookmark, { type: 'command', command })).toBe(true)
+  const restored = controllerFixture(controller.getMarkdown())
+  for (const root of [editor, restored.editor]) {
+    expect(root.querySelectorAll('th')).toHaveLength(2)
+    expect(root.querySelector('tr')?.textContent).toBe(command === 'deleteRow' ? 'cd' : '')
+    expect(root.querySelectorAll('tr')).toHaveLength(command === 'deleteRow' ? 2 : 4)
+  }
+})
+
+it('cuts the clicked cell contents when there is no text selection', () => {
+  const { controller, editor, events } = controllerFixture(table)
+  const menu = context(editor.querySelectorAll('td')[1]!, events)
+  expect(menu.markdown).toBe('d')
+  expect(controller.applyAtBookmark(menu.cellBookmark!, { type: 'cut' })).toBe(true)
+  expect(editor.querySelectorAll('td')[1]?.textContent).toBe('')
+  expect(editor.querySelectorAll('td')[0]?.textContent).toBe('c')
+})
+
+it('keeps external resources out of local actions', () => {
+  const { editor, events } = controllerFixture('[docs](https://example.org/file.md)\n\n![pic](https://example.org/image.png)')
+  expect(context(editor.querySelector('a')!, events).localMarkdown).toBe(false)
+  expect(context(editor.querySelector('.image-block img')!, events).localImage).toBe(false)
+})
+
+it('rejects commands and node edits after switching documents', () => {
+  const { controller, editor, events } = controllerFixture('a\n\n```js\n1\n```')
+  const text = context(editor.querySelector('p')!, events)
+  const code = context(editor.querySelector('pre')!, events)
+  controller.loadDocument({ docVersion: 2, markdown: 'b\n\n```js\n2\n```', mode: 'wysiwyg' })
+  expect(controller.applyAtBookmark(text.bookmark, { type: 'command', command: 'heading', payload: { level: 1 } })).toBe(false)
+  expect(controller.performNodeAction(code.target!, 'delete')).toBe(false)
+  expect(controller.getMarkdown()).toBe('b\n\n```js\n2\n```')
 })

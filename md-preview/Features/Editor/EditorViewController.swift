@@ -991,12 +991,12 @@ extension EditorViewController {
               bookmark.mode == mode, hasLoadedDocument, pendingReloadVersion == nil else { return }
         let file = sourceURL
         let image = snapshot.src.flatMap { MarkdownLinkTarget.url(forHref: $0, assetBase: assetBase) }
-        let local = image.flatMap(MarkdownAssetResolution.fileURL(for:))
+        let local = snapshot.localImage == true ? image.flatMap(MarkdownAssetResolution.fileURL(for:)) : nil
         let link = snapshot.href.flatMap {
             EditorBridgeEvent.linkTarget(href: $0, resolvedHref: snapshot.resolvedHref, assetBase: assetBase)
         }
         let localMarkdown: Bool
-        if case .markdownFile = link { localMarkdown = true } else { localMarkdown = false }
+        if case .markdownFile = link { localMarkdown = snapshot.localMarkdown == true } else { localMarkdown = false }
         let selected = snapshot.selectionText?.isEmpty == false
         let external = !selected && snapshot.hit == .canvas ? file.flatMap { window.contextMenuEditorItems(for: $0).first } : nil
         let context = ContextMenuContext(surface: .editorCanvas, fileURL: file, hasExternalEditor: external?.isEnabled == true,
@@ -1045,7 +1045,7 @@ extension EditorViewController {
             case .copy, .cut:
                 guard let text = snapshot.markdown, !text.isEmpty else { return }
                 ContextMenuPasteboard.copyText(text)
-                if id == .cut { self.applyMenuAction(["type": "cut"], bookmark) }
+                if id == .cut { self.applyMenuAction(["type": "cut"], snapshot.cellBookmark ?? bookmark) }
             case .paste, .pasteAsPlainText:
                 let board = NSPasteboard.general
                 if id == .paste && self.pasteImages(from: board, at: bookmark.arguments) { return }

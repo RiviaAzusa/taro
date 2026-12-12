@@ -50,3 +50,74 @@ final class EditorContextMenuTests: XCTestCase {
         }
     }
 }
+
+extension EditorContextMenuTests {
+    func testTableCommandsAndReadMode() {
+        let table = menu(.richText, .table)
+        XCTAssertEqual(table, [[.insertRowAbove, .insertRowBelow, .insertColumnLeft, .insertColumnRight],
+                               [.deleteRow, .deleteColumn, .deleteTable], [.cut, .copy, .paste]])
+        XCTAssertEqual(table.flatMap { $0 }.compactMap(\.editorCommand),
+                       ["addRowBefore", "addRowAfter", "addColumnBefore", "addColumnAfter",
+                        "deleteRow", "deleteColumn", "deleteTable"])
+        XCTAssertEqual(menu(.readOnly, .table), [[.editMode]])
+    }
+
+    func testDocumentSurfaces() {
+        func ids(_ surface: ContextMenuSurface, _ blueprint: ContextMenuBlueprint) -> [[ContextMenuItemID]] {
+            ContextMenuResolution.resolve(context: ContextMenuContext(surface: surface), blueprint: blueprint).itemIDsBySection
+        }
+        XCTAssertEqual(ids(.outline, .outline), [[.copyHeading, .copyAnchorLink]])
+        XCTAssertEqual(ids(.fileSearch, .fileSearch), [[.openInNewTab, .openInNewWindow], [.showInFinder, .copyPath]])
+        XCTAssertEqual(ids(.inspector, .inspectorPath), [[.copyPath, .showInFinder]])
+        XCTAssertEqual(ids(.inspector, .inspectorValue), [[.copy]])
+        let heading = EditorOutline.Heading(id: "heading-标题-2", level: 2, text: "标题", index: 1)
+        XCTAssertEqual(heading.anchorLink.removingPercentEncoding, "#heading-标题-2")
+    }
+
+    @MainActor
+    func testMenuDispatchRetainsCapturedAction() {
+        _ = NSApplication.shared
+        var actions: [ContextMenuItemID] = []
+        let menu = AppKitContextMenuBuilder.menu(.fileSearch, in: ContextMenuContext(surface: .fileSearch)) {
+            actions.append($0)
+        }
+        XCTAssertFalse(menu.allowsContextMenuPlugIns)
+        menu.performActionForItem(at: 1)
+        XCTAssertEqual(actions, [.openInNewWindow])
+    }
+}
+
+@MainActor
+final class EditorWebViewMenuTests: XCTestCase {
+    func testRebuildKeepsNativeTargetsAndConsumesSnapshotOnce() throws {
+        _ = NSApplication.shared
+        let view = EditorWebView(frame: .zero, configuration: .init())
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero,
+            modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let payload: [String: Any] = [
+            "docVersion": 10, "mode": "readonly", "hit": "canvas", "selectionText": "sample",
+            "bookmark": ["docVersion": 10, "mode": "readonly", "contentRevision": 1, "from": 1, "to": 7]
+        ]
+        let message = try XCTUnwrap(EditorBridgeEvent.decode(["type": "contextMenu", "payload": payload],
+                                                             as: EditorBridgeEvent.self))
+        XCTAssertTrue(message.applies(to: 10))
+        XCTAssertFalse(message.applies(to: 11))
+        view.snapshot = message.payload
+        view.buildMenu = { menu, snapshot in
+            XCTAssertEqual(snapshot.bookmark?.from, 1)
+            menu.addItem(withTitle: "Copy", action: nil, keyEquivalent: "")
+        }
+        let menu = NSMenu()
+        for suffix in ["LookUp", "Translate", "SearchWeb", "ShareMenu"] {
+            let item = menu.addItem(withTitle: suffix, action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifier" + suffix)
+        }
+        let original = menu.items
+        view.willOpenMenu(menu, with: event)
+        XCTAssertFalse(menu.allowsContextMenuPlugIns)
+        XCTAssertEqual(menu.items.map(\.title), ["LookUp", "Translate", "", "Copy"])
+        XCTAssertTrue(menu.items.first === original.first)
+        view.willOpenMenu(menu, with: event)
+        XCTAssertTrue(menu.items.isEmpty)
+    }
+}

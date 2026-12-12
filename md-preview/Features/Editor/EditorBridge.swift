@@ -235,6 +235,9 @@ nonisolated struct EditorBridgeEvent: Decodable {
 
     struct Payload: Decodable {
         let bookmark: Bookmark?
+        let cellBookmark: Bookmark?
+        let localMarkdown: Bool?
+        let localImage: Bool?
         let hit: ContextMenuHitTarget?
         let src: String?
         let wrapping: Bool?

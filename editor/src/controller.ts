@@ -33,6 +33,7 @@ import { menuContext } from './context-menu.ts'
 import { codeWrapKeys } from './code-wrap.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
+import { editTable } from './table-ux.ts'
 import { pasteContent } from './paste.ts'
 import { clearFind, findTextRanges, getFindResult, moveFind, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
@@ -1453,6 +1454,14 @@ export class TaroEditorController implements TaroEditorBridge {
       case 'link': return payload.href
         ? chain.extendMarkRange('link').setLink({ href: payload.href }).run()
         : chain.extendMarkRange('link').unsetLink().run()
+      case 'addRowBefore':
+      case 'addRowAfter':
+      case 'addColumnBefore':
+      case 'addColumnAfter':
+      case 'deleteRow':
+      case 'deleteColumn':
+      case 'deleteTable':
+        return editTable(editor, command)
       case 'insertTable': return this.insertTable(payload)
       default: return false
     }

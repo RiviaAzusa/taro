@@ -58,6 +58,16 @@ extension ContextMenuBlueprint {
         let edit = Item(id: .editLink, titleKey: "Edit Link…")
         let remove = Item(id: .removeLink, titleKey: "Remove Link")
         switch context.hitTarget {
+        case .table where rich:
+            return Self(sections: [
+                [.init(id: .insertRowAbove, titleKey: "Insert Row Above"),
+                 .init(id: .insertRowBelow, titleKey: "Insert Row Below"),
+                 .init(id: .insertColumnLeft, titleKey: "Insert Column Left"),
+                 .init(id: .insertColumnRight, titleKey: "Insert Column Right")],
+                [.init(id: .deleteRow, titleKey: "Delete Row"), .init(id: .deleteColumn, titleKey: "Delete Column"),
+                 .init(id: .deleteTable, titleKey: "Delete Table")],
+                [.cut, .copy, .paste]
+            ])
         case .link:
             let address = Item(id: .copyLinkAddress, titleKey: "Copy Link Address")
             return Self(sections: [
@@ -115,6 +125,11 @@ extension ContextMenuItemID {
     var editorCommand: String? {
         switch self {
         case .bold, .italic, .strikethrough, .inlineCode, .orderedList, .taskList, .insertTable: rawValue
+        case .insertRowAbove: "addRowBefore"
+        case .insertRowBelow: "addRowAfter"
+        case .insertColumnLeft: "addColumnBefore"
+        case .insertColumnRight: "addColumnAfter"
+        case .deleteRow, .deleteColumn, .deleteTable: rawValue
         case .body: "h0"
         case .heading1: "h1"
         case .heading2: "h2"
