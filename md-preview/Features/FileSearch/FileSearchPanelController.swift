@@ -16,7 +16,16 @@ final class FileSearchPanelController: NSViewController {
 
     /// Called with the chosen file once the panel has gone. The controller
     /// dismisses itself first — see `activateSelection`.
-    var onOpen: ((URL, OpenTarget) -> Void)?
+    var onOpen: ((URL, OpenTarget, Int?) -> Void)?
+    var currentURL: URL?
+    private struct OutlineSearch {
+        let query: String
+        let selection: URL?
+        let url: URL
+        var entries: [FileSearchResults.Entry]?
+    }
+    private var outline: OutlineSearch?
+    private var outlineTask: Task<Void, Never>?
     /// Called when the reader asks for a folder from the empty state.
     var onRequestOpenFolder: (() -> Void)?
 
@@ -32,6 +41,7 @@ final class FileSearchPanelController: NSViewController {
     fileprivate func closePalette() {
         guard let presentation else { return }
         self.presentation = nil
+        outlineTask?.cancel()
         debounce?.cancel()
         debounce = nil
         rankTask?.cancel()
@@ -132,10 +142,15 @@ final class FileSearchPanelController: NSViewController {
         }
         view = root
 
-        let searchIcon = NSImageView()
+        let searchIcon = NSButton()
+        searchIcon.isBordered = false
+        searchIcon.title = ""
+        searchIcon.target = self
+        searchIcon.action = #selector(showSearchMenu(_:))
+        searchIcon.toolTip = NSLocalizedString("Current Document Outline", comment: "Quick search menu")
         searchIcon.translatesAutoresizingMaskIntoConstraints = false
         searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
-        searchIcon.symbolConfiguration = .init(pointSize: 19, weight: .regular)
+        searchIcon.image = searchIcon.image?.withSymbolConfiguration(.init(pointSize: 19, weight: .regular))
         searchIcon.contentTintColor = .secondaryLabelColor
 
         // A large, unbezelled field with a hairline under it, the way Xcode's
@@ -162,7 +177,7 @@ final class FileSearchPanelController: NSViewController {
         tableView.menuForRow = { [weak self] row in
             guard let self, self.results.indices.contains(row), let url = self.results[row].entry?.url else { return nil }
             return AppKitContextMenuBuilder.fileMenu(.fileSearch, surface: .fileSearch, url: url) { [weak self] id in
-                self?.openFile(at: url, target: id == .openInNewTab ? .newTab : .newWindow)
+                self?.openFile(at: url, target: id == .openInNewTab ? .newTab : .newWindow, row: row)
             }
         }
         tableView.delegate = self
@@ -289,6 +304,65 @@ final class FileSearchPanelController: NSViewController {
         panel.invalidateShadow()
     }
 
+    @objc private func showSearchMenu(_ sender: NSButton) {
+        if outline != nil { goBack(); return }
+        guard !hasSearchQuery, currentURL != nil else { return }
+        let menu = NSMenu()
+        let item = menu.addItem(withTitle: NSLocalizedString("Current Document Outline", comment: "Quick search menu"),
+                                action: #selector(showCurrentOutline), keyEquivalent: "")
+        item.target = self
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY), in: sender)
+    }
+
+    @objc private func showCurrentOutline() {
+        if let currentURL { showOutline(currentURL) }
+    }
+
+    private func showOutline(_ url: URL) {
+        guard outline == nil else { return }
+        debounce?.cancel()
+        debounce = nil
+        rankTask?.cancel()
+        rankTask = nil
+        pendingActivation = nil
+        outline = OutlineSearch(query: queryField.stringValue, selection: selectedURL, url: url)
+        manualSelection = nil
+        queryField.stringValue = ""
+        let match = results.compactMap(\.entry).first { $0.url == url }
+        let path = match?.projectRoot == nil ? url.lastPathComponent : match?.candidate.relativePath ?? url.lastPathComponent
+        queryField.placeholderString = String(format: NSLocalizedString("%@ › Heading", comment: "Outline filter"), path)
+        view.window?.makeFirstResponder(queryField)
+        refreshResults()
+        let host = view.window?.parent?.windowController as? DocumentWindowController
+        let existing = url == currentURL ? host : DocumentWindowController.openController(for: url)
+        if let editor = existing?.mainSplit?.editorViewController, editor.hasLoadedDocument {
+            let headings = editor.headings.map { MarkdownTOC.RawHeading(level: $0.level, title: $0.text, sourceLine: 0) }
+            outline?.entries = FileSearchResults.outlineEntries(for: url, tree: MarkdownTOC.buildTree(headings))
+            refreshResults()
+            return
+        }
+        outlineTask = Task { [weak self] in
+            let entries = await Task.detached {
+                let text = try? MarkdownDocument.readMarkdown(from: url)
+                return FileSearchResults.outlineEntries(for: url, tree: text.map(MarkdownTOC.parse) ?? [])
+            }.value
+            guard let self, !Task.isCancelled, outline?.url == url else { return }
+            outline?.entries = entries
+            refreshResults()
+        }
+    }
+
+    private func goBack() {
+        guard let previous = outline else { closePalette(); return }
+        outlineTask?.cancel()
+        outline = nil
+        pendingActivation = nil
+        queryField.stringValue = previous.query
+        queryField.placeholderString = NSLocalizedString("Search files by name", comment: "Search for Document field placeholder")
+        manualSelection = previous.selection.map(FileSearchResults.resolvedIdentity)
+        refreshResults()
+    }
+
     // MARK: - Index
 
     private func loadIndex() {
@@ -297,7 +371,7 @@ final class FileSearchPanelController: NSViewController {
             let snapshot = await index.snapshot(for: projectRoot)
             guard let self, self.presentation != nil else { return }
             self.snapshot = snapshot
-            self.refreshResults()
+            if self.outline == nil { self.refreshResults() }
         }
     }
 
@@ -319,6 +393,13 @@ final class FileSearchPanelController: NSViewController {
         debounce?.cancel()
         debounce = nil
         let query = queryField.stringValue
+        if let outline {
+            let entries = outline.entries ?? []
+            let indices = hasSearchQuery
+                ? FileSearchMatcher.rank(query: query, candidates: entries.map(\.candidate)) : Array(entries.indices)
+            apply(indices.map { .file(entries[$0]) }, for: query)
+            return
+        }
         let snapshot = snapshot
         let recentURLs = recentURLs
         rankTask?.cancel()
@@ -365,12 +446,20 @@ final class FileSearchPanelController: NSViewController {
     /// True when the rows on screen were ranked for exactly what is in the
     /// field, with nothing newer scheduled or in flight.
     private var resultsAreCurrent: Bool {
-        rankedQuery == queryField.stringValue && debounce == nil && rankTask == nil
+        if let outline { return outline.entries != nil && rankedQuery == queryField.stringValue && debounce == nil }
+        return rankedQuery == queryField.stringValue && debounce == nil && rankTask == nil
             && !(hasSearchQuery && manualSelection == nil && projectRoot != nil && snapshot == nil)
     }
 
     private func updateStatus() {
         openFolderButton.isHidden = true
+        if let outline {
+            statusLabel.isHidden = !results.isEmpty
+            statusLabel.stringValue = outline.entries == nil
+                ? NSLocalizedString("Reading outline…", comment: "Outline search loading")
+                : NSLocalizedString("No matching headings", comment: "Outline search empty")
+            return
+        }
         if results.isEmpty {
             statusLabel.stringValue = hasSearchQuery
                 ? NSLocalizedString("No matching files", comment: "Search for Document no results")
@@ -441,7 +530,11 @@ final class FileSearchPanelController: NSViewController {
         case Key.end: selectRow(results.count - 1)
         case Key.pageUp: moveSelection(by: -visibleRowCount)
         case Key.pageDown: moveSelection(by: visibleRowCount)
-        case Key.escape: closePalette()
+        case Key.escape: goBack()
+        case 48:
+            guard !modifiers.contains(.shift), !modifiers.contains(.command) else { return false }
+            guard outline == nil, rankedQuery == queryField.stringValue, let selectedURL else { return true }
+            showOutline(selectedURL)
         case Key.return, Key.keypadEnter:
             if modifiers.contains(.command) { return activateSelection(target: .newTab) }
             if modifiers.contains(.option) { return activateSelection(target: .newWindow) }
@@ -499,16 +592,17 @@ final class FileSearchPanelController: NSViewController {
     @discardableResult
     private func openSelectedRow(target: OpenTarget) -> Bool {
         guard resultsAreCurrent, let url = selectedURL else { return false }
-        openFile(at: url, target: target)
+        openFile(at: url, target: target, row: tableView.selectedRow)
         return true
     }
 
-    private func openFile(at url: URL, target: OpenTarget) {
+    private func openFile(at url: URL, target: OpenTarget, row: Int) {
+        let heading = results.indices.contains(row) ? results[row].entry?.headingIndex : nil
         let onOpen = onOpen
         let parent = view.window?.parent
         closePalette()
         parent?.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { onOpen?(url, target) }
+        DispatchQueue.main.async { onOpen?(url, target, heading) }
     }
 
     /// A mouse activation targets the displayed file, even while a newer query
@@ -517,7 +611,7 @@ final class FileSearchPanelController: NSViewController {
         let row = tableView.clickedRow
         guard results.indices.contains(row),
               let url = results[row].entry?.url else { return }
-        openFile(at: url, target: .currentTab)
+        openFile(at: url, target: .currentTab, row: row)
     }
 
     @objc private func openFolderTapped() {
@@ -539,6 +633,7 @@ extension FileSearchPanelController: NSTextFieldDelegate {
         debounce = nil
         rankTask?.cancel()
         rankTask = nil
+        if outline != nil { refreshResults(); return }
         if hasSearchQuery {
             // Keep the published rows and their matching emphasis visible
             // until the new query finishes. apply replaces them together;
@@ -588,7 +683,7 @@ extension FileSearchPanelController: NSTextFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)):
             // The field would otherwise just clear itself, which is not what
             // Escape means when a palette is up.
-            closePalette()
+            goBack()
             return true
         default:
             return false
@@ -636,7 +731,8 @@ extension FileSearchPanelController: NSTableViewDataSource, NSTableViewDelegate 
                        nameRanges: match?.nameRanges ?? [],
                        pathRanges: match?.pathRanges ?? [],
                        icon: NSWorkspace.shared.icon(forFile: entry.url.path))
-        if let controller = DocumentWindowController.openController(for: entry.url),
+        cell.onOutline = outline == nil ? { [weak self] in self?.showOutline(entry.url) } : nil
+        if outline == nil, let controller = DocumentWindowController.openController(for: entry.url),
            controller.documentWindow !== view.window?.parent {
             let label = NSLocalizedString("Open in another tab", comment: "Search result status")
             cell.appendStatus(label)
@@ -682,6 +778,21 @@ private final class EmphasizedRowView: NSTableRowView {
 /// One result: the file's icon, its name, and where it sits in the project.
 private final class FileSearchRowView: NSTableCellView {
 
+    private let outlineButton = NSButton()
+    var onOutline: (() -> Void)? {
+        didSet { updateButton() }
+    }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { updateButton() }
+    }
+
+    private func updateButton() {
+        outlineButton.isHidden = onOutline == nil || backgroundStyle != .emphasized
+    }
+
+    @objc private func openOutline() { onOutline?() }
+
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
     private let path = NSTextField(labelWithString: "")
@@ -705,6 +816,19 @@ private final class FileSearchRowView: NSTableCellView {
         addSubview(name)
         addSubview(path)
         textField = name
+        outlineButton.translatesAutoresizingMaskIntoConstraints = false
+        outlineButton.title = NSLocalizedString("Tab for outline", comment: "Search result shortcut")
+        outlineButton.font = .systemFont(ofSize: 11)
+        outlineButton.isBordered = false
+        outlineButton.target = self
+        outlineButton.action = #selector(openOutline)
+        addSubview(outlineButton)
+        NSLayoutConstraint.activate([
+            outlineButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            outlineButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: outlineButton.leadingAnchor, constant: -4),
+            path.trailingAnchor.constraint(lessThanOrEqualTo: outlineButton.leadingAnchor, constant: -4)
+        ])
 
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),

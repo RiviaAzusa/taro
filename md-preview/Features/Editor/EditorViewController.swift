@@ -711,6 +711,9 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         var top = scrollPosition
         var anchor = ""
         switch target {
+        case .heading(let index):
+            scrollToHeading(index)
+            return
         case .anchor(let fragment):
             if fragment.isEmpty { top = 0 }
             else { anchor = fragment }

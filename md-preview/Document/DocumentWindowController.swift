@@ -527,7 +527,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             .first { $0.currentFileURL.map(FileSearchResults.resolvedIdentity) == identity }
     }
 
-    func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true, newlyCreated: Bool = false) {
+    func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true, newlyCreated: Bool = false,
+                 heading: Int? = nil) {
         navigationRequestID = nil
         cancelFileLoadIndicator()
         let fragment = url.fragment?.removingPercentEncoding
@@ -539,6 +540,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         func activateExisting() -> Bool {
             guard let target = Self.openController(for: url) else { return false }
             target.documentWindow.makeKeyAndOrderFront(nil)
+            if let heading { target.mainSplit?.scrollToHeadingWhenReady(heading) }
             if let fragment { target.mainSplit?.scrollToAnchorWhenReady(fragment) }
             return true
         }
@@ -562,14 +564,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                           self.mainSplit?.editorViewController.isComposing != true else { return }
                     self.navigationRequestID = nil
                     self.presentResolvedFile(url, intent: intent, fragment: fragment,
-                                             loadedMarkdown: markdown, focusEditor: focusEditor, newlyCreated: newlyCreated)
+                                             loadedMarkdown: markdown, focusEditor: focusEditor, newlyCreated: newlyCreated,
+                                             heading: heading)
                 }
             }
         }
     }
 
     private func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
-                                     loadedMarkdown: String, focusEditor: Bool, newlyCreated: Bool) {
+                                     loadedMarkdown: String, focusEditor: Bool, newlyCreated: Bool, heading: Int?) {
         let split = mainSplit
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
 
@@ -592,7 +595,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         refreshOpenInLLMItem()
         refreshOpenActionsItem()
         updateEditToolbarItem()
-        if let fragment {
+        if let heading {
+            split?.prepareToScrollAfterNavigation(to: .heading(heading))
+        } else if let fragment {
             split?.prepareToScrollAfterNavigation(to: .anchor(fragment))
         } else if let restoredScrollPosition {
             split?.prepareToScrollAfterNavigation(to: .position(restoredScrollPosition))

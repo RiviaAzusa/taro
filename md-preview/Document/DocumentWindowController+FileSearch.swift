@@ -36,8 +36,9 @@ extension DocumentWindowController {
             return
         }
         let palette = FileSearchPanelController(projectRoot: split.projectRootURL)
-        palette.onOpen = { [weak self] url, target in
-            self?.openSearchResult(url, in: target)
+        palette.currentURL = currentFileURL ?? pendingDocumentID.flatMap { PendingDocumentStore.shared.placeholder($0)?.url }
+        palette.onOpen = { [weak self] url, target, heading in
+            self?.openSearchResult(url, in: target, heading: heading)
         }
         palette.onRequestOpenFolder = { [weak self] in
             self?.openDocument(nil)
@@ -72,14 +73,13 @@ extension DocumentWindowController {
         return true
     }
 
-    func openSearchResult(_ url: URL, in target: FileSearchPanelController.OpenTarget) {
-        switch target {
-        case .currentTab:
-            present(url: url)
-        case .newTab:
-            openInNewTab(url)
-        case .newWindow:
-            openInNewWindow(url)
+    func openSearchResult(_ url: URL, in target: FileSearchPanelController.OpenTarget, heading: Int?) {
+        if let id = pendingDocumentID, PendingDocumentStore.shared.placeholder(id)?.url == url {
+            if let heading { mainSplit?.scrollToHeadingWhenReady(heading) }
+        } else if target == .currentTab || Self.openController(for: url) != nil {
+            present(url: url, intent: .normal, heading: heading)
+        } else {
+            openDocumentWindow(for: url, placement: target, heading: heading)
         }
     }
 }

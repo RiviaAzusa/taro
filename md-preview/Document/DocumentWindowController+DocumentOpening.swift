@@ -22,7 +22,7 @@ extension DocumentWindowController {
         openDocumentWindow(for: fileURL, placement: .newWindow)
     }
 
-    private func openDocumentWindow(for fileURL: URL, placement: DocumentOpenPlacements.Strategy? = nil) {
+    func openDocumentWindow(for fileURL: URL, placement: DocumentOpenPlacements.Strategy? = nil, heading: Int? = nil) {
         let fragment = fileURL.fragment?.removingPercentEncoding
         let url = Self.fileURLWithoutFragment(fileURL)
         let documents = NSDocumentController.shared
@@ -37,6 +37,9 @@ extension DocumentWindowController {
                 document.showWindows()
             } else if alreadyOpen {
                 document?.windowControllers.first?.window?.makeKeyAndOrderFront(nil)
+            }
+            if let heading, let controller = document?.windowControllers.first as? DocumentWindowController {
+                controller.mainSplit?.scrollToHeadingWhenReady(heading)
             }
             if let fragment, let controller = document?.windowControllers.first as? DocumentWindowController {
                 controller.mainSplit?.scrollToAnchorWhenReady(fragment)

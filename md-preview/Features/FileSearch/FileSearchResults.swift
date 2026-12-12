@@ -6,6 +6,7 @@ nonisolated enum FileSearchResults {
         let url: URL
         let candidate: FileSearchMatcher.Candidate
         let projectRoot: URL?
+        var headingIndex: Int? = nil
     }
 
     enum Row: Sendable, Equatable {
@@ -17,6 +18,26 @@ nonisolated enum FileSearchResults {
             if case .file(let entry) = self { return entry }
             return nil
         }
+    }
+
+    static func outlineEntries(for url: URL, tree: [TOCItem]) -> [Entry] {
+        var entries: [Entry] = []
+        func append(_ items: [TOCItem], parent: String) {
+            for item in items {
+                let title = item.title.isEmpty ? "#" : item.title
+                let path = parent + "/" + title
+                entries.append(Entry(url: url, candidate: .init(fileName: title, relativePath: path),
+                                     projectRoot: nil, headingIndex: item.id))
+                append(item.children, parent: path)
+            }
+        }
+        append(tree, parent: url.lastPathComponent)
+        if entries.isEmpty {
+            let title = NSLocalizedString("Open File", comment: "Search fallback for an empty outline")
+            entries.append(Entry(url: url, candidate: .init(fileName: title, relativePath: url.path),
+                                 projectRoot: nil))
+        }
+        return entries
     }
 
     /// Shared by result deduplication and the current-tab no-op check.

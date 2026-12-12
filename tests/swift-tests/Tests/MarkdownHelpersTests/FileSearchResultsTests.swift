@@ -2,6 +2,17 @@ import XCTest
 @testable import MarkdownHelpers
 
 final class FileSearchResultsTests: XCTestCase {
+    func testOutlinePreservesParentAndHeadingIndexAcrossFiltering() {
+        let tree = MarkdownTOC.parse("# API\n## 限制\n# CLI\n## 限制")
+        let matches = FileSearchResults.outlineEntries(for: root.appendingPathComponent("Guide.md"), tree: tree)
+            .filter { $0.candidate.fileName == "限制" }
+        XCTAssertEqual(matches.map { $0.headingIndex }, [1, 3])
+        XCTAssertEqual(matches.map { $0.candidate.relativePath }, ["Guide.md/API/限制", "Guide.md/CLI/限制"])
+        let empty = FileSearchResults.outlineEntries(for: root, tree: [])
+        XCTAssertEqual(empty.count, 1)
+        XCTAssertNil(empty.first?.headingIndex)
+    }
+
     private let root = URL(fileURLWithPath: "/project")
 
     func testBlankQueryPreservesRecencyDeduplicatesAndCapsHistory() throws {
