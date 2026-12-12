@@ -128,67 +128,59 @@ extension DocumentWindowController {
             menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
             return menu
         }
-
         if editorCandidates.isEmpty && llmCandidates.isEmpty {
             menu.addItem(disabledItem(NSLocalizedString("No apps available", comment: "Open menu empty state")))
             return menu
         }
 
         if !llmCandidates.isEmpty {
-            let header = NSMenuItem()
-            header.title = NSLocalizedString("AI Apps", comment: "Open menu section header")
-            header.isEnabled = false
-            menu.addItem(header)
-
-            for candidate in llmCandidates {
-                let item = NSMenuItem(
-                    title: candidate.target.title,
-                    action: #selector(pickLLMTarget(_:)),
-                    keyEquivalent: ""
-                )
-                item.target = self
-                item.representedObject = candidate.target.id
-                let icon = NSWorkspace.shared.icon(forFile: candidate.appURL.path)
-                icon.size = NSSize(width: 16, height: 16)
-                item.image = icon
-                if case .llm(let selectedLLM) = defaultAction,
-                   candidate.target.id == selectedLLM.target.id {
-                    item.state = .on
-                }
-                menu.addItem(item)
-            }
+            menu.addItem(disabledItem(NSLocalizedString("AI Apps", comment: "Open menu section header")))
+            addLLMItems(llmCandidates, selection: defaultAction, to: menu)
         }
-
         if !editorCandidates.isEmpty {
-            if !llmCandidates.isEmpty {
-                menu.addItem(.separator())
-            }
-
-            let header = NSMenuItem()
-            header.title = NSLocalizedString("Editors", comment: "Open menu section header")
-            header.isEnabled = false
-            menu.addItem(header)
-
-            for candidate in editorCandidates {
-                let item = NSMenuItem(
-                    title: displayName(for: candidate.url),
-                    action: #selector(pickEditor(_:)),
-                    keyEquivalent: ""
-                )
-                let icon = NSWorkspace.shared.icon(forFile: candidate.url.path)
-                icon.size = NSSize(width: 16, height: 16)
-                item.image = icon
-                item.target = self
-                item.representedObject = candidate
-                if case .editor(let selectedEditor) = defaultAction,
-                   sameEditor(candidate, selectedEditor) {
-                    item.state = .on
-                }
-                menu.addItem(item)
-            }
+            if !llmCandidates.isEmpty { menu.addItem(.separator()) }
+            menu.addItem(disabledItem(NSLocalizedString("Editors", comment: "Open menu section header")))
+            addEditorItems(editorCandidates, selection: defaultAction, to: menu)
         }
-
         return menu
+    }
+
+    private func addLLMItems(_ candidates: [LLMCandidate], selection: OpenActionSelection?, to menu: NSMenu) {
+        for candidate in candidates {
+            let selected: Bool
+            if case .llm(let defaultCandidate) = selection {
+                selected = candidate.target.id == defaultCandidate.target.id
+            } else {
+                selected = false
+            }
+            menu.addItem(openTargetItem(title: candidate.target.title, appURL: candidate.appURL,
+                                        action: #selector(pickLLMTarget(_:)), value: candidate.target.id,
+                                        selected: selected))
+        }
+    }
+
+    private func addEditorItems(_ candidates: [EditorCandidate], selection: OpenActionSelection?, to menu: NSMenu) {
+        for candidate in candidates {
+            let selected: Bool
+            if case .editor(let defaultCandidate) = selection {
+                selected = sameEditor(candidate, defaultCandidate)
+            } else {
+                selected = false
+            }
+            menu.addItem(openTargetItem(title: displayName(for: candidate.url), appURL: candidate.url,
+                                        action: #selector(pickEditor(_:)), value: candidate,
+                                        selected: selected))
+        }
+    }
+
+    private func openTargetItem(title: String, appURL: URL, action: Selector,
+                                value: Any, selected: Bool) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.representedObject = value
+        item.image = OpenTargetCatalog.icon(for: appURL, size: 16)
+        item.state = selected ? .on : .off
+        return item
     }
 
     @objc private func openActionsPrimaryAction(_ sender: Any?) {
@@ -267,9 +259,7 @@ extension DocumentWindowController {
 
     func openInLLMImage(for candidate: LLMCandidate?) -> NSImage {
         if let appURL = candidate?.appURL {
-            let icon = NSWorkspace.shared.icon(forFile: appURL.path)
-            icon.size = NSSize(width: 20, height: 20)
-            return icon
+            return OpenTargetCatalog.icon(for: appURL, size: 20)
         }
         return NSImage(systemSymbolName: "bubble.left",
                        accessibilityDescription: NSLocalizedString("Open in LLM", comment: "Open in LLM toolbar image")) ?? NSImage()
@@ -296,27 +286,8 @@ extension DocumentWindowController {
             return menu
         }
 
-        let header = NSMenuItem()
-        header.title = NSLocalizedString("Open in LLM…", comment: "Open in LLM menu header")
-        header.isEnabled = false
-        menu.addItem(header)
-
-        for candidate in candidates {
-            let item = NSMenuItem(
-                title: candidate.target.title,
-                action: #selector(pickLLMTarget(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = candidate.target.id
-            let icon = NSWorkspace.shared.icon(forFile: candidate.appURL.path)
-            icon.size = NSSize(width: 16, height: 16)
-            item.image = icon
-            if let defaultTarget, candidate.target.id == defaultTarget.target.id {
-                item.state = .on
-            }
-            menu.addItem(item)
-        }
+        menu.addItem(disabledItem(NSLocalizedString("Open in LLM…", comment: "Open in LLM menu header")))
+        addLLMItems(candidates, selection: defaultTarget.map { .llm($0) }, to: menu)
         return menu
     }
 
@@ -532,9 +503,7 @@ extension DocumentWindowController {
 
     func openWithImage(for url: URL?) -> NSImage {
         if let url {
-            let icon = NSWorkspace.shared.icon(forFile: url.path)
-            icon.size = NSSize(width: 20, height: 20)
-            return icon
+            return OpenTargetCatalog.icon(for: url, size: 20)
         }
         return NSImage(systemSymbolName: "highlighter",
                        accessibilityDescription: NSLocalizedString("Open With", comment: "Open With toolbar image")) ?? NSImage()
@@ -569,27 +538,8 @@ extension DocumentWindowController {
             return menu
         }
 
-        let header = NSMenuItem()
-        header.title = NSLocalizedString("Open with…", comment: "Open With menu header")
-        header.isEnabled = false
-        menu.addItem(header)
-
-        for candidate in candidates {
-            let item = NSMenuItem(
-                title: displayName(for: candidate.url),
-                action: #selector(pickEditor(_:)),
-                keyEquivalent: ""
-            )
-            let icon = NSWorkspace.shared.icon(forFile: candidate.url.path)
-            icon.size = NSSize(width: 16, height: 16)
-            item.image = icon
-            item.target = self
-            item.representedObject = candidate
-            if let defaultEditor, sameEditor(candidate, defaultEditor) {
-                item.state = .on
-            }
-            menu.addItem(item)
-        }
+        menu.addItem(disabledItem(NSLocalizedString("Open with…", comment: "Open With menu header")))
+        addEditorItems(candidates, selection: defaultEditor.map { .editor($0) }, to: menu)
         return menu
     }
 
@@ -599,14 +549,6 @@ extension DocumentWindowController {
 
     func sameEditor(_ lhs: EditorCandidate, _ rhs: EditorCandidate) -> Bool {
         OpenTargetCatalog.sameEditor(lhs, rhs)
-    }
-
-    private func sameApplication(_ lhs: URL, _ rhs: URL) -> Bool {
-        OpenTargetCatalog.sameApplication(lhs, rhs)
-    }
-
-    private func canonicalAppURL(_ url: URL) -> URL {
-        OpenTargetCatalog.canonicalAppURL(url)
     }
 
     func disabledItem(_ title: String) -> NSMenuItem {

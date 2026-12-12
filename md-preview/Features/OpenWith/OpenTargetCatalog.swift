@@ -324,9 +324,6 @@ enum OpenTargetCatalog {
             return true
         }
 
-        var matchedAsEditor = false
-        var matchedAsViewer = false
-
         for docType in docTypes {
             let utis = Set((docType["LSItemContentTypes"] as? [String]) ?? [])
             let extensions = Set(((docType["CFBundleTypeExtensions"] as? [String]) ?? [])
@@ -344,14 +341,8 @@ enum OpenTargetCatalog {
             guard hasMarkdownUTI || hasMarkdownExtension || isPlainTextEditor else { continue }
 
             let role = (docType["CFBundleTypeRole"] as? String) ?? "Editor"
-            switch role {
-            case "Viewer", "QLGenerator": matchedAsViewer = true
-            default: matchedAsEditor = true
-            }
+            if role != "Viewer" && role != "QLGenerator" { return true }
         }
-
-        if matchedAsEditor { return true }
-        if matchedAsViewer { return false }
         return false
     }
 }
