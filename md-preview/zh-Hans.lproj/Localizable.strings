@@ -519,3 +519,6 @@
 "Could not copy the prompt." = "无法复制提示词。";
 
 "Open in another tab" = "已在另一标签打开";
+"First edit will save to %@" = "首次输入将存入 %@";
+"Enter a valid name" = "请输入有效名称";
+"Name taken. Try %@" = "已有同名文件，试试 %@";

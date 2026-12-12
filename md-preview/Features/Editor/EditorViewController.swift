@@ -14,6 +14,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private var needsDocumentLoad = false
     private var documentContent = EditorDocumentContent()
     var documentSnapshot: EditorDocumentSnapshot? { documentContent.snapshot }
+    var pendingImageDestination: (() -> URL?)?
     private var sourceURL: URL?
     private var viewStateFileURL: URL?
     private var assetBase: URL?
@@ -591,7 +592,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     func pasteImages(from pasteboard: NSPasteboard, at location: [String: Any]? = nil) -> Bool {
         guard hasLoadedDocument, mode != .readonly,
               let items = PasteboardImageImporter.items(from: pasteboard) else { return false }
-        guard let file = sourceURL else {
+        guard let file = sourceURL ?? pendingImageDestination?() else {
             showPasteHint(NSLocalizedString("Save this document before pasting images.", comment: "Image paste requires a file"))
             return true
         }
@@ -605,7 +606,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let stillCurrent = { [weak self] in
             guard let self else { return false }
             return self.hasLoadedDocument && self.docVersion == version && self.revision == revision &&
-                self.mode == mode && self.sourceURL == file && !self.isComposing && self.pendingReloadVersion == nil
+                self.mode == mode && (self.sourceURL ?? self.pendingImageDestination?()) == file && !self.isComposing && self.pendingReloadVersion == nil
         }
         call("return savedBookmark ?? window.__taroEditor.captureSelectionBookmark()", ["savedBookmark": (location as Any?) ?? NSNull()]) { [weak self] value in
             guard let self else { return }

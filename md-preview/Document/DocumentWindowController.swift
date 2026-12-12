@@ -528,7 +528,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             .first { $0.currentFileURL.map(FileSearchResults.resolvedIdentity) == identity }
     }
 
-    func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true) {
+    func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true, newlyCreated: Bool = false) {
         navigationRequestID = nil
         cancelFileLoadIndicator()
         let fragment = url.fragment?.removingPercentEncoding
@@ -563,20 +563,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                           self.mainSplit?.editorViewController.isComposing != true else { return }
                     self.navigationRequestID = nil
                     self.presentResolvedFile(url, intent: intent, fragment: fragment,
-                                             loadedMarkdown: markdown, focusEditor: focusEditor)
+                                             loadedMarkdown: markdown, focusEditor: focusEditor, newlyCreated: newlyCreated)
                 }
             }
         }
     }
 
     private func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
-                                     loadedMarkdown: String, focusEditor: Bool) {
+                                     loadedMarkdown: String, focusEditor: Bool, newlyCreated: Bool) {
         let split = mainSplit
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
 
         removePendingPlaceholder()
         pendingNewDocument = nil
         replaceReloadSession(with: DocumentReloadSession(fileURL: url))
+        if newlyCreated, documentWindow.firstResponder is NavigatorOutlineView {
+            documentWindow.makeFirstResponder(nil)
+        }
         shouldFocusEditor = focusEditor
         // The new page has no highlights, so the same query searches again.
         resetDocumentFind()
@@ -597,7 +600,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         } else {
             split?.prepareToScrollAfterNavigation(to: nil)
         }
-        applyLoadedMarkdown(loadedMarkdown, fileURL: url)
+        applyLoadedMarkdown(loadedMarkdown, fileURL: url, newlyCreated: newlyCreated)
         startWatching(url)
         offerToBecomeDefaultHandlerIfNeeded()
     }

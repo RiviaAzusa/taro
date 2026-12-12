@@ -68,6 +68,11 @@ extension DocumentWindowController {
     }
 
     func updateWindowSubtitle() {
+        if let pendingNewDocument, !hasUnsavedEditorChanges {
+            documentWindow.subtitle = String(format: NSLocalizedString("First edit will save to %@",
+                comment: "Destination of a new document"), pendingNewDocument.workspaceRoot.lastPathComponent)
+            return
+        }
         documentWindow.subtitle = saveFeedback.subtitle(
             isPending: isPendingNewDocument,
             isDirty: hasUnsavedEditorChanges,

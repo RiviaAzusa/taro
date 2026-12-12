@@ -235,7 +235,7 @@ extension DocumentWindowController {
     /// `loadFile` passes its read's request ID. A read that a newer one has
     /// superseded is dropped, so it can neither put older text on screen
     /// nor clear the newer read's spinner.
-    func applyLoadedMarkdown(_ text: String, fileURL: URL, indicatorRequestID: UUID? = nil) {
+    func applyLoadedMarkdown(_ text: String, fileURL: URL, indicatorRequestID: UUID? = nil, newlyCreated: Bool = false) {
         guard currentFileURL?.standardizedFileURL == fileURL.standardizedFileURL else { return }
         if let indicatorRequestID, indicatorRequestID != fileLoadIndicatorRequestID { return }
         // The current file is on screen, so any other read in flight is
@@ -245,7 +245,9 @@ extension DocumentWindowController {
         refreshOpenInLLMItem()
         updateEditToolbarItem()
         markdownDocument?.replaceContents(markdown: text, fileURL: fileURL)
-        renderCurrentDocument(text: text, fileURL: fileURL)
+        let preferred = SettingsModel.shared.openingMode(for: fileURL)
+        renderCurrentDocument(text: text, fileURL: fileURL,
+                              mode: newlyCreated && preferred == .readonly ? .wysiwyg : preferred)
     }
 
     /// Only the newest read may report a failure: an older read failing

@@ -5,6 +5,18 @@ import XCTest
 
 @MainActor
 final class PendingDocumentStoreTests: XCTestCase {
+    func testRenameReservesNewNameWithoutWriting() throws {
+        let root = try makeFolder()
+        let store = PendingDocumentStore()
+        let first = store.register(id: UUID(), workspaceRoot: root)
+        let other = store.register(id: UUID(), workspaceRoot: root)
+        XCTAssertFalse(store.rename(first.id, to: other.name))
+        XCTAssertFalse(store.rename(first.id, to: "../outside.md"))
+        XCTAssertTrue(store.rename(first.id, to: "计划.md"))
+        XCTAssertEqual(store.name(for: first.id), "计划.md")
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    }
+
     func testTwoDocumentsInOneFolderGetDistinctNames() throws {
         let root = try makeFolder()
         let store = PendingDocumentStore()
