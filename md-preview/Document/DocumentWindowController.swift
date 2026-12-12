@@ -513,7 +513,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             updateEditToolbarItem()
             if let fileURL {
                 NSDocumentController.shared.noteNewRecentDocumentURL(fileURL)
-                offerToBecomeDefaultHandlerIfNeeded()
             }
         }
     }
@@ -602,7 +601,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
         applyLoadedMarkdown(loadedMarkdown, fileURL: url, newlyCreated: newlyCreated)
         startWatching(url)
-        offerToBecomeDefaultHandlerIfNeeded()
     }
 
     /// Records the navigation in history, capturing the departing scroll
@@ -706,42 +704,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         startWatching(newURL)
     }
 
-    private func offerToBecomeDefaultHandlerIfNeeded() {
+    private static var readingHistory = DefaultHandlerPrompt.ReadingHistory()
+
+    func recordSuccessfulRead() {
         let defaults = UserDefaults.standard
-        let asked = defaults.bool(forKey: DefaultHandlerPrompt.didAskKey)
-        switch DefaultHandlerPrompt.decision(hasAsked: asked,
-                                             currentHandlerBundleID: DefaultHandlerPrompt.currentHandlerBundleID,
-                                             ownBundleID: Bundle.main.bundleIdentifier) {
-        case .skip:
-            // Being the default already answers the question.
-            if !asked { DefaultHandlerPrompt.markAsked(in: defaults) }
-        case .ask:
-            askToBecomeDefaultHandler(in: defaults)
-        }
-    }
-
-    /// The reader chooses; nothing changes behind their back.
-    private func askToBecomeDefaultHandler(in defaults: UserDefaults) {
-        guard documentWindow.isVisible, documentWindow.attachedSheet == nil else { return }
-
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString(
-            "Set Taro as the default app for Markdown files?",
-            comment: "Default handler question"
-        )
-        alert.informativeText = NSLocalizedString(
-            "Taro will open .md files when you double-click them in Finder. You can change this later in Finder.",
-            comment: "Default handler question"
-        )
-        alert.addButton(withTitle: NSLocalizedString("Set as Default", comment: "Default handler answer"))
-        alert.addButton(withTitle: NSLocalizedString("Not Now", comment: "Default handler answer"))
-        DefaultHandlerPrompt.markAsked(in: defaults)
-        alert.beginSheetModal(for: documentWindow) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            Task { @concurrent in
-                try? await DefaultHandlerPrompt.setAsDefault()
-            }
-        }
+        guard let url = currentFileURL, !defaults.bool(forKey: DefaultHandlerPrompt.didAskKey),
+              !defaults.bool(forKey: DefaultHandlerPrompt.eligibleKey),
+              Self.readingHistory.record(url) else { return }
+        defaults.set(true, forKey: DefaultHandlerPrompt.eligibleKey)
     }
 
     /// The chrome-overlay container (formatting bar, find bar) floats over

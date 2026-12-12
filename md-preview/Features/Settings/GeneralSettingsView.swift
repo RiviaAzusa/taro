@@ -11,6 +11,8 @@ struct GeneralSettingsView: View {
     @Bindable private var model = SettingsModel.shared
     @Bindable private var openTargets = OpenTargetsModel.shared
     @State private var favorites = FavoriteFolders.all
+    @AppStorage(DefaultHandlerPrompt.eligibleKey) private var eligibleForDefaultHint = false
+    @AppStorage(DefaultHandlerPrompt.didAskKey) private var showedDefaultHint = false
     @State private var markdownHandler = DefaultHandlerPrompt.Status.current
 
     var body: some View {
@@ -134,6 +136,11 @@ struct GeneralSettingsView: View {
                 Button(L("Set as Default")) { setTaroAsDefaultMarkdownApp() }
                     .disabled(markdownHandler.isDefault)
             }
+        }
+        if eligibleForDefaultHint && !showedDefaultHint && !markdownHandler.isDefault {
+            SettingsCaption(NSLocalizedString("Set Taro as the default app for Markdown files?",
+                                              comment: "Default handler question"))
+                .onDisappear { showedDefaultHint = true }
         }
         SettingsCaption(L("Taro will open .md files when you double-click them in Finder. You can change this later in Finder."))
     }

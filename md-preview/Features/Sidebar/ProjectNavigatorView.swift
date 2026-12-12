@@ -15,6 +15,7 @@ final class ProjectNavigatorView: NSView {
 
     private let scrollView = NSScrollView()
     private let outlineView = NavigatorOutlineView()
+    private let clearFilterButton = NSButton()
     private let filterBar = ProjectNavigatorFilterBar()
     /// The root folder above the tree. Its menu switches to a favorite or
     /// a recent folder.
@@ -83,6 +84,18 @@ final class ProjectNavigatorView: NSView {
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
         addSubview(scrollView)
+        clearFilterButton.translatesAutoresizingMaskIntoConstraints = false
+        clearFilterButton.isHidden = true
+        clearFilterButton.isBordered = false
+        clearFilterButton.target = self
+        clearFilterButton.action = #selector(resetFilter)
+        clearFilterButton.cell?.wraps = true
+        addSubview(clearFilterButton)
+        NSLayoutConstraint.activate([
+            clearFilterButton.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor, constant: 6),
+            clearFilterButton.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -6),
+            clearFilterButton.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor)
+        ])
 
         outlineView.style = .sourceList
         outlineView.headerView = nil
@@ -277,7 +290,11 @@ final class ProjectNavigatorView: NSView {
         (bottomAccessory as? NSSplitViewItemAccessoryViewController)?.isHidden = !accessoriesActive
     }
 
+    @objc private func resetFilter() { filterBar.clearFilter() }
+
     func setRoot(_ url: URL?) {
+        if rootNode?.url != url?.standardizedFileURL { filterBar.clearFilter() }
+        clearFilterButton.isHidden = true
         cancelAllWatchers()
         filterTask?.cancel()
         visiblePaths = nil
@@ -362,9 +379,17 @@ final class ProjectNavigatorView: NSView {
         }
         syncWatchers()
         restoreSelection(afterReload: selectedURL)
+        clearFilterButton.isHidden = outlineView.numberOfRows > 0
+        let format = filterBar.showsRecentOnly
+            ? NSLocalizedString("No recent matches for “%@” · Clear filters", comment: "Empty navigator")
+            : NSLocalizedString("No matches for “%@” · Clear filters", comment: "Empty navigator")
+        clearFilterButton.title = filterBar.filterText.isEmpty
+            ? NSLocalizedString("No recent files · Clear filters", comment: "Empty navigator")
+            : String(format: format, filterBar.filterText)
     }
 
     private func clearFilter() {
+        clearFilterButton.isHidden = true
         guard visiblePaths != nil else { return }
         expansion.restore {
             outlineView.collapseItem(nil, collapseChildren: true)
@@ -398,6 +423,10 @@ final class ProjectNavigatorView: NSView {
         let diskURLs = Set(disk.map { $0.url.standardizedFileURL })
         let placeholders = PendingDocumentStore.shared.placeholders(in: node.url)
             .filter { !diskURLs.contains($0.url.standardizedFileURL) }
+            .filter { placeholder in
+                visiblePaths == nil || (!filterBar.showsRecentOnly &&
+                    placeholder.name.localizedCaseInsensitiveContains(filterBar.filterText))
+            }
             .map { FileNode(url: $0.url, isDirectory: false, placeholderID: $0.id) }
         let merged = placeholders.isEmpty ? disk : (disk + placeholders).sorted(by: FileNode.orderedBefore)
         mergedRootChildren = merged

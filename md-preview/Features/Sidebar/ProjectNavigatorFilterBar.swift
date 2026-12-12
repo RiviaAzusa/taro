@@ -177,9 +177,8 @@ final class ProjectNavigatorFilterBar: NSView, NSTextFieldDelegate {
 
     /// Escape clears the filter, as in the Finder and Xcode filter fields.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard commandSelector == #selector(cancelOperation(_:)), !filterField.stringValue.isEmpty else { return false }
-        filterField.stringValue = ""
-        onFilterChange?()
+        guard commandSelector == #selector(cancelOperation(_:)), (!filterField.stringValue.isEmpty || showsRecentOnly) else { return false }
+        clearFilter()
         return true
     }
 }

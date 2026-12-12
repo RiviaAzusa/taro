@@ -523,3 +523,6 @@
 "Enter a valid name" = "Enter a valid name";
 "Name taken. Try %@" = "Name taken. Try %@";
 "Narrow by folder, e.g. api/readme" = "Narrow by folder, e.g. api/readme";
+"No recent matches for “%@” · Clear filters" = "No recent matches for “%@” · Clear filters";
+"No matches for “%@” · Clear filters" = "No matches for “%@” · Clear filters";
+"No recent files · Clear filters" = "No recent files · Clear filters";

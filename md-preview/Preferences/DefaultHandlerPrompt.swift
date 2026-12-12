@@ -10,6 +10,19 @@ import UniformTypeIdentifiers
 /// it so. Shared by the first-open question below and the General Settings
 /// row, so both read and write the system the same way.
 nonisolated enum DefaultHandlerPrompt {
+    static let eligibleKey = "MarkdownPreview.defaultHandlerHintEligible"
+
+    struct ReadingHistory {
+        private var first: URL?
+
+        mutating func record(_ file: URL) -> Bool {
+            let identity = file.resolvingSymlinksInPath().standardizedFileURL
+            if let first { return first != identity }
+            first = identity
+            return false
+        }
+    }
+
     /// Set once the reader has answered the question.
     static let didAskKey = "MarkdownPreview.didOfferAsDefaultHandler"
 

@@ -395,13 +395,9 @@ final class SidebarViewController: NSViewController {
             refreshRowTextColors()
             return
         }
-        expansion.restore {
-            for ancestor in ancestors(of: node, in: roots) {
-                outlineView.expandItem(ancestor)
-            }
-        }
-        let row = outlineView.row(forItem: node)
-        guard row >= 0 else { return }
+        let path = ancestors(of: node, in: roots) + [node]
+        guard let row = path.reversed().lazy.map({ self.outlineView.row(forItem: $0) }).first(where: { $0 >= 0 })
+            else { return }
         if outlineView.selectedRow != row {
             outlineView.selectRowIndexes(IndexSet(integer: row),
                                          byExtendingSelection: false)

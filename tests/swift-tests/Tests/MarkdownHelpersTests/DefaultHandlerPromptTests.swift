@@ -3,6 +3,13 @@ import XCTest
 @testable import MarkdownHelpers
 
 final class DefaultHandlerPromptTests: XCTestCase {
+    func testHintRequiresTwoDistinctDocuments() {
+        var history = DefaultHandlerPrompt.ReadingHistory()
+        XCTAssertFalse(history.record(URL(fileURLWithPath: "/docs/a.md")))
+        XCTAssertFalse(history.record(URL(fileURLWithPath: "/docs/./a.md")))
+        XCTAssertTrue(history.record(URL(fileURLWithPath: "/docs/b.md")))
+    }
+
     private let ownBundleID = "dev.azusa.taro"
 
     func testAsksWhenNeverAskedAndAnotherAppOpensMarkdown() {
