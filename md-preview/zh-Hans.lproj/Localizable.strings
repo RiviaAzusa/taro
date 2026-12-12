@@ -523,3 +523,6 @@
 "Enter a valid name" = "请输入有效名称";
 "Name taken. Try %@" = "已有同名文件，试试 %@";
 "Narrow by folder, e.g. api/readme" = "加目录名缩小范围，如 api/readme";
+"No recent matches for “%@” · Clear filters" = "最近打开的文件中没有“%@” · 清除筛选";
+"No matches for “%@” · Clear filters" = "没有匹配“%@”的文件 · 清除筛选";
+"No recent files · Clear filters" = "没有最近打开的文件 · 清除筛选";

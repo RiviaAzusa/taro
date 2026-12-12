@@ -73,7 +73,9 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
             guard let self else { return }
             self.editorViewController.restoreNavigationScroll(to: self.pendingScroll)
             self.pendingScroll = nil
-            (self.view.window?.windowController as? DocumentWindowController)?.editorDidLoad()
+            let controller = self.view.window?.windowController as? DocumentWindowController
+            controller?.editorDidLoad()
+            controller?.recordSuccessfulRead()
         }
     }
 
