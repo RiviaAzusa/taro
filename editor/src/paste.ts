@@ -290,6 +290,17 @@ export function pasteContent(
     }
   }
 
+  const url = text || rich?.textContent?.trim() || ''
+  if (!literal && !code && !inlineCode && bareURL.test(url) && !selection.empty &&
+      $from.sameParent($to) && $from.parent.inlineContent) {
+    const links = rich?.querySelectorAll('a')
+    if (!rich || (rich.textContent?.trim() === url && !rich.querySelector('img, video, table, hr') &&
+        (!links?.length || (links.length === 1 && URL.canParse(url) && links[0]!.href === new URL(url).href)))) {
+      dispatch(tr.addMark($from.pos, $to.pos, state.schema.marks.link!.create({ href: url })))
+      return true
+    }
+  }
+
   let slice: Slice
   if (literal || inlineCode || code) {
     slice = textSlice(state, text, Boolean(inlineCode))
@@ -297,11 +308,7 @@ export function pasteContent(
     slice = blockSlice(cleanHTML(document, rich, state.schema))
   } else {
     const markdown = text ? markdownContent(editor, text) : []
-    if (bareURL.test(text) && !selection.empty && $from.sameParent($to) && $from.parent.inlineContent) {
-      const link = state.schema.marks.link!.create({ href: text })
-      dispatch(tr.addMark($from.pos, $to.pos, link))
-      return true
-    } else if (isLiteralLine(markdown, text)) {
+    if (isLiteralLine(markdown, text)) {
       slice = textSlice(state, text)
     } else {
       slice = blockSlice(standardMarkdown(editor, markdown))

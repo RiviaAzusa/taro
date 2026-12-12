@@ -116,6 +116,10 @@ test('文档链接普通点击与 Command 点击分别上报当前标签页和�
   }))
   const anchor = page.locator('.tiptap a')
   await anchor.click()
+  expect(await page.evaluate(() => (window as unknown as EventWindow).__issue56Events
+    .filter(event => event.type === 'linkClicked'))).toHaveLength(0)
+  await page.evaluate(() => window.__taroEditor.setMode('readonly'))
+  await anchor.click()
   expect(await page.evaluate(() => {
     const event = (window as unknown as EventWindow).__issue56Events.filter(event => event.type === 'linkClicked').at(-1)
     return event?.type === 'linkClicked' ? event.payload : null

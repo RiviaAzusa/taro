@@ -534,3 +534,5 @@
 "Reading outline…" = "正在读取大纲…";
 "Tab for outline" = "Tab 看大纲";
 "Draft preview" = "草稿预览";
+
+"Enter an HTTP(S) URL, relative path or heading anchor." = "请输入 HTTP(S) 地址、相对路径或标题锚点。";

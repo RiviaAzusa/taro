@@ -414,47 +414,28 @@ extension DocumentWindowController {
     @objc private func formatCommand(_ sender: NSButton) {
         guard let command = sender.identifier?.rawValue else { return }
         if command == "link" {
-            showLinkPopover(sender)
+            showLinkEditor()
             return
         }
         formatMarkdown(command)
     }
 
-    func showLinkEditor() {
-        guard let editor = mainSplit?.editorViewController else { return }
-        editor.fetchLinkSelection { [weak self, weak editor] selection in
-            guard let self, editor === self.mainSplit?.editorViewController, let selection, self.documentWindow.attachedSheet == nil else { return }
-            self.showLinkEditor(selection, href: nil)
+    func showLinkEditor(at location: [String: Any]? = nil) {
+        func linkButton(in view: NSView) -> NSView? {
+            if view.identifier?.rawValue == "link" { return view }
+            return view.subviews.lazy.compactMap { linkButton(in: $0) }.first
         }
-    }
-
-    func showLinkEditor(_ selection: EditorViewController.LinkSelection, href: String?) {
         guard let editor = mainSplit?.editorViewController, documentWindow.attachedSheet == nil else { return }
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString(href == nil ? "Insert Link" : "Edit Link…", comment: "Link editing sheet title")
-        let address = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        address.stringValue = href ?? ""
-        address.placeholderString = "https://"
-        alert.accessoryView = address
-        alert.window.initialFirstResponder = address
-        alert.addButton(withTitle: NSLocalizedString(href == nil ? "Insert" : "OK", comment: "Insert Link button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Cancel Link editing"))
-        alert.beginSheetModal(for: self.documentWindow) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            editor.insertLink(text: selection.text, url: address.stringValue, at: selection)
-        }
-    }
-
-    private func showLinkPopover(_ sender: NSButton) {
+        let sender = editBar.flatMap(linkButton) ?? editor.view
         formattingPopover?.close()
-        guard let editor = mainSplit?.editorViewController else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         formattingPopover = popover
-        editor.fetchLinkSelection { [weak self, weak sender, weak editor] selection in
+        editor.fetchLinkSelection(at: location) { [weak self, weak sender, weak editor] selection in
             guard let self, let sender, let editor, let selection, sender.window != nil,
                   self.canFormatMarkdown, self.formattingPopover === popover else { return }
-            let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, cancel: { [weak self] in
+            let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, url: selection.href ?? "", cancel: { [weak self, weak editor] in
+                defer { editor?.focusEditor() }
                 self?.formattingPopover?.close()
                 self?.formattingPopover = nil
             }, save: { [weak self, weak editor] text, url in
@@ -694,13 +675,14 @@ private struct ListFormatPopover: View {
 
 private struct LinkFormatPopover: View {
     @State var text: String
-    @State private var url = ""
-    @FocusState private var textFocused: Bool
+    @State var url: String
+    private enum Field { case text, address }
+    @FocusState private var focused: Field?
     let cancel: () -> Void
     let save: (String, String) -> Void
 
     private var destination: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canSave: Bool { !destination.isEmpty && !destination.contains(where: \.isNewline) }
+    private var canSave: Bool { EditorViewController.validLink(destination) }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -709,15 +691,20 @@ private struct LinkFormatPopover: View {
                 GridRow {
                     Text("Text:").foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
                     TextField("Display text (optional)", text: $text)
-                        .focused($textFocused)
+                        .focused($focused, equals: .text)
                         .accessibilityLabel("Display text")
                 }
                 GridRow {
                     Text("URL:").foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
                     TextField("https://example.com", text: $url).accessibilityLabel("URL")
+                        .focused($focused, equals: .address)
                 }
             }
             .textFieldStyle(.plain)
+            if !destination.isEmpty && !canSave {
+                Text(NSLocalizedString("Enter an HTTP(S) URL, relative path or heading anchor.", comment: "Invalid link"))
+                    .foregroundStyle(.red)
+            }
             HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
@@ -729,7 +716,7 @@ private struct LinkFormatPopover: View {
         .font(.system(size: 13))
         .padding(16)
         .frame(width: 320)
-        .onAppear { textFocused = true }
+        .onAppear { focused = text.isEmpty ? .text : .address }
     }
 }
 
