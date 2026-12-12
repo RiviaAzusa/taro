@@ -182,6 +182,7 @@ export interface TaroEditorBridge {
   setSourceLineNumbers(visible: boolean): void
   setDefaultCodeWrap(enabled: boolean): void
   getOutline(): Outline
+  getSectionMarkdown(index: number): string | null
   getActiveHeading(): number
   scrollToHeading(index: number, behavior?: ScrollBehavior): boolean
   moveHeading(backwards: boolean): boolean

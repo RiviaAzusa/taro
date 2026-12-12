@@ -683,6 +683,27 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    func headingMenuTarget(at index: Int) -> HeadingMenuTarget? {
+        guard let heading = headings.first(where: { $0.index == index }),
+              let revision = documentContent.details?.contentRevision else { return nil }
+        let version = docVersion
+        return HeadingMenuTarget(heading: heading) { [weak self] in
+            guard let self, self.hasLoadedDocument, self.docVersion == version,
+                  self.documentContent.details?.contentRevision == revision else { return }
+            self.call("""
+            const editor = window.__taroEditor;
+            if (editor.getState().docVersion !== version ||
+                editor.getDocumentDetails().contentRevision !== revision ||
+                editor.getOutline().items[index]?.id !== headingID) return null;
+            return editor.getSectionMarkdown(index);
+            """, ["version": version, "revision": revision, "index": index, "headingID": heading.id]) { [weak self] result in
+                guard let self, self.docVersion == version, self.documentContent.details?.contentRevision == revision,
+                      let section = result as? String else { return }
+                ContextMenuPasteboard.copyText(section)
+            }
+        }
+    }
+
     func scrollToHeading(_ index: Int) {
         call("return window.__taroEditor.scrollToHeading(index)", ["index": index])
     }

@@ -5,6 +5,11 @@
 
 import Cocoa
 
+struct HeadingMenuTarget {
+    let heading: EditorOutline.Heading
+    let copySection: () -> Void
+}
+
 final class SidebarViewController: NSViewController {
 
     enum Mode: Int {
@@ -12,7 +17,7 @@ final class SidebarViewController: NSViewController {
         case files = 1
     }
 
-    var headingAtIndex: ((Int) -> EditorOutline.Heading?)?
+    var headingAtIndex: ((Int) -> HeadingMenuTarget?)?
     var onSelectHeading: ((Int, Int) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
@@ -651,14 +656,19 @@ extension SidebarViewController: NSOutlineViewDelegate {
 }
 
 private final class HeadingOutlineView: PersistentOutlineView {
-    var headingAtIndex: ((Int) -> EditorOutline.Heading?)?
+    var headingAtIndex: ((Int) -> HeadingMenuTarget?)?
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0, let node = item(atRow: row) as? TOCNode,
-              let heading = headingAtIndex?(node.headingID) else { return nil }
+              let target = headingAtIndex?(node.headingID) else { return nil }
         return AppKitContextMenuBuilder.menu(.outline, in: ContextMenuContext(surface: .outline)) { id in
-            ContextMenuPasteboard.copyText(id == .copyHeading ? heading.text : heading.anchorLink)
+            switch id {
+            case .copyHeading: ContextMenuPasteboard.copyText(target.heading.text)
+            case .copyAnchorLink: ContextMenuPasteboard.copyText(target.heading.anchorLink)
+            case .copySectionMarkdown: target.copySection()
+            default: break
+            }
         }
     }
 }
