@@ -37,6 +37,17 @@ final class PendingDocumentStore: NSObject {
 
     func name(for id: UUID) -> String? { placeholder(id)?.name }
 
+    func rename(_ id: UUID, to name: String) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }),
+              !name.contains("/"), !name.contains(":"), name.count > 3, name.hasSuffix(".md") else { return false }
+        let root = entries[index].workspaceRoot
+        guard !entries.contains(where: { $0.workspaceRoot == root && $0.id != id && $0.name == name }),
+              !FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) else { return false }
+        entries[index] = PendingDocumentPlaceholder(id: id, workspaceRoot: root, name: name)
+        notifyChange(in: root)
+        return true
+    }
+
     func remove(_ id: UUID) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let entry = entries.remove(at: index)

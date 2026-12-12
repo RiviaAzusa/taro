@@ -4,6 +4,10 @@ extension DocumentWindowController {
     func connectEditor() {
         guard let split = mainSplit else { return }
         let editor = split.editorViewController
+        editor.pendingImageDestination = { [weak self] in
+            guard let id = self?.pendingDocumentID else { return nil }
+            return PendingDocumentStore.shared.placeholder(id)?.url
+        }
         editor.onDirtyChange = { [weak self] dirty in
             guard let self else { return }
             self.hasUnsavedEditorChanges = dirty

@@ -52,6 +52,8 @@ final class FileCellView: SidebarLabelCellView, NSTextFieldDelegate {
     private lazy var renameHeight = label.heightAnchor.constraint(equalTo: heightAnchor, constant: -4)
     private weak var renameOutline: NSOutlineView?
     private var onRenameEnd: ((NSTextField, Bool) -> Void)?
+    var validateName: ((String) -> String?)?
+    private var errorPopover: NSPopover?
     private var restoreEditor: (() -> Void)?
 
     private let spinner = NSProgressIndicator()
@@ -172,6 +174,30 @@ final class FileCellView: SidebarLabelCellView, NSTextFieldDelegate {
         }
     }
 
+    func control(_ control: NSControl, textShouldEndEditing editor: NSText) -> Bool {
+        guard let message = validateName?(editor.string) else { return true }
+        let stem = (editor.string as NSString).deletingPathExtension
+        editor.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
+        let hint = NSTextField(labelWithString: message)
+        hint.sizeToFit()
+        hint.frame.origin = NSPoint(x: 10, y: 6)
+        let content = NSViewController()
+        content.view = NSView(frame: hint.frame.insetBy(dx: -10, dy: -6))
+        content.view.addSubview(hint)
+        let popover = NSPopover()
+        popover.behavior = .semitransient
+        popover.contentViewController = content
+        popover.animates = false
+        errorPopover?.close()
+        errorPopover = popover
+        popover.show(relativeTo: label.bounds, of: label, preferredEdge: .maxY)
+        return false
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        errorPopover?.close()
+    }
+
     func controlTextDidEndEditing(_ notification: Notification) {
         let movement = notification.userInfo?[NSText.movementUserInfoKey] as? Int
         finishRenaming(commit: true, restoreFocus: movement == NSTextMovement.return.rawValue)
@@ -187,6 +213,9 @@ final class FileCellView: SidebarLabelCellView, NSTextFieldDelegate {
     private func finishRenaming(commit: Bool, restoreFocus: Bool) {
         guard let completion = onRenameEnd else { return }
         let outline = renameOutline
+        errorPopover?.close()
+        errorPopover = nil
+        validateName = nil
         onRenameEnd = nil
         renameOutline = nil
         restoreEditor?()

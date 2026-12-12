@@ -519,3 +519,6 @@
 "Could not copy the prompt." = "Could not copy the prompt.";
 
 "Open in another tab" = "Open in another tab";
+"First edit will save to %@" = "First edit will save to %@";
+"Enter a valid name" = "Enter a valid name";
+"Name taken. Try %@" = "Name taken. Try %@";

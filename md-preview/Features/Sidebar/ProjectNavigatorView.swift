@@ -95,12 +95,10 @@ final class ProjectNavigatorView: NSView {
         outlineView.indentationPerLevel = 14
         outlineView.isEditingRowLabel = { [weak self] in self?.renameSession != nil }
         outlineView.canRenameRow = { [weak self] row in
-            guard let node = self?.outlineView.item(atRow: row) as? FileNode else { return false }
-            return node.placeholderID == nil
+            self?.outlineView.item(atRow: row) is FileNode
         }
         outlineView.onRenameRow = { [weak self] row in
-            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
-                  node.placeholderID == nil else { return }
+            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode else { return }
             self.beginRenaming(node.url, row: row)
         }
         outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
@@ -429,7 +427,8 @@ final class ProjectNavigatorView: NSView {
             menu.addItem(item)
         }
         let hasRoot = rootNode != nil
-        add(NSLocalizedString("New Empty File", comment: "Project navigator add menu"),
+        let folderName = newFileFolder()?.lastPathComponent ?? ""
+        add(String(format: NSLocalizedString("New File in “%@”", comment: "Project navigator add menu"), folderName),
             #selector(newEmptyFile), enabled: hasRoot)
         add(NSLocalizedString("New File from Clipboard", comment: "Project navigator add menu"),
             #selector(newFileFromClipboard),
@@ -438,7 +437,6 @@ final class ProjectNavigatorView: NSView {
         add(NSLocalizedString("New Folder", comment: "Project navigator add menu"),
             #selector(newFolder), enabled: hasRoot)
         menu.addItem(.separator())
-        let folderName = newFileFolder()?.lastPathComponent ?? ""
         add(String(format: NSLocalizedString("Add Files to “%@”…", comment: "Project navigator add menu; folder name"), folderName),
             #selector(addFiles), enabled: hasRoot)
         // The root has no row to select, so it gets its own items when the
@@ -488,7 +486,8 @@ final class ProjectNavigatorView: NSView {
             : MarkdownFileNaming.newFileBaseName
         let create = { () throws -> URL in
             if let contents {
-                return try MarkdownFileNaming.createUniqueFile(in: folder, base: base, contents: contents)
+                return try MarkdownFileNaming.createUniqueFile(in: folder, base: base, contents: contents,
+                    excluding: Set(PendingDocumentStore.shared.placeholders(in: folder).map(\.name)))
             }
             let url = Self.uniqueURL(in: folder, base: base, extension: nil)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -541,22 +540,56 @@ final class ProjectNavigatorView: NSView {
     private var folderChangedWhileRenaming = false
 
     private func beginRenaming(_ url: URL, row: Int, openOnCommit: Bool = false) {
-        guard let node = outlineView.item(atRow: row) as? FileNode, node.placeholderID == nil,
+        guard let node = outlineView.item(atRow: row) as? FileNode,
               let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileCellView else { return }
         renameSession = ProjectNavigatorRename(url: url, openOnCommit: openOnCommit)
+        let id = node.placeholderID
+        cell.validateName = { typed in
+            let name = Self.normalizedName(typed, for: url)
+            guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains(":"),
+                  id == nil || (name.hasSuffix(".md") && name.count > 3) else {
+                return NSLocalizedString("Enter a valid name", comment: "Inline rename error")
+            }
+            if name == url.lastPathComponent { return nil }
+            let folder = url.deletingLastPathComponent()
+            let reserved = Set(PendingDocumentStore.shared.placeholders(in: folder).map(\.name))
+            guard reserved.contains(name) || FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
+                else { return nil }
+            let base = (name as NSString).deletingPathExtension
+            let suggestion = url.hasDirectoryPath ? Self.uniqueURL(in: folder, base: base, extension: nil).lastPathComponent
+                : MarkdownFileNaming.availableFileName(in: folder, base: base, reserved: reserved)
+            return String(format: NSLocalizedString("Name taken. Try %@", comment: "Inline rename conflict"), suggestion)
+        }
         cell.beginRenaming(url, in: outlineView) { [weak self] label, commit in
-            self?.endRenaming(label, commit: commit)
+            self?.endRenaming(label, commit: commit, placeholderID: id)
         }
     }
 
-    private func endRenaming(_ label: NSTextField, commit: Bool) {
+    private func endRenaming(_ label: NSTextField, commit: Bool, placeholderID: UUID?) {
         guard let session = renameSession else { return }
         renameSession = nil
         let url = session.url
         var finalURL = url
         var openFileRename: (controller: DocumentWindowController, original: URL)?
-        let labelName = label.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if commit, let renamed = renamedURL(for: url, typed: labelName) {
+        let labelName = Self.normalizedName(label.stringValue, for: url)
+        if let placeholderID {
+            label.stringValue = url.lastPathComponent
+            if commit, labelName != url.lastPathComponent,
+               PendingDocumentStore.shared.rename(placeholderID, to: labelName) {
+                NSApp.windows.compactMap { $0.windowController as? DocumentWindowController }
+                    .first { $0.pendingDocumentID == placeholderID }?.documentWindow.title =
+                    (labelName as NSString).deletingPathExtension
+            }
+            if folderChangedWhileRenaming {
+                folderChangedWhileRenaming = false
+                handleFolderChange()
+            }
+            return
+        }
+        if commit, !labelName.isEmpty, labelName != ".", labelName != "..",
+           !labelName.contains("/"), !labelName.contains(":"), labelName != url.lastPathComponent {
+            let renamed = url.deletingLastPathComponent().appending(path: labelName,
+                directoryHint: url.hasDirectoryPath ? .isDirectory : .notDirectory)
             do {
                 let original = URL(fileURLWithPath: url.persistedPath)
                 let controller = documentWindowController
@@ -590,26 +623,17 @@ final class ProjectNavigatorView: NSView {
             openFileRename.controller.handleRename(to: finalURL, originalURL: openFileRename.original)
         } else {
             let accepted = commit && (finalURL != url || labelName == url.lastPathComponent)
-            session.finish(at: finalURL, committed: accepted, reveal: { self.reveal($0) }, onSelectFile: onSelectFile)
+            session.finish(at: finalURL, committed: accepted, reveal: { self.reveal($0) }, onSelectFile: { [weak self] url in
+                self?.documentWindowController?.present(url: url, intent: .normal, newlyCreated: true)
+            })
         }
     }
 
-    /// The new location for a typed name, or nil when the name is unchanged
-    /// or cannot be used. A file named without an extension keeps `.md`.
-    private func renamedURL(for url: URL, typed: String) -> URL? {
-        var name = typed
-        guard !name.isEmpty, !name.contains("/"), !name.contains(":"),
-              name != url.lastPathComponent else { return nil }
-        let isFolder = url.hasDirectoryPath
-        if !isFolder, (name as NSString).pathExtension.isEmpty {
-            name += ".md"
-        }
-        let target = url.deletingLastPathComponent().appending(path: name, directoryHint: isFolder ? .isDirectory : .notDirectory)
-        guard !FileManager.default.fileExists(atPath: target.path) else {
-            NSSound.beep()
-            return nil
-        }
-        return target
+    private static func normalizedName(_ typed: String, for url: URL) -> String {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.hasDirectoryPath, !name.isEmpty, name != ".", name != "..",
+              (name as NSString).pathExtension.isEmpty else { return name }
+        return name + ".md"
     }
 
     /// Expands the tree down to `url`, selects its row and returns it; nil

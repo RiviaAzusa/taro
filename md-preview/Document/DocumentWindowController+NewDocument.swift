@@ -40,8 +40,10 @@ extension DocumentWindowController {
             guard stillCurrent() else { throw CocoaError(.userCancelled) }
             let store = PendingDocumentStore.shared
             let reserved = Set(store.placeholders(in: folder).filter { $0.id != pending.id }.map(\.name))
+            let base = store.placeholder(pending.id)?.url.deletingPathExtension().lastPathComponent
+                ?? MarkdownFileNaming.newFileBaseName
             return try MarkdownFileNaming.createUniqueFile(in: folder,
-                                                          base: MarkdownFileNaming.newFileBaseName,
+                                                          base: base,
                                                           contents: Data(body.utf8),
                                                           preferring: store.name(for: pending.id),
                                                           excluding: reserved)
