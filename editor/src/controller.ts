@@ -35,7 +35,7 @@ import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
 import { editTable } from './table-ux.ts'
 import { pasteContent } from './paste.ts'
-import { clearFind, findTextRanges, getFindResult, moveFind, setFind } from './find.ts'
+import { clearFind, findPluginKey, findTextRanges, getFindResult, moveFind, nearestMatchIndex, setFind } from './find.ts'
 import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings } from './language.ts'
 import { MarkdownSource } from './markdown-source.ts'
@@ -176,6 +176,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private markdownSource: MarkdownSource | null = null
   private sourceEntryMarkdown = ''
   private sourceLineEnding: MarkdownEnvelope['lineEnding'] = '\n'
+  private search: { query: string; options: FindOptions; restore?: () => void } | null = null
   private sourceFind: { query: string; options: FindOptions; index: number } | null = null
   private findQueryId: number | undefined
   private lastFindResult: FindResult | null = null
@@ -217,6 +218,17 @@ export class TaroEditorController implements TaroEditorBridge {
 
   private bindDOMEvents(): void {
     const signal = this.abortController.signal
+    for (const surface of [this.elements.editor, this.elements.source]) {
+      surface.addEventListener('pointerdown', () => this.keepManualPosition(), { signal })
+      for (const event of ['beforeinput', 'compositionstart', 'keydown']) {
+        surface.addEventListener(event, e => {
+          if (!this.search?.restore || this.mode === 'readonly') return
+          if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.isComposing ||
+              ['Shift', 'Alt', 'Escape'].includes(e.key))) return
+          this.acceptMatch()
+        }, { signal, capture: true })
+      }
+    }
     // WebKit may select a word before contextmenu. Capture the original selection
     // on mouse down, with contextmenu as fallback for keyboard invocation.
     let captured = false
@@ -627,6 +639,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.savedMarkdown = request.markdown
     this.sourceEntryMarkdown = markdown
     this.sourceLineEnding = this.envelope.lineEnding
+    this.search = null
     this.sourceFind = null
     this.findQueryId = undefined
     this.mode = request.mode ?? 'readonly'
@@ -872,9 +885,13 @@ export class TaroEditorController implements TaroEditorBridge {
     if (mode === this.mode || this.composing) return this.getState()
     const previousMode = this.mode
     this.resetActiveHeadingTracking()
+    const search = this.search
+    const queryId = this.findQueryId
+    const crossing = mode === 'source' || previousMode === 'source'
+    const match = crossing && search?.restore ? this.matchInSource() : undefined
+    if (crossing && search) this.clearFind(true)
 
     if (mode === 'source') {
-      this.clearFind()
       const snapshot = this.snapshot()
       this.sourceEntryMarkdown = snapshot.markdown
       this.envelope = snapshot.sourceEnvelope ??= parseMarkdownEnvelope(snapshot.markdown)
@@ -926,6 +943,19 @@ export class TaroEditorController implements TaroEditorBridge {
       this.applyModeVisibility()
     }
 
+    if (crossing && search) {
+      let near = match
+      if (match !== undefined && mode !== 'source') {
+        const visible = new VisibleText(this.currentEditor.state.doc)
+        const offset = Math.max(0, match - this.elements.source.value.length + this.envelope.body.length)
+        near = visible.positionAt(correspondingRange(this.envelope.body, offset, offset, visible.text)[0])
+      }
+      this.find(search.query, search.options, queryId, near)
+      if (!search.restore) {
+        this.search?.restore?.()
+        this.keepManualPosition()
+      }
+    }
     this.publishOutline()
     this.sendEvent({ type: 'modeChanged', payload: { docVersion: this.docVersion, mode, details: this.getDocumentDetails() } })
     this.publishSelection()
@@ -1241,6 +1271,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (this.mode === 'source') {
       const entry = this.sourceHeadings()[index]
       if (!entry) return false
+      this.keepManualPosition()
       this.beginHeadingJump(index)
       this.revealSourceRange(entry.position, entry.position, 'start')
       return true
@@ -1249,6 +1280,10 @@ export class TaroEditorController implements TaroEditorBridge {
     if (!entry) return false
     const dom = this.currentEditor.view.nodeDOM(entry.position)
     if (!(dom instanceof HTMLElement)) return false
+    this.keepManualPosition()
+    const { state, view } = this.currentEditor
+    const end = entry.position + state.doc.nodeAt(entry.position)!.nodeSize - 1
+    view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, end)))
     this.beginHeadingJump(index)
     dom.scrollIntoView?.({ block: 'start', behavior })
     return true
@@ -1275,31 +1310,78 @@ export class TaroEditorController implements TaroEditorBridge {
     return false
   }
 
-  find(query: string, options: FindOptions = {}, queryId?: number): FindResult {
-    if (!query) return this.clearFind()
+  private keepManualPosition(): void {
+    if (this.search) this.search.restore = undefined
+  }
+
+  private matchInSource(): number | undefined {
+    if (this.mode === 'source') return this.elements.source.selectionEnd
+    const { state } = this.currentEditor
+    const find = findPluginKey.getState(state)
+    const match = find?.ranges[find.activeIndex]
+    if (!match) return
+    const visible = new VisibleText(state.doc)
+    const markdown = normalizeLineEndings(this.snapshot().markdown)
+    const { body } = parseMarkdownEnvelope(markdown)
+    return markdown.length - body.length + correspondingRange(
+      visible.text, visible.offsetAt(match.from), visible.offsetAt(match.to), body,
+    )[1]
+  }
+
+  private captureFindOrigin(): () => void {
+    if (this.mode === 'source') {
+      const source = this.elements.source
+      const { selectionStart, selectionEnd, selectionDirection, scrollTop } = source
+      return () => {
+        source.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+        source.scrollTop = scrollTop
+      }
+    }
+    const top = window.scrollY
+    return () => window.scrollTo({ top, behavior: 'instant' })
+  }
+
+  private acceptMatch(): void {
+    if (!this.search?.restore) return
+    this.keepManualPosition()
+    if (this.sourceFind) {
+      const source = this.elements.source
+      if (this.sourceFind.index >= 0) source.setSelectionRange(source.selectionEnd, source.selectionEnd)
+      return
+    }
+    const { state, view } = this.currentEditor
+    const find = findPluginKey.getState(state)
+    const match = find?.ranges[find.activeIndex]
+    if (match && !find?.needsRefresh) view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, match.to)))
+  }
+
+  find(query: string, options: FindOptions = {}, queryId?: number, near?: number): FindResult {
+    if (!query) return this.clearFind(true)
+    this.search = { query, options, restore: this.search?.restore ?? this.captureFindOrigin() }
     this.findQueryId = queryId
     this.lastFindResult = null
-    if (this.mode !== 'source') return setFind(this.currentEditor, query, options)
+    if (this.mode !== 'source') return setFind(this.currentEditor, query, options, near)
 
     this.sourceFind = { query, options, index: -1 }
-    return this.findInSource(1)
+    return this.findInSource(1, near)
   }
 
   findNext(): FindResult {
+    if (this.search) this.search.restore ??= this.captureFindOrigin()
     return this.mode === 'source' ? this.findInSource(1) : moveFind(this.currentEditor, 1)
   }
 
   findPrev(): FindResult {
+    if (this.search) this.search.restore ??= this.captureFindOrigin()
     return this.mode === 'source' ? this.findInSource(-1) : moveFind(this.currentEditor, -1)
   }
 
-  clearFind(): FindResult {
+  clearFind(cancel = false): FindResult {
     this.findQueryId = undefined
-    if (this.sourceFind) {
-      const source = this.elements.source
-      source.setSelectionRange(source.selectionEnd, source.selectionEnd)
-      this.sourceFind = null
-    }
+    if (cancel) this.search?.restore?.()
+    else this.acceptMatch()
+    this.search = null
+    this.sourceFind = null
     return clearFind(this.currentEditor)
   }
 
@@ -1313,7 +1395,7 @@ export class TaroEditorController implements TaroEditorBridge {
     })
   }
 
-  private findInSource(direction?: 1 | -1): FindResult {
+  private findInSource(direction?: 1 | -1, near?: number): FindResult {
     const source = this.elements.source
     const search = this.sourceFind
     if (!search) return { activeIndex: -1, total: 0 }
@@ -1322,7 +1404,8 @@ export class TaroEditorController implements TaroEditorBridge {
     if (!total) {
       search.index = -1
     } else if (direction !== undefined) {
-      search.index = search.index < 0 ? (direction === 1 ? 0 : total - 1) : (search.index + direction + total) % total
+      search.index = near !== undefined ? nearestMatchIndex(matches, near)
+        : search.index < 0 ? (direction === 1 ? 0 : total - 1) : (search.index + direction + total) % total
       const match = matches[search.index]!
       this.revealSourceRange(match.from, match.to)
     } else {
@@ -1333,10 +1416,10 @@ export class TaroEditorController implements TaroEditorBridge {
     return result
   }
 
-  private revealSourceRange(from: number, to: number, block: 'start' | 'third' = 'third'): void {
+  private revealSourceRange(from: number, to: number, block: 'start' | 'center' = 'center'): void {
     const source = this.elements.source
     source.setSelectionRange(from, to)
-    const offset = block === 'start' ? 0 : source.clientHeight / 3
+    const offset = block === 'start' ? 0 : source.clientHeight / 2
     source.scrollTop = Math.max(0, this.sourceLayout.topAt(from) - offset)
   }
 

@@ -45,6 +45,8 @@ final class FindBar: NSView {
 
     var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
+    let searchField = NSSearchField()
+    var onCancel: (() -> Void)?
     var onDone: (() -> Void)?
     var onModeChanged: ((SearchMode) -> Void)?
 
@@ -115,7 +117,9 @@ final class FindBar: NSView {
         doneButton.action = #selector(doneTapped)
         doneButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let leadingStack = NSStackView(views: [modeLabel, containsButton, beginsWithButton])
+        searchField.isHidden = true
+        searchField.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        let leadingStack = NSStackView(views: [searchField, modeLabel, containsButton, beginsWithButton])
         leadingStack.orientation = .horizontal
         leadingStack.spacing = 8
         leadingStack.alignment = .centerY
@@ -200,7 +204,7 @@ final class FindBar: NSView {
     }
 
     override func cancelOperation(_ sender: Any?) {
-        onDone?()
+        onCancel?()
     }
 
     @objc private func navigationTapped(_ sender: NSSegmentedControl) {

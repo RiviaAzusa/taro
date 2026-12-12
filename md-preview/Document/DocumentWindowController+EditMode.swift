@@ -115,7 +115,6 @@ extension DocumentWindowController {
         }
         if lastKnownEditorMode != editorMode {
             lastKnownEditorMode = editorMode
-            refreshDocumentFind()
         }
     }
 

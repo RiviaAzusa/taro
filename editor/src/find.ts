@@ -19,7 +19,7 @@ interface FindPluginState {
 }
 
 type FindMeta =
-  | { type: 'set'; query: string; options: FindOptions }
+  | { type: 'set'; query: string; options: FindOptions; near?: number }
   | { type: 'move'; direction: 1 | -1 }
   | { type: 'clear' }
   | { type: 'refresh' }
@@ -135,7 +135,7 @@ function applyFind(transaction: Transaction, previous: FindPluginState, composin
     if (inComposition) {
       return { ...mapForRefresh(transaction, previous), query: meta.query, options: meta.options, ranges: [], activeIndex: -1 }
     }
-    return calculateMatches(transaction.doc, meta.query, meta.options, 0)
+    return calculateMatches(transaction.doc, meta.query, meta.options, 0, meta.near)
   }
   if (meta?.type === 'move' && !inComposition) {
     if (!previous.needsRefresh && !previous.ranges.length) return previous
@@ -170,9 +170,9 @@ function matchIndex(ranges: FindRange[], index: number): number {
   return ranges.length ? Math.min(Math.max(index, 0), ranges.length - 1) : -1
 }
 
-function calculateMatches(doc: ProseMirrorNode, query: string, options: FindOptions, index: number): FindPluginState {
+function calculateMatches(doc: ProseMirrorNode, query: string, options: FindOptions, index: number, near?: number): FindPluginState {
   const ranges = calculateRanges(doc, query, options)
-  const activeIndex = matchIndex(ranges, index)
+  const activeIndex = nearestMatchIndex(ranges, near, index)
   return { query, options, ranges, activeIndex, decorations: makeDecorations(doc, ranges, activeIndex), needsRefresh: false }
 }
 
@@ -222,9 +222,15 @@ export const Find = Extension.create({
   },
 })
 
-export function setFind(editor: Editor, query: string, options: FindOptions = {}): FindResult {
+export function nearestMatchIndex(ranges: FindRange[], near: number | undefined, index = 0): number {
+  if (near === undefined) return matchIndex(ranges, index)
+  return ranges.reduce((best, range, i) => best < 0 ||
+    Math.abs(range.to - near) < Math.abs(ranges[best]!.to - near) ? i : best, -1)
+}
+
+export function setFind(editor: Editor, query: string, options: FindOptions = {}, near?: number): FindResult {
   const { view } = editor
-  view.dispatch(view.state.tr.setMeta(findPluginKey, { type: 'set', query, options }))
+  view.dispatch(view.state.tr.setMeta(findPluginKey, { type: 'set', query, options, near }))
   const state = findPluginKey.getState(view.state)
   scrollToMatch(view, state)
   return result(state)
