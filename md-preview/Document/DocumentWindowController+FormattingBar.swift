@@ -51,18 +51,7 @@ extension DocumentWindowController {
         let headingChevron = NSImage(systemSymbolName: "chevron.down",
                                      accessibilityDescription: nil)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8, weight: .semibold)) ?? NSImage()
-        let gap: CGFloat = 4
-        let faceSize = NSSize(width: headingIcon.size.width + gap + headingChevron.size.width,
-                              height: max(headingIcon.size.height, headingChevron.size.height))
-        let headingFace = NSImage(size: faceSize, flipped: false) { _ in
-            headingIcon.draw(at: NSPoint(x: 0, y: (faceSize.height - headingIcon.size.height) / 2),
-                             from: .zero, operation: .sourceOver, fraction: 1)
-            headingChevron.draw(at: NSPoint(x: headingIcon.size.width + gap,
-                                            y: (faceSize.height - headingChevron.size.height) / 2),
-                                from: .zero, operation: .sourceOver, fraction: 1)
-            return true
-        }
-        headingFace.isTemplate = true
+        let headingFace = composedImage(headingIcon, chevron: headingChevron, gap: 4, isTemplate: true)
         let headings = NSButton(image: headingFace, target: self,
                                 action: #selector(showHeadingMenu(_:)))
         headings.bezelStyle = .accessoryBar
@@ -381,7 +370,8 @@ extension DocumentWindowController {
 
     private func composedImage(_ image: NSImage,
                                chevron: NSImage,
-                               gap: CGFloat) -> NSImage {
+                               gap: CGFloat,
+                               isTemplate: Bool = false) -> NSImage {
         let size = NSSize(width: image.size.width + gap + chevron.size.width,
                           height: max(image.size.height, chevron.size.height))
         let face = NSImage(size: size, flipped: false) { _ in
@@ -392,9 +382,7 @@ extension DocumentWindowController {
                          from: .zero, operation: .sourceOver, fraction: 1)
             return true
         }
-        // Preserve the symbols' semantic foreground instead of applying the
-        // accessory button's muted template-image treatment a second time.
-        face.isTemplate = false
+        face.isTemplate = isTemplate
         return face
     }
 
@@ -504,9 +492,7 @@ extension DocumentWindowController {
             item.tag = level
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil,
-                   at: NSPoint(x: 0, y: sender.bounds.maxY + 4),
-                   in: sender)
+        popUp(menu, from: sender)
     }
 
     @objc private func showListMenu(_ sender: NSButton) {
@@ -515,18 +501,14 @@ extension DocumentWindowController {
             return
         }
         let menu = NSMenu()
-        addFormattingItem(to: menu,
-                          title: NSLocalizedString("Bulleted List", comment: "Formatting toolbar tooltip"),
-                          symbol: "list.bullet",
-                          command: "bulletList")
-        addFormattingItem(to: menu,
-                          title: NSLocalizedString("Numbered List", comment: "Formatting toolbar tooltip"),
-                          symbol: "list.number",
-                          command: "orderedList")
-        addFormattingItem(to: menu,
-                          title: NSLocalizedString("Task List", comment: "Formatting toolbar tooltip"),
-                          symbol: "checklist",
-                          command: "taskList")
+        let commands = [
+            (NSLocalizedString("Bulleted List", comment: "Formatting toolbar tooltip"), "list.bullet", "bulletList"),
+            (NSLocalizedString("Numbered List", comment: "Formatting toolbar tooltip"), "list.number", "orderedList"),
+            (NSLocalizedString("Task List", comment: "Formatting toolbar tooltip"), "checklist", "taskList"),
+        ]
+        for (title, symbol, command) in commands {
+            addFormattingItem(to: menu, title: title, symbol: symbol, command: command)
+        }
         popUp(menu, from: sender)
     }
 
