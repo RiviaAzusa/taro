@@ -64,7 +64,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     weak var editorModeItem: NSToolbarItem?
     weak var editorModeButton: EditorModeButton?
     var shouldFocusEditor = false
-    var lastKnownEditorMode: EditorMode = .wysiwyg
     var editorChangeRevision = 0
     // Coalesces keystrokes into periodic inspector updates.
     var pendingInspectorRefresh: DispatchWorkItem?

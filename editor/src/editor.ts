@@ -1,7 +1,7 @@
 import { Editor, Extension, mergeAttributes, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
 import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
 import { closeHistory } from '@tiptap/pm/history'
-import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
@@ -558,7 +558,7 @@ export interface CreateEditorOptions {
   editable?: boolean
   onUpdate?: (editor: Editor) => void
   onSelectionUpdate?: (editor: Editor) => void
-  onTransaction?: (editor: Editor) => void
+  onTransaction?: (editor: Editor, transaction: Transaction) => void
   onContentError?: (error: Error) => void
   onCopyCode?: (text: string) => boolean
   onToggleCodeWrap?: (pos: number) => void
@@ -634,7 +634,7 @@ export function createEditor(
     },
     onUpdate: ({ editor }) => options.onUpdate?.(editor),
     onSelectionUpdate: ({ editor }) => options.onSelectionUpdate?.(editor),
-    onTransaction: ({ editor }) => options.onTransaction?.(editor),
+    onTransaction: ({ editor, transaction }) => options.onTransaction?.(editor, transaction),
     onContentError: ({ error }) => options.onContentError?.(error),
   })
 }

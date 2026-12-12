@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Step, StepResult } from '@tiptap/pm/transform'
 import { liftListItem } from '@tiptap/pm/schema-list'
 import { AllSelection, EditorState, TextSelection, type Selection } from '@tiptap/pm/state'
 import type {
@@ -64,6 +65,23 @@ export interface EditorElements {
 interface ModelSnapshot {
   body: ProseMirrorNode
   frontmatter: string
+}
+
+interface SourceBaseline {
+  envelope: MarkdownEnvelope
+  source: MarkdownSource
+  model: ModelSnapshot
+  markdown: string
+}
+
+// A typing history entry must also restore syntax that isn't represented by
+// the ProseMirror document, including frontmatter and line endings.
+class SourceBaselineStep extends Step {
+  constructor(readonly before: SourceBaseline, readonly after: SourceBaseline) { super() }
+  apply(doc: ProseMirrorNode) { return StepResult.ok(doc) }
+  invert() { return new SourceBaselineStep(this.after, this.before) }
+  map() { return this }
+  toJSON() { return { stepType: 'sourceBaseline' } }
 }
 
 interface DocumentSnapshot {
@@ -477,9 +495,23 @@ export class TaroEditorController implements TaroEditorBridge {
         if (docVersion !== this.docVersion || this.mode === 'source') return false
         return this.sendEvent({ type: 'copyImage', payload: { docVersion, png: data } }) !== false
       },
-      onTransaction: ({ state }) => {
-        if (!ready || this.mode === 'source') return
-        if (!observedDoc.eq(state.doc)) {
+      onTransaction: ({ state }, transaction) => {
+        if (!ready) return
+        const baseline = transaction.steps.find(step => step instanceof SourceBaselineStep)
+        if (baseline) {
+          const { envelope, source, model, markdown } = baseline.after
+          this.envelope = this.richEnvelope = envelope
+          this.markdownSource = source
+          this.cleanModelSnapshot = model
+          this.cleanModelMarkdown = markdown
+          this.savedModelSnapshot = null
+          this.renderFrontmatter()
+        }
+        if (this.mode === 'source') {
+          observedDoc = state.doc
+          return
+        }
+        if (baseline || !observedDoc.eq(state.doc)) {
           observedDoc = state.doc
           this.refreshCodeWrap()
           this.headingRowsDirty = true
@@ -883,6 +915,31 @@ export class TaroEditorController implements TaroEditorBridge {
     this.renderFrontmatter()
   }
 
+  private commitSourceEdit(envelope: MarkdownEnvelope, source: MarkdownSource): void {
+    const editor = this.currentEditor
+    const parsed = createEditor(envelope.body)
+    let body: ProseMirrorNode
+    try {
+      body = editor.schema.nodeFromJSON(parsed.state.doc.toJSON())
+      body.check()
+    } finally {
+      parsed.destroy()
+    }
+    const before = {
+      envelope: this.richEnvelope, source, model: this.cleanModelSnapshot, markdown: this.cleanModelMarkdown,
+    }
+    const after = {
+      envelope, source: new MarkdownSource(editor, envelope, body),
+      model: { ...this.modelSnapshot(), body }, markdown: envelope.rawDiskMarkdown,
+    }
+    const tr = closeHistory(editor.state.tr)
+    tr.replaceWith(0, tr.doc.content.size, body.content)
+    tr.step(new SourceBaselineStep(before, after))
+    editor.view.dispatch(tr)
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    this.refreshCodeWrap()
+  }
+
   setMode(mode: EditorMode): EditorStateSnapshot {
     if (mode === this.mode || this.composing) return this.getState()
     const previousMode = this.mode
@@ -923,7 +980,8 @@ export class TaroEditorController implements TaroEditorBridge {
       if (nextMarkdown !== this.sourceEntryMarkdown || this.markdownSource === null) {
         const nextEnvelope = this.envelope
         try {
-          this.recreateEditor(nextEnvelope, mode === 'wysiwyg')
+          if (this.markdownSource) this.commitSourceEdit(nextEnvelope, this.markdownSource)
+          else this.recreateEditor(nextEnvelope, mode === 'wysiwyg')
         } catch (error) {
           this.notifyContentError(error)
           this.publishSelection()

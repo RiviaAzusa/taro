@@ -36,6 +36,27 @@ describe('三态切换与源码提交', () => {
     expect(controller.getMarkdown()).toBe(markdown)
   })
 
+  it('仅修改前言或 Markdown 标记也可撤销，保存后按字节判断脏状态', () => {
+    const original = '---\r\ntitle: old\r\n---\r\n\r\n**bold**'
+    const { controller, source } = controllerFixture(original)
+    const changed = original.replace('**bold**', '__bold__')
+    for (const markdown of [changed, changed.replace('old', 'new')]) {
+      controller.setMode('source')
+      source.value = markdown
+      source.dispatchEvent(new Event('input'))
+      controller.setMode('wysiwyg')
+    }
+    controller.markSaved(controller.getMarkdown(), controller.getState().docVersion)
+    expect(controller.execCommand('undo')).toBe(true)
+    expect(controller.getMarkdown()).toBe(changed)
+    expect(controller.getState().dirty).toBe(true)
+    expect(controller.execCommand('undo')).toBe(true)
+    expect(controller.getMarkdown()).toBe(original)
+    expect(controller.execCommand('redo')).toBe(true)
+    expect(controller.execCommand('redo')).toBe(true)
+    expect(controller.getState().dirty).toBe(false)
+  })
+
   it('源码修改在退出时显式提交并重新校验，只读态不可编辑', () => {
     const { controller, source, editor } = controllerFixture('# 标题\n\n正文')
     controller.setMode('source')

@@ -47,6 +47,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     private(set) var isComposing = false
     private var compositionRevision = 0
     private(set) var mode = EditorMode.wysiwyg
+    private(set) var sourceEntryMode = EditorMode.wysiwyg
     private(set) var formatting: EditorFormattingState?
     private(set) var headings: [EditorOutline.Heading] = []
     private(set) var activeHeadingIndex = -1
@@ -140,6 +141,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         documentContent.diskMarkdown = markdown
         documentContent.draftMarkdown = nil
         setAssetBase(fileURL)
+        sourceEntryMode = .wysiwyg
         self.mode = mode
         scrollPosition = viewStateFileURL.flatMap { ViewStateStore.shared.document(for: $0)?.scrollY } ?? 0
         if !bridgeReady && bundleNavigation == nil { didRetryBundleLoad = false }
@@ -314,6 +316,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
     }
 
     private func applyMode(_ mode: EditorMode) {
+        if mode == .source && self.mode != .source { sourceEntryMode = self.mode }
         self.mode = mode
         if mode != .wysiwyg {
             codeLanguagePopover?.close()
