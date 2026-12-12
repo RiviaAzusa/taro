@@ -180,7 +180,11 @@ export function applySourceEdit(
   }
   const from = rawOffsetAt(raw, start)
   const to = rawOffsetAt(raw, oldEnd - start, from)
-  return raw.slice(0, from) + value.slice(start, newEnd).replaceAll('\n', lineEnding) + raw.slice(to)
+  const inserted = value.slice(start, newEnd)
+  const breaks = raw.slice(from, to).match(/\r\n|\r|\n/g)
+  const keepBreaks = breaks && breaks.length === inserted.match(/\n/g)?.length
+  let index = 0
+  return raw.slice(0, from) + inserted.replaceAll('\n', () => keepBreaks ? breaks[index++]! : lineEnding) + raw.slice(to)
 }
 
 export function parseMarkdownEnvelope(markdown: string): MarkdownEnvelope {
