@@ -135,17 +135,13 @@ final class SettingsModel {
     }
 
     func setAppLanguage(_ language: String) {
-        commit(.appLanguage,
-               persist: { AppLanguageSetting.save(language, defaults: self.defaults) },
-               mutate: { $0.appLanguage = language })
+        commit(language, to: \.appLanguage, change: .appLanguage, persist: AppLanguageSetting.save)
     }
 
     var defaultOpeningMode: EditorMode {
         get { state.defaultOpeningMode }
         set {
-            commit(.openingMode,
-                   persist: { OpeningModeSetting.write(newValue, to: defaults) },
-                   mutate: { $0.defaultOpeningMode = newValue })
+            commit(newValue, to: \.defaultOpeningMode, change: .openingMode, persist: OpeningModeSetting.write)
         }
     }
 
@@ -175,9 +171,7 @@ final class SettingsModel {
     }
 
     func setOpensDocumentsInTabs(_ isEnabled: Bool) {
-        commit(.opensDocumentsInTabs,
-               persist: { TabOpeningPolicy.write(isEnabled, to: self.defaults) },
-               mutate: { $0.opensDocumentsInTabs = isEnabled })
+        commit(isEnabled, to: \.opensDocumentsInTabs, change: .opensDocumentsInTabs, persist: TabOpeningPolicy.write)
     }
 
     var opensMarkdownLinksInNewWindows: Bool {
@@ -197,9 +191,7 @@ final class SettingsModel {
     }
 
     func setAlwaysOnTop(_ isEnabled: Bool) {
-        commit(.alwaysOnTop,
-               persist: { AlwaysOnTopPolicy.write(isEnabled, to: self.defaults) },
-               mutate: { $0.isAlwaysOnTop = isEnabled })
+        commit(isEnabled, to: \.isAlwaysOnTop, change: .alwaysOnTop, persist: AlwaysOnTopPolicy.write)
     }
 
     var autoSaveIntervalMinutes: Int {
@@ -209,9 +201,7 @@ final class SettingsModel {
 
     func setAutoSaveInterval(minutes: Int) {
         let normalized = AutoSaveSetting.clampedMinutes(minutes)
-        commit(.autoSaveInterval,
-               persist: { AutoSaveSetting.store(minutes: normalized, in: self.defaults) },
-               mutate: { $0.autoSaveIntervalMinutes = normalized })
+        commit(normalized, to: \.autoSaveIntervalMinutes, change: .autoSaveInterval, persist: AutoSaveSetting.store)
     }
 
     // MARK: - Reading
@@ -224,9 +214,7 @@ final class SettingsModel {
     /// A fixed-appearance theme outranks the reader's choice.
     func setAppearance(_ mode: AppearanceMode) {
         let resolved = state.appliedPreset.requiredAppearance ?? mode
-        commit(.appearance,
-               persist: { AppearanceMode.write(resolved, to: self.defaults) },
-               mutate: { $0.appearance = resolved })
+        commit(resolved, to: \.appearance, change: .appearance, persist: AppearanceMode.write)
     }
 
     var isAppearanceLocked: Bool {
@@ -236,9 +224,7 @@ final class SettingsModel {
     var wrapsCodeBlocksByDefault: Bool {
         get { state.wrapsCodeBlocksByDefault }
         set {
-            commit(.codeWrap,
-                   persist: { CodeWrapSetting.write(newValue, to: defaults) },
-                   mutate: { $0.wrapsCodeBlocksByDefault = newValue })
+            commit(newValue, to: \.wrapsCodeBlocksByDefault, change: .codeWrap, persist: CodeWrapSetting.write)
         }
     }
 
@@ -248,9 +234,7 @@ final class SettingsModel {
     }
 
     func setDocumentFont(_ setting: DocumentFontSetting) {
-        commit(.documentFont,
-               persist: { DocumentFontSetting.write(setting, to: self.defaults) },
-               mutate: { $0.documentFont = setting })
+        commit(setting, to: \.documentFont, change: .documentFont, persist: DocumentFontSetting.write)
     }
 
     var textAlignment: TextAlignmentSetting {
@@ -259,9 +243,7 @@ final class SettingsModel {
     }
 
     func setTextAlignment(_ setting: TextAlignmentSetting) {
-        commit(.textAlignment,
-               persist: { TextAlignmentSetting.write(setting, to: self.defaults) },
-               mutate: { $0.textAlignment = setting })
+        commit(setting, to: \.textAlignment, change: .textAlignment, persist: TextAlignmentSetting.write)
     }
 
     var readerLayout: ReaderLayoutSetting {
@@ -270,9 +252,7 @@ final class SettingsModel {
     }
 
     func setReaderLayout(_ layout: ReaderLayoutSetting) {
-        commit(.readerLayout,
-               persist: { ReaderLayoutSetting.write(layout, to: self.defaults) },
-               mutate: { $0.readerLayout = layout })
+        commit(layout, to: \.readerLayout, change: .readerLayout, persist: ReaderLayoutSetting.write)
     }
 
     var contentWidth: ContentWidthSetting {
@@ -281,9 +261,7 @@ final class SettingsModel {
     }
 
     func setContentWidth(_ setting: ContentWidthSetting) {
-        commit(.contentWidth,
-               persist: { ContentWidthSetting.write(setting, to: self.defaults) },
-               mutate: { $0.contentWidth = setting })
+        commit(setting, to: \.contentWidth, change: .contentWidth, persist: ContentWidthSetting.write)
     }
 
     var showSourceLineNumbers: Bool {
@@ -292,9 +270,7 @@ final class SettingsModel {
     }
 
     func setShowSourceLineNumbers(_ isVisible: Bool) {
-        commit(.sourceLineNumbers,
-               persist: { SourceLineNumberSetting.write(isVisible, to: self.defaults) },
-               mutate: { $0.showSourceLineNumbers = isVisible })
+        commit(isVisible, to: \.showSourceLineNumbers, change: .sourceLineNumbers, persist: SourceLineNumberSetting.write)
     }
 
     /// Optional because ⌘+ / ⌘− can leave the stored zoom between the named
@@ -319,9 +295,7 @@ final class SettingsModel {
     }
 
     func setThemeColors(_ colors: ThemeColorsSetting) {
-        commit(.themeColors,
-               persist: { ThemeColorsSetting.write(colors, to: self.defaults) },
-               mutate: { $0.themeColors = colors })
+        commit(colors, to: \.themeColors, change: .themeColors, persist: ThemeColorsSetting.write)
     }
 
     /// Everything a theme reset or the Customize Theme sheet changes at once.
@@ -453,6 +427,15 @@ final class SettingsModel {
     }
 
     // MARK: - Commit
+
+    private func commit<Value>(_ value: Value,
+                               to keyPath: WritableKeyPath<SettingsState, Value>,
+                               change: SettingsChange,
+                               persist: (Value, UserDefaults) -> Void) {
+        commit(change,
+               persist: { persist(value, defaults) },
+               mutate: { $0[keyPath: keyPath] = value })
+    }
 
     /// The single write path. Persists first, then publishes: every reader of
     /// the static preference types sees the new value by the time windows are
