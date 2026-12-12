@@ -131,3 +131,19 @@ it('rejects commands and node edits after switching documents', () => {
   expect(controller.performNodeAction(code.target!, 'delete')).toBe(false)
   expect(controller.getMarkdown()).toBe('b\n\n```js\n2\n```')
 })
+
+it('keeps a code selection separate from the whole block in read mode', () => {
+  const { controller, editor, events } = controllerFixture('```sh\nx abc y\n```', { mode: 'readonly' })
+  controller.editor.commands.setTextSelection({ from: 3, to: 6 })
+  const menu = context(editor.querySelector('code')!, events)
+  expect(menu).toMatchObject({ hit: 'codeBlock', text: 'x abc y', selectionText: 'abc' })
+  expect(controller.performNodeAction(menu.target!, 'wrap')).toBe(true)
+  expect(controller.performNodeAction(menu.target!, 'delete')).toBe(false)
+})
+
+it('keeps the cell for table actions on a link', () => {
+  const { editor, events } = controllerFixture(table.replace('| c |', '| [c](doc.md) |'))
+  const menu = context(editor.querySelector('td a')!, events)
+  expect(menu).toMatchObject({ hit: 'link', href: 'doc.md' })
+  expect(menu.cellBookmark).toBeDefined()
+})

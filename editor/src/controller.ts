@@ -1524,6 +1524,10 @@ export class TaroEditorController implements TaroEditorBridge {
     if (!node || !(dom instanceof HTMLElement)) return false
     if (kind === 'mermaid' ? node.type.name !== MermaidOrMathFence.name || !mermaidFence(node.attrs.raw)
       : node.type.name !== kind) return false
+    if (action === 'wrap' && kind === 'codeBlock') {
+      this.toggleCodeWrap(pos)
+      return true
+    }
     if (action === 'copyImage') {
       const image = dom.querySelector('img')
       if (!image?.naturalWidth) return false
@@ -1546,10 +1550,6 @@ export class TaroEditorController implements TaroEditorBridge {
     if (action === 'delete') {
       view.dispatch(closeHistory(view.state.tr.delete(pos, pos + node.nodeSize)))
       view.focus()
-      return true
-    }
-    if (action === 'wrap' && kind === 'codeBlock') {
-      this.toggleCodeWrap(pos)
       return true
     }
     if (action !== 'edit') return false

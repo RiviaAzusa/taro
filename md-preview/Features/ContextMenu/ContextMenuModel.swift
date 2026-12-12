@@ -85,6 +85,7 @@ enum ContextMenuItemID: String, CaseIterable {
     case editMermaid
     case deleteMermaid
 
+    case tableActions
     case insertRowAbove
     case insertRowBelow
     case insertColumnLeft

@@ -1163,9 +1163,30 @@ final class ProjectNavigatorView: NSView {
 
     @objc private func copyContents(_ sender: NSMenuItem) {
         guard let url = menuItemURL(sender) else { return }
+        let change = NSPasteboard.general.changeCount
+        let controllers = NSDocumentController.shared.documents.flatMap(\.windowControllers)
+            .compactMap { $0 as? DocumentWindowController }
+        let current = window?.windowController as? DocumentWindowController
+        if let owner = ([current].compactMap { $0 } + controllers).first(where: {
+            $0.currentFileURL?.standardizedFileURL == url.standardizedFileURL
+        }) {
+            guard let editor = owner.mainSplit?.editorViewController else { NSSound.beep(); return }
+            editor.fetchMarkdownSnapshot { [weak owner] snapshot in
+                guard NSPasteboard.general.changeCount == change,
+                      owner?.currentFileURL?.standardizedFileURL == url.standardizedFileURL else { return }
+                switch snapshot {
+                case .ready(let markdown): ContextMenuPasteboard.copyText(markdown)
+                case .composing:
+                    editor.showPasteHint(NSLocalizedString("Finish typing before copying the document.", comment: "Copy while composing"))
+                case .unavailable: NSSound.beep()
+                }
+            }
+            return
+        }
         Task { @concurrent in
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
             await MainActor.run {
+                guard NSPasteboard.general.changeCount == change else { return }
                 ContextMenuPasteboard.copyText(text)
             }
         }

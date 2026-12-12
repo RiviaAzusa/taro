@@ -51,28 +51,32 @@ extension ContextMenuBlueprint {
         ]])
     }
 
+    private static var tableActions: [[ContextMenuItemSpec]] {
+        [
+            [.init(id: .insertRowAbove, titleKey: "Insert Row Above"),
+             .init(id: .insertRowBelow, titleKey: "Insert Row Below"),
+             .init(id: .insertColumnLeft, titleKey: "Insert Column Left"),
+             .init(id: .insertColumnRight, titleKey: "Insert Column Right")],
+            [.init(id: .deleteRow, titleKey: "Delete Row"), .init(id: .deleteColumn, titleKey: "Delete Column"),
+             .init(id: .deleteTable, titleKey: "Delete Table")],
+        ]
+    }
+
     static func editor(_ context: ContextMenuContext, localMarkdown: Bool = false,
-                       localImage: Bool = false, linked: Bool = false, wrapping: Bool = false) -> Self {
+                       localImage: Bool = false, linked: Bool = false, inTable: Bool = false, wrapping: Bool = false) -> Self {
         typealias Item = ContextMenuItemSpec
         let rich = context.editorMode == .richText
         let edit = Item(id: .editLink, titleKey: "Edit Link…")
         let remove = Item(id: .removeLink, titleKey: "Remove Link")
         switch context.hitTarget {
         case .table where rich:
-            return Self(sections: [
-                [.init(id: .insertRowAbove, titleKey: "Insert Row Above"),
-                 .init(id: .insertRowBelow, titleKey: "Insert Row Below"),
-                 .init(id: .insertColumnLeft, titleKey: "Insert Column Left"),
-                 .init(id: .insertColumnRight, titleKey: "Insert Column Right")],
-                [.init(id: .deleteRow, titleKey: "Delete Row"), .init(id: .deleteColumn, titleKey: "Delete Column"),
-                 .init(id: .deleteTable, titleKey: "Delete Table")],
-                [.cut, .copy, .paste]
-            ])
+            return Self(sections: tableActions + [[.cut, .copy, .paste]])
         case .link:
             let address = Item(id: .copyLinkAddress, titleKey: "Copy Link Address")
             return Self(sections: [
                 [Item(id: .openLink, titleKey: "Open Link")] + (localMarkdown ? [.newTab] : []),
-                rich ? [edit, address, remove] : [address]
+                rich ? [edit, address, remove] : [address],
+                rich && inTable ? [Item(id: .tableActions, titleKey: "Table", submenu: Self(sections: tableActions))] : []
             ])
         case .image:
             return Self(sections: [
@@ -83,10 +87,11 @@ extension ContextMenuBlueprint {
             ])
         case .codeBlock:
             return Self(sections: [
-                [Item(id: .copyCode, titleKey: "Copy Code")] + (rich ? [
-                    Item(id: .changeCodeLanguage, titleKey: "Change Code Language…"),
-                    Item(id: .toggleCodeWrapping, titleKey: "Toggle Word Wrap", state: { _ in wrapping ? .on : .off })
-                ] : []),
+                context.hasSelection ? [Item(id: .copyAsPlainText, titleKey: "Copy Selected Text"),
+                                        Item(id: .findSelection, titleKey: "Find in Document")] : [],
+                [Item(id: .copyCode, titleKey: "Copy Entire Code Block")] +
+                    (rich ? [Item(id: .changeCodeLanguage, titleKey: "Change Code Language…")] : []) +
+                    [Item(id: .toggleCodeWrapping, titleKey: "Toggle Word Wrap", state: { _ in wrapping ? .on : .off })],
                 rich ? [Item(id: .deleteCodeBlock, titleKey: "Delete Code Block")] : []
             ])
         case .mermaid:

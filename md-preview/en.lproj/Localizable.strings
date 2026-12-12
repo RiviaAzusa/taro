@@ -536,3 +536,7 @@
 "Draft preview" = "Draft preview";
 
 "Enter an HTTP(S) URL, relative path or heading anchor." = "Enter an HTTP(S) URL, relative path or heading anchor.";
+"Copy Selected Text" = "Copy Selected Text";
+"Find in Document" = "Find in Document";
+"Copy Entire Code Block" = "Copy Entire Code Block";
+"Finish typing before copying the document." = "Finish typing before copying the document.";

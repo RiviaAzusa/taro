@@ -35,3 +35,38 @@ test('right click captures the target before WebKit changes selection', async ({
   expect(result).toEqual({ hit: 'table', applied: true, count: 3 })
   await expect(page.locator('.tiptap td')).toHaveText('one')
 })
+
+test('code selection survives right click inside its range only', async ({ page }) => {
+  await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+  await page.waitForFunction(() => window.__taroEditor)
+  await page.evaluate(() => {
+    window.menuSnapshots = []
+    window.webkit = { messageHandlers: { taroEditor: { postMessage(event) {
+      if (event.type === 'contextMenu') window.menuSnapshots.push(event.payload)
+    } } } }
+    window.__taroEditor.loadDocument({ markdown: '```\nfirst\nabc\nlast\n```', mode: 'wysiwyg', docVersion: 99 })
+  })
+  const point = await page.locator('pre code').evaluate(code => {
+    const range = document.createRange()
+    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const start = walker.currentNode.textContent!.indexOf('abc')
+      if (start < 0) continue
+      range.setStart(walker.currentNode, start)
+      range.setEnd(walker.currentNode, start + 3)
+      break
+    }
+    ;(code.closest('.tiptap') as HTMLElement).focus()
+    getSelection()!.removeAllRanges()
+    getSelection()!.addRange(range)
+    const rect = range.getBoundingClientRect()
+    return { x: rect.left + 5, y: rect.top + rect.height / 2, height: rect.height }
+  })
+  await expect.poll(() => page.evaluate(() => window.__taroEditor.getState().selectionText)).toBe('abc')
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  expect(await page.evaluate(() => window.menuSnapshots.at(-1))).toMatchObject({
+    hit: 'codeBlock', selectionText: 'abc', text: 'first\nabc\nlast',
+  })
+  await page.mouse.click(point.x, point.y - point.height, { button: 'right' })
+  expect(await page.evaluate(() => window.menuSnapshots.at(-1)?.selectionText)).toBe('')
+})

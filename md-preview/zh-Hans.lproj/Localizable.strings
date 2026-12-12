@@ -536,3 +536,7 @@
 "Draft preview" = "草稿预览";
 
 "Enter an HTTP(S) URL, relative path or heading anchor." = "请输入 HTTP(S) 地址、相对路径或标题锚点。";
+"Copy Selected Text" = "拷贝所选文本";
+"Find in Document" = "在文稿中查找";
+"Copy Entire Code Block" = "拷贝整个代码块";
+"Finish typing before copying the document." = "请先完成输入，再拷贝文稿。";
