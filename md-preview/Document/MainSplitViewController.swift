@@ -240,6 +240,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         if mode == .outline { editorViewController.refreshActiveHeading() }
     }
 
+    func focusPendingFileRow(_ id: UUID) {
+        guard isSidebarVisible else { return }
+        sidebarViewController?.focusPendingFileRow(id)
+    }
+
     func revealOpenFileInNavigator() {
         sidebarViewController?.revealOpenFile()
     }

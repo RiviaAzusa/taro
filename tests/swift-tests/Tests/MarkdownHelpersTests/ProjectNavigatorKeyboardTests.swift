@@ -182,7 +182,7 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         }
     }
 
-    func testReturnRenamesCommandOAndDownActivateAndSpaceTogglesDirectoriesOnly() {
+    func testReturnRenamesAndSpaceActivatesFilesAndFolders() {
         let (window, outline, _) = makeWindowWithOutline()
         XCTAssertFalse(outline.refusesFirstResponder)
         XCTAssertTrue(outline.acceptsFirstResponder)
@@ -190,33 +190,30 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
 
         var renamedRows: [Int] = []
         var activatedRows: [Int] = []
-        var toggledDirectories: [Int] = []
         outline.onRenameRow = { renamedRows.append($0) }
         outline.onActivateRow = { activatedRows.append($0) }
-        outline.canToggleDirectoryAtRow = { $0 == 1 }
-        outline.onToggleDirectoryAtRow = { toggledDirectories.append($0) }
 
         outline.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
         outline.keyDown(with: makeKeyEvent(characters: "\u{03}", keyCode: 76, modifiers: [.numericPad]))
         outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
         XCTAssertEqual(renamedRows, [0, 0])
-        XCTAssertTrue(toggledDirectories.isEmpty)
 
         // Modified Return must not rename or activate.
         outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36, modifiers: [.command]))
         XCTAssertEqual(renamedRows, [0, 0])
-        XCTAssertTrue(activatedRows.isEmpty)
+        XCTAssertEqual(activatedRows, [0])
+        XCTAssertTrue(window.firstResponder === outline)
 
-        // Directory row toggles on Space, renames on Return and activates on Command-O/Down.
+        // The common activation handler toggles directories.
         outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
         outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
         outline.keyDown(with: makeKeyEvent(characters: "o", keyCode: 31, modifiers: [.command]))
         outline.keyDown(with: makeKeyEvent(characters: "\u{F701}", keyCode: 126, modifiers: [.command]))
-        XCTAssertEqual(toggledDirectories, [1])
         XCTAssertEqual(renamedRows, [0, 0, 1])
-        XCTAssertEqual(activatedRows, [1, 1])
+        XCTAssertEqual(activatedRows, [0, 1, 1, 1])
+        XCTAssertTrue(window.firstResponder === outline)
     }
 
     func testPerformKeyEquivalentBeatsDefaultButtonOnlyWhenOutlineIsFocused() {
@@ -245,7 +242,7 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         XCTAssertTrue(defaultButtonTriggered)
     }
 
-    func testReturnOnPlaceholderFallsBackToActivation() {
+    func testReturnAndSpaceActivatePlaceholder() {
         let (window, outline, _) = makeWindowWithOutline()
         var renamedRows: [Int] = []
         var activatedRows: [Int] = []
@@ -259,8 +256,10 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         outline.keyDown(with: event)
         XCTAssertTrue(outline.performKeyEquivalent(with: event))
 
+        XCTAssertTrue(outline.performKeyEquivalent(with: makeKeyEvent(characters: " ", keyCode: 49)))
         XCTAssertTrue(renamedRows.isEmpty)
-        XCTAssertEqual(activatedRows, [0, 0])
+        XCTAssertEqual(activatedRows, [0, 0, 0])
+        XCTAssertTrue(window.firstResponder === outline)
     }
 
     func testMainMenuOpenRouteRequiresKeyboardAndValidTreeFocus() {
@@ -302,13 +301,10 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         let (window, outline, _) = makeWindowWithOutline()
         var renamedRows: [Int] = []
         var activatedRows: [Int] = []
-        var toggledDirectories: [Int] = []
         var renaming = false
         outline.isEditingRowLabel = { renaming }
         outline.onRenameRow = { renamedRows.append($0) }
         outline.onActivateRow = { activatedRows.append($0) }
-        outline.canToggleDirectoryAtRow = { _ in true }
-        outline.onToggleDirectoryAtRow = { toggledDirectories.append($0) }
         outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
 
         // Guarded via callback even if outline is first responder.
@@ -319,7 +315,6 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         outline.keyDown(with: makeKeyEvent(characters: "o", keyCode: 31, modifiers: [.command]))
         XCTAssertTrue(renamedRows.isEmpty)
         XCTAssertTrue(activatedRows.isEmpty)
-        XCTAssertTrue(toggledDirectories.isEmpty)
 
         // Also guarded when a descendant text field's field editor is first responder.
         renaming = false
@@ -333,7 +328,6 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         outline.keyDown(with: makeKeyEvent(characters: "o", keyCode: 31, modifiers: [.command]))
         XCTAssertTrue(renamedRows.isEmpty)
         XCTAssertTrue(activatedRows.isEmpty)
-        XCTAssertTrue(toggledDirectories.isEmpty)
     }
 
     func testPureInteractionPolicyCoversKeysCommandClickAndContextTargets() {
@@ -342,7 +336,9 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         XCTAssertEqual(Policy.keyboardAction(characters: "\u{3}", modifiers: [], isEditing: false), .rename)
         XCTAssertEqual(Policy.keyboardAction(characters: "o", modifiers: .command, isEditing: false), .activate)
         XCTAssertEqual(Policy.keyboardAction(characters: "\u{F701}", modifiers: .command, isEditing: false), .activate)
-        XCTAssertEqual(Policy.keyboardAction(characters: " ", modifiers: [], isEditing: false), .toggleDirectory)
+        XCTAssertEqual(Policy.keyboardAction(characters: " ", modifiers: [], isEditing: false), .activate)
+        XCTAssertNil(Policy.keyboardAction(characters: " ", modifiers: .shift, isEditing: false))
+        XCTAssertNil(Policy.keyboardAction(characters: " ", modifiers: [], isEditing: true))
         XCTAssertEqual(Policy.keyboardAction(characters: "\u{7f}", modifiers: .command, isEditing: false), .moveToTrash)
         XCTAssertNil(Policy.keyboardAction(characters: "\r", modifiers: [], isEditing: true))
         XCTAssertNil(Policy.keyboardAction(characters: "o", modifiers: [.command, .shift], isEditing: false))
@@ -588,5 +584,59 @@ extension ProjectNavigatorKeyboardTests {
             XCTAssertFalse(cell.label.isEditable)
         }
         XCTAssertEqual(commits, [false, true, true])
+    }
+}
+
+extension ProjectNavigatorKeyboardTests {
+    func testOnlyConfirmedNewFileRenamesOpenAPreview() throws {
+        let (window, outline, source) = makeWindowWithOutline()
+        defer { withExtendedLifetime(source) {} }
+        let cell = try renameCell(in: outline, source: source)
+        let original = URL(fileURLWithPath: "/tmp/Alpha.md")
+        let renamed = URL(fileURLWithPath: "/tmp/Updated.md")
+        for newFile in [false, true] {
+            for cancel in [true, false] {
+                let session = ProjectNavigatorRename(url: original, openOnCommit: newFile)
+                var opened: [URL] = []
+                var revealed: [URL] = []
+                cell.label.stringValue = original.lastPathComponent
+                cell.beginRenaming(original, in: outline) { _, commit in
+                    session.finish(at: commit ? renamed : original, committed: commit,
+                                   reveal: { revealed.append($0) }, onSelectFile: { opened.append($0) })
+                }
+                let editor = try XCTUnwrap(cell.label.currentEditor() as? NSTextView)
+                editor.string = renamed.lastPathComponent
+                editor.doCommand(by: cancel ? #selector(NSResponder.cancelOperation(_:)) : #selector(NSResponder.insertNewline(_:)))
+                XCTAssertTrue(window.firstResponder === outline)
+                if newFile && !cancel {
+                    XCTAssertEqual(opened, [renamed])
+                    XCTAssertTrue(revealed.isEmpty)
+                } else {
+                    XCTAssertTrue(opened.isEmpty)
+                    XCTAssertEqual(revealed, [cancel ? original : renamed])
+                }
+            }
+        }
+    }
+
+    func testSpacePreviewsSuccessiveFilesWithoutLeavingTheTree() {
+        let (window, outline, source) = makeWindowWithOutline()
+        defer { withExtendedLifetime(source) {} }
+        let space = makeKeyEvent(characters: " ", keyCode: 49)
+        var previews: [URL] = []
+        outline.onActivateRow = { [weak outline] row in
+            let url = URL(fileURLWithPath: "/tmp/" + source.items[row])
+            outline?.activateFile(url, current: previews.last) { previews.append($0) }
+        }
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        for row in [0, 2] {
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            XCTAssertTrue(outline.performKeyEquivalent(with: space))
+            XCTAssertTrue(window.firstResponder === outline)
+            XCTAssertEqual(outline.selectedRow, row)
+        }
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(outline.performKeyEquivalent(with: space))
+        XCTAssertEqual(previews.map(\.lastPathComponent), ["Alpha.md", "Beta.md"])
     }
 }

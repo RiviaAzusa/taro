@@ -265,6 +265,11 @@ final class SidebarViewController: NSViewController {
         projectNavigator.setCurrentFile(nil)
     }
 
+    func focusPendingFileRow(_ id: UUID) {
+        guard isViewLoaded, currentMode == .files else { return }
+        projectNavigator.focusPendingFileRow(id)
+    }
+
     func setCurrentPendingDocument(_ id: UUID?) {
         loadViewIfNeeded()
         projectNavigator.setCurrentPendingDocument(id)

@@ -14,10 +14,22 @@ struct ProjectNavigatorContextMenuTarget: Equatable {
     }
 }
 
+struct ProjectNavigatorRename {
+    let url: URL
+    let openOnCommit: Bool
+
+    func finish(at finalURL: URL, committed: Bool, reveal: (URL) -> Void, onSelectFile: ((URL) -> Void)?) {
+        if committed && openOnCommit && !finalURL.hasDirectoryPath {
+            onSelectFile?(finalURL)
+        } else {
+            reveal(finalURL)
+        }
+    }
+}
+
 enum ProjectNavigatorKeyAction {
     case rename
     case activate
-    case toggleDirectory
     case moveToTrash
 }
 
@@ -40,7 +52,7 @@ enum ProjectNavigatorInteractionPolicy {
         if modifiers.isEmpty {
             switch characters {
             case "\r", "\u{3}": return .rename
-            case " ": return .toggleDirectory
+            case " ": return .activate
             default: return nil
             }
         }

@@ -32,7 +32,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutRegistry.byID["File Tree.Open File in New Tab"]?.defaults, [.init("Click")])
         XCTAssertEqual(ShortcutRegistry.byID["File Tree.Move to Trash"]?.defaults, [.init("\u{7f}")])
         XCTAssertEqual(
-            ShortcutRegistry.byID["File Tree.Expand or Collapse Folder"]?.defaults,
+            ShortcutRegistry.byID["File Tree.Preview File or Toggle Folder"]?.defaults,
             [.init(" ", [])]
         )
         XCTAssertNil(ShortcutRegistry.byID["File Tree.Open Selected File"])

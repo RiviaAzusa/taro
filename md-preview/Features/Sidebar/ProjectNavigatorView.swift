@@ -93,7 +93,7 @@ final class ProjectNavigatorView: NSView {
         outlineView.target = self
         outlineView.action = #selector(rowClicked)
         outlineView.indentationPerLevel = 14
-        outlineView.isEditingRowLabel = { [weak self] in self?.renamingURL != nil }
+        outlineView.isEditingRowLabel = { [weak self] in self?.renameSession != nil }
         outlineView.canRenameRow = { [weak self] row in
             guard let node = self?.outlineView.item(atRow: row) as? FileNode else { return false }
             return node.placeholderID == nil
@@ -108,13 +108,6 @@ final class ProjectNavigatorView: NSView {
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
                   node.placeholderID == nil else { return }
             self.moveToTrash(node.url)
-        }
-        outlineView.canToggleDirectoryAtRow = { [weak self] row in
-            (self?.outlineView.item(atRow: row) as? FileNode)?.isDirectory == true
-        }
-        outlineView.onToggleDirectoryAtRow = { [weak self] row in
-            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode, node.isDirectory else { return }
-            self.toggleExpansion(of: node)
         }
         outlineView.canShowContextMenuAtRow = { [weak self] row in
             guard let self else { return false }
@@ -416,7 +409,7 @@ final class ProjectNavigatorView: NSView {
     @objc private func pendingPlaceholdersDidChange(_ notification: Notification) {
         guard let root = notification.userInfo?[PendingDocumentStore.workspaceRootKey] as? URL,
               rootNode?.url == root else { return }
-        if renamingURL != nil {
+        if renameSession != nil {
             folderChangedWhileRenaming = true
             return
         }
@@ -505,9 +498,7 @@ final class ProjectNavigatorView: NSView {
             guard let self else { return }
             self.handleFolderChange(changedDirectory: folder)
             if let row = self.reveal(url) {
-                self.beginRenaming(url, row: row)
-            } else if !isFolder {
-                self.onSelectFile?(url)
+                self.beginRenaming(url, row: row, openOnCommit: !isFolder)
             }
         })
     }
@@ -546,24 +537,26 @@ final class ProjectNavigatorView: NSView {
 
     /// The row whose name is being typed. Folder changes wait until it ends,
     /// because reloading the outline would throw the editing cell away.
-    private var renamingURL: URL?
+    private var renameSession: ProjectNavigatorRename?
     private var folderChangedWhileRenaming = false
 
-    private func beginRenaming(_ url: URL, row: Int) {
+    private func beginRenaming(_ url: URL, row: Int, openOnCommit: Bool = false) {
         guard let node = outlineView.item(atRow: row) as? FileNode, node.placeholderID == nil,
               let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileCellView else { return }
-        renamingURL = url
+        renameSession = ProjectNavigatorRename(url: url, openOnCommit: openOnCommit)
         cell.beginRenaming(url, in: outlineView) { [weak self] label, commit in
             self?.endRenaming(label, commit: commit)
         }
     }
 
     private func endRenaming(_ label: NSTextField, commit: Bool) {
-        guard let url = renamingURL else { return }
-        renamingURL = nil
+        guard let session = renameSession else { return }
+        renameSession = nil
+        let url = session.url
         var finalURL = url
         var openFileRename: (controller: DocumentWindowController, original: URL)?
-        if commit, let renamed = renamedURL(for: url, typed: label.stringValue) {
+        let labelName = label.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if commit, let renamed = renamedURL(for: url, typed: labelName) {
             do {
                 let original = URL(fileURLWithPath: url.persistedPath)
                 let controller = documentWindowController
@@ -595,17 +588,16 @@ final class ProjectNavigatorView: NSView {
         }
         if let openFileRename {
             openFileRename.controller.handleRename(to: finalURL, originalURL: openFileRename.original)
-        } else if finalURL.hasDirectoryPath {
-            reveal(finalURL)
         } else {
-            onSelectFile?(finalURL)
+            let accepted = commit && (finalURL != url || labelName == url.lastPathComponent)
+            session.finish(at: finalURL, committed: accepted, reveal: { self.reveal($0) }, onSelectFile: onSelectFile)
         }
     }
 
     /// The new location for a typed name, or nil when the name is unchanged
     /// or cannot be used. A file named without an extension keeps `.md`.
     private func renamedURL(for url: URL, typed: String) -> URL? {
-        var name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = typed
         guard !name.isEmpty, !name.contains("/"), !name.contains(":"),
               name != url.lastPathComponent else { return nil }
         let isFolder = url.hasDirectoryPath
@@ -712,7 +704,7 @@ final class ProjectNavigatorView: NSView {
     /// children are already loaded, only that node is reloaded: the other
     /// branches keep their caches, their rows and their watchers.
     private func handleFolderChange(changedDirectory: URL? = nil) {
-        if renamingURL != nil {
+        if renameSession != nil {
             folderChangedWhileRenaming = true
             return
         }
@@ -787,6 +779,13 @@ final class ProjectNavigatorView: NSView {
             applyFilter()
         }
         updateSelection()
+    }
+
+    func focusPendingFileRow(_ id: UUID) {
+        guard currentPendingDocumentID == id, renameSession == nil,
+              let window, window.attachedSheet == nil else { return }
+        updateSelection()
+        window.makeFirstResponder(outlineView)
     }
 
     func setCurrentPendingDocument(_ id: UUID?) {
@@ -893,7 +892,7 @@ final class ProjectNavigatorView: NSView {
         if node.isDirectory {
             // Disclosure buttons handle their own clicks in AppKit; this
             // action covers the folder's name, icon, remaining row area,
-            // and Command-O/Command-Down activation.
+            // and keyboard activation.
             toggleExpansion(of: node)
         } else {
             if openInNewTab {

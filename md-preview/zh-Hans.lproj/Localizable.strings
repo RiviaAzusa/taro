@@ -444,7 +444,7 @@
 "Switch Input Source" = "切换输入法";
 "Rename Selected Item" = "重命名所选项目";
 "Open Selected File or Toggle Folder" = "打开所选文件或展开/折叠文件夹";
-"Expand or Collapse Folder" = "展开或折叠文件夹";
+"Preview File or Toggle Folder" = "预览文件或展开/折叠文件夹";
 "Open File in New Tab" = "在新标签页中打开文件";
 "Clear File Filter" = "清除文件筛选";
 "Confirm or Cancel Rename" = "确认或取消重命名";

@@ -212,7 +212,7 @@ enum ShortcutRegistry {
     static let contextual: [ShortcutDescriptor] = [
         local("Rename Selected Item", .fileTree, [.init("\r", []), .init("\u{3}", [])]),
         local("Open Selected File or Toggle Folder", .fileTree, [.init("o"), fn(NSDownArrowFunctionKey, .command)]),
-        local("Expand or Collapse Folder", .fileTree, [.init(" ", [])]),
+        local("Preview File or Toggle Folder", .fileTree, [.init(" ", [])]),
         local("Open File in New Tab", .fileTree, [.init("Click")]),
         local("Move to Trash", .fileTree, [.init("\u{7f}")]),
         local("Clear File Filter", .fileTree, [.init("\u{1b}", [])]),

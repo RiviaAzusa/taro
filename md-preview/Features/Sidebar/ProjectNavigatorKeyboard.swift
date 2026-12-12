@@ -48,8 +48,6 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
     var canRenameRow: ((Int) -> Bool)?
     var onRenameRow: ((Int) -> Void)?
     var onActivateRow: ((Int) -> Void)?
-    var canToggleDirectoryAtRow: ((Int) -> Bool)?
-    var onToggleDirectoryAtRow: ((Int) -> Void)?
     var onTrashRow: ((Int) -> Void)?
     var canShowContextMenuAtRow: ((Int) -> Bool)?
 
@@ -123,14 +121,14 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
         case .activate:
             onActivateRow?(selectedRow)
             return true
-        case .toggleDirectory, .moveToTrash:
+        case .moveToTrash:
             return super.performKeyEquivalent(with: event)
         }
     }
 
     override func keyDown(with event: NSEvent) {
         if handleTrashShortcut(event) { return }
-        guard selectedRow >= 0, let action = action(for: event) else {
+        guard ownsTreeFocus, selectedRow >= 0, let action = action(for: event) else {
             super.keyDown(with: event)
             return
         }
@@ -139,12 +137,6 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
             renameOrActivateSelectedRow()
         case .activate:
             onActivateRow?(selectedRow)
-        case .toggleDirectory:
-            guard canToggleDirectoryAtRow?(selectedRow) == true else {
-                super.keyDown(with: event)
-                return
-            }
-            onToggleDirectoryAtRow?(selectedRow)
         case .moveToTrash:
             super.keyDown(with: event)
         }
