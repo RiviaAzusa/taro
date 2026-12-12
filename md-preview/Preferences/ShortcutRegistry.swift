@@ -150,6 +150,8 @@ enum ShortcutRegistry {
             command("appearance.dark", "Dark Appearance", .view),
             command("width.normal", "Normal Content Width", .view),
             command("width.fullWidth", "Full Content Width", .view),
+            command("back", "Back", .navigation, .init("[")),
+            command("forward", "Forward", .navigation, .init("]")),
             command("previousHeading", "Previous Item", .navigation, fn(NSUpArrowFunctionKey, .option),
                     keywords: "previous heading paragraph 上一个标题 段首"),
             command("nextHeading", "Next Item", .navigation, fn(NSDownArrowFunctionKey, .option),

@@ -211,9 +211,22 @@ nonisolated struct EditorNodeTarget: Decodable {
     }
 }
 
+nonisolated struct ReadingPosition: Codable, Equatable, Sendable {
+    let path: String
+    let paragraph: Int
+    let fraction: Double
+    let progress: Double
+
+    var arguments: [String: Any] {
+        ["path": path, "paragraph": paragraph, "fraction": fraction, "progress": progress]
+    }
+}
+
 nonisolated struct EditorScrollUpdate: Decodable {
     let docVersion: Int
     let scrollY: Double
+    let position: ReadingPosition?
+    let departure: EditorBridgeEvent.Bookmark?
 }
 
 nonisolated struct EditorBridgeEvent: Decodable {

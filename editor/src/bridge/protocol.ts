@@ -120,6 +120,13 @@ export interface CommandPayload {
   columns?: number
 }
 
+export interface ReadingPosition {
+  path: string
+  paragraph: number
+  fraction: number
+  progress: number
+}
+
 export interface SelectionBookmark {
   docVersion: number
   contentRevision: number
@@ -188,6 +195,7 @@ export interface TaroEditorBridge {
   headingIndex(fragment: string): number
   dropTarget(x: number, y: number): { bookmark: SelectionBookmark; x: number; y: number; height: number } | null
   getActiveHeading(): number
+  restoreReadingPosition(position: ReadingPosition | null, fallback: number, bookmark: SelectionBookmark | null): number
   scrollToHeading(index: number, behavior?: ScrollBehavior): boolean
   moveHeading(backwards: boolean): boolean
   find(query: string, options?: FindOptions, queryId?: number): FindResult
@@ -220,6 +228,7 @@ export interface NativeEventPayloads {
   saveConfirmed: { docVersion: number; dirty: boolean; markdown?: string }
   selectionChanged: {
     docVersion: number
+    bookmark?: SelectionBookmark
     selectionText: string
     formattingState: FormattingState
   }
@@ -258,7 +267,7 @@ declare global {
     webkit?: {
       messageHandlers?: {
         taroEditor?: { postMessage(message: NativeEvent): void }
-        taroScroll?: { postMessage(message: { docVersion: number; scrollY: number }): void }
+        taroScroll?: { postMessage(message: { docVersion: number; scrollY: number; position: ReadingPosition; departure?: SelectionBookmark }): void }
       }
     }
   }

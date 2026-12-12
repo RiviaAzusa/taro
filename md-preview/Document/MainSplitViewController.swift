@@ -4,6 +4,7 @@ enum NavigationScrollTarget {
     case anchor(String)
     case heading(Int)
     case position(CGFloat)
+    case history(DocumentWindowController.HistoryEntry)
 }
 
 final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation {
@@ -169,7 +170,6 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         else { pendingScroll = .anchor(fragment) }
     }
 
-    var previewScrollPosition: CGFloat { editorViewController.scrollPosition }
     var documentPageZoom: CGFloat { editorViewController.pageZoom }
 
     @IBAction func zoomInDocument(_ sender: Any?) {

@@ -9,11 +9,13 @@ nonisolated struct PersistedViewState: Codable, Equatable, Sendable {
 nonisolated struct DocumentViewState: Codable, Equatable, Sendable {
     var lastAccessedAt: TimeInterval = 0
     var scrollY: Double?
+    var position: ReadingPosition?
     var codeWrapOverrides: [String: Bool]?
     var collapsedHeadings: [String]?
 
     mutating func compact() -> Bool {
         if let y = scrollY, !y.isFinite || y < 20 { scrollY = nil }
+        if scrollY == nil { position = nil }
         if codeWrapOverrides?.isEmpty == true { codeWrapOverrides = nil }
         if let headings = collapsedHeadings {
             collapsedHeadings = headings.isEmpty ? nil : Set(headings).sorted()
@@ -77,7 +79,10 @@ final class ViewStateStore {
         let newKey = newURL.persistedPath
         guard oldKey != newKey, var document = state.documents.removeValue(forKey: oldKey) else { return }
         if let destination = state.documents[newKey] {
-            document.scrollY = document.scrollY ?? destination.scrollY
+            if document.scrollY == nil {
+                document.scrollY = destination.scrollY
+                document.position = destination.position
+            }
             document.codeWrapOverrides = document.codeWrapOverrides ?? destination.codeWrapOverrides
             document.collapsedHeadings = document.collapsedHeadings ?? destination.collapsedHeadings
         }

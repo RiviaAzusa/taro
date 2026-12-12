@@ -231,15 +231,19 @@ extension DocumentWindowController {
 
     @objc private func navigateHistory(_ sender: NSToolbarItemGroup) {
         switch sender.selectedIndex {
-        case 0:
-            guard let entry = backHistory.last else { return }
-            present(url: entry.url, intent: .back)
-        case 1:
-            guard let entry = forwardHistory.last else { return }
-            present(url: entry.url, intent: .forward)
+        case 0: navigateBack(sender)
+        case 1: navigateForward(sender)
         default:
             break
         }
+    }
+
+    @objc func navigateBack(_ sender: Any?) {
+        if let entry = backHistory.last { present(url: entry.url, intent: .back) }
+    }
+
+    @objc func navigateForward(_ sender: Any?) {
+        if let entry = forwardHistory.last { present(url: entry.url, intent: .forward) }
     }
 
     func updateNavigationItem() {

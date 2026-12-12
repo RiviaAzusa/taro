@@ -62,10 +62,39 @@ test('scroll notifications use the visible editor and current document version',
     window.scrollTo({ top: 300, behavior: 'instant' })
   })
   const lastUpdate = () => page.evaluate(() => (window as unknown as RecordingWindow).scrollUpdates.at(-1))
-  await expect.poll(lastUpdate).toEqual({ docVersion: 61, scrollY: 300 })
+  await expect.poll(lastUpdate).toMatchObject({ docVersion: 61, scrollY: 300 })
   await page.evaluate(() => {
     window.__taroEditor.loadDocument({ markdown: 'A line\n'.repeat(150), mode: 'source', docVersion: 62 })
     document.querySelector<HTMLTextAreaElement>('#source')!.scrollTop = 240
   })
-  await expect.poll(lastUpdate).toEqual({ docVersion: 62, scrollY: 240 })
+  await expect.poll(lastUpdate).toMatchObject({ docVersion: 62, scrollY: 240 })
+})
+
+test('explicit jumps capture a paragraph across reflow and group consecutive finds', async ({ page }) => {
+  await page.setViewportSize({ width: 680, height: 600 })
+  await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+  await page.waitForFunction(() => window.__taroEditor)
+  const origin = await page.evaluate(() => {
+    const editor = window.__taroEditor
+    const markdown = Array.from({ length: 35 }, (_, i) =>
+      '# Chapter ' + i + '\n\n' + ('正文内容'.repeat(40) + '\n\n').repeat(3)).join('')
+    editor.loadDocument({ markdown, docVersion: 65 })
+    const target = document.querySelectorAll('.tiptap p')[58]!
+    target.scrollIntoView({ block: 'start', behavior: 'instant' })
+    const updates: import('../src/bridge/protocol.ts').ReadingPosition[] = []
+    window.webkit = { messageHandlers: { taroScroll: { postMessage(update) {
+      if (update.departure) updates.push(update.position)
+    } } } }
+    editor.scrollToHeading(29)
+    editor.find('Chapter')
+    editor.findNext()
+    editor.find('Chapter 1')
+    return updates
+  })
+  expect(origin).toHaveLength(2)
+  expect(JSON.stringify(origin)).not.toContain('Chapter')
+  await page.setViewportSize({ width: 420, height: 600 })
+  await page.evaluate(position => window.__taroEditor.restoreReadingPosition(position, 0, null), origin[0]!)
+  await expect.poll(() => page.locator('.tiptap p').nth(58).evaluate(p =>
+    Math.abs(p.getBoundingClientRect().top))).toBeLessThan(2)
 })
