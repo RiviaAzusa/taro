@@ -512,3 +512,8 @@
 "Delete Table" = "删除表格";
 "Copy Heading" = "拷贝标题";
 "Copy Anchor Link" = "拷贝锚点链接";
+
+/* External application handoff */
+"Could not open %@." = "无法打开 %@。";
+"Prompt copied. Paste it in the app." = "提示词已复制，请在目标应用中粘贴。";
+"Could not copy the prompt." = "无法复制提示词。";
