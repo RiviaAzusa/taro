@@ -448,8 +448,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return
         }
         let palette = FileSearchPanelController(projectRoot: nil)
-        palette.onOpen = { url, _ in
-            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
+        palette.onOpen = { url, _, heading in
+            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, error in
+                if let heading, let controller = document?.windowControllers.first as? DocumentWindowController {
+                    controller.mainSplit?.scrollToHeadingWhenReady(heading)
+                }
                 if let error { NSApp.presentError(error) }
             }
         }

@@ -526,3 +526,9 @@
 "No recent matches for “%@” · Clear filters" = "最近打开的文件中没有“%@” · 清除筛选";
 "No matches for “%@” · Clear filters" = "没有匹配“%@”的文件 · 清除筛选";
 "No recent files · Clear filters" = "没有最近打开的文件 · 清除筛选";
+"Current Document Outline" = "本文大纲";
+"Open File" = "打开文件";
+"%@ › Heading" = "%@ › 标题";
+"No matching headings" = "没有匹配的标题";
+"Reading outline…" = "正在读取大纲…";
+"Tab for outline" = "Tab 看大纲";

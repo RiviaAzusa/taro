@@ -2,6 +2,7 @@ import Cocoa
 
 enum NavigationScrollTarget {
     case anchor(String)
+    case heading(Int)
     case position(CGFloat)
 }
 
@@ -156,6 +157,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
     func prepareToScrollAfterNavigation(to target: NavigationScrollTarget?) {
         pendingScroll = target
+    }
+
+    func scrollToHeadingWhenReady(_ index: Int) {
+        if editorViewController.hasLoadedDocument { editorViewController.scrollToHeading(index) }
+        else { pendingScroll = .heading(index) }
     }
 
     func scrollToAnchorWhenReady(_ fragment: String) {
