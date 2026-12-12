@@ -24,6 +24,9 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         super.viewDidLoad()
 
         let sidebarVC = SidebarViewController()
+        sidebarVC.headingAtIndex = { [weak self] index in
+            self?.editorViewController.headings.first { $0.index == index }
+        }
         sidebarVC.onSelectHeading = { [weak self] index, _ in
             self?.sidebarViewController?.setActiveHeading(index)
             self?.editorViewController.scrollToHeading(index)
@@ -237,6 +240,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         if mode == .outline { editorViewController.refreshActiveHeading() }
     }
 
+    func focusPendingFileRow(_ id: UUID) {
+        guard isSidebarVisible else { return }
+        sidebarViewController?.focusPendingFileRow(id)
+    }
+
     func revealOpenFileInNavigator() {
         sidebarViewController?.revealOpenFile()
     }
@@ -302,6 +310,10 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
     var trashHistoryNavigator: ProjectNavigatorView? {
         sidebarViewController?.trashHistoryNavigator(inEmptyDocumentState: editorViewController.canvas.isEmpty)
+    }
+
+    func activateMainMenuOpen(eventType: NSEvent.EventType?) -> Bool {
+        sidebarViewController?.activateMainMenuOpen(eventType: eventType) ?? false
     }
 
     private var sidebarViewController: SidebarViewController? {

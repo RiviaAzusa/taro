@@ -197,7 +197,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         documentWindow.tabbingMode = .automatic
         let split = MainSplitViewController()
         split.onSelectFile = { [weak self] url in
-            self?.present(url: url)
+            self?.present(url: url, intent: .normal, focusEditor: false)
         }
         split.onSelectPendingDocument = { [weak self] id in
             self?.showPendingDocument(id)
@@ -522,7 +522,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         present(url: url, intent: .normal)
     }
 
-    func present(url: URL, intent: NavigationIntent) {
+    func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true) {
         let requestID = UUID()
         navigationRequestID = requestID
         let fragment = url.fragment?.removingPercentEncoding
@@ -538,11 +538,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         requestEndEditing { [weak self] success in
             guard let self, success, self.navigationRequestID == requestID else { return }
             self.navigationRequestID = nil
-            self.presentResolvedFile(url, intent: intent, fragment: fragment)
+            self.presentResolvedFile(url, intent: intent, fragment: fragment, focusEditor: focusEditor)
         }
     }
 
-    func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?, loadedMarkdown: String? = nil) {
+    func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
+                             loadedMarkdown: String? = nil, focusEditor: Bool = true) {
         let split = mainSplit
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
 
@@ -551,7 +552,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         removePendingPlaceholder()
         pendingNewDocument = nil
         replaceReloadSession(with: DocumentReloadSession(fileURL: url))
-        shouldFocusEditor = true
+        shouldFocusEditor = focusEditor
         // The new page has no highlights, so the same query searches again.
         resetDocumentFind()
         markdownDocument?.replaceFileURL(url)

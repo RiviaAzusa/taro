@@ -79,7 +79,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         let messages = EditorMessageHandler(owner: self)
         config.userContentController.add(messages, name: "taroEditor")
         config.userContentController.add(messages, name: "taroScroll")
-        webView = WKWebView(frame: .zero, configuration: config)
+        let canvasView = EditorWebView(frame: .zero, configuration: config)
+        canvasView.buildMenu = { [weak self] menu, snapshot in
+            self?.buildContextMenu(menu, snapshot: snapshot)
+        }
+        webView = canvasView
         container.editorView = webView
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
@@ -584,7 +588,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         return true
     }
 
-    func pasteImages(from pasteboard: NSPasteboard) -> Bool {
+    func pasteImages(from pasteboard: NSPasteboard, at location: [String: Any]? = nil) -> Bool {
         guard hasLoadedDocument, mode != .readonly,
               let items = PasteboardImageImporter.items(from: pasteboard) else { return false }
         guard let file = sourceURL else {
@@ -603,7 +607,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
             return self.hasLoadedDocument && self.docVersion == version && self.revision == revision &&
                 self.mode == mode && self.sourceURL == file && !self.isComposing && self.pendingReloadVersion == nil
         }
-        call("return window.__taroEditor.captureSelectionBookmark()") { [weak self] value in
+        call("return savedBookmark ?? window.__taroEditor.captureSelectionBookmark()", ["savedBookmark": (location as Any?) ?? NSNull()]) { [weak self] value in
             guard let self else { return }
             guard stillCurrent(), let bookmark = value as? [String: Any],
                   bookmark["docVersion"] as? Int == version, bookmark["mode"] as? String == mode.rawValue else {
@@ -774,6 +778,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         guard event.applies(to: docVersion) else { return }
         let payload = event.payload
         switch event.type {
+        case .contextMenu:
+            (webView as? EditorWebView)?.snapshot = payload
         case .ready:
             guard !bridgeReady, !processRestartBudget.isExhausted else { return }
             bridgeReady = true
@@ -975,5 +981,98 @@ private final class EditorMessageHandler: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         owner?.receive(message)
+    }
+}
+
+extension EditorViewController {
+    private func buildContextMenu(_ menu: NSMenu, snapshot: EditorBridgeEvent.Payload) {
+        guard let window = view.window?.windowController as? DocumentWindowController,
+              let bookmark = snapshot.bookmark, bookmark.docVersion == docVersion,
+              bookmark.mode == mode, hasLoadedDocument, pendingReloadVersion == nil else { return }
+        let file = sourceURL
+        let image = snapshot.src.flatMap { MarkdownLinkTarget.url(forHref: $0, assetBase: assetBase) }
+        let local = snapshot.localImage == true ? image.flatMap(MarkdownAssetResolution.fileURL(for:)) : nil
+        let link = snapshot.href.flatMap {
+            EditorBridgeEvent.linkTarget(href: $0, resolvedHref: snapshot.resolvedHref, assetBase: assetBase)
+        }
+        let localMarkdown: Bool
+        if case .markdownFile = link { localMarkdown = snapshot.localMarkdown == true } else { localMarkdown = false }
+        let selected = snapshot.selectionText?.isEmpty == false
+        let external = !selected && snapshot.hit == .canvas ? file.flatMap { window.contextMenuEditorItems(for: $0).first } : nil
+        let context = ContextMenuContext(surface: .editorCanvas, fileURL: file, hasExternalEditor: external?.isEnabled == true,
+                                         editorMode: mode == .source ? .markdownSource : mode == .readonly ? .readOnly : .richText,
+                                         hasSelection: selected, hitTarget: snapshot.hit, docVersion: docVersion)
+        let blueprint = ContextMenuBlueprint.editor(context, localMarkdown: localMarkdown, localImage: local != nil,
+                                                    linked: snapshot.href != nil, wrapping: snapshot.wrapping == true)
+        let revision = revision
+        let built = AppKitContextMenuBuilder.menu(blueprint, in: context, override: { id in
+            if id == .openWithExternalEditor { return external }
+            guard id == .editMode else { return nil }
+            let item = NSMenuItem(title: NSLocalizedString("Editing Mode", comment: "Context menu"), action: nil, keyEquivalent: "")
+            item.submenu = EditorModeMenu.make(current: self.mode, isEnabled: window.canChangeEditorMode,
+                                               target: window, action: #selector(window.selectEditorMode(_:)))
+            return item
+        }) { [weak self, weak window] id in
+            guard let self, let window, self.docVersion == bookmark.docVersion, self.mode == bookmark.mode,
+                  self.revision == revision, self.pendingReloadVersion == nil, self.hasLoadedDocument else { return }
+            switch id {
+            case .openLink, .openInNewTab:
+                self.openLink(snapshot.href ?? "", resolvedHref: snapshot.resolvedHref, openInNewTab: id == .openInNewTab)
+            case .copyLinkAddress: ContextMenuPasteboard.copyText(snapshot.href ?? "")
+            case .copyImagePath: ContextMenuPasteboard.copyText(local?.path ?? snapshot.src ?? "")
+            case .copyImage:
+                if let image, let resource = MarkdownAssetResolution.servableFile(for: image),
+                   let bitmap = NSImage(contentsOf: resource.url) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([bitmap])
+                } else {
+                    self.nodeAction("copyImage", snapshot.target)
+                }
+            case .copyPath:
+                if let file { ContextMenuPasteboard.copyPath(of: file) }
+            case .showInFinder:
+                if let url = local ?? file { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            case .copyMermaidSource, .copyCode: ContextMenuPasteboard.copyText(snapshot.text ?? "")
+            case .copyMermaidAsImage: self.nodeAction("copyDiagram", snapshot.target)
+            case .toggleCodeWrapping: self.nodeAction("wrap", snapshot.target)
+            case .deleteImage, .deleteCodeBlock, .deleteMermaid: self.nodeAction("delete", snapshot.target)
+            case .adjustImageSize, .changeCodeLanguage, .editMermaid: self.nodeAction("edit", snapshot.target)
+            case .findSelection: window.findSelection(snapshot.selectionText ?? "")
+            case .addLink, .editLink, .insertLink:
+                let selection = LinkSelection(bookmark: bookmark.arguments, text: snapshot.selectionText ?? "", revision: revision)
+                window.showLinkEditor(selection, href: snapshot.href)
+            case .copyAsPlainText: ContextMenuPasteboard.copyText(snapshot.selectionText ?? "")
+            case .copy, .cut:
+                guard let text = snapshot.markdown, !text.isEmpty else { return }
+                ContextMenuPasteboard.copyText(text)
+                if id == .cut { self.applyMenuAction(["type": "cut"], snapshot.cellBookmark ?? bookmark) }
+            case .paste, .pasteAsPlainText:
+                let board = NSPasteboard.general
+                if id == .paste && self.pasteImages(from: board, at: bookmark.arguments) { return }
+                let text = board.string(forType: .string) ?? ""
+                let html = id == .paste && self.mode == .wysiwyg ? board.string(forType: .html) ?? "" : ""
+                guard !text.isEmpty || !html.isEmpty else { return }
+                self.applyMenuAction(["type": "paste", "text": text, "html": html, "literal": id == .pasteAsPlainText], bookmark)
+            case .selectAll: self.applyMenuAction(["type": "selectAll"], bookmark)
+            default:
+                guard let command = id.editorCommand else { return }
+                let (name, payload) = EditorCommandMapping.translate(command)
+                self.applyMenuAction(["type": "command", "command": name, "payload": payload], bookmark)
+            }
+        }
+        let items = built.items
+        built.removeAllItems()
+        for item in items { menu.addItem(item) }
+    }
+
+    private func applyMenuAction(_ action: [String: Any], _ bookmark: EditorBridgeEvent.Bookmark) {
+        call("return window.__taroEditor.applyAtBookmark(bookmark, action)",
+             ["bookmark": bookmark.arguments, "action": action])
+    }
+
+    private func nodeAction(_ action: String, _ target: EditorNodeTarget?) {
+        guard let target, target.docVersion == docVersion else { return }
+        call("return window.__taroEditor.performNodeAction(target, action)",
+             ["target": target.arguments, "action": action])
     }
 }

@@ -14,7 +14,7 @@ enum ProjectNavigatorSelectionPolicy {
     }
 
     /// Keyboard arrow navigation moves the tree highlight freely so the user
-    /// can browse before pressing Return. Pointer clicks keep the highlight on
+    /// can browse before pressing Command-O. Pointer clicks keep the highlight on
     /// the committed document until navigation succeeds.
     static func shouldSelectItem(
         eventType: NSEvent.EventType?,
@@ -31,15 +31,25 @@ enum ProjectNavigatorSelectionPolicy {
     }
 }
 
-/// Outline view for the project file tree supporting Return/Enter activation
-/// and Space directory toggling without interfering with inline rename fields.
+/// Finder-like file tree keys and native context-menu targeting, without
+/// interfering with inline rename fields.
 @MainActor
-final class NavigatorOutlineView: PersistentOutlineView {
+final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
+    struct MenuContent {
+        let builder: AppKitContextMenuBuilder
+        let resolved: ResolvedContextMenu
+        let target: ProjectNavigatorContextMenuTarget
+        let overrides: [ContextMenuItemID: NSMenuItem]
+    }
+
+    var contextMenuContent: ((Int) -> MenuContent?)?
+    private var contextRow = -1
     var isEditingRowLabel: (() -> Bool)?
+    var canRenameRow: ((Int) -> Bool)?
+    var onRenameRow: ((Int) -> Void)?
     var onActivateRow: ((Int) -> Void)?
-    var canToggleDirectoryAtRow: ((Int) -> Bool)?
-    var onToggleDirectoryAtRow: ((Int) -> Void)?
     var onTrashRow: ((Int) -> Void)?
+    var canShowContextMenuAtRow: ((Int) -> Bool)?
 
     private var ownsTreeFocus: Bool {
         window?.firstResponder === self && !isEditingDescendant && !isHiddenOrHasHiddenAncestor
@@ -52,62 +62,117 @@ final class NavigatorOutlineView: PersistentOutlineView {
             && !(window.firstResponder is NSText) && !(window.firstResponder is NSTextField)
     }
 
+    /// The main menu resolves Command-O before the view's key-equivalent chain.
+    /// Only that keyboard invocation is rerouted; clicking File > Open keeps
+    /// its normal document panel behavior.
+    func activateSelectedRowFromMainMenu(eventType: NSEvent.EventType?) -> Bool {
+        guard eventType == .keyDown,
+              let window, window.attachedSheet == nil,
+              ownsTreeFocus,
+              selectedRow >= 0,
+              item(atRow: selectedRow) != nil else { return false }
+        onActivateRow?(selectedRow)
+        return true
+    }
+
     private var isEditingDescendant: Bool {
         if isEditingRowLabel?() == true { return true }
         guard let responder = window?.firstResponder as? NSView else { return false }
         return responder !== self && responder.isDescendant(of: self)
     }
 
-    private func isPlainReturnOrEnter(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard modifiers.isEmpty else { return false }
-        guard let chars = event.charactersIgnoringModifiers else { return false }
-        return chars == "\r" || chars == "\u{03}"
+    /// Returning super's menu preserves AppKit's context-target focus ring.
+    /// Blank rows and pending placeholders never get an empty menu shell.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = self.row(at: convert(event.locationInWindow, from: nil))
+        contextRow = canShowContextMenuAtRow?(row) == true ? row : -1
+        guard contextRow >= 0 else { return nil }
+        return super.menu(for: event)
     }
 
-    private func isPlainSpace(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard modifiers.isEmpty else { return false }
-        return event.charactersIgnoringModifiers == " "
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard contextRow >= 0, let content = contextMenuContent?(contextRow) else {
+            menu.removeAllItems()
+            return
+        }
+        content.builder.populate(menu, from: content.resolved, representedObject: content.target) {
+            content.overrides[$0.spec.id]
+        }
+    }
+
+    func activateFile(_ url: URL, current: URL?, onSelect: ((URL) -> Void)?) {
+        // Focus follows the click. Selection follows successful document navigation.
+        window?.makeFirstResponder(self)
+        if url.standardizedFileURL != current { onSelect?(url) }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if handleTrashShortcut(event) { return true }
-        // Intercept Return ahead of default buttons (e.g. EmptyDocumentStateView)
-        // when the outline itself owns first responder and has a selection.
-        if window?.firstResponder === self,
-           !isEditingDescendant,
-           selectedRow >= 0,
-           isPlainReturnOrEnter(event) {
+        // Return must beat a default button. Command-O normally arrives via
+        // activateSelectedRowFromMainMenu after the main menu resolves it.
+        guard window?.firstResponder === self, selectedRow >= 0,
+              let action = action(for: event) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch action {
+        case .rename:
+            renameOrActivateSelectedRow()
+            return true
+        case .activate:
             onActivateRow?(selectedRow)
             return true
+        case .moveToTrash:
+            return super.performKeyEquivalent(with: event)
         }
-        return super.performKeyEquivalent(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
         if handleTrashShortcut(event) { return }
-        guard !isEditingDescendant, selectedRow >= 0 else {
+        guard ownsTreeFocus, selectedRow >= 0, let action = action(for: event) else {
             super.keyDown(with: event)
             return
         }
-        if isPlainReturnOrEnter(event) {
+        switch action {
+        case .rename:
+            renameOrActivateSelectedRow()
+        case .activate:
             onActivateRow?(selectedRow)
-            return
+        case .moveToTrash:
+            super.keyDown(with: event)
         }
-        if isPlainSpace(event), canToggleDirectoryAtRow?(selectedRow) == true {
-            onToggleDirectoryAtRow?(selectedRow)
-            return
+    }
+
+    private func renameOrActivateSelectedRow() {
+        let row = selectedRow
+        if canRenameRow?(row) == false {
+            onActivateRow?(row)
+        } else {
+            onRenameRow?(row)
         }
-        super.keyDown(with: event)
+    }
+
+    private func action(for event: NSEvent) -> ProjectNavigatorKeyAction? {
+        ProjectNavigatorInteractionPolicy.keyboardAction(
+            characters: event.charactersIgnoringModifiers ?? "",
+            modifiers: ProjectNavigatorInteractionPolicy.Modifiers(event.modifierFlags),
+            isEditing: isEditingDescendant
+        )
     }
 
     private func handleTrashShortcut(_ event: NSEvent) -> Bool {
         guard ownsTreeFocus, window?.attachedSheet == nil, selectedRow >= 0, let onTrashRow,
-              event.type == .keyDown,
-              event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
-              event.charactersIgnoringModifiers == "\u{7f}" else { return false }
+              event.type == .keyDown, action(for: event) == .moveToTrash else { return false }
         if !event.isARepeat { onTrashRow(selectedRow) }
         return true
+    }
+}
+
+extension ProjectNavigatorInteractionPolicy.Modifiers {
+    init(_ flags: NSEvent.ModifierFlags) {
+        self = []
+        if flags.contains(.command) { insert(.command) }
+        if flags.contains(.option) { insert(.option) }
+        if flags.contains(.control) { insert(.control) }
+        if flags.contains(.shift) { insert(.shift) }
     }
 }

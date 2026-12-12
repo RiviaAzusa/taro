@@ -225,3 +225,28 @@ export const TableUX = Extension.create({
     return [createActiveCellPlugin(this.editor)]
   },
 })
+
+type TableEdit = 'addRowBefore' | 'addRowAfter' | 'addColumnBefore' | 'addColumnAfter'
+  | 'deleteRow' | 'deleteColumn' | 'deleteTable'
+
+export function editTable(editor: Editor, command: TableEdit): boolean {
+  const table = findTable(editor.state.selection.$from)
+  if (!table) return false
+  const chain = editor.chain().focus()[command]()
+  if (command !== 'addRowBefore' && command !== 'deleteRow') return chain.run()
+  // GFM always has exactly one header row, including after replacing row zero.
+  return chain.command(({ tr }) => {
+    const current = tr.doc.nodeAt(table.pos)
+    if (current?.type.name !== 'table') return true
+    current.forEach((row, rowOffset, index) => {
+      if (index > 1) return
+      const type = editor.schema.nodes[index === 0 ? 'tableHeader' : 'tableCell']!
+      row.forEach((cell, cellOffset, column) => {
+        if (cell.type === type) return
+        const align = table.node.firstChild?.maybeChild(column)?.attrs.align
+        tr.setNodeMarkup(table.pos + rowOffset + cellOffset + 2, type, { ...cell.attrs, align })
+      })
+    })
+    return true
+  }).run()
+}

@@ -102,6 +102,13 @@ export type EditorCommand =
   | 'horizontalRule'
   | 'link'
   | 'insertTable'
+  | 'addRowBefore'
+  | 'addRowAfter'
+  | 'addColumnBefore'
+  | 'addColumnAfter'
+  | 'deleteRow'
+  | 'deleteColumn'
+  | 'deleteTable'
   | 'undo'
   | 'redo'
 
@@ -132,7 +139,30 @@ export type NodeTargetAction =
   | { kind: 'image'; width: number | null }
   | { kind: 'mermaid'; source: string }
 
+export interface EditorMenuContext {
+  mode: EditorMode
+  docVersion: number
+  bookmark: SelectionBookmark
+  cellBookmark?: SelectionBookmark
+  localMarkdown?: boolean
+  localImage?: boolean
+  hit: 'canvas' | 'image' | 'codeBlock' | 'mermaid' | 'link' | 'table'
+  selectionText: string
+  markdown?: string
+  target?: NodeTarget
+  href?: string
+  resolvedHref?: string
+  src?: string
+  text?: string
+  language?: string
+  wrapping?: boolean
+}
+
 export type BookmarkAction =
+  | { type: 'command'; command: EditorCommand; payload?: CommandPayload }
+  | { type: 'paste'; text: string; html?: string; literal: boolean }
+  | { type: 'cut' }
+  | { type: 'selectAll' }
   | { type: 'insertText'; text: string }
   | { type: 'insertLink'; href: string; text?: string }
   | { type: 'insertImage'; src: string; alt?: string; title?: string; additionalSources?: string[] }
@@ -159,6 +189,7 @@ export interface TaroEditorBridge {
   findNext(): FindResult
   findPrev(): FindResult
   clearFind(): FindResult
+  performNodeAction(target: NodeTarget, action: 'edit' | 'delete' | 'wrap' | 'copyImage' | 'copyDiagram'): boolean
   applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
   pastePlainText(text: string, docVersion: number): boolean
@@ -174,6 +205,7 @@ export type NativeEvent = {
 }[keyof NativeEventPayloads]
 
 export interface NativeEventPayloads {
+  contextMenu: EditorMenuContext
   ready: { version: 1 }
   compositionChanged: { docVersion: number; isComposing: boolean }
   dirtyChanged: { docVersion: number; dirty: boolean }

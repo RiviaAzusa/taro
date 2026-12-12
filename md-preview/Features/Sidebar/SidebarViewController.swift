@@ -12,6 +12,7 @@ final class SidebarViewController: NSViewController {
         case files = 1
     }
 
+    var headingAtIndex: ((Int) -> EditorOutline.Heading?)?
     var onSelectHeading: ((Int, Int) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
@@ -55,7 +56,9 @@ final class SidebarViewController: NSViewController {
         scrollView.drawsBackground = false
         contentContainer.addSubview(scrollView)
 
-        outlineView = PersistentOutlineView()
+        let outline = HeadingOutlineView()
+        outlineView = outline
+        outline.headingAtIndex = { [weak self] index in self?.headingAtIndex?(index) }
         outlineView.style = .sourceList
         outlineView.headerView = nil
         outlineView.allowsMultipleSelection = false
@@ -262,6 +265,11 @@ final class SidebarViewController: NSViewController {
         projectNavigator.setCurrentFile(nil)
     }
 
+    func focusPendingFileRow(_ id: UUID) {
+        guard isViewLoaded, currentMode == .files else { return }
+        projectNavigator.focusPendingFileRow(id)
+    }
+
     func setCurrentPendingDocument(_ id: UUID?) {
         loadViewIfNeeded()
         projectNavigator.setCurrentPendingDocument(id)
@@ -298,6 +306,11 @@ final class SidebarViewController: NSViewController {
             return nil
         }
         return projectNavigator
+    }
+
+    func activateMainMenuOpen(eventType: NSEvent.EventType?) -> Bool {
+        guard isViewLoaded, currentMode == .files else { return false }
+        return projectNavigator.activateSelectedRowFromMainMenu(eventType: eventType)
     }
 
     /// Mounts an explicitly chosen folder as the Project Navigator root.
@@ -491,34 +504,6 @@ final class QuietSelectionRowView: NSTableRowView {
     }
 }
 
-/// Sidebar row cell whose label keeps its own weight and color when the
-/// row is selected. macOS 27 sets the selected source-list row's
-/// `textField` in semibold, so there the label stays out of that outlet
-/// and the selected row keeps the plain label color. Earlier releases
-/// keep the outlet and the theme accent. Shared with ProjectNavigatorView.
-class SidebarLabelCellView: NSTableCellView {
-    let label = NSTextField(labelWithString: "")
-
-    init(identifier: NSUserInterfaceItemIdentifier) {
-        super.init(frame: .zero)
-        self.identifier = identifier
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        if #unavailable(macOS 27.0) {
-            textField = label
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    static func textColor(selected: Bool, accent: @autoclosure () -> NSColor) -> NSColor {
-        if #available(macOS 27.0, *) { return .labelColor }
-        return selected ? accent() : .labelColor
-    }
-}
-
 private final class TitleItem: NSObject {
     var title: String
     init(title: String) { self.title = title }
@@ -666,5 +651,18 @@ extension SidebarViewController: NSOutlineViewDelegate {
         }
         cell.textField?.stringValue = titleItem.title
         return cell
+    }
+}
+
+private final class HeadingOutlineView: PersistentOutlineView {
+    var headingAtIndex: ((Int) -> EditorOutline.Heading?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0, let node = item(atRow: row) as? TOCNode,
+              let heading = headingAtIndex?(node.headingID) else { return nil }
+        return AppKitContextMenuBuilder.menu(.outline, in: ContextMenuContext(surface: .outline)) { id in
+            ContextMenuPasteboard.copyText(id == .copyHeading ? heading.text : heading.anchorLink)
+        }
     }
 }

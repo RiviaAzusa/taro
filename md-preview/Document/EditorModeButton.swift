@@ -29,6 +29,7 @@ enum EditorModeMenu {
                      target: AnyObject?,
                      action: Selector) -> NSMenu {
         let menu = NSMenu()
+        menu.allowsContextMenuPlugIns = false
         for mode in EditorModeCycle.order {
             let item = NSMenuItem(title: mode.title, action: action, keyEquivalent: "")
             item.target = target

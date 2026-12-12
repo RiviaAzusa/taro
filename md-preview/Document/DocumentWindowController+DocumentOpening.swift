@@ -66,7 +66,9 @@ extension DocumentWindowController {
             .compactMap { $0.windowController as? DocumentWindowController }
             .first { $0.pendingDocumentID == id }
         guard let target else { return }
+        let browsingTree = documentWindow.firstResponder is NavigatorOutlineView
         target.documentWindow.makeKeyAndOrderFront(nil)
+        if browsingTree { target.mainSplit?.focusPendingFileRow(id) }
         NSApp.activate()
     }
 

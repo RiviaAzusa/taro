@@ -93,23 +93,34 @@ final class ProjectNavigatorView: NSView {
         outlineView.target = self
         outlineView.action = #selector(rowClicked)
         outlineView.indentationPerLevel = 14
-        outlineView.isEditingRowLabel = { [weak self] in self?.renamingURL != nil }
+        outlineView.isEditingRowLabel = { [weak self] in self?.renameSession != nil }
+        outlineView.canRenameRow = { [weak self] row in
+            guard let node = self?.outlineView.item(atRow: row) as? FileNode else { return false }
+            return node.placeholderID == nil
+        }
+        outlineView.onRenameRow = { [weak self] row in
+            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
+                  node.placeholderID == nil else { return }
+            self.beginRenaming(node.url, row: row)
+        }
         outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
         outlineView.onTrashRow = { [weak self] row in
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
                   node.placeholderID == nil else { return }
             self.moveToTrash(node.url)
         }
-        outlineView.canToggleDirectoryAtRow = { [weak self] row in
-            (self?.outlineView.item(atRow: row) as? FileNode)?.isDirectory == true
-        }
-        outlineView.onToggleDirectoryAtRow = { [weak self] row in
-            guard let self, let node = self.outlineView.item(atRow: row) as? FileNode, node.isDirectory else { return }
-            self.toggleExpansion(of: node)
+        outlineView.canShowContextMenuAtRow = { [weak self] row in
+            guard let self else { return false }
+            let node = row >= 0 ? self.outlineView.item(atRow: row) as? FileNode : nil
+            return ProjectNavigatorInteractionPolicy.canShowContextMenu(
+                row: row,
+                isPlaceholder: node?.placeholderID != nil
+            ) && node != nil
         }
 
         let contextMenu = NSMenu()
-        contextMenu.delegate = self
+        outlineView.contextMenuContent = { [weak self] row in self?.contextMenuContent(at: row) }
+        contextMenu.delegate = outlineView
         // Keep the items the system appends to a context menu out of it.
         contextMenu.allowsContextMenuPlugIns = false
         outlineView.menu = contextMenu
@@ -398,7 +409,7 @@ final class ProjectNavigatorView: NSView {
     @objc private func pendingPlaceholdersDidChange(_ notification: Notification) {
         guard let root = notification.userInfo?[PendingDocumentStore.workspaceRootKey] as? URL,
               rootNode?.url == root else { return }
-        if renamingURL != nil {
+        if renameSession != nil {
             folderChangedWhileRenaming = true
             return
         }
@@ -487,9 +498,7 @@ final class ProjectNavigatorView: NSView {
             guard let self else { return }
             self.handleFolderChange(changedDirectory: folder)
             if let row = self.reveal(url) {
-                self.beginRenaming(url, row: row)
-            } else if !isFolder {
-                self.onSelectFile?(url)
+                self.beginRenaming(url, row: row, openOnCommit: !isFolder)
             }
         })
     }
@@ -528,35 +537,26 @@ final class ProjectNavigatorView: NSView {
 
     /// The row whose name is being typed. Folder changes wait until it ends,
     /// because reloading the outline would throw the editing cell away.
-    private var renamingURL: URL?
+    private var renameSession: ProjectNavigatorRename?
     private var folderChangedWhileRenaming = false
 
-    private func beginRenaming(_ url: URL, row: Int) {
+    private func beginRenaming(_ url: URL, row: Int, openOnCommit: Bool = false) {
         guard let node = outlineView.item(atRow: row) as? FileNode, node.placeholderID == nil,
-              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarLabelCellView else { return }
-        renamingURL = url
-        let label = cell.label
-        label.isEditable = true
-        label.isSelectable = true
-        label.delegate = self
-        guard window?.makeFirstResponder(label) == true else {
-            endRenaming(label, commit: false)
-            return
+              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileCellView else { return }
+        renameSession = ProjectNavigatorRename(url: url, openOnCommit: openOnCommit)
+        cell.beginRenaming(url, in: outlineView) { [weak self] label, commit in
+            self?.endRenaming(label, commit: commit)
         }
-        // Select the name without its extension, as the Finder does.
-        let baseLength = (url.deletingPathExtension().lastPathComponent as NSString).length
-        label.currentEditor()?.selectedRange = NSRange(location: 0, length: baseLength)
     }
 
     private func endRenaming(_ label: NSTextField, commit: Bool) {
-        guard let url = renamingURL else { return }
-        renamingURL = nil
-        label.isEditable = false
-        label.isSelectable = false
-        label.delegate = nil
+        guard let session = renameSession else { return }
+        renameSession = nil
+        let url = session.url
         var finalURL = url
         var openFileRename: (controller: DocumentWindowController, original: URL)?
-        if commit, let renamed = renamedURL(for: url, typed: label.stringValue) {
+        let labelName = label.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if commit, let renamed = renamedURL(for: url, typed: labelName) {
             do {
                 let original = URL(fileURLWithPath: url.persistedPath)
                 let controller = documentWindowController
@@ -578,6 +578,7 @@ final class ProjectNavigatorView: NSView {
             }
         }
         label.stringValue = finalURL.lastPathComponent
+        refreshRowTextColors()
         if folderChangedWhileRenaming {
             // Replay the change that waited: it also refreshes the file index.
             folderChangedWhileRenaming = false
@@ -587,17 +588,16 @@ final class ProjectNavigatorView: NSView {
         }
         if let openFileRename {
             openFileRename.controller.handleRename(to: finalURL, originalURL: openFileRename.original)
-        } else if finalURL.hasDirectoryPath {
-            reveal(finalURL)
         } else {
-            onSelectFile?(finalURL)
+            let accepted = commit && (finalURL != url || labelName == url.lastPathComponent)
+            session.finish(at: finalURL, committed: accepted, reveal: { self.reveal($0) }, onSelectFile: onSelectFile)
         }
     }
 
     /// The new location for a typed name, or nil when the name is unchanged
     /// or cannot be used. A file named without an extension keeps `.md`.
     private func renamedURL(for url: URL, typed: String) -> URL? {
-        var name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = typed
         guard !name.isEmpty, !name.contains("/"), !name.contains(":"),
               name != url.lastPathComponent else { return nil }
         let isFolder = url.hasDirectoryPath
@@ -704,7 +704,7 @@ final class ProjectNavigatorView: NSView {
     /// children are already loaded, only that node is reloaded: the other
     /// branches keep their caches, their rows and their watchers.
     private func handleFolderChange(changedDirectory: URL? = nil) {
-        if renamingURL != nil {
+        if renameSession != nil {
             folderChangedWhileRenaming = true
             return
         }
@@ -779,6 +779,13 @@ final class ProjectNavigatorView: NSView {
             applyFilter()
         }
         updateSelection()
+    }
+
+    func focusPendingFileRow(_ id: UUID) {
+        guard currentPendingDocumentID == id, renameSession == nil,
+              let window, window.attachedSheet == nil else { return }
+        updateSelection()
+        window.makeFirstResponder(outlineView)
     }
 
     func setCurrentPendingDocument(_ id: UUID?) {
@@ -864,10 +871,19 @@ final class ProjectNavigatorView: NSView {
     }
 
     @objc private func rowClicked() {
-        activateRow(outlineView.clickedRow)
+        let row = outlineView.clickedRow
+        let node = row >= 0 ? outlineView.item(atRow: row) as? FileNode : nil
+        let openInNewTab = node.map {
+            ProjectNavigatorInteractionPolicy.shouldOpenFileInNewTab(
+                modifiers: ProjectNavigatorInteractionPolicy.Modifiers(NSApp.currentEvent?.modifierFlags ?? []),
+                isDirectory: $0.isDirectory,
+                isPlaceholder: $0.placeholderID != nil
+            )
+        } ?? false
+        activateRow(row, openInNewTab: openInNewTab)
     }
 
-    private func activateRow(_ row: Int) {
+    private func activateRow(_ row: Int, openInNewTab: Bool = false) {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
         if let id = node.placeholderID {
             if id != currentPendingDocumentID { onSelectPendingDocument?(id) }
@@ -876,15 +892,14 @@ final class ProjectNavigatorView: NSView {
         if node.isDirectory {
             // Disclosure buttons handle their own clicks in AppKit; this
             // action covers the folder's name, icon, remaining row area,
-            // and Return/Enter activation.
+            // and keyboard activation.
             toggleExpansion(of: node)
         } else {
-            let requestedURL = node.url.standardizedFileURL
-            guard requestedURL != currentFileURL else { return }
-            // `shouldSelectItem` keeps the highlight on the committed file,
-            // so there's no AppKit selection to undo here — display(markdown:)
-            // selects the requested file only after navigation succeeds.
-            onSelectFile?(node.url)
+            if openInNewTab {
+                documentWindowController?.openInNewTab(node.url)
+                return
+            }
+            outlineView.activateFile(node.url, current: currentFileURL, onSelect: onSelectFile)
         }
     }
 
@@ -896,30 +911,53 @@ final class ProjectNavigatorView: NSView {
         }
     }
 
+    private func menuItemURL(_ sender: NSMenuItem) -> URL? {
+        if let target = sender.representedObject as? ProjectNavigatorContextMenuTarget {
+            return target.url
+        }
+        return sender.representedObject as? URL
+    }
+
     @objc private func showInFinder(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     @objc private func openInNewTab(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
+        guard let url = menuItemURL(sender),
               let controller = documentWindowController else { return }
         controller.openInNewTab(url)
     }
 
     @objc private func openInNewWindow(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL,
+        guard let url = menuItemURL(sender),
               let controller = documentWindowController else { return }
         controller.openInNewWindow(url)
     }
 
+    @objc private func newFileFromContextMenu(_ sender: NSMenuItem) {
+        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget else { return }
+        createItem(contents: Data(), in: target.creationFolderURL)
+    }
+
+    @objc private func newFolderFromContextMenu(_ sender: NSMenuItem) {
+        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget else { return }
+        createItem(contents: nil, in: target.creationFolderURL)
+    }
+
+    @objc private func renameFromContextMenu(_ sender: NSMenuItem) {
+        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget,
+              let row = target.renameRow else { return }
+        beginRenaming(target.url, row: row)
+    }
+
     @objc private func toggleFavorite(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         FavoriteFolders.toggle(url)
     }
 
     @objc private func showFolderAsRoot(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         onRequestRoot?(url)
     }
 
@@ -1006,20 +1044,16 @@ final class ProjectNavigatorView: NSView {
     }
 
     @objc private func copyPath(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(url.path, forType: .string)
+        guard let url = menuItemURL(sender) else { return }
+        ContextMenuPasteboard.copyPath(of: url)
     }
 
     @objc private func copyContents(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let url = menuItemURL(sender) else { return }
         Task { @concurrent in
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
             await MainActor.run {
-                let pasteboard = NSPasteboard.general
-                pasteboard.clearContents()
-                pasteboard.setString(text, forType: .string)
+                ContextMenuPasteboard.copyText(text)
             }
         }
     }
@@ -1027,7 +1061,7 @@ final class ProjectNavigatorView: NSView {
     // MARK: - Moving to the Trash
 
     @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
-        guard let window, window.attachedSheet == nil, let url = sender.representedObject as? URL else { return }
+        guard let window, window.attachedSheet == nil, let url = menuItemURL(sender) else { return }
         moveToTrash(url)
     }
 
@@ -1041,6 +1075,10 @@ final class ProjectNavigatorView: NSView {
     func routesTrashHistory(for projectRoot: URL?, inEmptyDocumentState: Bool) -> Bool {
         guard let projectRoot, projectRoot == rootNode?.url else { return false }
         return outlineView.routesTrashHistory(inEmptyDocumentState: inEmptyDocumentState)
+    }
+
+    func activateSelectedRowFromMainMenu(eventType: NSEvent.EventType?) -> Bool {
+        outlineView.activateSelectedRowFromMainMenu(eventType: eventType)
     }
 
     func canPerformTrashHistory(_ operation: SidebarTrashHistory.Operation) -> Bool {
@@ -1186,96 +1224,53 @@ private struct TrashFailure: LocalizedError {
     var recoverySuggestion: String? { underlying.localizedDescription }
 }
 
-extension ProjectNavigatorView: NSTextFieldDelegate {
-
-    func controlTextDidEndEditing(_ obj: Notification) {
-        guard let label = obj.object as? NSTextField else { return }
-        endRenaming(label, commit: true)
-    }
-
-    /// Escape keeps the name the item was made with.
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard commandSelector == #selector(cancelOperation(_:)),
-              let label = control as? NSTextField else { return false }
-        // abortEditing drops the typed text without the end-editing
-        // notification, which would commit it.
-        label.abortEditing()
-        endRenaming(label, commit: false)
-        return true
-    }
-}
-
-extension ProjectNavigatorView: NSMenuDelegate {
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let row = outlineView.clickedRow
+extension ProjectNavigatorView {
+    private func contextMenuContent(at row: Int) -> NavigatorOutlineView.MenuContent? {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode,
-              node.placeholderID == nil else { return }
+              node.placeholderID == nil else { return nil }
         let url = node.url
-
-        let showInFinder = makeMenuItem(title: NSLocalizedString("Show in Finder", comment: "Project navigator context menu"),
-                                        symbol: "folder",
-                                        action: #selector(showInFinder(_:)),
-                                        url: url)
-
-        if !node.isDirectory {
-            // The open actions lead for a file: they are what a right-click
-            // on a file is most often for. A folder has none, so Show in
-            // Finder leads there.
-            menu.addItem(makeMenuItem(title: NSLocalizedString("Open in New Tab", comment: "Project navigator context menu"),
-                                      symbol: "macwindow",
-                                      action: #selector(openInNewTab(_:)),
-                                      url: url))
-            menu.addItem(makeMenuItem(title: NSLocalizedString("Open in New Window", comment: "Project navigator context menu"),
-                                      symbol: "macwindow.badge.plus",
-                                      action: #selector(openInNewWindow(_:)),
-                                      url: url))
-            if let controller = documentWindowController {
-                for item in controller.contextMenuEditorItems(for: url) {
-                    menu.addItem(item)
-                }
-            }
-            menu.addItem(.separator())
-            menu.addItem(showInFinder)
-            menu.addItem(.separator())
-            menu.addItem(makeMenuItem(title: NSLocalizedString("Copy", comment: "Project navigator context menu"),
-                                      symbol: "document.on.clipboard",
-                                      action: #selector(copyContents(_:)),
-                                      url: url))
+        let editorItems = node.isDirectory
+            ? []
+            : documentWindowController?.contextMenuEditorItems(for: url) ?? []
+        let context: ContextMenuContext
+        if node.isDirectory {
+            context = .sidebarFolder(
+                url: url,
+                isFavorite: FavoriteFolders.contains(url),
+                canSetAsRoot: url.standardizedFileURL != rootNode?.url.standardizedFileURL
+            )
         } else {
-            menu.addItem(showInFinder)
-            menu.addItem(.separator())
-            let isFavorite = FavoriteFolders.contains(url)
-            menu.addItem(makeMenuItem(title: isFavorite
-                                        ? NSLocalizedString("Remove from Favorites", comment: "Project navigator context menu")
-                                        : NSLocalizedString("Add to Favorites", comment: "Project navigator context menu"),
-                                      symbol: isFavorite ? "star.slash" : "star",
-                                      action: #selector(toggleFavorite(_:)),
-                                      url: url))
-            menu.addItem(.separator())
+            context = .sidebarFile(url: url, hasExternalEditor: editorItems.first?.isEnabled == true)
         }
 
-        menu.addItem(makeMenuItem(title: NSLocalizedString("Copy Path", comment: "Project navigator context menu"),
-                                  symbol: "document.on.document",
-                                  action: #selector(copyPath(_:)),
-                                  url: url))
-        menu.addItem(.separator())
-        menu.addItem(makeMenuItem(title: NSLocalizedString("Move to Trash", comment: "Project navigator context menu"),
-                                  symbol: "trash",
-                                  action: #selector(moveToTrashFromMenu(_:)),
-                                  url: url))
-    }
-
-    private func makeMenuItem(title: String,
-                              symbol: String,
-                              action: Selector,
-                              url: URL) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        item.representedObject = url
-        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        return item
+        var editorItemOverrides: [ContextMenuItemID: NSMenuItem] = [:]
+        for (id, item) in zip([ContextMenuItemID.openWithExternalEditor, .openAs], editorItems) {
+            editorItemOverrides[id] = item
+        }
+        let builder = AppKitContextMenuBuilder(target: self, actions: [
+            .openInNewTab: #selector(openInNewTab(_:)),
+            .openInNewWindow: #selector(openInNewWindow(_:)),
+            .newFile: #selector(newFileFromContextMenu(_:)),
+            .newFolder: #selector(newFolderFromContextMenu(_:)),
+            .rename: #selector(renameFromContextMenu(_:)),
+            .setAsRootFolder: #selector(showFolderAsRoot(_:)),
+            .addToFavorites: #selector(toggleFavorite(_:)),
+            .removeFromFavorites: #selector(toggleFavorite(_:)),
+            .showInFinder: #selector(showInFinder(_:)),
+            .copyFileContents: #selector(copyContents(_:)),
+            .copyPath: #selector(copyPath(_:)),
+            .moveToTrash: #selector(moveToTrashFromMenu(_:)),
+        ])
+        let resolved = ContextMenuResolution.resolve(
+            context: context,
+            blueprint: .sidebar(for: context.surface)
+        )
+        let target = ProjectNavigatorContextMenuTarget(
+            url: url,
+            isDirectory: node.isDirectory,
+            row: row
+        )
+        return .init(builder: builder, resolved: resolved, target: target, overrides: editorItemOverrides)
     }
 
     private var documentWindowController: DocumentWindowController? {
@@ -1297,7 +1292,7 @@ extension ProjectNavigatorView: NSMenuDelegate {
         for row in 0..<outlineView.numberOfRows {
             guard let cell = outlineView.view(
                 atColumn: 0, row: row, makeIfNecessary: false
-            ) as? SidebarLabelCellView else { continue }
+            ) as? SidebarLabelCellView, !cell.label.isEditable else { continue }
             cell.label.textColor = SidebarLabelCellView.textColor(
                 selected: row == selected, accent: accent)
         }
@@ -1369,7 +1364,7 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
     /// A pointer click must not move the selection away from the committed
     /// file: the highlight only follows after navigation actually succeeds
     /// (`setCurrentFile`). Keyboard navigation (`↑`/`↓`) moves selection so
-    /// the user can browse and press Return to open. Directories stay
+    /// the user can browse and press Command-O to open. Directories stay
     /// selectable — they have no navigation side effect.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         guard let node = item as? FileNode else { return false }
@@ -1410,70 +1405,5 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
         guard !paths.isEmpty else { return }
         let urls = WorkspaceFolderPath.urls(for: paths, under: root)
         NavigatorOutlineRefresh.reExpand(node, in: outlineView, expanded: urls)
-    }
-}
-
-/// Icon and name, plus a trailing spinner while the file is loading. The
-/// name gives up the spinner's width only while it's shown.
-private final class FileCellView: SidebarLabelCellView {
-    private let spinner = NSProgressIndicator()
-    private var nameTrailingToCell: NSLayoutConstraint!
-    private var nameTrailingToSpinner: NSLayoutConstraint!
-
-    var isLoading = false {
-        didSet {
-            guard isLoading != oldValue else { return }
-            nameTrailingToCell.isActive = !isLoading
-            nameTrailingToSpinner.isActive = isLoading
-            if isLoading {
-                spinner.startAnimation(nil)
-            } else {
-                spinner.stopAnimation(nil)
-            }
-        }
-    }
-
-    override init(identifier: NSUserInterfaceItemIdentifier) {
-        super.init(identifier: identifier)
-
-        let imageView = NSImageView()
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        imageView.imageScaling = .scaleProportionallyDown
-        addSubview(imageView)
-        self.imageView = imageView
-
-        let textField = label
-        textField.lineBreakMode = .byTruncatingTail
-        textField.cell?.usesSingleLineMode = true
-        textField.maximumNumberOfLines = 1
-
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isIndeterminate = true
-        spinner.isDisplayedWhenStopped = false
-        spinner.setAccessibilityLabel(NSLocalizedString("Loading…", comment: "Project navigator spinner while a file loads"))
-        addSubview(spinner)
-
-        nameTrailingToCell = textField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
-        nameTrailingToSpinner = textField.trailingAnchor.constraint(equalTo: spinner.leadingAnchor, constant: -4)
-
-        NSLayoutConstraint.activate([
-            imageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            imageView.widthAnchor.constraint(equalToConstant: 16),
-            imageView.heightAnchor.constraint(equalToConstant: 16),
-            textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
-            textField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nameTrailingToCell,
-            spinner.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
-            spinner.widthAnchor.constraint(equalToConstant: 16),
-            spinner.heightAnchor.constraint(equalToConstant: 16)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 }

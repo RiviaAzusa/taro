@@ -222,6 +222,10 @@
 "Show in Finder" = "Show in Finder";
 "Open in New Tab" = "Open in New Tab";
 "Open in New Window" = "Open in New Window";
+"New File" = "New File";
+"Rename" = "Rename";
+"Copy File Contents" = "Copy File Contents";
+"Set as Root Folder" = "Set as Root Folder";
 "Copy Path" = "Copy Path";
 "Loading…" = "Loading…";
 "Recent" = "Recent";
@@ -438,8 +442,10 @@
 "Switch Apps in Reverse" = "Switch Apps in Reverse";
 "Spotlight" = "Spotlight";
 "Switch Input Source" = "Switch Input Source";
-"Open Selected File" = "Open Selected File";
-"Expand or Collapse Folder" = "Expand or Collapse Folder";
+"Rename Selected Item" = "Rename Selected Item";
+"Open Selected File or Toggle Folder" = "Open Selected File or Toggle Folder";
+"Preview File or Toggle Folder" = "Preview File or Toggle Folder";
+"Open File in New Tab" = "Open File in New Tab";
 "Clear File Filter" = "Clear File Filter";
 "Confirm or Cancel Rename" = "Confirm or Cancel Rename";
 "Navigate Search Results" = "Navigate Search Results";
@@ -471,3 +477,38 @@
 "Click" = "Click";
 "%@ is already assigned to %@." = "%@ is already assigned to %@.";
 "Press Return to replace or Esc to cancel" = "Press Return to replace or Esc to cancel";
+
+"Copy as Plain Text" = "Copy as Plain Text";
+"Paste as Plain Text" = "Paste as Plain Text";
+"Find Selection in Document" = "Find Selection in Document";
+"Add Link…" = "Add Link…";
+"Edit Link…" = "Edit Link…";
+"Remove Link" = "Remove Link";
+"Open Link" = "Open Link";
+"Copy Link Address" = "Copy Link Address";
+"Adjust Image Size…" = "Adjust Image Size…";
+"Copy Image" = "Copy Image";
+"Copy Image Path" = "Copy Image Path";
+"Delete Image" = "Delete Image";
+"Copy Code" = "Copy Code";
+"Change Code Language…" = "Change Code Language…";
+"Toggle Word Wrap" = "Toggle Word Wrap";
+"Delete Code Block" = "Delete Code Block";
+"Copy as Image" = "Copy as Image";
+"Copy Source" = "Copy Source";
+"Edit Mermaid…" = "Edit Mermaid…";
+"Delete Diagram" = "Delete Diagram";
+"Table" = "Table";
+"Link…" = "Link…";
+
+"OK" = "OK";
+
+"Insert Row Above" = "Insert Row Above";
+"Insert Row Below" = "Insert Row Below";
+"Insert Column Left" = "Insert Column Left";
+"Insert Column Right" = "Insert Column Right";
+"Delete Row" = "Delete Row";
+"Delete Column" = "Delete Column";
+"Delete Table" = "Delete Table";
+"Copy Heading" = "Copy Heading";
+"Copy Anchor Link" = "Copy Anchor Link";

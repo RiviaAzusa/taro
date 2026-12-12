@@ -48,7 +48,7 @@ final class FileSearchPanelController: NSViewController {
     private let fieldSeparator = HairlineSeparator()
     private let resultsContainer = NSView()
     private var resultsHeightConstraint: NSLayoutConstraint?
-    private let tableView = NSTableView()
+    private let tableView = SearchResultsTableView()
     private let scrollView = NSScrollView()
     private let statusLabel = NSTextField(labelWithString: "")
     private let openFolderButton = NSButton()
@@ -158,6 +158,12 @@ final class FileSearchPanelController: NSViewController {
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = false
         tableView.dataSource = self
+        tableView.menuForRow = { [weak self] row in
+            guard let self, self.results.indices.contains(row), let url = self.results[row].entry?.url else { return nil }
+            return AppKitContextMenuBuilder.fileMenu(.fileSearch, surface: .fileSearch, url: url) { [weak self] id in
+                self?.openFile(at: url, target: id == .openInNewTab ? .newTab : .newWindow)
+            }
+        }
         tableView.delegate = self
         tableView.target = self
         tableView.doubleAction = #selector(rowDoubleClicked)
@@ -974,4 +980,13 @@ private final class FileSearchPanel: NSPanel {
 /// retain their own mouse handling.
 private final class DraggablePaletteContent: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
+}
+
+private final class SearchResultsTableView: NSTableView {
+    var menuForRow: ((Int) -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        return row < 0 ? nil : menuForRow?(row)
+    }
 }

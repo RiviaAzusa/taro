@@ -109,7 +109,9 @@ extension DocumentWindowController {
         }
         if shouldFocusEditor, canChangeEditorMode {
             shouldFocusEditor = false
-            mainSplit?.editorViewController.focusEditor()
+            if !(documentWindow.firstResponder is NavigatorOutlineView) {
+                mainSplit?.editorViewController.focusEditor()
+            }
         }
         if lastKnownEditorMode != editorMode {
             lastKnownEditorMode = editorMode
