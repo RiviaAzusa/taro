@@ -55,7 +55,7 @@ extension DocumentWindowController {
     }
 
     func refreshOpenActionsItem() {
-        let editors = currentFileURL.map { editorCandidates(for: $0) } ?? []
+        let editors = currentEditorCandidates()
         let defaultEditor = resolveDefaultEditor(among: editors)
         let llmApps = llmCandidates()
         let defaultLLM = resolveDefaultLLM(among: llmApps)
@@ -124,7 +124,7 @@ extension DocumentWindowController {
                                       defaultAction: OpenActionSelection?) -> NSMenu {
         let menu = NSMenu()
 
-        guard currentFileURL != nil else {
+        guard currentFileURL != nil || isPendingNewDocument else {
             menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
             return menu
         }
@@ -184,8 +184,7 @@ extension DocumentWindowController {
     }
 
     @objc private func openActionsPrimaryAction(_ sender: Any?) {
-        guard let fileURL = currentFileURL else { return }
-        let editors = editorCandidates(for: fileURL)
+        let editors = currentEditorCandidates()
         let defaultEditor = resolveDefaultEditor(among: editors)
         let llmApps = llmCandidates()
         let defaultLLM = resolveDefaultLLM(among: llmApps)
@@ -199,9 +198,9 @@ extension DocumentWindowController {
 
         switch defaultAction {
         case .editor(let editor):
-            launch(fileURL, with: editor.url)
+            launchCurrentDocument(with: editor.url)
         case .llm(let target):
-            openInLLM(target, fileURL: fileURL)
+            openInLLM(target)
         }
     }
 
@@ -277,7 +276,7 @@ extension DocumentWindowController {
                                     defaultTarget: LLMCandidate?) -> NSMenu {
         let menu = NSMenu()
 
-        guard currentFileURL != nil else {
+        guard currentFileURL != nil || isPendingNewDocument else {
             menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
             return menu
         }
@@ -292,37 +291,42 @@ extension DocumentWindowController {
     }
 
     @objc private func openInLLMPrimaryAction(_ sender: Any?) {
-        guard let fileURL = currentFileURL else { return }
         let candidates = llmCandidates()
         guard let target = resolveDefaultLLM(among: candidates) else {
             NSSound.beep()
             return
         }
-        openInLLM(target, fileURL: fileURL)
+        openInLLM(target)
     }
 
     /// Opens the document in the chosen app for this one hand-off. The
     /// default the toolbar's primary button uses is changed in Settings only.
     @objc private func pickLLMTarget(_ sender: NSMenuItem) {
         guard let targetID = sender.representedObject as? String,
-              let candidate = llmCandidates().first(where: { $0.target.id == targetID }),
-              let fileURL = currentFileURL else { return }
-        openInLLM(candidate, fileURL: fileURL)
+              let candidate = llmCandidates().first(where: { $0.target.id == targetID }) else { return }
+        openInLLM(candidate)
     }
 
-    func openInLLM(_ candidate: LLMCandidate, fileURL: URL) {
+    private func openInLLM(_ candidate: LLMCandidate) {
+        prepareHandoff(embeddingMarkdown: candidate.target.handoff == .claudeCodeDesktop) { [weak self] url, body in
+            self?.sendToLLM(candidate, fileURL: url, markdown: body)
+        }
+    }
+
+    private func sendToLLM(_ candidate: LLMCandidate, fileURL: URL, markdown: String?) {
         let folderURL = fileURL.deletingLastPathComponent()
 
         switch candidate.target.handoff {
         case .codexDesktop:
             let prompt = llmPathPrompt(for: fileURL)
             if let url = codexDeepLink(prompt: prompt, folderURL: folderURL) {
-                NSWorkspace.shared.open(url)
+                openLink(url, candidate: candidate)
             } else {
                 copyPromptAndOpen(candidate: candidate, prompt: prompt)
             }
         case .claudeCodeDesktop:
-            let prompt = llmEmbeddedMarkdownPrompt(for: fileURL)
+            guard let markdown else { return }
+            let prompt = llmEmbeddedMarkdownPrompt(for: fileURL, markdown: markdown)
             if prompt.count <= Self.llmDeepLinkCharacterLimit,
                let url = claudeCodeDeepLink(prompt: prompt, folderURL: folderURL) {
                 openDeepLink(url, afterLaunchingIfNeeded: candidate, delay: Self.claudeColdLaunchDeepLinkDelay)
@@ -337,9 +341,13 @@ extension DocumentWindowController {
         }
     }
 
+    private func openLink(_ url: URL, candidate: LLMCandidate) {
+        if !NSWorkspace.shared.open(url) { showOpenFailure(candidate.appURL) }
+    }
+
     private func openDeepLink(_ url: URL, afterLaunchingIfNeeded candidate: LLMCandidate, delay: TimeInterval) {
         guard !isRunning(candidate) else {
-            NSWorkspace.shared.open(url)
+            openLink(url, candidate: candidate)
             return
         }
 
@@ -348,20 +356,20 @@ extension DocumentWindowController {
         NSWorkspace.shared.openApplication(
             at: candidate.appURL,
             configuration: configuration
-        ) { _, error in
-            if error != nil {
-                NSSound.beep()
+        ) { [weak self] _, error in
+            if let error {
+                self?.showOpenFailure(candidate.appURL, error: error)
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                NSWorkspace.shared.open(url)
+                self?.openLink(url, candidate: candidate)
             }
         }
     }
 
     private func openDocumentInChatGPT(_ fileURL: URL, candidate: LLMCandidate) {
         if isRunning(candidate) {
-            sendDocumentOpenEventToChatGPT(fileURL, candidate: candidate)
+            launch(fileURL, with: candidate.appURL)
             return
         }
 
@@ -372,12 +380,12 @@ extension DocumentWindowController {
             at: candidate.appURL,
             configuration: configuration
         ) { [weak self] _, error in
-            if error != nil {
-                NSSound.beep()
+            if let error {
+                self?.showOpenFailure(candidate.appURL, error: error)
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                self?.sendDocumentOpenEventToChatGPT(fileURL, candidate: candidate)
+                self?.launch(fileURL, with: candidate.appURL)
             }
         }
     }
@@ -388,31 +396,23 @@ extension DocumentWindowController {
         }
     }
 
-    private func sendDocumentOpenEventToChatGPT(_ fileURL: URL, candidate: LLMCandidate) {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.open(
-            [fileURL],
-            withApplicationAt: candidate.appURL,
-            configuration: configuration
-        ) { _, error in
-            if error != nil {
-                NSSound.beep()
-            }
-        }
-    }
-
     private func copyPromptAndOpen(candidate: LLMCandidate, prompt: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(prompt, forType: .string)
+        guard pasteboard.setString(prompt, forType: .string) else {
+            showHandoffError(NSLocalizedString("Could not copy the prompt.", comment: "Clipboard handoff failure"))
+            return
+        }
+        showPromptCopied()
 
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         NSWorkspace.shared.openApplication(
             at: candidate.appURL,
             configuration: configuration
-        ) { _, _ in }
+        ) { [weak self] _, error in
+            if let error { self?.showOpenFailure(candidate.appURL, error: error) }
+        }
     }
 
     private func codexDeepLink(prompt: String, folderURL: URL) -> URL? {
@@ -445,13 +445,7 @@ extension DocumentWindowController {
         """
     }
 
-    private func llmEmbeddedMarkdownPrompt(for fileURL: URL) -> String {
-        guard let markdown = currentMarkdown
-                ?? (try? String(contentsOf: fileURL, encoding: .utf8)),
-              !markdown.isEmpty else {
-            return llmPathPrompt(for: fileURL)
-        }
-
+    private func llmEmbeddedMarkdownPrompt(for fileURL: URL, markdown: String) -> String {
         return """
         Use this Markdown document as the working context.
 
@@ -484,7 +478,7 @@ extension DocumentWindowController {
     }
 
     func refreshOpenWithItem() {
-        let candidates = currentFileURL.map { editorCandidates(for: $0) } ?? []
+        let candidates = currentEditorCandidates()
         let resolvedDefault = resolveDefaultEditor(among: candidates)
         let openInTitle = resolvedDefault.map { localizedOpenIn(displayName(for: $0.url)) }
         openWithItem?.label = openInTitle ?? NSLocalizedString("Open With", comment: "Open With toolbar item label")
@@ -508,11 +502,15 @@ extension DocumentWindowController {
     }
 
     @objc private func openWithPrimaryAction(_ sender: Any?) {
-        guard let fileURL = currentFileURL else { return }
-        let candidates = editorCandidates(for: fileURL)
+        let candidates = currentEditorCandidates()
         if let editor = resolveDefaultEditor(among: candidates) {
-            launch(fileURL, with: editor.url)
+            launchCurrentDocument(with: editor.url)
         }
+    }
+
+    private func currentEditorCandidates() -> [EditorCandidate] {
+        if let currentFileURL { return editorCandidates(for: currentFileURL) }
+        return isPendingNewDocument ? OpenTargetCatalog.markdownEditorCandidates() : []
     }
 
     func editorCandidates(for fileURL: URL) -> [EditorCandidate] {
@@ -527,7 +525,7 @@ extension DocumentWindowController {
                                    defaultEditor: EditorCandidate?) -> NSMenu {
         let menu = NSMenu()
 
-        guard currentFileURL != nil else {
+        guard currentFileURL != nil || isPendingNewDocument else {
             menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
             return menu
         }
@@ -558,9 +556,12 @@ extension DocumentWindowController {
     /// Opens the document in the chosen editor for this one hand-off. The
     /// default the toolbar's primary button uses is changed in Settings only.
     @objc private func pickEditor(_ sender: NSMenuItem) {
-        guard let candidate = sender.representedObject as? EditorCandidate,
-              let fileURL = currentFileURL else { return }
-        launch(fileURL, with: candidate.url)
+        guard let candidate = sender.representedObject as? EditorCandidate else { return }
+        launchCurrentDocument(with: candidate.url)
+    }
+
+    func launchCurrentDocument(with appURL: URL) {
+        prepareHandoff { [weak self] url, _ in self?.launch(url, with: appURL) }
     }
 
     func launch(_ fileURL: URL, with appURL: URL) {
@@ -568,6 +569,8 @@ extension DocumentWindowController {
             [fileURL],
             withApplicationAt: appURL,
             configuration: NSWorkspace.OpenConfiguration()
-        ) { _, _ in }
+        ) { [weak self] _, error in
+            if let error { self?.showOpenFailure(appURL, error: error) }
+        }
     }
 }

@@ -141,7 +141,11 @@ extension DocumentWindowController {
 
     @objc private func contextLaunchEditor(_ sender: NSMenuItem) {
         guard let payload = sender.representedObject as? ContextOpenPayload else { return }
-        launch(payload.fileURL, with: payload.appURL)
+        if payload.fileURL.standardizedFileURL == currentFileURL?.standardizedFileURL {
+            launchCurrentDocument(with: payload.appURL)
+        } else {
+            launch(payload.fileURL, with: payload.appURL)
+        }
     }
 
     @IBAction func openDocument(_ sender: Any?) {
