@@ -16,6 +16,7 @@ final class ProjectNavigatorView: NSView {
     private let scrollView = NSScrollView()
     private let outlineView = NavigatorOutlineView()
     private let clearFilterButton = NSButton()
+    private var preview: NavigatorPreviewPanel?
     private let filterBar = ProjectNavigatorFilterBar()
     /// The root folder above the tree. Its menu switches to a favorite or
     /// a recent folder.
@@ -114,6 +115,14 @@ final class ProjectNavigatorView: NSView {
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode else { return }
             self.beginRenaming(node.url, row: row)
         }
+        outlineView.onPreviewRow = { [weak self] row in
+            guard let self, !self.dismissPreview(),
+                  let node = self.outlineView.item(atRow: row) as? FileNode else { return }
+            if node.isDirectory { self.toggleExpansion(of: node) }
+            else { self.showPreview(node) }
+        }
+        outlineView.dismissPreview = { [weak self] in self?.dismissPreview() ?? false }
+        outlineView.onPreviewMove = { [weak self] step in self?.movePreview(step) ?? false }
         outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
         outlineView.onTrashRow = { [weak self] row in
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
@@ -272,6 +281,7 @@ final class ProjectNavigatorView: NSView {
 
     @objc private func windowKeyStateChanged(_ notification: Notification) {
         guard notification.object as? NSWindow === folderPopUp.window else { return }
+        if notification.name == NSWindow.didResignKeyNotification { dismissPreview() }
         updateFavoritesTip()
     }
 
@@ -293,6 +303,7 @@ final class ProjectNavigatorView: NSView {
     @objc private func resetFilter() { filterBar.clearFilter() }
 
     func setRoot(_ url: URL?) {
+        dismissPreview()
         if rootNode?.url != url?.standardizedFileURL { filterBar.clearFilter() }
         clearFilterButton.isHidden = true
         cancelAllWatchers()
@@ -936,7 +947,56 @@ final class ProjectNavigatorView: NSView {
         activateRow(row, openInNewTab: openInNewTab)
     }
 
+    @discardableResult
+    private func dismissPreview() -> Bool {
+        guard let preview else { return false }
+        let wasVisible = preview.isVisible
+        preview.parent?.removeChildWindow(preview)
+        preview.close()
+        self.preview = nil
+        return wasVisible
+    }
+
+    private func movePreview(_ step: Int) -> Bool {
+        guard preview?.isVisible == true else { return false }
+        var row = outlineView.selectedRow + step
+        while row >= 0 && row < outlineView.numberOfRows {
+            if let node = outlineView.item(atRow: row) as? FileNode, !node.isDirectory {
+                outlineView.selectRowIndexes([row], byExtendingSelection: false)
+                outlineView.scrollRowToVisible(row)
+                showPreview(node)
+                break
+            }
+            row += step
+        }
+        return true
+    }
+
+    private func showPreview(_ node: FileNode) {
+        guard let window else { return }
+        let owner: DocumentWindowController?
+        if let id = node.placeholderID {
+            owner = NSApp.windows.compactMap { $0.windowController as? DocumentWindowController }
+                .first { $0.pendingDocumentID == id }
+        } else {
+            owner = DocumentWindowController.openController(for: node.url)
+        }
+        let draft = node.placeholderID != nil || owner?.hasPendingEditorChanges == true
+            ? owner?.mainSplit?.editorViewController.documentSnapshot?.markdown ?? "" : nil
+        let panel = preview ?? NavigatorPreviewPanel()
+        panel.displayFile(node.url, draft: draft)
+        if panel.parent == nil {
+            let bounds = window.frame
+            panel.setFrameOrigin(NSPoint(x: bounds.midX - panel.frame.width / 2,
+                                         y: bounds.midY - panel.frame.height / 2))
+            window.addChildWindow(panel, ordered: .above)
+        }
+        panel.orderFront(nil)
+        preview = panel
+    }
+
     private func activateRow(_ row: Int, openInNewTab: Bool = false) {
+        dismissPreview()
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
         if let id = node.placeholderID {
             if id != currentPendingDocumentID { onSelectPendingDocument?(id) }
