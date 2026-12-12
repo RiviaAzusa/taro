@@ -39,10 +39,10 @@ final class ShortcutTests: XCTestCase {
     }
 
     @MainActor
-    func testSettingsListContainsOnlyCustomizableTaroCommands() async {
+    func testSettingsSearchIncludesFixedBindingsAndTheirScopes() async {
         let store = makeStore()
         let results = ShortcutSearch.results(for: "", filter: .all, store: store)
-        let grouped = Dictionary(grouping: results, by: \.group).mapValues { $0.map(\.id) }
+        let grouped = Dictionary(grouping: results.filter { $0.category == .customizable }, by: \.group).mapValues { $0.map(\.id) }
         XCTAssertEqual(grouped, [
             .file: ["settings", "searchDocument"] + (1...9).map { "tab.\($0)" },
             .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "inspector",
@@ -53,10 +53,14 @@ final class ShortcutTests: XCTestCase {
                       "orderedList", "taskList", "quote", "codeBlock", "horizontalRule", "insertTable"],
         ])
         let readOnly = ShortcutRegistry.system + ShortcutRegistry.contextual
-        XCTAssertTrue(Set(results.map(\.id)).isDisjoint(with: readOnly.map(\.id)))
-        for query in ["Take a Screenshot", "Paste Image", "Confirm or Cancel Dialog", "⌘c"] {
-            XCTAssertTrue(ShortcutSearch.results(for: query, filter: .all, store: store).isEmpty, query)
+        XCTAssertEqual(results.filter { $0.category != .customizable }.map(\.id), readOnly.map(\.id))
+        for query in ["Take a Screenshot", "Paste Image", "Confirm or Cancel Dialog", "⌘c", "⌘f"] {
+            XCTAssertFalse(ShortcutSearch.results(for: query, filter: .all, store: store).isEmpty, query)
         }
+        let enter = ShortcutSearch.results(for: "", binding: .init("\r", []), filter: .all, store: store)
+        XCTAssertTrue(enter.contains { $0.group == .fileTree })
+        XCTAssertTrue(ShortcutRegistry.byID["previousHeading"]!.defaults[0].isParagraphMovement)
+        XCTAssertFalse(ShortcutBinding("k").isParagraphMovement)
     }
 
     @MainActor
@@ -217,7 +221,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(capture.binding, ShortcutBinding("o", [.command, .shift]))
         XCTAssertEqual(ShortcutSearch.results(for: capture.query, binding: capture.binding, filter: .all, store: store)
             .map(\.id), ["searchDocument"])
-        XCTAssertTrue(ShortcutSearch.results(for: "", binding: ShortcutBinding("o"), filter: .all, store: store).isEmpty)
+        XCTAssertTrue(ShortcutSearch.results(for: "", binding: ShortcutBinding("o"), filter: .all, store: store).contains { $0.group == .fileTree })
         XCTAssertTrue(ShortcutSearch.results(for: "", binding: capture.binding, filter: .customized, store: store).isEmpty)
 
         let custom = ShortcutBinding("p", [.command, .shift])

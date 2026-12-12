@@ -57,6 +57,16 @@ enum NavigatorOutlineRefresh {
 // AppKit also notifies for descendants it hides and shows with their parent.
 @MainActor
 class PersistentOutlineView: NSOutlineView {
+    var returnToDocument: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, window?.firstResponder === self, let returnToDocument {
+            returnToDocument()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
     let expansion = OutlineExpansion()
 
     override func expandItem(_ item: Any?, expandChildren: Bool) {

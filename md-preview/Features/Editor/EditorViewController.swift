@@ -2,7 +2,7 @@ import Cocoa
 import os
 import WebKit
 
-final class EditorViewController: NSViewController, WKNavigationDelegate {
+final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenuItemValidation {
     private let assetScheme = MarkdownAssetScheme()
     private let logger = Logger(subsystem: "dev.azusa.taro", category: "editor")
     private var webView: WKWebView!
@@ -365,6 +365,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
 
     var ownsFirstResponder: Bool {
         isViewLoaded && (view as? EditorSurfaceView)?.ownsEditorFocus == true
+    }
+
+    func returnFromSidebar() {
+        guard hasLoadedDocument else { return }
+        if mode == .readonly { view.window?.makeFirstResponder(webView) }
+        else { focusEditor() }
     }
 
     func focusEditor() {
@@ -856,6 +862,16 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
         ViewStateStore.shared.updateDocument(for: file) {
             $0.scrollY = Double(scrollPosition)
             $0.position = readingPosition
+        }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(mdScrollPreviousHeading(_:)), #selector(mdScrollNextHeading(_:)):
+            let binding = ShortcutBinding(menuItem.keyEquivalent, menuItem.keyEquivalentModifierMask)
+            return mode == .readonly || !binding.isParagraphMovement
+        default:
+            return true
         }
     }
 

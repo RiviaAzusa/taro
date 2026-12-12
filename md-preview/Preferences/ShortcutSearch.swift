@@ -11,7 +11,7 @@ enum ShortcutSearch {
     @MainActor
     static func results(for query: String, binding: ShortcutBinding? = nil,
                         filter: Filter, store: ShortcutStore) -> [ShortcutDescriptor] {
-        ShortcutRegistry.commands.filter { descriptor in
+        ShortcutRegistry.all.filter { descriptor in
             guard filter == .all || store.isCustomized(descriptor.id) else { return false }
             let bindings = store.bindings(for: descriptor)
             if let binding, !bindings.contains(binding) { return false }
