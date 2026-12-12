@@ -74,6 +74,7 @@ struct SettingsState: Equatable {
     var showSourceLineNumbers: Bool
     var wrapsCodeBlocksByDefault: Bool
     var autoSaveIntervalMinutes: Int
+    var newWindowZoom: CGFloat
     var textSize: TextSizeSetting?
     var isAlwaysOnTop: Bool
     var defaultOpeningMode: EditorMode
@@ -93,6 +94,7 @@ struct SettingsState: Equatable {
              showSourceLineNumbers: SourceLineNumberSetting.read(from: defaults),
              wrapsCodeBlocksByDefault: CodeWrapSetting.read(from: defaults),
              autoSaveIntervalMinutes: AutoSaveSetting.currentMinutes(from: defaults),
+             newWindowZoom: TextSizeSetting.currentZoom(from: defaults),
              textSize: TextSizeSetting.read(from: defaults),
              isAlwaysOnTop: AlwaysOnTopPolicy.read(from: defaults),
              defaultOpeningMode: OpeningModeSetting.read(from: defaults),
@@ -284,7 +286,10 @@ final class SettingsModel {
         guard let setting else { return }
         commit(.textSize,
                persist: { TextSizeSetting.store(setting, in: self.defaults) },
-               mutate: { $0.textSize = setting })
+               mutate: {
+                   $0.textSize = setting
+                   $0.newWindowZoom = setting.zoom
+               })
     }
 
     // MARK: - Theme colors
@@ -410,7 +415,7 @@ final class SettingsModel {
             appLanguage: persisted.appLanguage != state.appLanguage,
             contentWidth: persisted.contentWidth != state.contentWidth,
             autoSaveInterval: persisted.autoSaveIntervalMinutes != state.autoSaveIntervalMinutes,
-            textSize: persisted.textSize != state.textSize,
+            textSize: persisted.newWindowZoom != state.newWindowZoom,
             alwaysOnTop: persisted.isAlwaysOnTop != state.isAlwaysOnTop)
         state = persisted
         observer?.settingsDidCommit(.externalReload(change), from: self)
@@ -421,9 +426,10 @@ final class SettingsModel {
     /// that window applied it itself, and the other windows keep their own
     /// zoom until the reader sets a text size in Settings.
     func adoptDocumentZoom() {
-        let textSize = TextSizeSetting.read(from: defaults)
-        guard textSize != state.textSize else { return }
-        state.textSize = textSize
+        let zoom = TextSizeSetting.currentZoom(from: defaults)
+        guard zoom != state.newWindowZoom else { return }
+        state.newWindowZoom = zoom
+        state.textSize = TextSizeSetting.read(from: defaults)
     }
 
     // MARK: - Commit

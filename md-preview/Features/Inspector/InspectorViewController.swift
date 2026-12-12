@@ -10,6 +10,7 @@ final class InspectorViewController: NSViewController {
 
     private var host: NSHostingView<InspectorView>!
     private var metadata = DocumentMetadata()
+    var locateProperty: (String?) -> Void = { _ in }
     private var selectedText: String?
 
     override func loadView() {
@@ -32,13 +33,13 @@ final class InspectorViewController: NSViewController {
         loadViewIfNeeded()
         var values = metadata
         if let selectedText, !selectedText.isEmpty {
-            values.wordCount = selectedText.split { $0.isWhitespace }.count
-            values.characterCount = selectedText.count
-            values.lineCount = selectedText.components(separatedBy: .newlines).count
+            values.wordCount = DocumentCounts.wordCount(selectedText)
+            values.characterCount = DocumentCounts.characterCount(selectedText)
         }
         host.rootView = InspectorView(
             metadata: values,
-            showsSelectionCounts: selectedText.map { !$0.isEmpty } ?? false
+            showsSelectionCounts: selectedText.map { !$0.isEmpty } ?? false,
+            locateProperty: locateProperty
         )
     }
 

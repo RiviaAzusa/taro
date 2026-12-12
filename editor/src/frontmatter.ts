@@ -125,6 +125,37 @@ export function parseFrontmatter(
   return { frontmatter: null, separator: '', body: source, unclosed: true }
 }
 
+// Resolve on demand against the same normalized text shown by the textarea.
+export function propertyLine(frontmatter: FrontmatterState, key: string | null): number {
+  const lines = normalizeLineEndings(frontmatter.raw).trimEnd().split('\n').slice(1, -1)
+  const body = lines.join('\n')
+  if (frontmatter.format === 'yaml') {
+    const doc = parseDocument(body)
+    const issue = doc.errors[0] ?? doc.warnings[0]
+    if (issue) return Math.min(lines.length, issue.linePos?.[0].line ?? 1)
+    if (isMap(doc.contents)) {
+      for (const pair of doc.contents.items) {
+        if (isScalar(pair.key) && pair.key.value === key && pair.key.range) {
+          return body.slice(0, pair.key.range[0]).split('\n').length
+        }
+      }
+    }
+  } else if (key !== null) {
+    const index = lines.findIndex(line => {
+      const name = line.trim().replace(/^\[+/, '').split(/[=.\]]/, 1)[0]!.trim()
+      return name === key || name === JSON.stringify(key) || name === "'" + key + "'"
+    })
+    if (index >= 0) return index + 1
+  } else {
+    try { parseToml(body) } catch (error) {
+      if (error instanceof Error && 'line' in error && typeof error.line === 'number') {
+        return Math.min(lines.length, error.line)
+      }
+    }
+  }
+  return 1
+}
+
 export function normalizeLineEndings(source: string): string {
   return source.replace(/\r\n?/g, '\n')
 }

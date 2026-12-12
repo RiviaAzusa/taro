@@ -550,3 +550,12 @@
 "Find Bar" = "查找栏";
 "Dialogs and Popovers" = "对话框与弹出窗口";
 "Editor" = "编辑器";
+"Global Default" = "全局默认";
+"Inherit %@ · %@" = "继承 %@ · %@";
+"New windows %d%%" = "新窗口 %d%%";
+"Changes here apply to all windows." = "在这里更改字号会应用到所有窗口。";
+"Size on Disk" = "磁盘大小";
+"Readable Characters" = "可读文字字符数";
+"Source Characters" = "源码字符数";
+"Locate in Source" = "在源码中定位";
+"Source Lines" = "源码行数";

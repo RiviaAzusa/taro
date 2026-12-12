@@ -9,7 +9,15 @@ struct ReadingSettingsView: View {
     var body: some View {
         Form {
             LabeledContent(columnLabel("Text size")) {
-                TextSizePicker(selection: $model.textSize)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        TextSizePicker(selection: $model.textSize)
+                        Text(String(format: NSLocalizedString("New windows %d%%", comment: "Default zoom"),
+                                    Int((model.state.newWindowZoom * 100).rounded())))
+                            .monospacedDigit()
+                    }
+                    SettingsCaption(NSLocalizedString("Changes here apply to all windows.", comment: "Text size scope"))
+                }
             }
 
             Picker(columnLabel("Content Width"), selection: $model.contentWidth) {
