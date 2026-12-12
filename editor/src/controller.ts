@@ -51,6 +51,7 @@ import {
   applySourceEdit,
   normalizeLineEndings,
   parseMarkdownEnvelope,
+  rawOffsetAt,
   wrapMarkdownBody,
   type MarkdownEnvelope,
 } from './frontmatter.ts'
@@ -1164,13 +1165,20 @@ export class TaroEditorController implements TaroEditorBridge {
     const source = this.elements.source.value
     if (this.sourceHeadingCache?.source === source) return this.sourceHeadingCache.entries
 
-    const body = this.envelope.body
+    const entries = this.markdownHeadings(source, this.envelope.body)
+    this.sourceHeadingCache = { source, entries }
+    return entries
+  }
+
+  private markdownHeadings(source: string, body: string): HeadingEntry[] {
     const marked = this.currentEditor.markdown?.instance
     const entries: HeadingEntry[] = []
     if (marked) {
       const identifiers = new Map<string, number>()
       let blockStart = source.length - body.length
       for (const block of marked.lexer(body)) {
+        const located = source.indexOf(block.raw, blockStart)
+        if (located >= 0) blockStart = located
         const blockEnd = blockStart + block.raw.length
         let cursor = blockStart
         marked.walkTokens([block], token => {
@@ -1189,8 +1197,20 @@ export class TaroEditorController implements TaroEditorBridge {
       }
     }
 
-    this.sourceHeadingCache = { source, entries }
     return entries
+  }
+
+  getSectionMarkdown(index: number): string | null {
+    const markdown = this.getMarkdown()
+    const { body, rawBody } = parseMarkdownEnvelope(markdown)
+    const headings = this.markdownHeadings(body, body)
+    const heading = headings[index]
+    if (!heading || this.getOutline().items[index]?.level !== heading.level) return null
+    const next = headings.slice(index + 1).find(item => item.level <= heading.level)
+    const lineStart = (pos: number) => pos ? body.lastIndexOf('\n', pos - 1) + 1 : 0
+    const start = rawOffsetAt(rawBody, lineStart(heading.position))
+    const end = next ? rawOffsetAt(rawBody, lineStart(next.position)) : rawBody.length
+    return rawBody.slice(start, end)
   }
 
   getOutline(): Outline {

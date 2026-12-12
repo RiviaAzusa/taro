@@ -66,7 +66,7 @@ extension EditorContextMenuTests {
         func ids(_ surface: ContextMenuSurface, _ blueprint: ContextMenuBlueprint) -> [[ContextMenuItemID]] {
             ContextMenuResolution.resolve(context: ContextMenuContext(surface: surface), blueprint: blueprint).itemIDsBySection
         }
-        XCTAssertEqual(ids(.outline, .outline), [[.copyHeading, .copyAnchorLink]])
+        XCTAssertEqual(ids(.outline, .outline), [[.copyHeading, .copyAnchorLink, .copySectionMarkdown]])
         XCTAssertEqual(ids(.fileSearch, .fileSearch), [[.openInNewTab, .openInNewWindow], [.showInFinder, .copyPath]])
         XCTAssertEqual(ids(.inspector, .inspectorPath), [[.copyPath, .showInFinder]])
         XCTAssertEqual(ids(.inspector, .inspectorValue), [[.copy]])

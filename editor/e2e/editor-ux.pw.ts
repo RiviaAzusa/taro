@@ -882,3 +882,23 @@ test('源码往返单步撤销和重做衔接富文本历史，保留前言与�
     expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(expected)
   }
 })
+
+test('三种模式拷贝当前草稿本节，保留子节和围栏、选区与滚动', async ({ page }) => {
+  const section = '## A\r\n\r\n~~~sh\r\n# script\r\n~~~\r\n\r\n### Child\r\n\r\n- ![x](./x.png)\r\n\r\n'
+  const last = 'Last\r\n====\r\n\r\nend'
+  const draft = '---\r\ntitle: abc\r\n---\r\n\r\n' + section + last
+  await openMarkdown(page, 'disk')
+  for (const mode of ['readonly', 'wysiwyg', 'source'] as const) {
+    const result = await page.evaluate(({ mode, draft }) => {
+      const editor = window.__taroEditor
+      editor.loadDocument({ markdown: 'disk', draftMarkdown: draft, docVersion: 4, mode })
+      const source = document.querySelector<HTMLTextAreaElement>('#source')!
+      const position = () => [editor.captureSelectionBookmark(), window.scrollY, source.scrollTop]
+      const before = position()
+      const sections = [0, 1, 2, 3].map(index => editor.getSectionMarkdown(index))
+      return { before, after: position(), sections }
+    }, { mode, draft })
+    expect(result.after).toEqual(result.before)
+    expect(result.sections).toEqual([section, section.slice(section.indexOf('###')), last, null])
+  }
+})

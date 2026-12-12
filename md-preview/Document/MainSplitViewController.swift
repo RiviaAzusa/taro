@@ -26,7 +26,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
         let sidebarVC = SidebarViewController()
         sidebarVC.headingAtIndex = { [weak self] index in
-            self?.editorViewController.headings.first { $0.index == index }
+            self?.editorViewController.headingMenuTarget(at: index)
         }
         sidebarVC.onSelectHeading = { [weak self] index, _ in
             self?.sidebarViewController?.setActiveHeading(index)

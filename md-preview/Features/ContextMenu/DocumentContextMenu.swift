@@ -3,7 +3,8 @@ import AppKit
 extension ContextMenuBlueprint {
     static var outline: Self {
         Self(sections: [[.init(id: .copyHeading, titleKey: "Copy Heading"),
-                         .init(id: .copyAnchorLink, titleKey: "Copy Anchor Link")]])
+                         .init(id: .copyAnchorLink, titleKey: "Copy Anchor Link"),
+                         .init(id: .copySectionMarkdown, titleKey: "Copy Section Markdown")]])
     }
 
     static var fileSearch: Self {

@@ -94,6 +94,7 @@ enum ContextMenuItemID: String, CaseIterable {
     case deleteTable
 
     case copyHeading
+    case copySectionMarkdown
     case copyAnchorLink
     case copyValue
 }
