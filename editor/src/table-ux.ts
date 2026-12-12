@@ -1,4 +1,5 @@
 import { Extension, type Editor } from '@tiptap/core'
+import { focusDocumentEnd } from './end-of-document.ts'
 import { Table } from '@tiptap/extension-table'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
@@ -122,6 +123,11 @@ function leaveTable(view: EditorView, direction: -1 | 1): boolean {
       view.dispatch(state.tr.setSelection(next).scrollIntoView())
       return true
     }
+  }
+  if (direction === 1 && edge === state.doc.content.size) {
+    focusDocumentEnd(view)
+    view.dom.querySelector('.taro-end-caret')?.scrollIntoView({ block: 'nearest' })
+    return true
   }
   if (direction === 1) {
     const paragraph = state.schema.nodes.paragraph!

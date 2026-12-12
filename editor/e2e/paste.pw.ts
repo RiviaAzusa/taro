@@ -62,3 +62,16 @@ test('粘贴链接后继续键入时光标停在链接所在行', async ({ page 
   await expect(paragraph).toHaveText('firstlink next')
   await expect(paragraph.locator('a')).toHaveText('link')
 })
+
+test('表格向下进入虚拟文末后粘贴可整次撤销', async ({ page }) => {
+  const markdown = '| A | B |\n| --- | --- |\n| C | D |'
+  await load(page, markdown)
+  await page.getByRole('cell', { name: 'C' }).click()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.taro-end-caret')).toBeVisible()
+  await paste(page, '# Heading')
+  await expect(page.locator('.tiptap h1')).toHaveText('Heading')
+  await page.evaluate(() => window.__taroEditor.execCommand('undo'))
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown)
+  expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(false)
+})
