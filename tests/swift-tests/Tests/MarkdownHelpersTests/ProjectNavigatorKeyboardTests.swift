@@ -437,3 +437,110 @@ private final class ClosureButtonTarget: NSObject {
     init(_ handler: @escaping () -> Void) { self.handler = handler }
     @objc func invoke() { handler() }
 }
+
+extension ProjectNavigatorKeyboardTests {
+    func testContextDelegatePopulatesTheSameMenuForFilesAndFolders() throws {
+        let (window, outline, source) = makeWindowWithOutline()
+        let menu = NSMenu()
+        menu.delegate = outline
+        outline.menu = menu
+        outline.canShowContextMenuAtRow = { source.items.indices.contains($0) }
+        outline.contextMenuContent = { [weak outline] row in
+            let folder = source.directories.contains(row)
+            let url = URL(fileURLWithPath: "/tmp/" + source.items[row], isDirectory: folder)
+            let context: ContextMenuContext = folder
+                ? .sidebarFolder(url: url, isFavorite: false, canSetAsRoot: true)
+                : .sidebarFile(url: url, hasExternalEditor: true)
+            let resolved = ContextMenuResolution.resolve(context: context, blueprint: .sidebar(for: context.surface))
+            let target = ProjectNavigatorContextMenuTarget(url: url, isDirectory: folder, row: row)
+            let external = NSMenuItem(title: "External Editor", action: nil, keyEquivalent: "")
+            return .init(builder: AppKitContextMenuBuilder(target: outline, actions: [:]),
+                         resolved: resolved, target: target, overrides: [.openWithExternalEditor: external])
+        }
+        for row in [0, 1, 2, 0] {
+            let rect = outline.rect(ofRow: row)
+            let point = outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+            let target = try XCTUnwrap(outline.menu(for: makeMenuEvent(at: point, window: window)))
+            XCTAssertTrue(target === menu)
+            target.delegate?.menuNeedsUpdate?(target)
+            XCTAssertFalse(target.allowsContextMenuPlugIns)
+            XCTAssertFalse(target.autoenablesItems)
+            XCTAssertEqual(target.items.filter { !$0.isSeparatorItem }.count, row == 1 ? 8 : 11)
+            XCTAssertTrue(target.items.allSatisfy { $0.menu === target })
+            let first = try XCTUnwrap(target.items.first?.representedObject as? ProjectNavigatorContextMenuTarget)
+            XCTAssertEqual(first.row, row)
+            XCTAssertEqual(first.url.lastPathComponent, source.items[row])
+            XCTAssertEqual(target.items.contains { $0.title == "External Editor" }, row != 1)
+        }
+    }
+
+    func testClickFocusPrecedesNavigationAndSurvivesCommittedSelection() {
+        let (window, outline, source) = makeWindowWithOutline()
+        let editor = NSTextView(frame: .zero)
+        window.contentView?.addSubview(editor)
+        let current = URL(fileURLWithPath: "/tmp/Alpha.md")
+        let other = URL(fileURLWithPath: "/tmp/Beta.md")
+        var requests: [URL] = []
+        var renamed: [Int] = []
+        var trashed: [Int] = []
+        outline.onRenameRow = { renamed.append($0) }
+        outline.onTrashRow = { trashed.append($0) }
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        withExtendedLifetime(source) {
+            for url in [current, other] {
+                XCTAssertTrue(window.makeFirstResponder(editor))
+                outline.activateFile(url, current: current) { requested in
+                    XCTAssertTrue(window.firstResponder === outline)
+                    XCTAssertEqual(outline.selectedRow, 0)
+                    requests.append(requested)
+                }
+                XCTAssertTrue(window.firstResponder === outline)
+                if url == other { outline.selectRowIndexes([2], byExtendingSelection: false) }
+                XCTAssertTrue(window.firstResponder === outline)
+                outline.keyDown(with: makeKeyEvent(characters: "\r", keyCode: 36))
+                outline.keyDown(with: makeKeyEvent(characters: "\u{7f}", keyCode: 51, modifiers: .command))
+            }
+        }
+        XCTAssertEqual(requests, [other])
+        XCTAssertEqual(renamed, [0, 2])
+        XCTAssertEqual(trashed, [0, 2])
+    }
+
+    private final class RenameDelegate: NSObject, NSTextFieldDelegate {}
+
+    func testRenameFieldAppearanceSelectionAndRestoration() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 250, height: 24),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let cell = FileCellView(identifier: .init("FileCell"))
+        window.contentView = cell
+        let delegate = RenameDelegate()
+        let label = cell.label
+        let url = URL(fileURLWithPath: "/tmp/文稿📄.v1.md")
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            window.appearance = NSAppearance(named: appearance)
+            for cancel in [false, true] {
+                label.stringValue = url.lastPathComponent
+                label.textColor = .controlAccentColor
+                cell.isLoading = cancel
+                XCTAssertTrue(cell.beginRenaming(url, delegate: delegate))
+                window.layoutIfNeeded()
+                let editor = try XCTUnwrap(label.currentEditor())
+                XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: ("文稿📄.v1" as NSString).length))
+                XCTAssertTrue(label.drawsBackground && label.isBezeled && label.isEditable && label.isSelectable)
+                XCTAssertEqual(label.bezelStyle, .squareBezel)
+                XCTAssertEqual(label.backgroundColor, .textBackgroundColor)
+                XCTAssertEqual(label.textColor, .controlTextColor)
+                XCTAssertEqual(label.frame.midY, cell.bounds.midY, accuracy: 0.5)
+                XCTAssertGreaterThanOrEqual(label.frame.height, label.intrinsicContentSize.height - 0.5)
+                XCTAssertTrue(cell.bounds.contains(label.frame))
+                if cancel { label.abortEditing() } else { window.makeFirstResponder(nil) }
+                SidebarLabelCellView.finishRenaming(label)
+                window.layoutIfNeeded()
+                XCTAssertFalse(label.isEditable || label.isSelectable || label.isBordered || label.isBezeled || label.drawsBackground)
+                XCTAssertNil(label.delegate)
+                XCTAssertEqual(label.textColor, .labelColor)
+                XCTAssertEqual(label.frame.midY, cell.bounds.midY, accuracy: 0.5)
+            }
+        }
+    }
+}

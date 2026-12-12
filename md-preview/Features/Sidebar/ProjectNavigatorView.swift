@@ -126,7 +126,8 @@ final class ProjectNavigatorView: NSView {
         }
 
         let contextMenu = NSMenu()
-        contextMenu.delegate = self
+        outlineView.contextMenuContent = { [weak self] row in self?.contextMenuContent(at: row) }
+        contextMenu.delegate = outlineView
         // Keep the items the system appends to a context menu out of it.
         contextMenu.allowsContextMenuPlugIns = false
         outlineView.menu = contextMenu
@@ -552,25 +553,15 @@ final class ProjectNavigatorView: NSView {
         guard let node = outlineView.item(atRow: row) as? FileNode, node.placeholderID == nil,
               let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarLabelCellView else { return }
         renamingURL = url
-        let label = cell.label
-        label.isEditable = true
-        label.isSelectable = true
-        label.delegate = self
-        guard window?.makeFirstResponder(label) == true else {
-            endRenaming(label, commit: false)
-            return
+        if !cell.beginRenaming(url, delegate: self) {
+            endRenaming(cell.label, commit: false)
         }
-        // Select the name without its extension, as the Finder does.
-        let baseLength = (url.deletingPathExtension().lastPathComponent as NSString).length
-        label.currentEditor()?.selectedRange = NSRange(location: 0, length: baseLength)
     }
 
     private func endRenaming(_ label: NSTextField, commit: Bool) {
         guard let url = renamingURL else { return }
         renamingURL = nil
-        label.isEditable = false
-        label.isSelectable = false
-        label.delegate = nil
+        SidebarLabelCellView.finishRenaming(label)
         var finalURL = url
         var openFileRename: (controller: DocumentWindowController, original: URL)?
         if commit, let renamed = renamedURL(for: url, typed: label.stringValue) {
@@ -595,6 +586,7 @@ final class ProjectNavigatorView: NSView {
             }
         }
         label.stringValue = finalURL.lastPathComponent
+        refreshRowTextColors()
         if folderChangedWhileRenaming {
             // Replay the change that waited: it also refreshes the file index.
             folderChangedWhileRenaming = false
@@ -909,12 +901,7 @@ final class ProjectNavigatorView: NSView {
                 documentWindowController?.openInNewTab(node.url)
                 return
             }
-            let requestedURL = node.url.standardizedFileURL
-            guard requestedURL != currentFileURL else { return }
-            // `shouldSelectItem` keeps the highlight on the committed file,
-            // so there's no AppKit selection to undo here — display(markdown:)
-            // selects the requested file only after navigation succeeds.
-            onSelectFile?(node.url)
+            outlineView.activateFile(node.url, current: currentFileURL, onSelect: onSelectFile)
         }
     }
 
@@ -1258,13 +1245,10 @@ extension ProjectNavigatorView: NSTextFieldDelegate {
     }
 }
 
-extension ProjectNavigatorView: NSMenuDelegate {
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let row = outlineView.clickedRow
+extension ProjectNavigatorView {
+    private func contextMenuContent(at row: Int) -> NavigatorOutlineView.MenuContent? {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode,
-              node.placeholderID == nil else { return }
+              node.placeholderID == nil else { return nil }
         let url = node.url
         let editorItems = node.isDirectory
             ? []
@@ -1307,12 +1291,7 @@ extension ProjectNavigatorView: NSMenuDelegate {
             isDirectory: node.isDirectory,
             row: row
         )
-        let built = builder.makeMenu(from: resolved, representedObject: target) { item in
-            editorItemOverrides[item.spec.id]
-        }
-        menu.autoenablesItems = false
-        menu.allowsContextMenuPlugIns = false
-        for item in built.items { menu.addItem(item) }
+        return .init(builder: builder, resolved: resolved, target: target, overrides: editorItemOverrides)
     }
 
     private var documentWindowController: DocumentWindowController? {
@@ -1334,7 +1313,7 @@ extension ProjectNavigatorView: NSMenuDelegate {
         for row in 0..<outlineView.numberOfRows {
             guard let cell = outlineView.view(
                 atColumn: 0, row: row, makeIfNecessary: false
-            ) as? SidebarLabelCellView else { continue }
+            ) as? SidebarLabelCellView, !cell.label.isEditable else { continue }
             cell.label.textColor = SidebarLabelCellView.textColor(
                 selected: row == selected, accent: accent)
         }
@@ -1406,7 +1385,7 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
     /// A pointer click must not move the selection away from the committed
     /// file: the highlight only follows after navigation actually succeeds
     /// (`setCurrentFile`). Keyboard navigation (`↑`/`↓`) moves selection so
-    /// the user can browse and press Return to open. Directories stay
+    /// the user can browse and press Command-O to open. Directories stay
     /// selectable — they have no navigation side effect.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         guard let node = item as? FileNode else { return false }
@@ -1447,70 +1426,5 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
         guard !paths.isEmpty else { return }
         let urls = WorkspaceFolderPath.urls(for: paths, under: root)
         NavigatorOutlineRefresh.reExpand(node, in: outlineView, expanded: urls)
-    }
-}
-
-/// Icon and name, plus a trailing spinner while the file is loading. The
-/// name gives up the spinner's width only while it's shown.
-private final class FileCellView: SidebarLabelCellView {
-    private let spinner = NSProgressIndicator()
-    private var nameTrailingToCell: NSLayoutConstraint!
-    private var nameTrailingToSpinner: NSLayoutConstraint!
-
-    var isLoading = false {
-        didSet {
-            guard isLoading != oldValue else { return }
-            nameTrailingToCell.isActive = !isLoading
-            nameTrailingToSpinner.isActive = isLoading
-            if isLoading {
-                spinner.startAnimation(nil)
-            } else {
-                spinner.stopAnimation(nil)
-            }
-        }
-    }
-
-    override init(identifier: NSUserInterfaceItemIdentifier) {
-        super.init(identifier: identifier)
-
-        let imageView = NSImageView()
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        imageView.imageScaling = .scaleProportionallyDown
-        addSubview(imageView)
-        self.imageView = imageView
-
-        let textField = label
-        textField.lineBreakMode = .byTruncatingTail
-        textField.cell?.usesSingleLineMode = true
-        textField.maximumNumberOfLines = 1
-
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isIndeterminate = true
-        spinner.isDisplayedWhenStopped = false
-        spinner.setAccessibilityLabel(NSLocalizedString("Loading…", comment: "Project navigator spinner while a file loads"))
-        addSubview(spinner)
-
-        nameTrailingToCell = textField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
-        nameTrailingToSpinner = textField.trailingAnchor.constraint(equalTo: spinner.leadingAnchor, constant: -4)
-
-        NSLayoutConstraint.activate([
-            imageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            imageView.widthAnchor.constraint(equalToConstant: 16),
-            imageView.heightAnchor.constraint(equalToConstant: 16),
-            textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
-            textField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nameTrailingToCell,
-            spinner.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
-            spinner.widthAnchor.constraint(equalToConstant: 16),
-            spinner.heightAnchor.constraint(equalToConstant: 16)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 }

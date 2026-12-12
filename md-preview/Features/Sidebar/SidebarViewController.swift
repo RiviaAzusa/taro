@@ -499,34 +499,6 @@ final class QuietSelectionRowView: NSTableRowView {
     }
 }
 
-/// Sidebar row cell whose label keeps its own weight and color when the
-/// row is selected. macOS 27 sets the selected source-list row's
-/// `textField` in semibold, so there the label stays out of that outlet
-/// and the selected row keeps the plain label color. Earlier releases
-/// keep the outlet and the theme accent. Shared with ProjectNavigatorView.
-class SidebarLabelCellView: NSTableCellView {
-    let label = NSTextField(labelWithString: "")
-
-    init(identifier: NSUserInterfaceItemIdentifier) {
-        super.init(frame: .zero)
-        self.identifier = identifier
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        if #unavailable(macOS 27.0) {
-            textField = label
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    static func textColor(selected: Bool, accent: @autoclosure () -> NSColor) -> NSColor {
-        if #available(macOS 27.0, *) { return .labelColor }
-        return selected ? accent() : .labelColor
-    }
-}
-
 private final class TitleItem: NSObject {
     var title: String
     init(title: String) { self.title = title }

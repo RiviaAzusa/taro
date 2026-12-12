@@ -34,7 +34,16 @@ enum ProjectNavigatorSelectionPolicy {
 /// Finder-like file tree keys and native context-menu targeting, without
 /// interfering with inline rename fields.
 @MainActor
-final class NavigatorOutlineView: PersistentOutlineView {
+final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
+    struct MenuContent {
+        let builder: AppKitContextMenuBuilder
+        let resolved: ResolvedContextMenu
+        let target: ProjectNavigatorContextMenuTarget
+        let overrides: [ContextMenuItemID: NSMenuItem]
+    }
+
+    var contextMenuContent: ((Int) -> MenuContent?)?
+    private var contextRow = -1
     var isEditingRowLabel: (() -> Bool)?
     var canRenameRow: ((Int) -> Bool)?
     var onRenameRow: ((Int) -> Void)?
@@ -78,8 +87,25 @@ final class NavigatorOutlineView: PersistentOutlineView {
     /// Blank rows and pending placeholders never get an empty menu shell.
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
-        guard canShowContextMenuAtRow?(row) == true else { return nil }
+        contextRow = canShowContextMenuAtRow?(row) == true ? row : -1
+        guard contextRow >= 0 else { return nil }
         return super.menu(for: event)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard contextRow >= 0, let content = contextMenuContent?(contextRow) else {
+            menu.removeAllItems()
+            return
+        }
+        content.builder.populate(menu, from: content.resolved, representedObject: content.target) {
+            content.overrides[$0.spec.id]
+        }
+    }
+
+    func activateFile(_ url: URL, current: URL?, onSelect: ((URL) -> Void)?) {
+        // Focus follows the click. Selection follows successful document navigation.
+        window?.makeFirstResponder(self)
+        if url.standardizedFileURL != current { onSelect?(url) }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

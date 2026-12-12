@@ -18,7 +18,20 @@ struct AppKitContextMenuBuilder {
         representedObject: Any? = nil,
         itemProvider: ItemProvider? = nil
     ) -> NSMenu {
-        let menu = configuredMenu()
+        let menu = NSMenu()
+        populate(menu, from: resolved, representedObject: representedObject, itemProvider: itemProvider)
+        return menu
+    }
+
+    func populate(
+        _ menu: NSMenu,
+        from resolved: ResolvedContextMenu,
+        representedObject: Any? = nil,
+        itemProvider: ItemProvider? = nil
+    ) {
+        menu.removeAllItems()
+        menu.autoenablesItems = false
+        menu.allowsContextMenuPlugIns = false
         for (sectionIndex, section) in resolved.sections.enumerated() {
             if sectionIndex > 0 { menu.addItem(.separator()) }
             for resolvedItem in section.items {
@@ -30,7 +43,6 @@ struct AppKitContextMenuBuilder {
                 menu.addItem(item)
             }
         }
-        return menu
     }
 
     private func makeItem(
@@ -77,13 +89,6 @@ struct AppKitContextMenuBuilder {
             )
         }
         return item
-    }
-
-    private func configuredMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.allowsContextMenuPlugIns = false
-        return menu
     }
 
     private func disablePlugIns(in menu: NSMenu?) {
