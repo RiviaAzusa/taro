@@ -33,6 +33,7 @@ import { menuContext } from './context-menu.ts'
 import { codeWrapKeys } from './code-wrap.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
+import { indentSource } from './tab-indent.ts'
 import { editTable } from './table-ux.ts'
 import { pasteContent } from './paste.ts'
 import { clearFind, findPluginKey, findTextRanges, getFindResult, moveFind, nearestMatchIndex, setFind } from './find.ts'
@@ -174,6 +175,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private baseUrl = ''
   private richEnvelope = this.envelope
   private markdownSource: MarkdownSource | null = null
+  private sourceTyping = false
   private sourceEntryMarkdown = ''
   private sourceLineEnding: MarkdownEnvelope['lineEnding'] = '\n'
   private search: { query: string; options: FindOptions; restore?: () => void } | null = null
@@ -340,14 +342,11 @@ export class TaroEditorController implements TaroEditorBridge {
 
     this.elements.source.addEventListener('keydown', event => {
       if (this.mode !== 'source' || event.key !== 'Tab' || event.isComposing ||
-          event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+          this.composing || event.altKey || event.ctrlKey || event.metaKey) return
       event.preventDefault()
       const source = this.elements.source
-      // insertText preserves the textarea's native undo history.
-      if (!source.ownerDocument.execCommand('insertText', false, '    ')) {
-        source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end')
-        source.dispatchEvent(new Event('input', { bubbles: true }))
-      }
+      indentSource(source, event.shiftKey, this.sourceTyping)
+      this.sourceTyping = false
     }, { signal })
     let sourceEdit: { start: number; end: number; length: number; type: string } | undefined
     this.elements.source.addEventListener('beforeinput', event => {
@@ -358,6 +357,8 @@ export class TaroEditorController implements TaroEditorBridge {
     this.elements.source.addEventListener('input', event => {
       if (this.mode !== 'source') return
       this.sourceLineNumbers.schedule()
+      this.sourceTyping = event.isTrusted && event instanceof InputEvent &&
+        ['insertText', 'insertCompositionText', 'deleteContentBackward', 'deleteContentForward'].includes(event.inputType)
       const edit = sourceEdit
       sourceEdit = undefined
       const value = this.elements.source.value
@@ -637,6 +638,7 @@ export class TaroEditorController implements TaroEditorBridge {
     this.richEnvelope = this.envelope
     this.cleanModelMarkdown = markdown
     this.savedMarkdown = request.markdown
+    this.sourceTyping = false
     this.sourceEntryMarkdown = markdown
     this.sourceLineEnding = this.envelope.lineEnding
     this.search = null
@@ -893,6 +895,7 @@ export class TaroEditorController implements TaroEditorBridge {
 
     if (mode === 'source') {
       const snapshot = this.snapshot()
+      this.sourceTyping = false
       this.sourceEntryMarkdown = snapshot.markdown
       this.envelope = snapshot.sourceEnvelope ??= parseMarkdownEnvelope(snapshot.markdown)
       this.sourceLineEnding = this.envelope.lineEnding
