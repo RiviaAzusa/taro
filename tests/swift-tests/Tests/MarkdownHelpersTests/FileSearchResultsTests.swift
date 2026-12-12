@@ -11,17 +11,26 @@ final class FileSearchResultsTests: XCTestCase {
         XCTAssertEqual(rows.compactMap { $0.entry?.url }, Array(urls.prefix(10)))
     }
 
-    func testMatchingHistoryPrecedesProjectResultsWithoutDuplicates() throws {
+    func testProjectResultsPrecedeOutsideHistoryWithoutDuplicates() throws {
         let recent = [root.appendingPathComponent("guide.md"), URL(fileURLWithPath: "/elsewhere/guide-old.md")]
         let snapshot = ProjectFileIndex.Snapshot(root: root, candidates: [
             .init(relativePath: "guide.md"), .init(relativePath: "guide-new.md"), .init(relativePath: "other.md")
         ], isTruncated: false)
         let rows = try FileSearchResults.rows(query: "guide", recentURLs: recent, snapshot: snapshot)
-        XCTAssertEqual(rows.first, .recentHeading)
-        XCTAssertEqual(rows[3], .filesHeading)
-        XCTAssertEqual(rows.compactMap { $0.entry?.url }, recent + [root.appendingPathComponent("guide-new.md")])
-        XCTAssertEqual(rows.last?.entry?.projectRoot, root)
-        XCTAssertNil(rows[1].entry?.projectRoot)
+        XCTAssertEqual(rows.first, .filesHeading)
+        XCTAssertEqual(rows[3], .recentHeading)
+        XCTAssertEqual(rows.compactMap { $0.entry?.url }, [recent[0], root.appendingPathComponent("guide-new.md"), recent[1]])
+        XCTAssertNil(rows.last?.entry?.projectRoot)
+        XCTAssertEqual(rows[1].entry?.projectRoot, root)
+    }
+
+    func testExactProjectNameBeatsFuzzyLocalAndExternalHistory() throws {
+        let snapshot = ProjectFileIndex.Snapshot(root: root, candidates: [
+            .init(relativePath: "README-old.md"), .init(relativePath: "api/README.md")
+        ], isTruncated: false)
+        let recent = [URL(fileURLWithPath: "/else/README.md"), root.appendingPathComponent("README-old.md")]
+        let rows = try FileSearchResults.rows(query: "readme.md", recentURLs: recent, snapshot: snapshot)
+        XCTAssertEqual(rows.compactMap { $0.entry?.url }, [root.appendingPathComponent("api/README.md"), recent[1], recent[0]])
     }
 
     func testHistorySearchWithoutProjectAndClearedHistory() throws {
@@ -43,7 +52,7 @@ final class FileSearchResultsTests: XCTestCase {
         ], isTruncated: false)
         let rows = try FileSearchResults.rows(query: "guide", recentURLs: [alias, file], snapshot: snapshot)
         XCTAssertEqual(rows.compactMap { $0.entry?.url }, [file])
-        XCTAssertFalse(rows.contains(.filesHeading))
+        XCTAssertFalse(rows.contains(.recentHeading))
     }
 
     func testDifferentAliasNameDoesNotHideMatchingRecentTarget() throws {
