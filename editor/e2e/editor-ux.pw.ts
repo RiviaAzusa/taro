@@ -701,7 +701,7 @@ test('源码大纲与查找按软换行后的视觉行定位', async ({ page }) 
     expect(await page.evaluate(() => window.__taroEditor.getActiveHeading())).toBe(0)
     expect(await page.evaluate(() => window.__taroEditor.find('Wrapped heading'))).toEqual({ activeIndex: 0, total: 1 })
     const match = await dimensions()
-    expect(Math.abs(match.top - (match.expected - match.height / 3))).toBeLessThan(3)
+    expect(Math.abs(match.top - (match.expected - match.height / 2))).toBeLessThan(3)
   }
   await verifyPosition()
   await page.setViewportSize({ width: 640, height: 780 })
@@ -814,4 +814,54 @@ test('文本选区跨过分隔线时分隔线稳定高亮', async ({ page }) => 
   await page.keyboard.press('Shift+ArrowDown')
   expect(await spanned()).toEqual([true, false])
   await expectClean(page, markdown)
+})
+
+test('查找取消恢复源码反向选区，手动点击优先于命中', async ({ page }) => {
+  await openMarkdown(page, 'first\n\nsecond\n\nlast', 'source')
+  const source = page.locator('#source')
+  await source.focus()
+  await source.evaluate((node: HTMLTextAreaElement) => {
+    node.setSelectionRange(1, 4, 'backward')
+    window.__taroEditor.find('last')
+    window.__taroEditor.clearFind(true)
+  })
+  expect(await source.evaluate((node: HTMLTextAreaElement) => [
+    node.selectionStart, node.selectionEnd, node.selectionDirection,
+  ])).toEqual([1, 4, 'backward'])
+  await page.evaluate(() => {
+    const editor = window.__taroEditor
+    editor.setMode('wysiwyg')
+    editor.find('last')
+  })
+  await page.locator('.tiptap p').nth(1).click()
+  await page.evaluate(() => window.__taroEditor.clearFind())
+  await page.keyboard.insertText('!')
+  await expect(page.locator('.tiptap p').nth(1)).toContainText('!')
+})
+
+test('查找跨模式保留第二处，完成后续写，取消回到大纲落点', async ({ page }) => {
+  await openMarkdown(page, '# Start\n\nword\n\n## End\n\nword')
+  await page.locator('.tiptap h1').click()
+  await page.evaluate(() => {
+    const editor = window.__taroEditor
+    editor.find('word')
+    editor.findNext()
+    editor.setMode('source')
+  })
+  expect(await page.locator('#source').evaluate((s: HTMLTextAreaElement) => s.selectionEnd)).toBe(27)
+  await page.evaluate(() => {
+    const editor = window.__taroEditor
+    editor.setMode('wysiwyg')
+    editor.clearFind()
+  })
+  await page.keyboard.insertText('!')
+  expect(await page.locator('.tiptap p').last().textContent()).toBe('word!')
+  await page.evaluate(() => {
+    const editor = window.__taroEditor
+    editor.scrollToHeading(1)
+    editor.find('Start')
+    editor.clearFind(true)
+  })
+  await page.keyboard.insertText('?')
+  expect(await page.locator('.tiptap h2').textContent()).toBe('End?')
 })

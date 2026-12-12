@@ -188,7 +188,7 @@ export interface TaroEditorBridge {
   find(query: string, options?: FindOptions, queryId?: number): FindResult
   findNext(): FindResult
   findPrev(): FindResult
-  clearFind(): FindResult
+  clearFind(cancel?: boolean): FindResult
   performNodeAction(target: NodeTarget, action: 'edit' | 'delete' | 'wrap' | 'copyImage' | 'copyDiagram'): boolean
   applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean

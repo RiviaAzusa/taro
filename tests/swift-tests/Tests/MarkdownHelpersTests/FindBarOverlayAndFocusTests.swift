@@ -74,10 +74,23 @@ final class FindBarOverlayAndFocusTests: XCTestCase {
         )
     }
 
-    func testFindBarCancelOperationInvokesOnDone() {
+    func testFallbackSearchFieldCanBecomeFirstResponder() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: FindBar.preferredHeight),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let bar = FindBar(frame: window.contentView!.bounds)
+        window.contentView = bar
+        XCTAssertTrue(bar.searchField.isHidden)
+        bar.searchField.isHidden = false
+        bar.layoutSubtreeIfNeeded()
+        XCTAssertTrue(window.makeFirstResponder(bar.searchField))
+        XCTAssertTrue(FindSearchCommand.isResponderInFindChrome(
+            window.firstResponder, searchField: bar.searchField, overlay: bar))
+    }
+
+    func testFindBarCancelOperationInvokesOnCancel() {
         let bar = FindBar(frame: NSRect(x: 0, y: 0, width: 600, height: FindBar.preferredHeight))
         var dismissed = false
-        bar.onDone = { dismissed = true }
+        bar.onCancel = { dismissed = true }
 
         bar.cancelOperation(nil)
 

@@ -521,6 +521,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate {
                 arguments: ["query": query, "beginsWith": beginsWith, "queryID": queryID])
     }
 
+    func finishFind(cancel: Bool) {
+        runFind("editor.clearFind(cancel)", arguments: ["cancel": cancel])
+    }
+
     func moveFind(backwards: Bool) {
         runFind(backwards ? "editor.findPrev()" : "editor.findNext()")
     }
