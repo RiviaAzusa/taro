@@ -8,6 +8,8 @@ English · [简体中文](README.zh-CN.md)
 
 [User guide](docs/user-guide.md) · [Releases](https://github.com/RiviaAzusa/taro/releases) · [Report an issue](https://github.com/RiviaAzusa/taro/issues)
 
+![Island field notes with a Mermaid route, a table, and a checklist in Read Mode](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/bf7081de-reading.png?raw=true)
+
 ## From reading to writing
 
 - **Read first.** Existing files open in Read Mode by default. Jump between headings in the outline, adjust the reading width, or choose a theme. Set a different opening mode for a favorite folder.
@@ -16,13 +18,21 @@ English · [简体中文](README.zh-CN.md)
 - **Work with diagrams.** Taro renders Mermaid locally. Edit a diagram in Rich Text or copy it as a PNG.
 - **Move between tools.** Open the current file in another editor or send it to a supported AI app. Taro saves pending changes before handing off a file or its path.
 
+![The same field notes in Markdown Source with dark appearance](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/93b65711-source.png?raw=true)
+
 ## Files and privacy
 
 Taro saves plain Markdown. Pasted images go into an `assets/` folder beside the document. The default autosave interval is two seconds after typing stops. Change it in **Settings → General** or press **⌘S** to save immediately.
 
 Reading and editing work offline, with no telemetry. Remote images load from their hosts. Sharing and sending content to another app are actions you initiate.
 
-## Try Taro
+## Install Taro
+
+Download the file ending in `universal-adhoc.zip` from [GitHub Releases](https://github.com/RiviaAzusa/taro/releases). Unzip it and drag **Taro.app** to Applications. The same build runs on Apple silicon and Intel Macs. To update, quit Taro before replacing the app.
+
+This build uses an ad hoc signature and has no Apple notarization. macOS may block the first launch. If you trust the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445).
+
+### Build from source
 
 Build from source with Xcode, Node.js, and npm installed. The first build downloads dependencies. From the repository root, run:
 
@@ -34,7 +44,7 @@ open -a build/DerivedData/Build/Products/Debug/Taro.app samples/rendering-layout
 
 This opens an unsigned Debug build. Try switching modes on the [sample document](samples/rendering-layout.md), or open the [Mermaid examples](samples/mermaid-heavy.md).
 
-For a Universal Release build, run `./scripts/release.sh` after installing dependencies. The ZIP and SHA-256 checksum are in `build/releases/`. This build uses an ad hoc signature and has no Apple notarization. macOS may block downloaded copies.
+For a Universal Release build, run `./scripts/release.sh` after installing dependencies. The ZIP and SHA-256 checksum are in `build/releases/`.
 
 ## Contributing
 
