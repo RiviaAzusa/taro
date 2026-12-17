@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")/.."
+npm --prefix editor run build
+xcodebuild -project md-preview.xcodeproj -scheme Taro -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath build/ReleaseData \
+    TARO_EDITOR_PREBUILT=YES ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+
+app=build/ReleaseData/Build/Products/Release/Taro.app
+plist="$app/Contents/Info.plist"
+test "$(plutil -extract CFBundleIdentifier raw "$plist")" = dev.azusa.taro
+version=$(plutil -extract CFBundleShortVersionString raw "$plist")
+build=$(plutil -extract CFBundleVersion raw "$plist")
+archs=$(lipo -archs "$app/Contents/MacOS/Taro")
+for arch in arm64 x86_64; do
+    grep -qw "$arch" <<< "$archs" || { echo "Missing $arch" >&2; exit 1; }
+done
+node scripts/verify-editor-bundle.mjs "$app/Contents/Resources/EditorBundle"
+
+# Apple silicon requires a valid local signature even without Developer ID.
+codesign --force --sign - --timestamp=none --options runtime \
+    --entitlements md-preview/md-preview.entitlements "$app"
+codesign --verify --deep --strict "$app"
+
+mkdir -p build/releases
+archive="Taro-$version-$build-universal-adhoc.zip"
+ditto -c -k --keepParent "$app" "build/releases/$archive"
+cd build/releases
+unzip -tq "$archive"
+shasum -a 256 "$archive" > "$archive.sha256"
+shasum -a 256 -c "$archive.sha256"
