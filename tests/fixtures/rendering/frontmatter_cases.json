@@ -1,0 +1,47 @@
+[
+  {
+    "markdown": "---\nsummary: |-\n  first line\n  second line\nfolded: >-\n  first line\n  second line\ntags: [notes, todo]\nempty: null\n---\n\nUnsaved body",
+    "entries": [
+      {
+        "key": "summary",
+        "value": "first line\nsecond line"
+      },
+      {
+        "key": "folded",
+        "value": "first line second line"
+      },
+      {
+        "key": "tags",
+        "values": [
+          "notes",
+          "todo"
+        ]
+      },
+      {
+        "key": "empty",
+        "value": "—",
+        "isEmpty": true
+      }
+    ]
+  },
+  {
+    "markdown": "+++\nsummary = \"\"\"\nfirst line\nsecond line\"\"\"\ntags = [\"notes\", \"todo\"]\n[status]\npublished = false\n+++\n\nUnsaved body",
+    "entries": [
+      {
+        "key": "summary",
+        "value": "first line\nsecond line"
+      },
+      {
+        "key": "tags",
+        "values": [
+          "notes",
+          "todo"
+        ]
+      },
+      {
+        "key": "status",
+        "value": "{ published: false }"
+      }
+    ]
+  }
+]

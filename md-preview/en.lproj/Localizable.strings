@@ -1,0 +1,575 @@
+/* App menu */
+"Settings…" = "Settings…";
+
+/* Settings */
+"General" = "General";
+"Text size" = "Text size";
+"Small" = "Small";
+"Medium" = "Medium";
+"Large" = "Large";
+"Automatic saving" = "Automatic saving";
+"Instant" = "Instant";
+"30 seconds" = "30 seconds";
+"1 minute" = "1 minute";
+"%d minutes" = "%d minutes";
+"Open documents in" = "Open documents in";
+"AI apps" = "AI apps";
+"Taro" = "Taro";
+"Never" = "Never";
+"Press ⌘S to save your changes to the file." = "Press ⌘S to save your changes to the file.";
+"Taro saves changes to the file 2 seconds after you stop typing." = "Taro saves changes to the file 2 seconds after you stop typing.";
+"Taro saves changes to the file %@ after you stop typing." = "Taro saves changes to the file %@ after you stop typing.";
+
+/* Settings — colors */
+"Colors" = "Colors";
+"Window background" = "Window background";
+"Code block background" = "Code block background";
+"Text" = "Text";
+"Link" = "Link";
+"Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override.";
+
+/* View menu */
+"Appearance" = "Appearance";
+"Automatic" = "Automatic";
+"Light" = "Light";
+"Dark" = "Dark";
+"Content Width" = "Content Width";
+"Themes" = "Themes";
+"Normal" = "Normal";
+"Full Width" = "Full Width";
+"Show Sidebar" = "Show Sidebar";
+"Hide Sidebar" = "Hide Sidebar";
+"Table of Contents" = "Table of Contents";
+"Project Navigator" = "Project Navigator";
+"Show Inspector" = "Show Inspector";
+"Hide Inspector" = "Hide Inspector";
+
+/* Editor modes */
+"Editing Mode" = "Editing Mode";
+"Editing mode: %1$@. Click for %2$@." = "Editing mode: %1$@. Click for %2$@.";
+"Rich Text" = "Rich Text";
+"Read Mode" = "Read Mode";
+"Markdown Source" = "Markdown Source";
+"Toggle Markdown Source" = "Toggle Markdown Source";
+"The Markdown editor could not load." = "The Markdown editor could not load.";
+"Save Recovery Copy…" = "Save Recovery Copy…";
+"The recovery copy contains the last draft Taro received. Recent edits may be missing." = "The recovery copy contains the last draft Taro received. Recent edits may be missing.";
+"Recovered" = "Recovered";
+"Plain Text" = "Plain Text";
+"Search or type language…" = "Search or type language…";
+
+/* File menu */
+"Choose a workspace folder for the new document." = "Choose a workspace folder for the new document.";
+
+/* Go menu */
+"Go" = "Go";
+"Previous Heading" = "Previous Heading";
+"Next Heading" = "Next Heading";
+
+/* Format menu */
+"Format" = "Format";
+"Body" = "Body";
+"Heading 1" = "Heading 1";
+"Heading 2" = "Heading 2";
+"Heading 3" = "Heading 3";
+"Heading 4" = "Heading 4";
+"Heading 5" = "Heading 5";
+"Heading 6" = "Heading 6";
+"Bold" = "Bold";
+"Italic" = "Italic";
+"Strikethrough" = "Strikethrough";
+"Inline Code" = "Inline Code";
+"Bulleted List" = "Bulleted List";
+"Numbered List" = "Numbered List";
+"Task List" = "Task List";
+"Checklist" = "Checklist";
+"Block Quote" = "Block Quote";
+"Code Block" = "Code Block";
+"Horizontal Rule" = "Horizontal Rule";
+"Insert Table" = "Insert Table";
+"Insert Link" = "Insert Link";
+"Insert" = "Insert";
+
+/* Open panel */
+"Choose a Markdown file or folder" = "Choose a Markdown file or folder";
+
+/* Search toolbar */
+"Search" = "Search";
+"Search in Document" = "Search in Document";
+
+/* Main toolbar */
+"Navigation" = "Navigation";
+"Back and Forward" = "Back and Forward";
+"Back" = "Back";
+"Forward" = "Forward";
+"Sidebar Mode" = "Sidebar Mode";
+"Inspector" = "Inspector";
+"Get Info" = "Get Info";
+"Always on Top" = "Always on Top";
+"Keep Taro windows in front of other apps" = "Keep Taro windows in front of other apps";
+"Show the inspector" = "Show the inspector";
+"Share" = "Share";
+"Share document" = "Share document";
+"Copy" = "Copy";
+"Copy Markdown source to clipboard" = "Copy Markdown source to clipboard";
+"Copied" = "Copied";
+"Open" = "Open";
+"Open document in another app" = "Open document in another app";
+"Open With" = "Open With";
+"Open in another editor" = "Open in another editor";
+"Open in %@" = "Open in %@";
+"Open in LLM" = "Open in LLM";
+"Open document in an LLM app" = "Open document in an LLM app";
+"Zoom" = "Zoom";
+"Zoom Out" = "Zoom Out";
+"Zoom In" = "Zoom In";
+
+/* Find bar */
+"Match:" = "Match:";
+"Contains" = "Contains";
+"Begins With" = "Begins With";
+"Done" = "Done";
+"Not found" = "Not found";
+"%d of %d" = "%d of %d";
+"Previous match" = "Previous match";
+"Next match" = "Next match";
+
+/* Open With and Open menus */
+"Open with External Editor" = "Open with External Editor";
+"Open As" = "Open As";
+"No editors available" = "No editors available";
+"No document open" = "No document open";
+"No apps available" = "No apps available";
+"Editors" = "Editors";
+"AI Apps" = "AI Apps";
+"No LLM apps available" = "No LLM apps available";
+"Open in LLM…" = "Open in LLM…";
+"Open with…" = "Open with…";
+
+/* Inspector */
+"Inspector tab" = "Inspector tab";
+"Document" = "Document";
+"Properties" = "Properties";
+"File Name" = "File Name";
+"Full Path" = "Full Path";
+"Document Type" = "Document Type";
+"Markdown Document" = "Markdown Document";
+"File Size" = "File Size";
+"Words" = "Words";
+"Characters" = "Characters";
+"Selected" = "Selected";
+"Lines" = "Lines";
+"Headings" = "Headings";
+"Links" = "Links";
+"Images" = "Images";
+"Modified" = "Modified";
+"Parse Error" = "Parse Error";
+"No frontmatter" = "No frontmatter";
+"Untitled" = "Untitled";
+
+/* Image size popover */
+"Image Width" = "Image Width";
+"Reset to Original" = "Reset to Original";
+"Original width: %lld px" = "Original width: %lld px";
+
+/* Document state and save dialogs */
+"Edited" = "Edited";
+"Edited · Auto-save off" = "Edited · Auto-save off";
+"Not saved yet" = "Not saved yet";
+"Auto-save failed" = "Auto-save failed";
+"Last saved %@" = "Last saved %@";
+"Do you want to save your changes?" = "Do you want to save your changes?";
+"this document" = "this document";
+"Your changes to %@ will be lost if you don’t save them." = "Your changes to %@ will be lost if you don’t save them.";
+"Save" = "Save";
+"Cancel" = "Cancel";
+"Apply" = "Apply";
+"Edit Mermaid Diagram" = "Edit Mermaid Diagram";
+"Mermaid Source" = "Mermaid Source";
+"Don’t Save" = "Don’t Save";
+"The file was removed while it was open." = "The file was removed while it was open.";
+"Recreate File" = "Recreate File";
+"This document changed on disk" = "This document changed on disk";
+"Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep." = "Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep.";
+"Keep My Changes" = "Keep My Changes";
+"Reload from Disk" = "Reload from Disk";
+"Taro needs your permission to save this file." = "Taro needs your permission to save this file.";
+"Save As…" = "Save As…";
+"There isn’t enough space to save the document." = "There isn’t enough space to save the document.";
+"The document could not be saved." = "The document could not be saved.";
+
+/* Default handler question */
+"Set Taro as the default app for Markdown files?" = "Set Taro as the default app for Markdown files?";
+"Taro will open .md files when you double-click them in Finder. You can change this later in Finder." = "Taro will open .md files when you double-click them in Finder. You can change this later in Finder.";
+"Set as Default" = "Set as Default";
+"Not Now" = "Not Now";
+
+/* Default Markdown app (Settings) */
+"Markdown files" = "Markdown files";
+"Taro is the default app" = "Taro is the default app";
+"Currently opened with %@" = "Currently opened with %@";
+"No default app is set" = "No default app is set";
+
+/* URL scheme errors */
+"Cannot open link" = "Cannot open link";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md.";
+
+/* Project navigator */
+"Show in Finder" = "Show in Finder";
+"Open in New Tab" = "Open in New Tab";
+"Open in New Window" = "Open in New Window";
+"New File" = "New File";
+"Rename" = "Rename";
+"Copy File Contents" = "Copy File Contents";
+"Set as Root Folder" = "Set as Root Folder";
+"Copy Path" = "Copy Path";
+"Loading…" = "Loading…";
+"Recent" = "Recent";
+"Favorites" = "Favorites";
+"Add to Favorites" = "Add to Favorites";
+"Remove from Favorites" = "Remove from Favorites";
+"Add “%@” to Favorites" = "Add “%@” to Favorites";
+"Remove “%@” from Favorites" = "Remove “%@” from Favorites";
+"Filter" = "Filter";
+"Show Only Recent Files" = "Show Only Recent Files";
+"Add" = "Add";
+"New Empty File" = "New Empty File";
+"New File from Clipboard" = "New File from Clipboard";
+"New Folder" = "New Folder";
+"Add Files to “%@”…" = "Add Files to “%@”…";
+"New File in “%@”" = "New File in “%@”";
+"New Folder in “%@”" = "New Folder in “%@”";
+"Allow Taro to make files in “%@”." = "Allow Taro to make files in “%@”.";
+"Allow" = "Allow";
+
+/* Trash */
+"Move to Trash" = "Move to Trash";
+"Move “%@” to the Trash?" = "Move “%@” to the Trash?";
+"This folder is not empty. Everything inside it will be moved to the Trash." = "This folder is not empty. Everything inside it will be moved to the Trash.";
+"Documents inside it that are open in Taro will be closed." = "Documents inside it that are open in Taro will be closed.";
+"Taro couldn’t move “%@” to the Trash." = "Taro couldn’t move “%@” to the Trash.";
+"Open documents affected by this move have unsaved changes. Those changes will be lost." = "Open documents affected by this move have unsaved changes. Those changes will be lost.";
+"Taro couldn’t put back “%@”." = "Taro couldn’t put back “%@”.";
+"The original item is no longer in the Trash." = "The original item is no longer in the Trash.";
+"An item with the same name already exists in the original folder." = "An item with the same name already exists in the original folder.";
+"The item at the original location has been replaced." = "The item at the original location has been replaced.";
+"Undo Move to Trash" = "Undo Move to Trash";
+"Redo Move to Trash" = "Redo Move to Trash";
+
+/* Empty document page */
+"No Document Open" = "No Document Open";
+"Select a file from the sidebar, or create a new document." = "Select a file from the sidebar, or create a new document.";
+"New Document" = "New Document";
+"Open…" = "Open…";
+"Favorite Folders" = "Favorite Folders";
+"Add folders you use often, and switch between them here." = "Add folders you use often, and switch between them here.";
+
+/* Share popover word count */
+"%ld words" = "%ld words";
+
+/* Search for Document */
+"Search for Document…" = "Search for Document…";
+"Search files by name" = "Search files by name";
+"No matching files" = "No matching files";
+"Open Folder…" = "Open Folder…";
+"Showing the first %d files in this project" = "Showing the first %d files in this project";
+"Search for Document" = "Search for Document";
+"Search for a file by name" = "Search for a file by name";
+
+/* Settings — Reading */
+"Reading" = "Reading";
+"Font" = "Font";
+"Monospace" = "Monospace";
+
+/* Settings — Windows */
+"Windows" = "Windows";
+"Open documents in tabs" = "Open documents in tabs";
+
+/* Settings — language */
+"Language" = "Language";
+"System Default" = "System Default";
+"Restart Taro to change the language?" = "Restart Taro to change the language?";
+"The new language applies to menus, settings, and document controls after the app restarts." = "The new language applies to menus, settings, and document controls after the app restarts.";
+"Restart Now" = "Restart Now";
+"Later" = "Later";
+
+/* Settings — appearance */
+"Open Markdown links in new windows" = "Open Markdown links in new windows";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover.";
+"This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
+"%@:" = "%@:";
+"Opening files" = "Opening files";
+"Default opening mode" = "Default opening mode";
+"Favorite folder modes" = "Favorite folder modes";
+"Use Default" = "Use Default";
+"Read-Only" = "Read-Only";
+"WYSIWYG" = "WYSIWYG";
+"Source" = "Source";
+"Takes effect after you reopen Taro." = "Takes effect after you reopen Taro.";
+"Bold Text" = "Bold Text";
+"Accessibility & Layout Options" = "Accessibility & Layout Options";
+"Customize" = "Customize";
+"Line Spacing" = "Line Spacing";
+"Character Spacing" = "Character Spacing";
+"Word Spacing" = "Word Spacing";
+"Margins" = "Margins";
+"Colors apply to the current appearance. Start with Original and choose Automatic to set Light and Dark separately." = "Colors apply to the current appearance. Start with Original and choose Automatic to set Light and Dark separately.";
+"Reset Theme" = "Reset Theme";
+"Customize Theme" = "Customize Theme";
+"Themes & Settings" = "Themes & Settings";
+"Appearance: %@" = "Appearance: %@";
+"No recent files" = "No recent files";
+"Recent Files" = "Recent Files";
+"File Results" = "File Results";
+"Text size, appearance, and themes" = "Text size, appearance, and themes";
+"Text alignment" = "Text alignment";
+"Show Line Numbers in Source Mode" = "Show Line Numbers in Source Mode";
+"Wrap Code Blocks by Default" = "Wrap Code Blocks by Default";
+"Left" = "Left";
+"Center" = "Center";
+"Right" = "Right";
+"Justified" = "Justified";
+
+/* Theme names */
+"theme_Original" = "Original";
+"theme_Quiet" = "Quiet";
+"theme_Paper" = "Paper";
+"theme_Bold" = "Bold";
+"theme_Calm" = "Calm";
+"theme_Focus" = "Focus";
+"theme_Graphite" = "Graphite";
+"theme_Dusk" = "Dusk";
+"theme_Midnight" = "Midnight";
+
+/* Document fonts */
+"Original" = "Original";
+"Athelas" = "Athelas";
+"Charter" = "Charter";
+"Georgia" = "Georgia";
+"Iowan" = "Iowan";
+"Palatino" = "Palatino";
+"Seravek" = "Seravek";
+"Avenir Next" = "Avenir Next";
+"New York" = "New York";
+"SF Rounded" = "SF Rounded";
+"Times New Roman" = "Times New Roman";
+
+"Save this document before pasting images." = "Save this document before pasting images.";
+"The clipboard image could not be read." = "The clipboard image could not be read.";
+
+/* Shortcut settings */
+"Shortcuts" = "Shortcuts";
+"Search shortcuts" = "Search shortcuts";
+"Filter by Keys" = "Filter by Keys";
+"Press a key combination to filter. Esc cancels." = "Press a key combination to filter. Esc cancels.";
+"Clear Key Filter" = "Clear Key Filter";
+"No Commands Use %@" = "No commands use %@";
+"No Customized Commands Use %@" = "No customized commands use %@";
+"Shortcut Filter" = "Shortcut Filter";
+"All" = "All";
+"Customized" = "Customized";
+"Restore All Defaults" = "Restore All Defaults";
+"No Matching Shortcuts" = "No Matching Shortcuts";
+"No Customized Shortcuts" = "No Customized Shortcuts";
+"%lld customized" = "%lld customized";
+"Expanded" = "Expanded";
+"Collapsed" = "Collapsed";
+"Restore all default shortcuts?" = "Restore all default shortcuts?";
+"Press keys…" = "Press keys…";
+"Record shortcut" = "Record shortcut";
+"Clear Binding" = "Clear Binding";
+"Restore Default" = "Restore Default";
+"Shortcut Actions" = "Shortcut Actions";
+"Replace Binding" = "Replace Binding";
+"Press Esc to cancel" = "Press Esc to cancel";
+"Unassigned" = "Unassigned";
+"Application" = "Application";
+"Document Window" = "Document Window";
+"Use Command or Control with a key, or press a function key." = "Use Command or Control with a key, or press a function key.";
+"Reserved for %@." = "Reserved for %@.";
+"Already assigned to %@." = "Already assigned to %@.";
+"File and Tabs" = "File and Tabs";
+"View and Window" = "View and Window";
+"Appearance and Layout" = "Appearance and Layout";
+"Select Tab" = "Select Tab";
+"Select Tab 1" = "Select Tab 1";
+"Select Tab 2" = "Select Tab 2";
+"Select Tab 3" = "Select Tab 3";
+"Select Tab 4" = "Select Tab 4";
+"Select Tab 5" = "Select Tab 5";
+"Select Tab 6" = "Select Tab 6";
+"Select Tab 7" = "Select Tab 7";
+"Select Tab 8" = "Select Tab 8";
+"Select Last Tab" = "Select Last Tab";
+"Actual Size" = "Actual Size";
+"Toggle Sidebar" = "Toggle Sidebar";
+"Toggle Inspector" = "Toggle Inspector";
+"Automatic Appearance" = "Automatic Appearance";
+"Light Appearance" = "Light Appearance";
+"Dark Appearance" = "Dark Appearance";
+"Normal Content Width" = "Normal Content Width";
+"Full Content Width" = "Full Content Width";
+"Quit Taro" = "Quit Taro";
+"Hide Taro" = "Hide Taro";
+"Hide Others" = "Hide Others";
+"Open Document" = "Open Document";
+"Close Window" = "Close Window";
+"Undo" = "Undo";
+"Redo" = "Redo";
+"Cut" = "Cut";
+"Paste" = "Paste";
+"Paste and Match Style" = "Paste and Match Style";
+"Select All" = "Select All";
+"Find…" = "Find…";
+"Find Next" = "Find Next";
+"Find Previous" = "Find Previous";
+"Toggle Toolbar" = "Toggle Toolbar";
+"Minimize" = "Minimize";
+"Toggle Full Screen" = "Toggle Full Screen";
+"Cycle Through Windows" = "Cycle Through Windows";
+"Take a Screenshot" = "Take a Screenshot";
+"Lock Screen" = "Lock Screen";
+"Force Quit" = "Force Quit";
+"Switch Apps" = "Switch Apps";
+"Switch Apps in Reverse" = "Switch Apps in Reverse";
+"Spotlight" = "Spotlight";
+"Switch Input Source" = "Switch Input Source";
+"Rename Selected Item" = "Rename Selected Item";
+"Open Selected File or Toggle Folder" = "Open Selected File or Toggle Folder";
+"Preview File or Toggle Folder" = "Preview File or Toggle Folder";
+"Open File in New Tab" = "Open File in New Tab";
+"Clear File Filter" = "Clear File Filter";
+"Confirm or Cancel Rename" = "Confirm or Cancel Rename";
+"Navigate Search Results" = "Navigate Search Results";
+"Open Result in Current Tab" = "Open Result in Current Tab";
+"Open Result in New Tab" = "Open Result in New Tab";
+"Open Result in New Window" = "Open Result in New Window";
+"Close Document Search" = "Close Document Search";
+"Next Match" = "Next Match";
+"Previous Match" = "Previous Match";
+"Close Find Bar" = "Close Find Bar";
+"Confirm or Cancel Dialog" = "Confirm or Cancel Dialog";
+"Close Theme Popover" = "Close Theme Popover";
+"Choose Code Language" = "Choose Code Language";
+"Create a Document from the Empty View" = "Create a Document from the Empty View";
+"Paste Image" = "Paste Image";
+"Navigate Text" = "Navigate Text";
+"Move to Start or End of Line" = "Move to Start or End of Line";
+"Delete Text" = "Delete Text";
+"Start a New Paragraph or List Item" = "Start a New Paragraph or List Item";
+"Indent or Outdent in Rich Text" = "Indent or Outdent in Rich Text";
+"Indent in Markdown Source" = "Indent in Markdown Source";
+"Exit Inline Code" = "Exit Inline Code";
+"Exit Code Block" = "Exit Code Block";
+"Convert Empty Code Block to Paragraph" = "Convert Empty Code Block to Paragraph";
+"Navigate Table Cells" = "Navigate Table Cells";
+"Insert a Line Break in a Table Cell" = "Insert a Line Break in a Table Cell";
+"Delete Selected Table" = "Delete Selected Table";
+"Open Link in New Tab" = "Open Link in New Tab";
+"Click" = "Click";
+"%@ is already assigned to %@." = "%@ is already assigned to %@.";
+"Press Return to replace or Esc to cancel" = "Press Return to replace or Esc to cancel";
+
+"Copy as Plain Text" = "Copy as Plain Text";
+"Paste as Plain Text" = "Paste as Plain Text";
+"Find Selection in Document" = "Find Selection in Document";
+"Add Link…" = "Add Link…";
+"Edit Link…" = "Edit Link…";
+"Remove Link" = "Remove Link";
+"Open Link" = "Open Link";
+"Copy Link Address" = "Copy Link Address";
+"Adjust Image Size…" = "Adjust Image Size…";
+"Copy Image" = "Copy Image";
+"Copy Image Path" = "Copy Image Path";
+"Delete Image" = "Delete Image";
+"Copy Code" = "Copy Code";
+"Change Code Language…" = "Change Code Language…";
+"Toggle Word Wrap" = "Toggle Word Wrap";
+"Delete Code Block" = "Delete Code Block";
+"Copy as Image" = "Copy as Image";
+"Copy Source" = "Copy Source";
+"Edit Mermaid…" = "Edit Mermaid…";
+"Delete Diagram" = "Delete Diagram";
+"Table" = "Table";
+"Link…" = "Link…";
+
+"OK" = "OK";
+
+"Insert Row Above" = "Insert Row Above";
+"Insert Row Below" = "Insert Row Below";
+"Insert Column Left" = "Insert Column Left";
+"Insert Column Right" = "Insert Column Right";
+"Delete Row" = "Delete Row";
+"Delete Column" = "Delete Column";
+"Delete Table" = "Delete Table";
+"Copy Section Markdown" = "Copy Section Markdown";
+"Copy Heading" = "Copy Heading";
+"Copy Anchor Link" = "Copy Anchor Link";
+
+/* External application handoff */
+"Could not open %@." = "Could not open %@.";
+"Prompt copied. Paste it in the app." = "Prompt copied. Paste it in the app.";
+"Could not copy the prompt." = "Could not copy the prompt.";
+
+"Open in another tab" = "Open in another tab";
+"First edit will save to %@" = "First edit will save to %@";
+"Enter a valid name" = "Enter a valid name";
+"Name taken. Try %@" = "Name taken. Try %@";
+"Narrow by folder, e.g. api/readme" = "Narrow by folder, e.g. api/readme";
+"No recent matches for “%@” · Clear filters" = "No recent matches for “%@” · Clear filters";
+"No matches for “%@” · Clear filters" = "No matches for “%@” · Clear filters";
+"No recent files · Clear filters" = "No recent files · Clear filters";
+"Current Document Outline" = "Current Document Outline";
+"Open File" = "Open File";
+"%@ › Heading" = "%@ › Heading";
+"No matching headings" = "No matching headings";
+"Reading outline…" = "Reading outline…";
+"Tab for outline" = "Tab for outline";
+"Draft preview" = "Draft preview";
+
+"Enter an HTTP(S) URL, relative path or heading anchor." = "Enter an HTTP(S) URL, relative path or heading anchor.";
+"Copy Selected Text" = "Copy Selected Text";
+"Find in Document" = "Find in Document";
+"Copy Entire Code Block" = "Copy Entire Code Block";
+"Finish typing before copying the document." = "Finish typing before copying the document.";
+"Copy to assets" = "Copy to assets";
+"Choose Heading" = "Choose Heading";
+
+"Not customizable" = "Not customizable";
+"System Shortcuts" = "System Shortcuts";
+"File Tree" = "File Tree";
+"Document Search" = "Document Search";
+"Find Bar" = "Find Bar";
+"Dialogs and Popovers" = "Dialogs and Popovers";
+"Editor" = "Editor";
+"Global Default" = "Global Default";
+"Inherit %@ · %@" = "Inherit %@ · %@";
+"New windows %d%%" = "New windows %d%%";
+"Changes here apply to all windows." = "Changes here apply to all windows.";
+"Size on Disk" = "Size on Disk";
+"Readable Characters" = "Readable Characters";
+"Source Characters" = "Source Characters";
+"Locate in Source" = "Locate in Source";
+"Source Lines" = "Source Lines";
+"Pin Tab" = "Pin Tab";
+"Unpin Tab" = "Unpin Tab";
+"Close Tab" = "Close Tab";
+"Close Other Tabs" = "Close Other Tabs";
+"Close Tabs to the Right" = "Close Tabs to the Right";
+"Move Tab to New Window" = "Move Tab to New Window";
+"Pin to Tab Bar" = "Pin to Tab Bar";
+"New Tab" = "New Tab";
+"Show Tab Bar" = "Show Tab Bar";
+"Hide Tab Bar" = "Hide Tab Bar";
+"Show Next Tab" = "Show Next Tab";
+"Show Previous Tab" = "Show Previous Tab";
+
+"Export as PDF…" = "Export as PDF…";
+"Light Paper" = "Light Paper";
+"Current Theme" = "Current Theme";
+"Page Scale" = "Page Scale";
+"Export PDF…" = "Export PDF…";
+"Could not export PDF" = "Could not export PDF";
+
+"Locate Current File" = "Locate Current File";
+"Show in File Tree" = "Show in File Tree";

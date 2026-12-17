@@ -1,0 +1,1 @@
+../../../../md-preview/Preferences/ShortcutRegistry.swift

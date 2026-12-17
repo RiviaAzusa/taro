@@ -1,0 +1,350 @@
+//
+//  InspectorView.swift
+//  md-preview
+//
+
+import AppKit
+import SwiftUI
+
+nonisolated struct DocumentMetadata: Equatable, Sendable {
+    var fileName: String = ""
+    var fileURL: URL?
+    var wordCount: Int = 0
+    var characterCount: Int = 0
+    var sourceCharacterCount = 0
+    var lineCount: Int = 0
+    var headingCount: Int = 0
+    var linkCount: Int = 0
+    var imageCount: Int = 0
+    var modifiedDate: Date?
+    var fileSize: Int64?
+    var frontmatter: EditorFrontmatter?
+}
+
+extension DocumentMetadata {
+    nonisolated static func make(url: URL?, snapshot: EditorDocumentSnapshot) -> DocumentMetadata {
+        var meta = DocumentMetadata()
+        meta.fileURL = url
+        meta.fileName = url?.lastPathComponent
+            ?? NSLocalizedString("Untitled", comment: "Inspector file name when no document is open")
+
+        meta.frontmatter = snapshot.details?.frontmatter
+        let counts = DocumentCounts(markdown: snapshot.markdown)
+        meta.sourceCharacterCount = snapshot.markdown.count
+        meta.characterCount = counts.characters
+        meta.wordCount = counts.words
+        meta.lineCount = counts.lines
+        meta.headingCount = counts.headings
+        meta.imageCount = counts.images
+        meta.linkCount = counts.links
+
+        if let url,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) {
+            meta.modifiedDate = attrs[.modificationDate] as? Date
+            meta.fileSize = (attrs[.size] as? NSNumber)?.int64Value
+        }
+        return meta
+    }
+
+    /// The inspector's word count without the rest of `make`, for callers that
+    /// need only this number.
+    nonisolated static func wordCount(of markdown: String) -> Int {
+        DocumentCounts(markdown: markdown).words
+    }
+}
+
+struct InspectorView: View {
+    let metadata: DocumentMetadata
+    let showsSelectionCounts: Bool
+    var locateProperty: (String?) -> Void = { _ in }
+    @State private var tab: Tab = .document
+    @State private var pathExpanded = false
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case document = "Document"
+        case properties = "Properties"
+        var id: String { rawValue }
+
+        var localizedTitle: String {
+            NSLocalizedString(rawValue, comment: "Inspector tab title")
+        }
+
+        var systemImage: String {
+            switch self {
+            case .document: return "doc"
+            case .properties: return "info"
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            tabPicker
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+
+            switch tab {
+            case .document: documentTab
+            case .properties: propertiesTab
+            }
+        }
+    }
+
+    private var tabPicker: some View {
+        Picker(NSLocalizedString("Inspector tab", comment: "Inspector tab picker accessibility label"), selection: $tab) {
+            ForEach(Tab.allCases) { tab in
+                Image(systemName: tab.systemImage)
+                    .accessibilityLabel(tab.localizedTitle)
+                    .tag(tab)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
+        .modifier(TabPickerSizing())
+    }
+
+    private var documentTab: some View {
+        Form {
+            Section {
+                LabeledContent(
+                    NSLocalizedString("File Name", comment: "Inspector field label"),
+                    value: metadata.fileName
+                )
+                if let url = metadata.fileURL {
+                    Group {
+                        if pathExpanded {
+                            VStack(spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(NSLocalizedString("Full Path", comment: "Inspector field label"))
+                                    Spacer()
+                                    revealButton(for: url)
+                                }
+                                pathText(for: url)
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                        } else {
+                            HStack(spacing: 6) {
+                                Text(NSLocalizedString("Full Path", comment: "Inspector field label"))
+                                Spacer()
+                                pathText(for: url)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                revealButton(for: url)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { pathExpanded.toggle() }
+                    .overlay(InspectorMenu {
+                        AppKitContextMenuBuilder.fileMenu(.inspectorPath, surface: .inspector, url: url)
+                    })
+                    .help(url.path)
+                }
+                LabeledContent(
+                    NSLocalizedString("Document Type", comment: "Inspector field label"),
+                    value: NSLocalizedString("Markdown Document", comment: "Inspector document type")
+                )
+                if let size = metadata.fileSize {
+                    LabeledContent(
+                        NSLocalizedString("Size on Disk", comment: "Inspector field label"),
+                        value: size.formatted(.byteCount(style: .file))
+                    )
+                    .copyableStatistic(size.formatted(.byteCount(style: .file)))
+                }
+            }
+
+            Section {
+                LabeledContent {
+                    Text(metadata.characterCount.formatted())
+                } label: {
+                    countLabel(showsSelectionCounts
+                               ? NSLocalizedString("Characters", comment: "Selected characters")
+                               : NSLocalizedString("Readable Characters", comment: "Visible text excluding whitespace"))
+                }
+                .copyableStatistic(metadata.characterCount.formatted())
+                LabeledContent {
+                    Text(metadata.wordCount.formatted())
+                } label: {
+                    countLabel(NSLocalizedString("Words", comment: "Inspector words"))
+                }
+                .copyableStatistic(metadata.wordCount.formatted())
+                LabeledContent(NSLocalizedString("Source Characters", comment: "Full Markdown character count"),
+                               value: metadata.sourceCharacterCount.formatted())
+                    .copyableStatistic(metadata.sourceCharacterCount.formatted())
+                LabeledContent(NSLocalizedString("Source Lines", comment: "Full Markdown line count"),
+                               value: metadata.lineCount.formatted())
+                    .copyableStatistic(metadata.lineCount.formatted())
+            }
+
+            Section {
+                LabeledContent(
+                    NSLocalizedString("Headings", comment: "Inspector field label"),
+                    value: metadata.headingCount.formatted()
+                )
+                .copyableStatistic(metadata.headingCount.formatted())
+                LabeledContent(
+                    NSLocalizedString("Links", comment: "Inspector field label"),
+                    value: metadata.linkCount.formatted()
+                )
+                .copyableStatistic(metadata.linkCount.formatted())
+                LabeledContent(
+                    NSLocalizedString("Images", comment: "Inspector field label"),
+                    value: metadata.imageCount.formatted()
+                )
+                .copyableStatistic(metadata.imageCount.formatted())
+            }
+
+            if let modified = metadata.modifiedDate {
+                Section {
+                    LabeledContent(NSLocalizedString("Modified", comment: "Inspector field label")) {
+                        Text(modified, format: .dateTime.year().month().day().hour().minute())
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func countLabel(_ title: String) -> some View {
+        if showsSelectionCounts {
+            let suffix = "- " + NSLocalizedString("Selected", comment: "Inspector selected-range count label")
+
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(title)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(suffix)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                    Text(suffix)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        } else {
+            Text(title)
+        }
+    }
+
+    private func pathText(for url: URL) -> Text {
+        Text(Self.displayPath(for: url))
+            .foregroundStyle(.secondary)
+    }
+
+    private func revealButton(for url: URL) -> some View {
+        Button {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } label: {
+            Image(systemName: "arrow.right.circle.fill")
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .help(NSLocalizedString("Show in Finder", comment: "Inspector reveal button tooltip"))
+        .accessibilityLabel(NSLocalizedString("Show in Finder", comment: "Inspector reveal button tooltip"))
+    }
+
+    @ViewBuilder
+    private var propertiesTab: some View {
+        if let frontmatter = metadata.frontmatter, !frontmatter.entries.isEmpty || frontmatter.error != nil {
+            Form {
+                Section {
+                    Button(NSLocalizedString("Locate in Source", comment: "Jump to frontmatter or parse error")) {
+                        locateProperty(frontmatter.entries.first?.key)
+                    }
+                    ForEach(frontmatter.entries) { entry in
+                        LabeledContent(entry.key) {
+                            Button { locateProperty(entry.key) } label: {
+                                Image(systemName: "arrow.right.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(NSLocalizedString("Locate in Source", comment: "Jump to property"))
+                            .accessibilityLabel(NSLocalizedString("Locate in Source", comment: "Jump to property"))
+                            if let values = entry.values {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    ForEach(values.indices, id: \.self) { index in
+                                        Text(values[index])
+                                    }
+                                }
+                            } else if let value = entry.value {
+                                Text(value)
+                                    .foregroundStyle(entry.isEmpty == true ? .secondary : .primary)
+                            }
+                        }
+                    }
+                    if let error = frontmatter.error {
+                        LabeledContent(NSLocalizedString("Parse Error", comment: "Frontmatter parse error label"), value: error)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        } else {
+            Text(NSLocalizedString("No frontmatter", comment: "Inspector empty frontmatter message"))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+extension InspectorView {
+    private static let realHomePath = URL.realHomeDirectory.path
+
+    static func displayPath(for url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        if path.hasPrefix(realHomePath + "/") {
+            return "~" + path.dropFirst(realHomePath.count)
+        }
+        return path
+    }
+}
+
+private struct TabPickerSizing: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.buttonSizing(.flexible)
+        } else {
+            content.fixedSize()
+        }
+    }
+}
+
+private extension View {
+    func copyableStatistic(_ value: String) -> some View {
+        overlay(InspectorMenu {
+            AppKitContextMenuBuilder.menu(.inspectorValue, in: ContextMenuContext(surface: .inspector)) { _ in
+                ContextMenuPasteboard.copyText(value)
+            }
+        })
+    }
+}
+
+private struct InspectorMenu: NSViewRepresentable {
+    let makeMenu: () -> NSMenu
+
+    final class MenuView: NSView {
+        var makeMenu: (() -> NSMenu)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent,
+                  event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
+    }
+
+    func makeNSView(context: Context) -> MenuView { MenuView() }
+
+    func updateNSView(_ view: MenuView, context: Context) {
+        view.makeMenu = makeMenu
+    }
+}

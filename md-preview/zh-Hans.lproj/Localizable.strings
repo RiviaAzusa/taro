@@ -1,0 +1,575 @@
+/* App menu */
+"Settings…" = "设置…";
+
+/* Settings */
+"General" = "通用";
+"Text size" = "文本大小";
+"Small" = "小";
+"Medium" = "中";
+"Large" = "大";
+"Automatic saving" = "自动保存";
+"Instant" = "立即";
+"30 seconds" = "30 秒";
+"1 minute" = "1 分钟";
+"%d minutes" = "%d 分钟";
+"Open documents in" = "打开文稿时使用";
+"AI apps" = "AI App";
+"Taro" = "Taro";
+"Never" = "从不";
+"Press ⌘S to save your changes to the file." = "按 ⌘S 将改动保存到文件。";
+"Taro saves changes to the file 2 seconds after you stop typing." = "停止输入 2 秒后，Taro 会将改动保存到文件。";
+"Taro saves changes to the file %@ after you stop typing." = "停止输入 %@后，Taro 会将改动保存到文件。";
+
+/* Settings — colors */
+"Colors" = "颜色";
+"Window background" = "窗口背景";
+"Code block background" = "代码块背景";
+"Text" = "正文";
+"Link" = "链接";
+"Each color has a separate value for the Light and Dark appearance. Picking the default color removes the override." = "每种颜色在浅色和深色外观下分别设置。选择默认颜色即移除自定义。";
+
+/* View menu */
+"Appearance" = "外观";
+"Automatic" = "自动";
+"Light" = "浅色";
+"Dark" = "深色";
+"Content Width" = "内容宽度";
+"Themes" = "主题";
+"Normal" = "标准";
+"Full Width" = "全宽";
+"Show Sidebar" = "显示边栏";
+"Hide Sidebar" = "隐藏边栏";
+"Table of Contents" = "目录";
+"Project Navigator" = "项目导航器";
+"Show Inspector" = "显示检查器";
+"Hide Inspector" = "隐藏检查器";
+
+/* Editor modes */
+"Editing Mode" = "编辑模式";
+"Editing mode: %1$@. Click for %2$@." = "编辑模式：%1$@。点击切换到%2$@。";
+"Rich Text" = "所见即所得";
+"Read Mode" = "纯阅读";
+"Markdown Source" = "Markdown 源码";
+"Toggle Markdown Source" = "切换 Markdown 源码";
+"The Markdown editor could not load." = "无法载入 Markdown 编辑器。";
+"Save Recovery Copy…" = "导出恢复副本…";
+"The recovery copy contains the last draft Taro received. Recent edits may be missing." = "恢复副本包含 Taro 最后收到的草稿，最近的编辑可能未包含在内。";
+"Recovered" = "已恢复";
+"Plain Text" = "纯文本";
+"Search or type language…" = "搜索或输入语言…";
+
+/* File menu */
+"Choose a workspace folder for the new document." = "请选择用于新建文档的工作区文件夹。";
+
+/* Go menu */
+"Go" = "前往";
+"Previous Heading" = "上一个标题";
+"Next Heading" = "下一个标题";
+
+/* Format menu */
+"Format" = "格式";
+"Body" = "正文";
+"Heading 1" = "标题 1";
+"Heading 2" = "标题 2";
+"Heading 3" = "标题 3";
+"Heading 4" = "标题 4";
+"Heading 5" = "标题 5";
+"Heading 6" = "标题 6";
+"Bold" = "粗体";
+"Italic" = "斜体";
+"Strikethrough" = "删除线";
+"Inline Code" = "行内代码";
+"Bulleted List" = "项目符号列表";
+"Numbered List" = "编号列表";
+"Task List" = "任务列表";
+"Checklist" = "任务列表";
+"Block Quote" = "引用";
+"Code Block" = "代码块";
+"Horizontal Rule" = "分割线";
+"Insert Table" = "插入表格";
+"Insert Link" = "插入链接";
+"Insert" = "插入";
+
+/* Open panel */
+"Choose a Markdown file or folder" = "选择 Markdown 文件或文件夹";
+
+/* Search toolbar */
+"Search" = "搜索";
+"Search in Document" = "在文稿中搜索";
+
+/* Main toolbar */
+"Navigation" = "导航";
+"Back and Forward" = "后退与前进";
+"Back" = "后退";
+"Forward" = "前进";
+"Sidebar Mode" = "边栏模式";
+"Inspector" = "检查器";
+"Get Info" = "显示简介";
+"Always on Top" = "始终置顶";
+"Keep Taro windows in front of other apps" = "让 Taro 窗口始终显示在其他 App 前面";
+"Show the inspector" = "显示检查器";
+"Share" = "共享";
+"Share document" = "共享文稿";
+"Copy" = "拷贝";
+"Copy Markdown source to clipboard" = "将 Markdown 源文本拷贝到剪贴板";
+"Copied" = "已拷贝";
+"Open" = "打开";
+"Open document in another app" = "在其他 App 中打开文稿";
+"Open With" = "打开方式";
+"Open in another editor" = "在其他编辑器中打开";
+"Open in %@" = "在 %@ 中打开";
+"Open in LLM" = "在 LLM 中打开";
+"Open document in an LLM app" = "在 LLM App 中打开文稿";
+"Zoom" = "缩放";
+"Zoom Out" = "缩小";
+"Zoom In" = "放大";
+
+/* Find bar */
+"Match:" = "匹配：";
+"Contains" = "包含";
+"Begins With" = "开头为";
+"Done" = "完成";
+"Not found" = "未找到";
+"%d of %d" = "第 %1$d 个，共 %2$d 个";
+"Previous match" = "上一个匹配项";
+"Next match" = "下一个匹配项";
+
+/* Open With and Open menus */
+"Open with External Editor" = "使用外部编辑器打开";
+"Open As" = "打开方式";
+"No editors available" = "没有可用的编辑器";
+"No document open" = "未打开文稿";
+"No apps available" = "没有可用的 App";
+"Editors" = "编辑器";
+"AI Apps" = "AI 应用";
+"No LLM apps available" = "没有可用的 LLM App";
+"Open in LLM…" = "在 LLM 中打开…";
+"Open with…" = "打开方式…";
+
+/* Inspector */
+"Inspector tab" = "检查器标签页";
+"Document" = "文稿";
+"Properties" = "属性";
+"File Name" = "文件名";
+"Full Path" = "完整路径";
+"Document Type" = "文稿类型";
+"Markdown Document" = "Markdown 文稿";
+"File Size" = "文件大小";
+"Words" = "单词数";
+"Characters" = "字符数";
+"Selected" = "已选中";
+"Lines" = "行数";
+"Headings" = "标题";
+"Links" = "链接";
+"Images" = "图像";
+"Modified" = "修改日期";
+"Parse Error" = "解析错误";
+"No frontmatter" = "无前置元数据";
+"Untitled" = "未命名";
+
+/* Image size popover */
+"Image Width" = "图像宽度";
+"Reset to Original" = "重置原始大小";
+"Original width: %lld px" = "原始宽度：%lld px";
+
+/* Document state and save dialogs */
+"Edited" = "已编辑";
+"Edited · Auto-save off" = "已编辑 · 自动保存已关闭";
+"Not saved yet" = "尚未保存";
+"Auto-save failed" = "自动保存失败";
+"Last saved %@" = "上次保存 %@";
+"Do you want to save your changes?" = "要存储您的更改吗？";
+"this document" = "此文稿";
+"Your changes to %@ will be lost if you don’t save them." = "如果不存储，对 %@ 所做的更改将丢失。";
+"Save" = "存储";
+"Cancel" = "取消";
+"Apply" = "应用";
+"Edit Mermaid Diagram" = "编辑 Mermaid 图表";
+"Mermaid Source" = "Mermaid 源码";
+"Don’t Save" = "不存储";
+"The file was removed while it was open." = "文件在打开期间被移除。";
+"Recreate File" = "重新创建文件";
+"This document changed on disk" = "磁盘上的文稿已被更改";
+"Another app changed %@. Cancel keeps your changes unsaved. Choose which version to keep." = "另一个 App 已更改 %@。选择“取消”会保留您的未存储更改。请选择要保留的版本。";
+"Keep My Changes" = "保留我的更改";
+"Reload from Disk" = "从磁盘重新载入";
+"Taro needs your permission to save this file." = "Taro 需要您的权限才能存储此文件。";
+"Save As…" = "另存为…";
+"There isn’t enough space to save the document." = "磁盘空间不足，无法存储文稿。";
+"The document could not be saved." = "无法存储文稿。";
+
+/* Default handler question */
+"Set Taro as the default app for Markdown files?" = "将 Taro 设为 Markdown 文件的默认应用？";
+"Taro will open .md files when you double-click them in Finder. You can change this later in Finder." = "在 Finder 中双击 .md 文件时将用 Taro 打开。之后可以在 Finder 中更改。";
+"Set as Default" = "设为默认";
+"Not Now" = "暂不";
+
+/* Default Markdown app (Settings) */
+"Markdown files" = "Markdown 文件";
+"Taro is the default app" = "已设为默认应用";
+"Currently opened with %@" = "当前由 %@ 打开";
+"No default app is set" = "未设置默认应用";
+
+/* URL scheme errors */
+"Cannot open link" = "无法打开链接";
+"“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "Taro 无法识别链接“%@”。请使用 taro://file/ 加文件的绝对路径，例如 taro://file/Users/me/notes/README.md。";
+
+/* Project navigator */
+"Show in Finder" = "在“访达”中显示";
+"Open in New Tab" = "在新标签页中打开";
+"Open in New Window" = "在新窗口中打开";
+"New File" = "新建文件";
+"Rename" = "重命名";
+"Copy File Contents" = "拷贝文件内容";
+"Set as Root Folder" = "设为根目录";
+"Copy Path" = "拷贝路径";
+"Loading…" = "加载中…";
+"Recent" = "最近使用";
+"Favorites" = "个人收藏";
+"Add to Favorites" = "添加到个人收藏";
+"Remove from Favorites" = "移出个人收藏";
+"Add “%@” to Favorites" = "将“%@”添加到个人收藏";
+"Remove “%@” from Favorites" = "将“%@”从个人收藏中移除";
+"Filter" = "过滤";
+"Show Only Recent Files" = "仅显示最近使用的文件";
+"Add" = "添加";
+"New Empty File" = "新建空白文件";
+"New File from Clipboard" = "从剪贴板新建文件";
+"New Folder" = "新建文件夹";
+"Add Files to “%@”…" = "将文件添加到“%@”…";
+"New File in “%@”" = "在“%@”中新建文件";
+"New Folder in “%@”" = "在“%@”中新建文件夹";
+"Allow Taro to make files in “%@”." = "允许 Taro 在“%@”中创建文件。";
+"Allow" = "允许";
+
+/* Trash */
+"Move to Trash" = "移到废纸篓";
+"Move “%@” to the Trash?" = "将“%@”移到废纸篓？";
+"This folder is not empty. Everything inside it will be moved to the Trash." = "该文件夹不是空的，其中的所有内容都将被移到废纸篓。";
+"Documents inside it that are open in Taro will be closed." = "其中在 Taro 中打开的文档将被关闭。";
+"Taro couldn’t move “%@” to the Trash." = "Taro 无法将“%@”移到废纸篓。";
+"Open documents affected by this move have unsaved changes. Those changes will be lost." = "受影响的已打开文档含有未保存的更改。继续将丢失这些更改。";
+"Taro couldn’t put back “%@”." = "Taro 无法将“%@”放回原处。";
+"The original item is no longer in the Trash." = "原项目已不在废纸篓中。";
+"An item with the same name already exists in the original folder." = "原文件夹中已存在同名项目。";
+"The item at the original location has been replaced." = "原位置上的项目已被替换。";
+"Undo Move to Trash" = "撤销移到废纸篓";
+"Redo Move to Trash" = "重做移到废纸篓";
+
+/* Empty document page */
+"No Document Open" = "无打开文档";
+"Select a file from the sidebar, or create a new document." = "从左侧选择文件，或新建一篇文档";
+"New Document" = "新建文档";
+"Open…" = "打开…";
+"Favorite Folders" = "收藏文件夹";
+"Add folders you use often, and switch between them here." = "将常用文件夹添加到收藏，并在此处快速切换。";
+
+/* Share popover word count */
+"%ld words" = "%ld 个词";
+
+/* Search for Document */
+"Search for Document…" = "搜索文稿…";
+"Search files by name" = "按名称搜索文件";
+"No matching files" = "没有匹配的文件";
+"Open Folder…" = "打开文件夹…";
+"Showing the first %d files in this project" = "仅显示此项目中的前 %d 个文件";
+"Search for Document" = "搜索文稿";
+"Search for a file by name" = "按名称搜索文件";
+
+/* Settings — Reading */
+"Reading" = "阅读";
+"Font" = "字体";
+"Monospace" = "等宽";
+
+/* Settings — Windows */
+"Windows" = "窗口";
+"Open documents in tabs" = "以标签页打开文稿";
+
+/* Settings — language */
+"Language" = "语言";
+"System Default" = "跟随系统";
+"Restart Taro to change the language?" = "重新启动 Taro 以更改语言？";
+"The new language applies to menus, settings, and document controls after the app restarts." = "应用重新启动后，新语言将应用于菜单、设置和文稿控件。";
+"Restart Now" = "立即重新启动";
+"Later" = "稍后";
+
+/* Settings — appearance */
+"Open Markdown links in new windows" = "在新窗口中打开 Markdown 链接";
+"Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口可更改文本大小。字体和阅读布局可在工具栏的“主题与设置”（aA）浮窗中调整。";
+"This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
+"%@:" = "%@：";
+"Opening files" = "打开文件";
+"Default opening mode" = "默认打开模式";
+"Favorite folder modes" = "收藏工作区模式";
+"Use Default" = "使用默认模式";
+"Read-Only" = "只读预览";
+"WYSIWYG" = "所见即所得";
+"Source" = "源码";
+"Takes effect after you reopen Taro." = "重新打开 Taro 后生效。";
+"Bold Text" = "粗体文本";
+"Accessibility & Layout Options" = "辅助功能与布局选项";
+"Customize" = "自定";
+"Line Spacing" = "行距";
+"Character Spacing" = "字间距";
+"Word Spacing" = "词间距";
+"Margins" = "页边距";
+"Colors apply to the current appearance. Start with Original and choose Automatic to set Light and Dark separately." = "颜色应用于当前外观。从“Original”主题开始并选择“自动”外观，可分别设置浅色和深色。";
+"Reset Theme" = "重置主题";
+"Customize Theme" = "自定主题";
+"Themes & Settings" = "主题与设置";
+"Appearance: %@" = "外观：%@";
+"No recent files" = "没有最近使用的文件";
+"Recent Files" = "最近使用的文件";
+"File Results" = "文件搜索结果";
+"Text size, appearance, and themes" = "文本大小、外观和主题";
+"Text alignment" = "文本对齐";
+"Show Line Numbers in Source Mode" = "源码模式显示行号";
+"Wrap Code Blocks by Default" = "默认自动换行代码块";
+"Left" = "左对齐";
+"Center" = "居中";
+"Right" = "右对齐";
+"Justified" = "两端对齐";
+
+/* Theme names */
+"theme_Original" = "Original";
+"theme_Quiet" = "Quiet";
+"theme_Paper" = "Paper";
+"theme_Bold" = "Bold";
+"theme_Calm" = "Calm";
+"theme_Focus" = "Focus";
+"theme_Graphite" = "Graphite";
+"theme_Dusk" = "Dusk";
+"theme_Midnight" = "Midnight";
+
+/* Document fonts */
+"Original" = "Original";
+"Athelas" = "Athelas";
+"Charter" = "Charter";
+"Georgia" = "Georgia";
+"Iowan" = "Iowan";
+"Palatino" = "Palatino";
+"Seravek" = "Seravek";
+"Avenir Next" = "Avenir Next";
+"New York" = "New York";
+"SF Rounded" = "SF Rounded";
+"Times New Roman" = "Times New Roman";
+
+"Save this document before pasting images." = "请先保存文档，再粘贴图片。";
+"The clipboard image could not be read." = "无法读取剪贴板中的图片。";
+
+/* Shortcut settings */
+"Shortcuts" = "快捷键";
+"Search shortcuts" = "搜索快捷键";
+"Filter by Keys" = "按键筛选";
+"Press a key combination to filter. Esc cancels." = "按下组合键筛选，按 Esc 取消。";
+"Clear Key Filter" = "清除按键筛选";
+"No Commands Use %@" = "没有命令使用 %@";
+"No Customized Commands Use %@" = "没有已自定义的命令使用 %@";
+"Shortcut Filter" = "快捷键筛选";
+"All" = "全部";
+"Customized" = "已自定义";
+"Restore All Defaults" = "全部恢复默认";
+"No Matching Shortcuts" = "没有匹配的快捷键";
+"No Customized Shortcuts" = "暂无自定义快捷键";
+"%lld customized" = "已自定义 %lld 项";
+"Expanded" = "已展开";
+"Collapsed" = "已折叠";
+"Restore all default shortcuts?" = "要恢复所有默认快捷键吗？";
+"Press keys…" = "请按下组合键…";
+"Record shortcut" = "录制快捷键";
+"Clear Binding" = "清除绑定";
+"Restore Default" = "恢复默认";
+"Shortcut Actions" = "快捷键操作";
+"Replace Binding" = "替换原绑定";
+"Press Esc to cancel" = "按 Esc 取消";
+"Unassigned" = "未设置";
+"Application" = "全局";
+"Document Window" = "文稿窗口";
+"Use Command or Control with a key, or press a function key." = "请搭配 Command 或 Control 键，或按下功能键。";
+"Reserved for %@." = "此快捷键由「%@」保留。";
+"Already assigned to %@." = "此快捷键已分配给「%@」。";
+"File and Tabs" = "文件与标签页";
+"View and Window" = "视图与窗口";
+"Appearance and Layout" = "外观与布局";
+"Select Tab" = "选择标签页";
+"Select Tab 1" = "选择第 1 个标签页";
+"Select Tab 2" = "选择第 2 个标签页";
+"Select Tab 3" = "选择第 3 个标签页";
+"Select Tab 4" = "选择第 4 个标签页";
+"Select Tab 5" = "选择第 5 个标签页";
+"Select Tab 6" = "选择第 6 个标签页";
+"Select Tab 7" = "选择第 7 个标签页";
+"Select Tab 8" = "选择第 8 个标签页";
+"Select Last Tab" = "选择最后一个标签页";
+"Actual Size" = "实际大小";
+"Toggle Sidebar" = "切换边栏";
+"Toggle Inspector" = "切换检查器";
+"Automatic Appearance" = "自动外观";
+"Light Appearance" = "浅色外观";
+"Dark Appearance" = "深色外观";
+"Normal Content Width" = "标准内容宽度";
+"Full Content Width" = "全宽内容";
+"Quit Taro" = "退出 Taro";
+"Hide Taro" = "隐藏 Taro";
+"Hide Others" = "隐藏其他 App";
+"Open Document" = "打开文稿";
+"Close Window" = "关闭窗口";
+"Undo" = "撤销";
+"Redo" = "重做";
+"Cut" = "剪切";
+"Paste" = "粘贴";
+"Paste and Match Style" = "粘贴并匹配样式";
+"Select All" = "全选";
+"Find…" = "查找…";
+"Find Next" = "查找下一个";
+"Find Previous" = "查找上一个";
+"Toggle Toolbar" = "切换工具栏";
+"Minimize" = "最小化";
+"Toggle Full Screen" = "切换全屏";
+"Cycle Through Windows" = "循环切换窗口";
+"Take a Screenshot" = "截屏";
+"Lock Screen" = "锁定屏幕";
+"Force Quit" = "强制退出";
+"Switch Apps" = "切换 App";
+"Switch Apps in Reverse" = "反向切换 App";
+"Spotlight" = "聚焦搜索";
+"Switch Input Source" = "切换输入法";
+"Rename Selected Item" = "重命名所选项目";
+"Open Selected File or Toggle Folder" = "打开所选文件或展开/折叠文件夹";
+"Preview File or Toggle Folder" = "预览文件或展开/折叠文件夹";
+"Open File in New Tab" = "在新标签页中打开文件";
+"Clear File Filter" = "清除文件筛选";
+"Confirm or Cancel Rename" = "确认或取消重命名";
+"Navigate Search Results" = "浏览搜索结果";
+"Open Result in Current Tab" = "在当前标签页打开结果";
+"Open Result in New Tab" = "在新标签页打开结果";
+"Open Result in New Window" = "在新窗口打开结果";
+"Close Document Search" = "关闭文稿搜索";
+"Next Match" = "下一个匹配项";
+"Previous Match" = "上一个匹配项";
+"Close Find Bar" = "关闭查找栏";
+"Confirm or Cancel Dialog" = "确认或取消对话框";
+"Close Theme Popover" = "关闭主题面板";
+"Choose Code Language" = "选择代码块语言";
+"Create a Document from the Empty View" = "从空白界面新建文稿";
+"Paste Image" = "粘贴图片";
+"Navigate Text" = "在文本中移动光标";
+"Move to Start or End of Line" = "移到行首或行尾";
+"Delete Text" = "删除文本";
+"Start a New Paragraph or List Item" = "新建段落或列表项";
+"Indent or Outdent in Rich Text" = "调整富文本文字缩进";
+"Indent in Markdown Source" = "在 Markdown 源码中缩进";
+"Exit Inline Code" = "退出行内代码";
+"Exit Code Block" = "退出代码块";
+"Convert Empty Code Block to Paragraph" = "将空代码块转为段落";
+"Navigate Table Cells" = "在表格单元格间移动";
+"Insert a Line Break in a Table Cell" = "在表格单元格内换行";
+"Delete Selected Table" = "删除所选表格";
+"Open Link in New Tab" = "在新标签页打开链接";
+"Click" = "点击";
+"%@ is already assigned to %@." = "%@ 已分配给「%@」。";
+"Press Return to replace or Esc to cancel" = "按回车键替换，或按 Esc 取消";
+
+"Copy as Plain Text" = "拷贝为纯文本";
+"Paste as Plain Text" = "粘贴为纯文本";
+"Find Selection in Document" = "在文档中查找所选内容";
+"Add Link…" = "添加链接…";
+"Edit Link…" = "编辑链接…";
+"Remove Link" = "移除链接";
+"Open Link" = "打开链接";
+"Copy Link Address" = "拷贝链接地址";
+"Adjust Image Size…" = "调整图片尺寸…";
+"Copy Image" = "拷贝图片";
+"Copy Image Path" = "拷贝图片路径";
+"Delete Image" = "删除图片";
+"Copy Code" = "拷贝代码";
+"Change Code Language…" = "切换代码语言…";
+"Toggle Word Wrap" = "切换自动换行";
+"Delete Code Block" = "删除代码块";
+"Copy as Image" = "拷贝为图片";
+"Copy Source" = "拷贝源码";
+"Edit Mermaid…" = "编辑 Mermaid…";
+"Delete Diagram" = "删除图表";
+"Table" = "表格";
+"Link…" = "链接…";
+
+"OK" = "好";
+
+"Insert Row Above" = "在上方插入行";
+"Insert Row Below" = "在下方插入行";
+"Insert Column Left" = "在左侧插入列";
+"Insert Column Right" = "在右侧插入列";
+"Delete Row" = "删除行";
+"Delete Column" = "删除列";
+"Delete Table" = "删除表格";
+"Copy Section Markdown" = "拷贝本节 Markdown";
+"Copy Heading" = "拷贝标题";
+"Copy Anchor Link" = "拷贝锚点链接";
+
+/* External application handoff */
+"Could not open %@." = "无法打开 %@。";
+"Prompt copied. Paste it in the app." = "提示词已复制，请在目标应用中粘贴。";
+"Could not copy the prompt." = "无法复制提示词。";
+
+"Open in another tab" = "已在另一标签打开";
+"First edit will save to %@" = "首次输入将存入 %@";
+"Enter a valid name" = "请输入有效名称";
+"Name taken. Try %@" = "已有同名文件，试试 %@";
+"Narrow by folder, e.g. api/readme" = "加目录名缩小范围，如 api/readme";
+"No recent matches for “%@” · Clear filters" = "最近打开的文件中没有“%@” · 清除筛选";
+"No matches for “%@” · Clear filters" = "没有匹配“%@”的文件 · 清除筛选";
+"No recent files · Clear filters" = "没有最近打开的文件 · 清除筛选";
+"Current Document Outline" = "本文大纲";
+"Open File" = "打开文件";
+"%@ › Heading" = "%@ › 标题";
+"No matching headings" = "没有匹配的标题";
+"Reading outline…" = "正在读取大纲…";
+"Tab for outline" = "Tab 看大纲";
+"Draft preview" = "草稿预览";
+
+"Enter an HTTP(S) URL, relative path or heading anchor." = "请输入 HTTP(S) 地址、相对路径或标题锚点。";
+"Copy Selected Text" = "拷贝所选文本";
+"Find in Document" = "在文稿中查找";
+"Copy Entire Code Block" = "拷贝整个代码块";
+"Finish typing before copying the document." = "请先完成输入，再拷贝文稿。";
+"Copy to assets" = "复制到 assets";
+"Choose Heading" = "选择标题";
+
+"Not customizable" = "不可改键";
+"System Shortcuts" = "系统快捷键";
+"File Tree" = "文件树";
+"Document Search" = "文稿搜索";
+"Find Bar" = "查找栏";
+"Dialogs and Popovers" = "对话框与弹出窗口";
+"Editor" = "编辑器";
+"Global Default" = "全局默认";
+"Inherit %@ · %@" = "继承 %@ · %@";
+"New windows %d%%" = "新窗口 %d%%";
+"Changes here apply to all windows." = "在这里更改字号会应用到所有窗口。";
+"Size on Disk" = "磁盘大小";
+"Readable Characters" = "可读文字字符数";
+"Source Characters" = "源码字符数";
+"Locate in Source" = "在源码中定位";
+"Source Lines" = "源码行数";
+"Pin Tab" = "固定标签页";
+"Unpin Tab" = "取消固定标签页";
+"Close Tab" = "关闭标签页";
+"Close Other Tabs" = "关闭其他标签页";
+"Close Tabs to the Right" = "关闭右侧标签页";
+"Move Tab to New Window" = "将标签页移到新窗口";
+"Pin to Tab Bar" = "固定到标签栏";
+"New Tab" = "新建标签页";
+"Show Tab Bar" = "显示标签栏";
+"Hide Tab Bar" = "隐藏标签栏";
+"Show Next Tab" = "显示下一个标签页";
+"Show Previous Tab" = "显示上一个标签页";
+
+"Export as PDF…" = "导出为 PDF…";
+"Light Paper" = "浅色纸面";
+"Current Theme" = "跟随当前主题";
+"Page Scale" = "页面缩放";
+"Export PDF…" = "导出 PDF…";
+"Could not export PDF" = "无法导出 PDF";
+
+"Locate Current File" = "定位当前文件";
+"Show in File Tree" = "在文件树中显示";

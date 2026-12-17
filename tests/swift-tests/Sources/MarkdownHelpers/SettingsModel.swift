@@ -1,0 +1,1 @@
+../../../../md-preview/Features/Settings/SettingsModel.swift

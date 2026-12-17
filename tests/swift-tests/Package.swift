@@ -1,0 +1,36 @@
+// swift-tools-version:6.0
+//
+// Test scaffold for rendering, WebKit layout, and helpers from the app.
+// App sources are symlinked into `Sources/MarkdownHelpers/` so SwiftPM can
+// compile them without duplication.
+//
+// Run: `swift test --package-path tests/swift-tests`. To see how long each
+// test takes, set MDP_TEST_TIMING to a new file path and pass that file to
+// `tests/test-timing-report.py`.
+//
+import PackageDescription
+
+let package = Package(
+    name: "MdPreviewHelperTests",
+    platforms: [.macOS(.v15)],
+    dependencies: [
+        .package(
+            url: "https://github.com/swiftlang/swift-markdown.git",
+            from: "0.9.0"
+        ),
+    ],
+    targets: [
+        // Logs each test's start and end when MDP_TEST_TIMING is set.
+        .target(name: "TestTiming", publicHeadersPath: "."),
+        .target(
+            name: "MarkdownHelpers",
+            dependencies: [
+                .product(name: "Markdown", package: "swift-markdown"),
+            ]
+        ),
+        .testTarget(
+            name: "MarkdownHelpersTests",
+            dependencies: ["MarkdownHelpers", "TestTiming"]
+        ),
+    ]
+)
