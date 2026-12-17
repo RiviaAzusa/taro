@@ -44,3 +44,5 @@
 
 1. 更新 `Version.xcconfig` 中的版本号和构建号，评审后合入 `main`。
 2. 在 `main` 为发布提交创建语义化版本 Tag（如 `v0.1.0`），并在 GitHub Releases 发布面向用户的更新说明。
+
+逐项核对[发布检查表](docs/releasing.md)，包括签名、公证、安装验证和发布后回验。
