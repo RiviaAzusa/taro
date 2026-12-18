@@ -7,6 +7,7 @@ final class WindowFileNavigatorTests: XCTestCase {
     private var root: URL!
     private var oldRecent: Any?
     private var oldMode: Any?
+    private var oldFavorites: Any?
 
     @MainActor
     private final class MockExternalActions: WorkspaceExternalFileActionHandling {
@@ -31,6 +32,7 @@ final class WindowFileNavigatorTests: XCTestCase {
         _ = NSApplication.shared
         oldRecent = UserDefaults.standard.object(forKey: "ProjectNavigator.RecentFolders")
         oldMode = UserDefaults.standard.object(forKey: "Sidebar.Mode")
+        oldFavorites = UserDefaults.standard.object(forKey: "ProjectNavigator.PinnedFolders")
         root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString, isDirectory: true).standardizedFileURL
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -39,6 +41,8 @@ final class WindowFileNavigatorTests: XCTestCase {
     override func tearDown() async throws {
         UserDefaults.standard.set(oldRecent, forKey: "ProjectNavigator.RecentFolders")
         UserDefaults.standard.set(oldMode, forKey: "Sidebar.Mode")
+        UserDefaults.standard.set(oldFavorites, forKey: "ProjectNavigator.PinnedFolders")
+        if let root { ViewStateStore.shared.clearExpandedFolders(for: root) }
         try FileManager.default.removeItem(at: root)
     }
 
@@ -70,6 +74,20 @@ final class WindowFileNavigatorTests: XCTestCase {
     private func textField(in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField { return field }
         return view.subviews.lazy.compactMap(textField).first
+    }
+
+    private func menuItems(in tree: ProjectNavigatorView) -> [NSMenuItem] {
+        tree.makeMoreMenu().items.filter { !$0.isSeparatorItem }
+    }
+
+    private func menuItem(_ title: String, in tree: ProjectNavigatorView) throws -> NSMenuItem {
+        try XCTUnwrap(menuItems(in: tree).first { $0.title == title })
+    }
+
+    @discardableResult
+    private func perform(_ item: NSMenuItem) -> Bool {
+        guard let action = item.action else { return false }
+        return NSApp.sendAction(action, to: item.target, from: item)
     }
 
     func testExternalDoubleClickAndQuickLookUseInjectedSystemActionsOnce() throws {
@@ -232,14 +250,124 @@ final class WindowFileNavigatorTests: XCTestCase {
         XCTAssertEqual(tree.rootURL, workspace)
         XCTAssertEqual(scroll.contentView.bounds.origin, position)
 
-        // The locate button uses the active document, including one outside the workspace.
-        XCTAssertTrue(tree.revealButton.isEnabled)
-        tree.revealButton.performClick(nil)
+        // Locate uses the active document, including one outside the workspace.
+        let locate = try menuItem("Locate Current File", in: tree)
+        XCTAssertTrue(locate.isEnabled)
+        XCTAssertTrue(perform(locate))
         XCTAssertEqual(tree.rootURL, otherFile.deletingLastPathComponent())
         XCTAssertEqual(selected(in: tree), otherFile)
         second.prepare(for: nil)
-        XCTAssertFalse(tree.revealButton.isEnabled)
+        XCTAssertFalse(try menuItem("Locate Current File", in: tree).isEnabled)
         window.contentViewController = nil
+    }
+
+    func testMoreButtonStyleAndSharedCapsule() throws {
+        let tree = ProjectNavigatorView()
+        tree.setRoot(root)
+        XCTAssertTrue(tree.moreButton.isEnabled)
+        XCTAssertEqual(tree.moreButton.contentTintColor, .labelColor)
+        XCTAssertEqual(tree.moreButton.toolTip, "More")
+        XCTAssertEqual(tree.moreButton.accessibilityLabel(), "More")
+
+        let row = try XCTUnwrap(tree.moreButton.superview as? NSStackView)
+        let popUp = try XCTUnwrap(row.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
+        XCTAssertEqual(row.arrangedSubviews.count, 2)
+        XCTAssertTrue(popUp.superview === row)
+        XCTAssertTrue(tree.moreButton.superview === row)
+        let capsule = try XCTUnwrap(row.superview?.superview)
+        if #available(macOS 26.0, *) {
+            XCTAssertTrue(capsule is NSGlassEffectView || capsule is NSBox)
+        } else {
+            XCTAssertTrue(capsule is NSBox)
+        }
+        let topBar = try XCTUnwrap(capsule.superview)
+        topBar.frame = NSRect(x: 0, y: 0, width: 260, height: 38)
+        topBar.needsLayout = true
+        topBar.layoutSubtreeIfNeeded()
+        let popUpFrame = popUp.frame
+        let moreFrame = tree.moreButton.frame
+        XCTAssertFalse(popUpFrame.isEmpty)
+        XCTAssertFalse(moreFrame.isEmpty)
+        XCTAssertTrue(popUpFrame.intersection(moreFrame).isEmpty)
+        XCTAssertLessThanOrEqual(moreFrame.maxX, row.bounds.maxX + 0.5)
+    }
+
+    func testMoreMenuWithoutRootDisablesEveryAction() {
+        let tree = ProjectNavigatorView()
+        XCTAssertTrue(tree.moreButton.isEnabled)
+        let items = menuItems(in: tree)
+        XCTAssertEqual(items.map(\.title), [
+            "Locate Current File",
+            "Collapse All Folders",
+            "Add to Favorites",
+            "Show in Finder",
+            "Copy Path",
+        ])
+        XCTAssertTrue(items.allSatisfy { !$0.isEnabled })
+        XCTAssertTrue(items.allSatisfy { $0.representedObject == nil })
+        XCTAssertFalse(tree.makeMoreMenu().autoenablesItems)
+    }
+
+    func testMoreMenuRootActionsAndFavoriteToggle() throws {
+        let file = try file("current.md")
+        let tree = ProjectNavigatorView()
+        tree.setRoot(root)
+        tree.setCurrentFile(file)
+        let name = FileManager.default.displayName(atPath: root.path)
+        let items = menuItems(in: tree)
+        XCTAssertEqual(items.map(\.title), [
+            "Locate Current File",
+            "Collapse All Folders",
+            "Add “\(name)” to Favorites",
+            "Show in Finder",
+            "Copy Path",
+        ])
+        XCTAssertTrue(items.allSatisfy(\.isEnabled))
+        let locate = items[0]
+        let collapse = items[1]
+        let favorite = items[2]
+        let showInFinder = items[3]
+        let copyPath = items[4]
+        XCTAssertNil(locate.representedObject)
+        XCTAssertNil(collapse.representedObject)
+        XCTAssertEqual(favorite.representedObject as? URL, root.standardizedFileURL)
+        XCTAssertEqual(showInFinder.representedObject as? URL, root.standardizedFileURL)
+        XCTAssertEqual(copyPath.representedObject as? URL, root.standardizedFileURL)
+
+        XCTAssertTrue(perform(favorite))
+        XCTAssertTrue(FavoriteFolders.contains(root))
+        let remove = try menuItem("Remove “\(name)” from Favorites", in: tree)
+        XCTAssertTrue(remove.isEnabled)
+        XCTAssertTrue(perform(remove))
+        XCTAssertFalse(FavoriteFolders.contains(root))
+    }
+
+    func testMoreMenuCollapsesAllFoldersAndClearsPersistedExpansion() throws {
+        _ = try file("Folder/Nested/child.md")
+        _ = try file("Other/child.md")
+        let tree = ProjectNavigatorView()
+        tree.setRoot(root)
+        let folderURL = root.appending(path: "Folder", directoryHint: .isDirectory)
+        let nestedURL = folderURL.appending(path: "Nested", directoryHint: .isDirectory)
+        let folder = try XCTUnwrap(tree.outlineView.item(atRow: try row(folderURL, in: tree)) as? FileNode)
+        tree.outlineView.expandItem(folder)
+        let nested = try XCTUnwrap(tree.outlineView.item(atRow: try row(nestedURL, in: tree)) as? FileNode)
+        tree.outlineView.expandItem(nested)
+        XCTAssertTrue(tree.outlineView.isItemExpanded(folder))
+        XCTAssertTrue(tree.outlineView.isItemExpanded(nested))
+        XCTAssertEqual(ViewStateStore.shared.expandedFolders(for: root), ["Folder", "Folder/Nested"])
+
+        let collapse = try menuItem("Collapse All Folders", in: tree)
+        XCTAssertTrue(collapse.isEnabled)
+        XCTAssertTrue(perform(collapse))
+        XCTAssertFalse(tree.outlineView.isItemExpanded(folder))
+        XCTAssertFalse(tree.outlineView.isItemExpanded(nested))
+        XCTAssertTrue(ViewStateStore.shared.expandedFolders(for: root).isEmpty)
+
+        tree.setRoot(nil)
+        tree.setRoot(root)
+        let reopened = try XCTUnwrap(tree.outlineView.item(atRow: try row(folderURL, in: tree)) as? FileNode)
+        XCTAssertFalse(tree.outlineView.isItemExpanded(reopened))
     }
 
     func testExplicitLocateExpandsCurrentWorkspaceWithoutChangingRoot() throws {
