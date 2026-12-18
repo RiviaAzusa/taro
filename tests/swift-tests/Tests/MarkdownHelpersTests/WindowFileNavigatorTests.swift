@@ -8,6 +8,25 @@ final class WindowFileNavigatorTests: XCTestCase {
     private var oldRecent: Any?
     private var oldMode: Any?
 
+    @MainActor
+    private final class MockExternalActions: WorkspaceExternalFileActionHandling {
+        var opened: [URL] = []
+        var previews: [URL] = []
+        var closeCount = 0
+
+        func open(withDefaultApplication url: URL) -> Bool {
+            opened.append(url)
+            return true
+        }
+
+        func quickLook(_ url: URL) -> Bool {
+            previews.append(url)
+            return true
+        }
+
+        func closeQuickLook() { closeCount += 1 }
+    }
+
     override func setUp() async throws {
         _ = NSApplication.shared
         oldRecent = UserDefaults.standard.object(forKey: "ProjectNavigator.RecentFolders")
@@ -38,6 +57,121 @@ final class WindowFileNavigatorTests: XCTestCase {
 
     private func selected(in tree: ProjectNavigatorView) -> URL? {
         (tree.outlineView.item(atRow: tree.outlineView.selectedRow) as? FileNode)?.url.standardizedFileURL
+    }
+
+    private func waitFor(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Condition was not met within five seconds")
+    }
+
+    private func textField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField { return field }
+        return view.subviews.lazy.compactMap(textField).first
+    }
+
+    func testExternalDoubleClickAndQuickLookUseInjectedSystemActionsOnce() throws {
+        let document = try file("index.md")
+        let external = try file("pixel.png")
+        let other = try file("other/index.md")
+        let tree = ProjectNavigatorView()
+        let actions = MockExternalActions()
+        tree.externalFileActions = actions
+        tree.setRoot(root)
+        tree.setCurrentFile(document)
+        var documentSelections: [URL] = []
+        tree.onSelectFile = { documentSelections.append($0) }
+        let externalRow = try row(external, in: tree)
+        tree.outlineView.selectRowIndexes([externalRow], byExtendingSelection: false)
+
+        let doubleAction = try XCTUnwrap(tree.outlineView.doubleAction)
+        XCTAssertTrue(NSApp.sendAction(doubleAction, to: tree.outlineView.target, from: tree.outlineView))
+        XCTAssertEqual(actions.opened.map { $0.resolvingSymlinksInPath() }, [external.resolvingSymlinksInPath()])
+        XCTAssertTrue(actions.previews.isEmpty)
+
+        tree.outlineView.onQuickLookRow?(externalRow)
+        XCTAssertEqual(actions.opened.map { $0.resolvingSymlinksInPath() }, [external.resolvingSymlinksInPath()])
+        XCTAssertEqual(actions.previews.map { $0.resolvingSymlinksInPath() }, [external.resolvingSymlinksInPath()])
+        XCTAssertTrue(documentSelections.isEmpty)
+        XCTAssertEqual(selected(in: tree), external)
+
+        tree.setRoot(other.deletingLastPathComponent())
+        XCTAssertEqual(actions.closeCount, 1)
+    }
+
+    func testMarkdownAndPlainTextKeyboardActivationStillOpenInTheDocumentSession() throws {
+        let current = try file("current.md")
+        let markdown = try file("next.md")
+        let text = try file("notes.txt")
+        let tree = ProjectNavigatorView()
+        let actions = MockExternalActions()
+        tree.externalFileActions = actions
+        tree.setRoot(root)
+        tree.setCurrentFile(current)
+        var opened: [URL] = []
+        tree.onSelectFile = { opened.append($0.standardizedFileURL) }
+
+        tree.outlineView.onActivateRow?(try row(markdown, in: tree))
+        tree.outlineView.onActivateRow?(try row(text, in: tree))
+
+        XCTAssertEqual(opened, [markdown, text])
+        XCTAssertTrue(actions.opened.isEmpty)
+        XCTAssertTrue(actions.previews.isEmpty)
+    }
+
+    func testNameFilterFindsExternalFilesAndTheirAncestors() async throws {
+        let image = try file("assets/pixel.png")
+        _ = try file("index.md")
+        let tree = ProjectNavigatorView()
+        tree.setRoot(root)
+        let field = try XCTUnwrap(textField(in: tree.filterBar))
+        field.stringValue = "pixel"
+        tree.filterBar.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+
+        try await waitFor {
+            (0..<tree.outlineView.numberOfRows).contains {
+                (tree.outlineView.item(atRow: $0) as? FileNode)?.url.standardizedFileURL == image
+            }
+        }
+        let visible = (0..<tree.outlineView.numberOfRows).compactMap {
+            (tree.outlineView.item(atRow: $0) as? FileNode)?.displayName
+        }
+        XCTAssertEqual(visible, ["assets", "pixel.png"])
+        tree.filterBar.clearFilter()
+    }
+
+    func testExternalDirectoryChangesRefreshOnlyLoadedRowsAndPreserveExpansion() async throws {
+        let existing = try file("assets/existing.png")
+        let other = try file("other/keep.md")
+        let tree = ProjectNavigatorView()
+        tree.setRoot(root)
+        tree.revealFile(other)
+        tree.revealFile(existing)
+        let assets = existing.deletingLastPathComponent()
+        let otherFolder = other.deletingLastPathComponent()
+        let assetsNode = try XCTUnwrap((0..<tree.outlineView.numberOfRows).lazy.compactMap {
+            tree.outlineView.item(atRow: $0) as? FileNode
+        }.first { $0.url.standardizedFileURL == assets })
+        XCTAssertTrue(tree.outlineView.isItemExpanded(assetsNode))
+
+        let added = try file("assets/added.pdf")
+        try await waitFor {
+            (0..<tree.outlineView.numberOfRows).contains {
+                (tree.outlineView.item(atRow: $0) as? FileNode)?.url.standardizedFileURL == added
+            }
+        }
+        try FileManager.default.removeItem(at: existing)
+        try await waitFor {
+            !(0..<tree.outlineView.numberOfRows).contains {
+                (tree.outlineView.item(atRow: $0) as? FileNode)?.url.standardizedFileURL == existing
+            }
+        }
+        let expanded = NavigatorOutlineRefresh.expandedURLs(in: tree.outlineView)
+        XCTAssertTrue(expanded.contains(assets))
+        XCTAssertTrue(expanded.contains(otherFolder))
+        XCTAssertNotNil(try? row(added, in: tree))
     }
 
     func testSwitchingDocumentsPreservesWindowTreeAndRoutesOpenToActiveDocument() throws {

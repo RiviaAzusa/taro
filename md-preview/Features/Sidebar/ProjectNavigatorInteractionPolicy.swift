@@ -18,6 +18,14 @@ struct ProjectNavigatorRename {
     let url: URL
     let openOnCommit: Bool
 
+    static func normalizedName(_ typed: String, for url: URL) -> String {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind = WorkspaceItemKind(url: url, isDirectory: url.hasDirectoryPath)
+        guard kind == .document, !name.isEmpty, name != ".", name != "..",
+              (name as NSString).pathExtension.isEmpty else { return name }
+        return name + ".md"
+    }
+
     func finish(at finalURL: URL, committed: Bool, reveal: (URL) -> Void, onSelectFile: ((URL) -> Void)?) {
         if committed && openOnCommit && !finalURL.hasDirectoryPath {
             onSelectFile?(finalURL)
@@ -30,7 +38,23 @@ struct ProjectNavigatorRename {
 enum ProjectNavigatorKeyAction {
     case rename
     case activate
+    case quickLook
     case moveToTrash
+}
+
+enum ProjectNavigatorActivationTrigger {
+    case click(modifiers: ProjectNavigatorInteractionPolicy.Modifiers)
+    case doubleClick
+    case keyboard(quickLook: Bool)
+}
+
+enum ProjectNavigatorActivationAction: Equatable {
+    case select
+    case openDocument(newTab: Bool)
+    case openWithDefaultApplication
+    case quickLook
+    case toggleDirectory
+    case none
 }
 
 enum ProjectNavigatorInteractionPolicy {
@@ -52,7 +76,7 @@ enum ProjectNavigatorInteractionPolicy {
         if modifiers.isEmpty {
             switch characters {
             case "\r", "\u{3}": return .rename
-            case " ": return .activate
+            case " ": return .quickLook
             default: return nil
             }
         }
@@ -64,12 +88,32 @@ enum ProjectNavigatorInteractionPolicy {
         }
     }
 
-    static func shouldOpenFileInNewTab(
-        modifiers: Modifiers,
-        isDirectory: Bool,
-        isPlaceholder: Bool
-    ) -> Bool {
-        modifiers == .command && !isDirectory && !isPlaceholder
+    static func activationAction(
+        for kind: WorkspaceItemKind,
+        trigger: ProjectNavigatorActivationTrigger
+    ) -> ProjectNavigatorActivationAction {
+        if kind == .directory {
+            switch trigger {
+            case .click, .keyboard: return .toggleDirectory
+            case .doubleClick: return .none
+            }
+        }
+        switch (kind, trigger) {
+        case (.document, .click(let modifiers)):
+            return .openDocument(newTab: modifiers == .command)
+        case (.document, .keyboard):
+            return .openDocument(newTab: false)
+        case (.document, .doubleClick):
+            return .none
+        case (.external, .click):
+            return .select
+        case (.external, .doubleClick), (.external, .keyboard(quickLook: false)):
+            return .openWithDefaultApplication
+        case (.external, .keyboard(quickLook: true)):
+            return .quickLook
+        default:
+            return .none
+        }
     }
 
     static func canShowContextMenu(row: Int, isPlaceholder: Bool) -> Bool {

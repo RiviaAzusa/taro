@@ -2,23 +2,37 @@
 //  ProjectFileIndex.swift
 //  md-preview
 //
-//  Walks the project folder once and caches the files Search for Document can
-//  offer. Kept free of AppKit so the SPM helper tests can exercise the walk
-//  against a temporary directory without a GUI host.
+//  Walks a project folder and caches independent document-search and
+//  all-file navigator snapshots. Kept free of AppKit so the SPM helper tests
+//  can exercise the walk against a temporary directory without a GUI host.
 //
 
 import Foundation
 
 actor ProjectFileIndex {
 
+    enum Scope: Sendable, Hashable {
+        case documents
+        case allFiles
+    }
+
     /// The files under one root at one moment.
     struct Snapshot: Sendable, Equatable {
         let root: URL
+        let scope: Scope
         let candidates: [FileSearchMatcher.Candidate]
         /// True when the walk stopped at a cap rather than at the end of the
         /// tree. The palette says so rather than quietly showing a partial
         /// answer as if it were the whole project.
         let isTruncated: Bool
+
+        init(root: URL, candidates: [FileSearchMatcher.Candidate], isTruncated: Bool,
+             scope: Scope = .documents) {
+            self.root = root
+            self.scope = scope
+            self.candidates = candidates
+            self.isTruncated = isTruncated
+        }
 
         /// Candidates carry a relative path rather than a URL so the matcher
         /// stays a string algorithm; the root puts them back together.
@@ -35,9 +49,14 @@ actor ProjectFileIndex {
         let builtAt: Date
     }
 
-    private var cache: [URL: Cached] = [:]
+    private struct CacheKey: Hashable {
+        let root: URL
+        let scope: Scope
+    }
+
+    private var cache: [CacheKey: Cached] = [:]
     /// Builds in progress, so two palettes opening at once walk the tree once.
-    private var builds: [URL: Task<Snapshot, Never>] = [:]
+    private var builds: [CacheKey: Task<Snapshot, Never>] = [:]
 
     private let cacheLifetime: TimeInterval
     private let now: @Sendable () -> Date
@@ -51,8 +70,8 @@ actor ProjectFileIndex {
     /// stale. Five seconds is chosen to cover the realistic case — the reader
     /// creates a file and immediately goes looking for it — without a
     /// recursive watcher over the whole tree, which costs real resources.
-    func snapshot(for root: URL) async -> Snapshot {
-        let key = root.standardizedFileURL
+    func snapshot(for root: URL, scope: Scope = .documents) async -> Snapshot {
+        let key = CacheKey(root: root.standardizedFileURL, scope: scope)
 
         if let cached = cache[key], now().timeIntervalSince(cached.builtAt) < cacheLifetime {
             return cached.snapshot
@@ -61,7 +80,7 @@ actor ProjectFileIndex {
             return await inFlight.value
         }
 
-        let build = Task { @concurrent in Self.build(root: key) }
+        let build = Task { @concurrent in Self.build(root: key.root, scope: scope) }
         builds[key] = build
         let snapshot = await build.value
         builds[key] = nil
@@ -69,10 +88,10 @@ actor ProjectFileIndex {
         return snapshot
     }
 
-    /// Drops the cached walk for a root, so the next open rebuilds. Here for
-    /// the navigator's directory watchers to call once someone wires them up.
+    /// Drops both scopes cached for a root, so the next open rebuilds.
     func invalidate(root: URL) {
-        cache[root.standardizedFileURL] = nil
+        let root = root.standardizedFileURL
+        cache = cache.filter { $0.key.root != root }
     }
 
     // MARK: - Walking
@@ -80,34 +99,38 @@ actor ProjectFileIndex {
     /// The caps are parameters so the tests can exceed them without building
     /// a twenty-thousand-file fixture.
     nonisolated static func build(root: URL,
+                                  scope: Scope = .documents,
                                   maximumFileCount: Int = ProjectFileIndex.maximumFileCount,
                                   maximumDepth: Int = ProjectFileIndex.maximumDepth) -> Snapshot {
         let rootComponents = root.standardizedFileURL.pathComponents
         guard let enumerator = FileManager.default.enumerator(
             at: root,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey],
             // `skipsPackageDescendants` keeps the walk out of `.app`, `.rtfd`
             // and friends, which are directories but are not folders a reader
             // is browsing.
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else {
-            return Snapshot(root: root, candidates: [], isTruncated: false)
+            return Snapshot(root: root, candidates: [], isTruncated: false, scope: scope)
         }
 
         var candidates: [FileSearchMatcher.Candidate] = []
         var isTruncated = false
 
         for case let url as URL in enumerator {
-            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey])
+            let isPackage = values?.isPackage == true
 
-            if isDirectory {
+            if values?.isDirectory == true && !isPackage {
                 if enumerator.level >= maximumDepth || prunedDirectoryNames.contains(url.lastPathComponent) {
                     enumerator.skipDescendants()
                 }
                 continue
             }
 
-            guard MarkdownFileTypes.extensions.contains(url.pathExtension.lowercased()) else { continue }
+            guard isPackage || values?.isRegularFile == true else { continue }
+            guard scope == .allFiles || MarkdownFileTypes.extensions.contains(url.pathExtension.lowercased())
+            else { continue }
 
             guard candidates.count < maximumFileCount else {
                 isTruncated = true
@@ -123,7 +146,7 @@ actor ProjectFileIndex {
                                                           relativePath: relativePath))
         }
 
-        return Snapshot(root: root, candidates: candidates, isTruncated: isTruncated)
+        return Snapshot(root: root, candidates: candidates, isTruncated: isTruncated, scope: scope)
     }
 
     /// Dependency and build directories. Without this a walk rooted at a real

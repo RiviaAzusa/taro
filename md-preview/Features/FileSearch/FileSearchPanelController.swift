@@ -263,8 +263,7 @@ final class FileSearchPanelController: NSViewController {
         (view.window as? FileSearchPanel)?.queryField = queryField
         view.window?.makeFirstResponder(queryField)
         recentURLs = NSDocumentController.shared.recentDocumentURLs.filter {
-            $0.isFileURL && (MarkdownFileTypes.extensions.contains($0.pathExtension.lowercased())
-                            || $0.pathExtension.lowercased() == "txt")
+            $0.isFileURL && MarkdownFileTypes.extensions.contains($0.pathExtension.lowercased())
         }
         refreshResults()
         loadIndex()
@@ -368,7 +367,7 @@ final class FileSearchPanelController: NSViewController {
     private func loadIndex() {
         guard let projectRoot else { return }
         Task { [weak self, index] in
-            let snapshot = await index.snapshot(for: projectRoot)
+            let snapshot = await index.snapshot(for: projectRoot, scope: .documents)
             guard let self, self.presentation != nil else { return }
             self.snapshot = snapshot
             if self.outline == nil { self.refreshResults() }

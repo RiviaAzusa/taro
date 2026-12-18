@@ -223,6 +223,12 @@
 "Copy File Contents" = "Copy File Contents";
 "Set as Root Folder" = "Set as Root Folder";
 "Copy Path" = "Copy Path";
+"Quick Look" = "Quick Look";
+"Open with Default Application" = "Open with Default Application";
+"Taro couldn’t open “%@”." = "Taro couldn’t open “%@”.";
+"The file could not be opened by its default application. You can still show it in Finder." = "The file could not be opened by its default application. You can still show it in Finder.";
+"Taro couldn’t preview “%@”." = "Taro couldn’t preview “%@”.";
+"Quick Look does not support this file. You can still show it in Finder." = "Quick Look does not support this file. You can still show it in Finder.";
 "Loading…" = "Loading…";
 "Recent" = "Recent";
 "Favorites" = "Favorites";

@@ -15,6 +15,8 @@ enum ContextMenuItemID: String, CaseIterable {
     case openInNewTab
     case openInNewWindow
     case openWithExternalEditor
+    case openWithDefaultApplication
+    case quickLook
     case openAs
     case noEditorsAvailable
     case newFile
