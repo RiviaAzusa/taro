@@ -91,6 +91,13 @@ const EditorSelection = Extension.create({
           const nodeSelection = state.selection instanceof NodeSelection ? state.selection.from : -1
           const decorations: Decoration[] = []
           state.doc.nodesBetween(from, to, (node, position) => {
+            if (state.selection instanceof TextSelection &&
+                ['cell', 'header_cell'].includes(node.type.spec.tableRole) &&
+                from <= position + 2 && to >= position + node.nodeSize - 2) {
+              decorations.push(Decoration.node(position, position + node.nodeSize, {
+                class: 'taro-selected-cell',
+              }))
+            }
             if (node.isAtom && (!node.isInline || node.type.name === 'image') && position !== nodeSelection) {
               decorations.push(Decoration.node(position, position + node.nodeSize, {
                 class: 'taro-selected-block',

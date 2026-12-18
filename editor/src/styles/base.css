@@ -556,8 +556,8 @@ body {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
 }
-.tiptap :is(th, td).selectedCell {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+.tiptap :is(th, td):is(.selectedCell, .taro-selected-cell) {
+  background: color-mix(in srgb, var(--link) 24%, transparent);
 }
 
 .md-frontmatter { margin: 0 0 1.4em; }
@@ -693,7 +693,9 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   background: color-mix(in srgb, var(--link) 24%, transparent);
 }
 .tiptap::selection,
-.tiptap :is(hr, ul, ol, li, blockquote, pre, .tableWrapper, table, thead, tbody, tr)::selection {
+.tiptap .taro-selected-cell::selection,
+.tiptap .taro-selected-cell *::selection,
+.tiptap :is(hr, ul, ol, li, blockquote, pre, .tableWrapper, table, thead, tbody, tr, th, td)::selection {
   background: transparent;
 }
 
