@@ -114,6 +114,22 @@ final class ViewStateStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testClearingExpandedFoldersRemovesPersistedWorkspace() throws {
+        let directory = try makeDirectory()
+        let stateURL = directory.appending(path: "view-state.json")
+        let store = ViewStateStore(fileURL: stateURL)
+        store.setFolder("one", expanded: true, for: directory)
+        store.setFolder("two", expanded: true, for: directory)
+        store.flushSync()
+
+        store.clearExpandedFolders(for: directory)
+        XCTAssertTrue(store.expandedFolders(for: directory).isEmpty)
+        store.flushSync()
+        let persisted = try JSONDecoder().decode(PersistedViewState.self, from: Data(contentsOf: stateURL))
+        XCTAssertTrue(persisted.workspaces.isEmpty)
+    }
+
+    @MainActor
     func testReadsDoNotWriteAndNewerVersionIsPreserved() throws {
         let directory = try makeDirectory()
         let stateURL = directory.appending(path: "view-state.json")

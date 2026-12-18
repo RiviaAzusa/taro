@@ -22,13 +22,14 @@ final class ProjectNavigatorView: NSView {
     private var movingChildren: [FileNode: [FileNode]] = [:]
     private let clearFilterButton = NSButton()
     var onRevealCurrentFile: (() -> Void)?
-    let revealButton = NSButton()
+    let moreButton = NSButton()
     var rootURL: URL? { rootNode?.url }
     let filterBar = ProjectNavigatorFilterBar()
     /// The root folder above the tree. Its menu switches to a favorite or
     /// a recent folder.
     private let folderPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    /// The glass capsule around the pop-up, matching the filter bar.
+    /// The glass capsule around the root pop-up and its more button,
+    /// matching the filter bar.
     /// The bars above and below the tree: the folder capsule and the
     /// filter bar. On macOS 26.1 they are accessories of the sidebar's
     /// split view item, so the tree scrolls under them with the system's
@@ -164,21 +165,31 @@ final class ProjectNavigatorView: NSView {
         folderPopUp.lineBreakMode = .byTruncatingMiddle
         folderPopUp.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         folderPopUp.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        revealButton.image = NSImage(systemSymbolName: "scope", accessibilityDescription: nil)
-        revealButton.isBordered = false
-        revealButton.toolTip = NSLocalizedString("Locate Current File", comment: "Navigator button")
-        revealButton.setAccessibilityLabel(revealButton.toolTip)
-        revealButton.target = self
-        revealButton.action = #selector(revealCurrentFile)
-        revealButton.isEnabled = false
-        let popUpRow = NSStackView(views: [folderPopUp])
-        popUpRow.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 4)
-        // The pop-up fills the capsule, so a click anywhere on it opens the menu.
+        moreButton.translatesAutoresizingMaskIntoConstraints = false
+        moreButton.isBordered = false
+        moreButton.imagePosition = .imageOnly
+        moreButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
+        moreButton.symbolConfiguration = .init(pointSize: 14, weight: .regular)
+        moreButton.contentTintColor = .labelColor
+        moreButton.toolTip = NSLocalizedString("More", comment: "Project navigator more button")
+        moreButton.setAccessibilityLabel(moreButton.toolTip)
+        moreButton.target = self
+        moreButton.action = #selector(showMoreMenu(_:))
+        moreButton.isEnabled = true
+        moreButton.setContentHuggingPriority(.required, for: .horizontal)
+        moreButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        moreButton.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        moreButton.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        let popUpRow = NSStackView(views: [folderPopUp, moreButton])
+        popUpRow.orientation = .horizontal
+        popUpRow.alignment = .centerY
+        popUpRow.spacing = 2
+        popUpRow.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 2)
+        // The pop-up fills the capsule, so a click anywhere on its name opens
+        // the root menu; the more button keeps its own hit area.
         popUpRow.distribution = .fill
         let folderCapsule = ProjectNavigatorFilterBar.capsule(around: popUpRow)
-        let revealCapsule = ProjectNavigatorFilterBar.capsule(around: revealButton)
         topBar.addSubview(folderCapsule)
-        topBar.addSubview(revealCapsule)
 
         // The full menu is built only when it opens: it reads the disk,
         // and other windows change the favorites and the recent folders.
@@ -210,10 +221,7 @@ final class ProjectNavigatorView: NSView {
         NSLayoutConstraint.activate([
             folderCapsule.topAnchor.constraint(equalTo: topBar.topAnchor, constant: 4),
             folderCapsule.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 10),
-            folderCapsule.trailingAnchor.constraint(equalTo: revealCapsule.leadingAnchor, constant: -6),
-            revealCapsule.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
-            revealCapsule.centerYAnchor.constraint(equalTo: folderCapsule.centerYAnchor),
-            revealCapsule.widthAnchor.constraint(equalTo: revealCapsule.heightAnchor),
+            folderCapsule.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
             folderCapsule.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -6),
 
             filterBar.topAnchor.constraint(equalTo: bottomBar.topAnchor),
@@ -871,10 +879,63 @@ final class ProjectNavigatorView: NSView {
 
     func setCurrentFile(_ url: URL?) {
         currentFileURL = url.map(urlInTree)
-        revealButton.isEnabled = url != nil
     }
 
     @objc private func revealCurrentFile() { onRevealCurrentFile?() }
+
+    @objc private func showMoreMenu(_ sender: NSButton) {
+        let menu = makeMoreMenu()
+        let gap: CGFloat = 4
+        let y = sender.isFlipped
+            ? sender.bounds.maxY + gap
+            : sender.bounds.minY - menu.size.height - gap
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: sender)
+    }
+
+    /// Builds the root bar's more menu from the current file and root.
+    func makeMoreMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func add(_ title: String, _ action: Selector, url: URL?, enabled: Bool) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = url
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+        let root = rootNode?.url
+        add(NSLocalizedString("Locate Current File", comment: "Project navigator more menu"),
+            #selector(revealCurrentFile), url: nil, enabled: currentFileURL != nil)
+        add(NSLocalizedString("Collapse All Folders", comment: "Project navigator more menu"),
+            #selector(collapseAllFolders), url: nil, enabled: root != nil)
+        menu.addItem(.separator())
+        let favoriteTitle: String
+        if let root {
+            let name = FileManager.default.displayName(atPath: root.path)
+            favoriteTitle = String(format: FavoriteFolders.contains(root)
+                ? NSLocalizedString("Remove “%@” from Favorites", comment: "Project navigator root menu; folder name")
+                : NSLocalizedString("Add “%@” to Favorites", comment: "Project navigator root menu; folder name"),
+                name)
+        } else {
+            favoriteTitle = NSLocalizedString("Add to Favorites", comment: "Project navigator root menu")
+        }
+        add(favoriteTitle, #selector(toggleFavorite(_:)), url: root, enabled: root != nil)
+        menu.addItem(.separator())
+        add(NSLocalizedString("Show in Finder", comment: "Project navigator root menu"),
+            #selector(showInFinder(_:)), url: root, enabled: root != nil)
+        add(NSLocalizedString("Copy Path", comment: "Project navigator root menu"),
+            #selector(copyPath(_:)), url: root, enabled: root != nil)
+        return menu
+    }
+
+    @objc private func collapseAllFolders() {
+        guard let root = rootNode?.url else { return }
+        ViewStateStore.shared.clearExpandedFolders(for: root)
+        expandedBeforeFilter = []
+        expansion.restore {
+            outlineView.collapseItem(nil, collapseChildren: true)
+        }
+    }
 
     func revealFile(_ url: URL, changingRoot: Bool = true) {
         if changingRoot, rootURL.map({ !urlInTree(url).isDescendantOrSame(of: $0) }) ?? true {

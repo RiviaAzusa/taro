@@ -102,6 +102,12 @@ final class ViewStateStore {
         return state.workspaces[key]?.expandedFolders ?? []
     }
 
+    func clearExpandedFolders(for root: URL) {
+        let key = root.persistedPath
+        guard state.workspaces.removeValue(forKey: key) != nil else { return }
+        scheduleWrite()
+    }
+
     func setFolder(_ relativePath: String, expanded: Bool, for root: URL) {
         let key = root.persistedPath
         var folders = Set(state.workspaces[key]?.expandedFolders ?? [])

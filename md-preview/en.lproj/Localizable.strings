@@ -238,6 +238,8 @@
 "Remove “%@” from Favorites" = "Remove “%@” from Favorites";
 "Filter" = "Filter";
 "Show Only Recent Files" = "Show Only Recent Files";
+"Collapse All Folders" = "Collapse All Folders";
+"More" = "More";
 "Add" = "Add";
 "New Empty File" = "New Empty File";
 "New File from Clipboard" = "New File from Clipboard";

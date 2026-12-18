@@ -238,6 +238,8 @@
 "Remove “%@” from Favorites" = "将“%@”从个人收藏中移除";
 "Filter" = "过滤";
 "Show Only Recent Files" = "仅显示最近使用的文件";
+"Collapse All Folders" = "折叠所有文件夹";
+"More" = "更多";
 "Add" = "添加";
 "New Empty File" = "新建空白文件";
 "New File from Clipboard" = "从剪贴板新建文件";
