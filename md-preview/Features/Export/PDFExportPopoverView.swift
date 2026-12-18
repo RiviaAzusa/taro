@@ -13,7 +13,7 @@ struct PDFExportPopoverView: View {
             setting(L("Appearance"), L("Light Paper"), L("Current Theme"), selection: $options.currentTheme)
             setting(L("Page Scale"), "100%", "90%", selection: $options.compact)
             Button { export(options) } label: {
-                Label(L("Export PDF…"), systemImage: "arrow.down.doc")
+                Label(L("Export PDF…"), systemImage: PDFToolbar.exportSymbolName)
                     .font(.system(size: 13, weight: .medium))
                     .frame(maxWidth: .infinity)
                     .frame(height: 42)

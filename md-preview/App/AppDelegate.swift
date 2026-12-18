@@ -772,7 +772,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let export = NSMenuItem(title: L("Export as PDF…"), action: #selector(DocumentWindowController.exportPDF(_:)),
                                 keyEquivalent: "")
         shortcutMenuBindings.attach(export, to: "exportPDF")
-        setSymbolImage("arrow.down.doc", on: export)
+        setSymbolImage(PDFToolbar.exportSymbolName, on: export)
         fileMenu.addItem(export)
         let item = NSDocumentController.shared.standardShareMenuItem()
         fileMenu.addItem(item)

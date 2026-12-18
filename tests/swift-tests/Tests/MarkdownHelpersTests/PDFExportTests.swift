@@ -1,3 +1,4 @@
+import AppKit
 import PDFKit
 import WebKit
 import XCTest
@@ -22,6 +23,8 @@ final class PDFExportTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "PDF.compact"))
 
         XCTAssertEqual(PDFToolbar.actions.map(\.rawValue), ["ExportPDF", "Share"])
+        XCTAssertEqual(PDFToolbar.exportSymbolName, "square.and.arrow.down")
+        XCTAssertNotNil(NSImage(systemSymbolName: PDFToolbar.exportSymbolName, accessibilityDescription: nil))
         let key = "MainToolbar.expandedItemIdentifiers"
         defaults.set(["Inspector", "Share", "Search"], forKey: key)
         XCTAssertEqual(PDFToolbar.restoredOrder(defaults: defaults), ["Inspector", "ExportPDF", "Share", "Search"])

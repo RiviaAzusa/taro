@@ -7,6 +7,7 @@ extension NSToolbarItem.Identifier {
 
 enum PDFToolbar {
     static let actions: [NSToolbarItem.Identifier] = [.exportPDF, .share]
+    static let exportSymbolName = "square.and.arrow.down"
 
     static func restoredOrder(defaults: UserDefaults = .standard) -> [String]? {
         let key = "MainToolbar.expandedItemIdentifiers"
