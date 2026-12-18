@@ -118,7 +118,9 @@ private struct LinkFormatPopover: View {
             chosen = nil
             guard !destination.isEmpty, !destination.contains(":"), !destination.contains("#") else { return }
             let query = destination.removingPercentEncoding ?? destination
-            let snapshot = await ProjectFileIndex.shared.snapshot(for: root ?? file.deletingLastPathComponent())
+            let snapshot = await ProjectFileIndex.shared.snapshot(
+                for: root ?? file.deletingLastPathComponent(), scope: .documents
+            )
             let search = Task { @concurrent in
                 Array(snapshot.candidates.indices.lazy.compactMap { index -> URL? in
                     guard let target = snapshot.url(at: index),

@@ -28,9 +28,11 @@ final class ProjectFileIndexTests: XCTestCase {
         try Data().write(to: url)
     }
 
-    private func paths(maximumFileCount: Int = ProjectFileIndex.maximumFileCount,
+    private func paths(scope: ProjectFileIndex.Scope = .documents,
+                       maximumFileCount: Int = ProjectFileIndex.maximumFileCount,
                        maximumDepth: Int = ProjectFileIndex.maximumDepth) -> [String] {
         ProjectFileIndex.build(root: root,
+                               scope: scope,
                                maximumFileCount: maximumFileCount,
                                maximumDepth: maximumDepth)
             .candidates.map(\.relativePath).sorted()
@@ -72,6 +74,28 @@ final class ProjectFileIndexTests: XCTestCase {
         try write("Makefile")
 
         XCTAssertEqual(paths(), ["README.md"])
+    }
+
+    func testAllFilesScopeIncludesTextBinaryExtensionlessFilesAndPackages() throws {
+        for file in ["README.md", "notes.txt", "diagram.png", "document.pdf", "Makefile",
+                     "Demo.app/Contents/Info.plist", "Demo.rtfd/TXT.rtf"] {
+            try write(file)
+        }
+
+        XCTAssertEqual(paths(scope: .allFiles), [
+            "Demo.app", "Demo.rtfd", "Makefile", "README.md", "diagram.png", "document.pdf", "notes.txt",
+        ])
+        XCTAssertEqual(paths(), ["README.md"])
+        XCTAssertEqual(ProjectFileIndex.build(root: root, scope: .allFiles).scope, .allFiles)
+    }
+
+    func testNonMarkdownFilesCannotConsumeTheDocumentScopeFileCap() throws {
+        try write("README.md")
+        for index in 0..<20 { try write("asset-\(index).png") }
+
+        let snapshot = ProjectFileIndex.build(root: root, maximumFileCount: 1)
+        XCTAssertEqual(snapshot.candidates.map(\.relativePath), ["README.md"])
+        XCTAssertFalse(snapshot.isTruncated)
     }
 
     func testHiddenFilesAndDirectoriesAreSkipped() throws {
@@ -189,6 +213,27 @@ final class ProjectFileIndexTests: XCTestCase {
 
         let second = await index.snapshot(for: root)
         XCTAssertEqual(second.candidates.map(\.relativePath).sorted(), ["README.md", "added.md"])
+    }
+
+    func testScopesHaveIndependentFreshCacheEntries() async throws {
+        try write("README.md")
+        try write("diagram.png")
+        let clock = TestClock()
+        let index = ProjectFileIndex(cacheLifetime: 5, now: clock.now)
+
+        let documents = await index.snapshot(for: root, scope: .documents)
+        try write("added.md")
+        try write("later.txt")
+        let allFiles = await index.snapshot(for: root, scope: .allFiles)
+        let cachedDocuments = await index.snapshot(for: root, scope: .documents)
+        try write("not-yet-visible.png")
+        let cachedAllFiles = await index.snapshot(for: root, scope: .allFiles)
+
+        XCTAssertEqual(documents.candidates.map(\.relativePath), ["README.md"])
+        XCTAssertEqual(cachedDocuments, documents)
+        XCTAssertEqual(allFiles.candidates.map(\.relativePath).sorted(),
+                       ["README.md", "added.md", "diagram.png", "later.txt"])
+        XCTAssertEqual(cachedAllFiles, allFiles)
     }
 
     func testDifferentRootsAreCachedSeparately() async throws {

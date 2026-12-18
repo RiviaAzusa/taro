@@ -1,10 +1,11 @@
 import Foundation
 
 extension ContextMenuBlueprint {
-    static func sidebar(for surface: ContextMenuSurface) -> ContextMenuBlueprint {
+    static func sidebar(for surface: ContextMenuSurface,
+                        fileKind: WorkspaceItemKind = .document) -> ContextMenuBlueprint {
         switch surface {
         case .sidebarFile:
-            return .sidebarFile
+            return fileKind == .external ? .sidebarExternalFile : .sidebarFile
         case .sidebarFolder:
             return .sidebarFolder
         case .editorCanvas, .outline, .fileSearch, .inspector:
@@ -40,6 +41,36 @@ extension ContextMenuBlueprint {
             [
                 .finder,
                 ContextMenuItemSpec(id: .copyFileContents, titleKey: "Copy File Contents", symbolName: "document.on.clipboard"),
+                .path,
+            ],
+            [
+                ContextMenuItemSpec(
+                    id: .moveToTrash,
+                    titleKey: "Move to Trash",
+                    symbolName: "trash",
+                    shortcut: ContextMenuShortcut("\u{7f}", modifiers: .command)
+                ),
+            ],
+        ])
+    }
+
+    static var sidebarExternalFile: ContextMenuBlueprint {
+        ContextMenuBlueprint(sections: [
+            [
+                ContextMenuItemSpec(id: .quickLook, titleKey: "Quick Look", symbolName: "eye"),
+                ContextMenuItemSpec(
+                    id: .openWithDefaultApplication,
+                    titleKey: "Open with Default Application",
+                    symbolName: "arrow.up.forward.app"
+                ),
+            ],
+            [
+                ContextMenuItemSpec(id: .newFile, titleKey: "New File", symbolName: "doc.badge.plus"),
+                ContextMenuItemSpec(id: .newFolder, titleKey: "New Folder", symbolName: "folder.badge.plus"),
+                ContextMenuItemSpec(id: .rename, titleKey: "Rename", symbolName: "pencil"),
+            ],
+            [
+                .finder,
                 .path,
             ],
             [

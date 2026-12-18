@@ -223,6 +223,12 @@
 "Copy File Contents" = "拷贝文件内容";
 "Set as Root Folder" = "设为根目录";
 "Copy Path" = "拷贝路径";
+"Quick Look" = "快速查看";
+"Open with Default Application" = "用默认应用打开";
+"Taro couldn’t open “%@”." = "Taro 无法打开“%@”。";
+"The file could not be opened by its default application. You can still show it in Finder." = "无法通过默认应用打开此文件。你仍可在“访达”中显示。";
+"Taro couldn’t preview “%@”." = "Taro 无法预览“%@”。";
+"Quick Look does not support this file. You can still show it in Finder." = "“快速查看”不支持此文件。你仍可在“访达”中显示。";
 "Loading…" = "加载中…";
 "Recent" = "最近使用";
 "Favorites" = "个人收藏";

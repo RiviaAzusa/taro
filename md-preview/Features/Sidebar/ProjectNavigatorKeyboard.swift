@@ -25,6 +25,7 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
     var canRenameRow: ((Int) -> Bool)?
     var onRenameRow: ((Int) -> Void)?
     var onActivateRow: ((Int) -> Void)?
+    var onQuickLookRow: ((Int) -> Void)?
     var onTrashRow: ((Int) -> Void)?
     var canShowContextMenuAtRow: ((Int) -> Bool)?
 
@@ -98,6 +99,9 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
         case .activate:
             onActivateRow?(selectedRow)
             return true
+        case .quickLook:
+            (onQuickLookRow ?? onActivateRow)?(selectedRow)
+            return true
         case .moveToTrash:
             return super.performKeyEquivalent(with: event)
         }
@@ -114,6 +118,8 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
             renameOrActivateSelectedRow()
         case .activate:
             onActivateRow?(selectedRow)
+        case .quickLook:
+            (onQuickLookRow ?? onActivateRow)?(selectedRow)
         case .moveToTrash:
             super.keyDown(with: event)
         }

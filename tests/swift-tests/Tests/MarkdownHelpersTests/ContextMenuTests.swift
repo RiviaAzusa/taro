@@ -34,6 +34,27 @@ final class ContextMenuResolutionTests: XCTestCase {
         XCTAssertEqual(resolved.sections[0].items[3].submenu?.sections[0].items[0].isEnabled, false)
     }
 
+    func testExternalFileBlueprintOnlyOffersSystemAndFileManagementActions() {
+        let context = ContextMenuContext.sidebarFile(url: URL(fileURLWithPath: "/tmp/image.png"),
+                                                     hasExternalEditor: true)
+        let resolved = ContextMenuResolution.resolve(
+            context: context,
+            blueprint: .sidebar(for: context.surface, fileKind: .external)
+        )
+
+        XCTAssertEqual(resolved.itemIDsBySection, [
+            [.quickLook, .openWithDefaultApplication],
+            [.newFile, .newFolder, .rename],
+            [.showInFinder, .copyPath],
+            [.moveToTrash],
+        ])
+        let ids = Set(resolved.itemIDsBySection.flatMap { $0 })
+        XCTAssertTrue(ids.isDisjoint(with: [
+            .openInNewTab, .openInNewWindow, .togglePinnedTab, .copyFileContents,
+            .openWithExternalEditor, .openAs,
+        ]))
+    }
+
     func testFolderBlueprintAdaptsFavoriteAndRootStates() {
         let favorite = ContextMenuContext.sidebarFolder(
             url: folderURL,

@@ -151,6 +151,21 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === outline)
     }
 
+    func testSpacePrefersTheQuickLookRouteOverOrdinaryActivation() {
+        let (window, outline, _) = makeWindowWithOutline()
+        var activated = 0
+        var previewed = 0
+        outline.onActivateRow = { _ in activated += 1 }
+        outline.onQuickLookRow = { _ in previewed += 1 }
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        XCTAssertTrue(window.makeFirstResponder(outline))
+
+        outline.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49))
+
+        XCTAssertEqual(activated, 0)
+        XCTAssertEqual(previewed, 1)
+    }
+
     func testPerformKeyEquivalentBeatsDefaultButtonOnlyWhenOutlineIsFocused() {
         let (window, outline, _) = makeWindowWithOutline()
         var defaultButtonTriggered = false
@@ -265,42 +280,19 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         XCTAssertTrue(activatedRows.isEmpty)
     }
 
-    func testPureInteractionPolicyCoversKeysCommandClickAndContextTargets() {
+    func testPureInteractionPolicyCoversKeysAndContextTargets() {
         typealias Policy = ProjectNavigatorInteractionPolicy
         XCTAssertEqual(Policy.keyboardAction(characters: "\r", modifiers: [], isEditing: false), .rename)
         XCTAssertEqual(Policy.keyboardAction(characters: "\u{3}", modifiers: [], isEditing: false), .rename)
         XCTAssertEqual(Policy.keyboardAction(characters: "o", modifiers: .command, isEditing: false), .activate)
         XCTAssertEqual(Policy.keyboardAction(characters: "\u{F701}", modifiers: .command, isEditing: false), .activate)
-        XCTAssertEqual(Policy.keyboardAction(characters: " ", modifiers: [], isEditing: false), .activate)
+        XCTAssertEqual(Policy.keyboardAction(characters: " ", modifiers: [], isEditing: false), .quickLook)
         XCTAssertNil(Policy.keyboardAction(characters: " ", modifiers: .shift, isEditing: false))
         XCTAssertNil(Policy.keyboardAction(characters: " ", modifiers: [], isEditing: true))
         XCTAssertEqual(Policy.keyboardAction(characters: "\u{7f}", modifiers: .command, isEditing: false), .moveToTrash)
         XCTAssertNil(Policy.keyboardAction(characters: "\r", modifiers: [], isEditing: true))
         XCTAssertNil(Policy.keyboardAction(characters: "o", modifiers: [.command, .shift], isEditing: false))
         XCTAssertNil(Policy.keyboardAction(characters: "o", modifiers: [], isEditing: false))
-
-        XCTAssertTrue(Policy.shouldOpenFileInNewTab(
-            modifiers: .command,
-            isDirectory: false,
-            isPlaceholder: false
-        ))
-        for modifiers in [Policy.Modifiers(), .option, [.command, .option], [.command, .control]] {
-            XCTAssertFalse(Policy.shouldOpenFileInNewTab(
-                modifiers: modifiers,
-                isDirectory: false,
-                isPlaceholder: false
-            ))
-        }
-        XCTAssertFalse(Policy.shouldOpenFileInNewTab(
-            modifiers: .command,
-            isDirectory: true,
-            isPlaceholder: false
-        ))
-        XCTAssertFalse(Policy.shouldOpenFileInNewTab(
-            modifiers: .command,
-            isDirectory: false,
-            isPlaceholder: true
-        ))
 
         XCTAssertFalse(Policy.canShowContextMenu(row: -1, isPlaceholder: false))
         XCTAssertFalse(Policy.canShowContextMenu(row: 0, isPlaceholder: true))

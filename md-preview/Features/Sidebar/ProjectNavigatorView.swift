@@ -71,6 +71,7 @@ final class ProjectNavigatorView: NSView {
     // One watcher per loaded directory; kept in sync with which FileNodes
     // currently have a populated children cache.
     private var watchers: [URL: DirectoryWatcher] = [:]
+    var externalFileActions: any WorkspaceExternalFileActionHandling = WorkspaceExternalFileActions()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -113,6 +114,7 @@ final class ProjectNavigatorView: NSView {
         outlineView.setDraggingSourceOperationMask([], forLocal: false)
         outlineView.target = self
         outlineView.action = #selector(rowClicked)
+        outlineView.doubleAction = #selector(rowDoubleClicked)
         outlineView.indentationPerLevel = 14
         outlineView.isEditingRowLabel = { [weak self] in self?.renameSession != nil }
         outlineView.canRenameRow = { [weak self] row in
@@ -123,6 +125,7 @@ final class ProjectNavigatorView: NSView {
             self.beginRenaming(node.url, row: row)
         }
         outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
+        outlineView.onQuickLookRow = { [weak self] row in self?.activateRow(row, quickLook: true) }
         outlineView.onTrashRow = { [weak self] row in
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode,
                   node.placeholderID == nil else { return }
@@ -315,6 +318,7 @@ final class ProjectNavigatorView: NSView {
 
     func setRoot(_ url: URL?) {
         guard rootURL != url?.standardizedFileURL else { return }
+        if rootNode != nil { externalFileActions.closeQuickLook() }
         movingChildren.removeAll()
         movedParents.removeAll()
         springLoad(nil)
@@ -364,7 +368,7 @@ final class ProjectNavigatorView: NSView {
                 self.indexIsStale = false
                 await ProjectFileIndex.shared.invalidate(root: root)
             }
-            let snapshot = await ProjectFileIndex.shared.snapshot(for: root)
+            let snapshot = await ProjectFileIndex.shared.snapshot(for: root, scope: .allFiles)
             let visible = await Self.visiblePaths(in: snapshot, query: query, recentPaths: recentPaths)
             guard !Task.isCancelled else { return }
             self.showFiltered(visible)
@@ -601,7 +605,7 @@ final class ProjectNavigatorView: NSView {
         renameSession = ProjectNavigatorRename(url: url, openOnCommit: openOnCommit)
         let id = node.placeholderID
         cell.validateName = { typed in
-            let name = Self.normalizedName(typed, for: url)
+            let name = ProjectNavigatorRename.normalizedName(typed, for: url)
             guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains(":"),
                   id == nil || (name.hasSuffix(".md") && name.count > 3) else {
                 return NSLocalizedString("Enter a valid name", comment: "Inline rename error")
@@ -612,8 +616,15 @@ final class ProjectNavigatorView: NSView {
             guard reserved.contains(name) || FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
                 else { return nil }
             let base = (name as NSString).deletingPathExtension
-            let suggestion = url.hasDirectoryPath ? Self.uniqueURL(in: folder, base: base, extension: nil).lastPathComponent
-                : MarkdownFileNaming.availableFileName(in: folder, base: base, reserved: reserved)
+            let suggestion: String
+            if url.hasDirectoryPath {
+                suggestion = Self.uniqueURL(in: folder, base: base, extension: nil).lastPathComponent
+            } else if node.kind == .document {
+                suggestion = MarkdownFileNaming.availableFileName(in: folder, base: base, reserved: reserved)
+            } else {
+                let ext = url.pathExtension.isEmpty ? nil : url.pathExtension
+                suggestion = Self.uniqueURL(in: folder, base: base, extension: ext).lastPathComponent
+            }
             return String(format: NSLocalizedString("Name taken. Try %@", comment: "Inline rename conflict"), suggestion)
         }
         cell.beginRenaming(url, in: outlineView) { [weak self] label, commit in
@@ -627,7 +638,7 @@ final class ProjectNavigatorView: NSView {
         let url = session.url
         var finalURL = url
         var openFileRename: (controller: DocumentSession, original: URL)?
-        let labelName = Self.normalizedName(label.stringValue, for: url)
+        let labelName = ProjectNavigatorRename.normalizedName(label.stringValue, for: url)
         if let placeholderID {
             label.stringValue = url.lastPathComponent
             if commit, labelName != url.lastPathComponent,
@@ -690,13 +701,6 @@ final class ProjectNavigatorView: NSView {
                 self?.documentSession?.present(url: url, intent: .normal, newlyCreated: true)
             })
         }
-    }
-
-    private static func normalizedName(_ typed: String, for url: URL) -> String {
-        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.hasDirectoryPath, !name.isEmpty, name != ".", name != "..",
-              (name as NSString).pathExtension.isEmpty else { return name }
-        return name + ".md"
     }
 
     /// Expands the tree down to `url`, selects its row and returns it; nil
@@ -785,6 +789,7 @@ final class ProjectNavigatorView: NSView {
     /// watchers and their folder descriptors have to stop here.
     isolated deinit {
         cancelAllWatchers()
+        externalFileActions.closeQuickLook()
     }
 
     /// A folder in the tree changed. When the event names a folder whose
@@ -983,36 +988,70 @@ final class ProjectNavigatorView: NSView {
 
     @objc private func rowClicked() {
         if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { return }
-        let row = outlineView.clickedRow
-        let node = row >= 0 ? outlineView.item(atRow: row) as? FileNode : nil
-        let openInNewTab = node.map {
-            ProjectNavigatorInteractionPolicy.shouldOpenFileInNewTab(
-                modifiers: ProjectNavigatorInteractionPolicy.Modifiers(NSApp.currentEvent?.modifierFlags ?? []),
-                isDirectory: $0.isDirectory,
-                isPlaceholder: $0.placeholderID != nil
-            )
-        } ?? false
-        activateRow(row, openInNewTab: openInNewTab)
+        let modifiers = ProjectNavigatorInteractionPolicy.Modifiers(NSApp.currentEvent?.modifierFlags ?? [])
+        activateRow(outlineView.clickedRow, trigger: .click(modifiers: modifiers))
     }
 
-    private func activateRow(_ row: Int, openInNewTab: Bool = false) {
+    @objc private func rowDoubleClicked() {
+        let row = outlineView.clickedRow >= 0 ? outlineView.clickedRow : outlineView.selectedRow
+        activateRow(row, trigger: .doubleClick)
+    }
+
+    private func activateRow(_ row: Int, quickLook: Bool = false) {
+        activateRow(row, trigger: .keyboard(quickLook: quickLook))
+    }
+
+    private func activateRow(_ row: Int, trigger: ProjectNavigatorActivationTrigger) {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
         if let id = node.placeholderID {
             if id != currentPendingDocumentID { onSelectPendingDocument?(id) }
             return
         }
-        if node.isDirectory {
+        switch ProjectNavigatorInteractionPolicy.activationAction(for: node.kind, trigger: trigger) {
+        case .select, .none:
+            return
+        case .openDocument(let newTab):
+            if newTab {
+                documentSession?.openInNewTab(node.url)
+            } else {
+                outlineView.activateFile(node.url, current: currentFileURL, onSelect: onSelectFile)
+            }
+        case .openWithDefaultApplication:
+            openExternalFile(node.url)
+        case .quickLook:
+            quickLookExternalFile(node.url)
+        case .toggleDirectory:
             // Disclosure buttons handle their own clicks in AppKit; this
             // action covers the folder's name, icon, remaining row area,
             // and keyboard activation.
             toggleExpansion(of: node)
-        } else {
-            if openInNewTab {
-                documentSession?.openInNewTab(node.url)
-                return
-            }
-            outlineView.activateFile(node.url, current: currentFileURL, onSelect: onSelectFile)
         }
+    }
+
+    private func openExternalFile(_ url: URL) {
+        guard WorkspaceItemKind(url: url, isDirectory: false) == .external,
+              !externalFileActions.open(withDefaultApplication: url) else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: NSLocalizedString("Taro couldn’t open “%@”.", comment: "External open failure"),
+                                   FileManager.default.displayName(atPath: url.path))
+        alert.informativeText = NSLocalizedString(
+            "The file could not be opened by its default application. You can still show it in Finder.",
+            comment: "External open failure suggestion"
+        )
+        if let window { alert.beginSheetModal(for: window) }
+    }
+
+    private func quickLookExternalFile(_ url: URL) {
+        guard WorkspaceItemKind(url: url, isDirectory: false) == .external,
+              !externalFileActions.quickLook(url) else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: NSLocalizedString("Taro couldn’t preview “%@”.", comment: "Quick Look failure"),
+                                   FileManager.default.displayName(atPath: url.path))
+        alert.informativeText = NSLocalizedString(
+            "Quick Look does not support this file. You can still show it in Finder.",
+            comment: "Quick Look failure suggestion"
+        )
+        if let window { alert.beginSheetModal(for: window) }
     }
 
     private func toggleExpansion(of node: FileNode) {
@@ -1036,19 +1075,33 @@ final class ProjectNavigatorView: NSView {
     }
 
     @objc private func togglePinnedTab(_ sender: NSMenuItem) {
-        if let url = menuItemURL(sender) { PinnedTabsStore.shared.toggle(url) }
+        guard let url = menuItemURL(sender),
+              WorkspaceItemKind(url: url, isDirectory: false) == .document else { return }
+        PinnedTabsStore.shared.toggle(url)
     }
 
     @objc private func openInNewTab(_ sender: NSMenuItem) {
         guard let url = menuItemURL(sender),
+              WorkspaceItemKind(url: url, isDirectory: false) == .document,
               let controller = documentSession else { return }
         controller.openInNewTab(url)
     }
 
     @objc private func openInNewWindow(_ sender: NSMenuItem) {
         guard let url = menuItemURL(sender),
+              WorkspaceItemKind(url: url, isDirectory: false) == .document,
               let controller = documentSession else { return }
         controller.openInNewWindow(url)
+    }
+
+    @objc private func openWithDefaultApplication(_ sender: NSMenuItem) {
+        guard let url = menuItemURL(sender) else { return }
+        openExternalFile(url)
+    }
+
+    @objc private func quickLookFromMenu(_ sender: NSMenuItem) {
+        guard let url = menuItemURL(sender) else { return }
+        quickLookExternalFile(url)
     }
 
     @objc private func newFileFromContextMenu(_ sender: NSMenuItem) {
@@ -1165,7 +1218,8 @@ final class ProjectNavigatorView: NSView {
     }
 
     @objc private func copyContents(_ sender: NSMenuItem) {
-        guard let url = menuItemURL(sender) else { return }
+        guard let url = menuItemURL(sender),
+              WorkspaceItemKind(url: url, isDirectory: false) == .document else { return }
         let change = NSPasteboard.general.changeCount
         let controllers = DocumentSession.all
         let current = (window?.windowController as? DocumentWindowController)?.selected
@@ -1376,9 +1430,9 @@ extension ProjectNavigatorView {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode,
               node.placeholderID == nil else { return nil }
         let url = node.url
-        let editorItems = node.isDirectory
-            ? []
-            : documentSession?.host.contextMenuEditorItems(for: url) ?? []
+        let editorItems = node.kind == .document
+            ? documentSession?.host.contextMenuEditorItems(for: url) ?? []
+            : []
         let context: ContextMenuContext
         if node.isDirectory {
             context = .sidebarFolder(
@@ -1394,7 +1448,7 @@ extension ProjectNavigatorView {
         for (id, item) in zip([ContextMenuItemID.openWithExternalEditor, .openAs], editorItems) {
             editorItemOverrides[id] = item
         }
-        if !node.isDirectory && PinnedTabsStore.shared.contains(url) {
+        if node.kind == .document && PinnedTabsStore.shared.contains(url) {
             let item = NSMenuItem(title: NSLocalizedString("Unpin Tab", comment: ""),
                                   action: #selector(togglePinnedTab(_:)), keyEquivalent: "")
             item.target = self
@@ -1406,6 +1460,8 @@ extension ProjectNavigatorView {
             .togglePinnedTab: #selector(togglePinnedTab(_:)),
             .openInNewTab: #selector(openInNewTab(_:)),
             .openInNewWindow: #selector(openInNewWindow(_:)),
+            .openWithDefaultApplication: #selector(openWithDefaultApplication(_:)),
+            .quickLook: #selector(quickLookFromMenu(_:)),
             .newFile: #selector(newFileFromContextMenu(_:)),
             .newFolder: #selector(newFolderFromContextMenu(_:)),
             .rename: #selector(renameFromContextMenu(_:)),
@@ -1419,7 +1475,7 @@ extension ProjectNavigatorView {
         ])
         let resolved = ContextMenuResolution.resolve(
             context: context,
-            blueprint: .sidebar(for: context.surface)
+            blueprint: .sidebar(for: context.surface, fileKind: node.kind)
         )
         let target = ProjectNavigatorContextMenuTarget(
             url: url,

@@ -11,12 +11,14 @@ import Cocoa
 final class FileNode: NSObject {
     let url: URL
     let isDirectory: Bool
+    let kind: WorkspaceItemKind
     let placeholderID: UUID?
     private var loadedChildren: [FileNode]?
 
     init(url: URL, isDirectory: Bool, placeholderID: UUID? = nil) {
         self.url = url
         self.isDirectory = isDirectory
+        self.kind = WorkspaceItemKind(url: url, isDirectory: isDirectory, isPlaceholder: placeholderID != nil)
         self.placeholderID = placeholderID
     }
 
@@ -40,12 +42,16 @@ final class FileNode: NSObject {
         }
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: url,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey],
             options: [.skipsHiddenFiles])) ?? []
         let nodes: [FileNode] = entries.compactMap { entry in
-            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if isDir { return FileNode(url: entry, isDirectory: true) }
-            guard MarkdownFileTypes.extensions.contains(entry.pathExtension.lowercased()) else { return nil }
+            guard let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey])
+            else { return nil }
+            let isPackage = values.isPackage == true
+            if values.isDirectory == true && !isPackage {
+                return FileNode(url: entry, isDirectory: true)
+            }
+            guard isPackage || values.isRegularFile == true else { return nil }
             return FileNode(url: entry, isDirectory: false)
         }
         let sorted = nodes.sorted(by: Self.orderedBefore)
