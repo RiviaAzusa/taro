@@ -9,7 +9,7 @@ extension DocumentWindowController {
     func makeExportPDFItem() -> NSToolbarItem {
         let label = L("Export as PDF…")
         let item = NSToolbarItem(itemIdentifier: .exportPDF)
-        let image = NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: label) ?? NSImage()
+        let image = NSImage(systemSymbolName: PDFToolbar.exportSymbolName, accessibilityDescription: label) ?? NSImage()
         let button = NSButton(image: image, target: self, action: #selector(exportPDF(_:)))
         button.setButtonType(.momentaryPushIn)
         button.isBordered = true
