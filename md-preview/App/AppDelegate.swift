@@ -591,10 +591,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard self.documentPromptScheduleGeneration == scheduleGeneration else { return }
             self.isDocumentPromptScheduled = false
             guard !requiresNoDocuments || NSDocumentController.shared.documents.isEmpty else { return }
-            // A reader with a favorite folder gets that folder back, with the
-            // file they read last in it, not a file chooser, when the app
-            // has no window to show.
-            if requiresNoDocuments, let folder = FavoriteFolders.folderForEmptyApp {
+            // Restore the newest accessible workspace, with its last opened
+            // file when possible, instead of showing a file chooser.
+            if requiresNoDocuments,
+               let folder = FavoriteFolders.folderForLaunch(recentFolders: RecentFolders.recorded,
+                                                            favorites: FavoriteFolders.all) {
                 self.reopen(folder)
                 return
             }
@@ -612,13 +613,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return openFolder(folder)
         }
         NSDocumentController.shared.openDocument(withContentsOf: file,
-                                                 display: true) { [weak self] document, _, _ in
+                                                 display: true) { [weak self] document, alreadyOpen, _ in
             guard let self else { return }
             guard let document else {
                 if NSDocumentController.shared.documents.isEmpty { self.openFolder(folder) }
                 return
             }
             self.showWindowIfNeeded(for: document)
+            // Opening a nested file would otherwise make its parent the root.
+            if !alreadyOpen, let document = document as? MarkdownDocument {
+                document.session?.openFolder(folder)
+            }
         }
     }
 

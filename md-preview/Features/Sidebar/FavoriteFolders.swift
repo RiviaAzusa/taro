@@ -49,6 +49,15 @@ enum FavoriteFolders {
         return root(containing: shown, among: favorites)
     }
 
+    /// The workspace to reopen at launch: the newest accessible recent
+    /// folder, whether favorite or not, else the existing favorite fallback.
+    static func folderForLaunch(recentFolders: [URL], favorites: [URL]) -> URL? {
+        if let recent = recentFolders.first(where: \.isExistingDirectory) { return recent }
+        let favorites = favorites.filter(\.isExistingDirectory)
+        guard let favorite = favorites.first else { return nil }
+        return root(containing: favorite, among: favorites)
+    }
+
     /// The newest file of File > Open Recent that is inside `folder`.
     static func lastOpenedFile(in folder: URL) -> URL? {
         NSDocumentController.shared.recentDocumentURLs.first {

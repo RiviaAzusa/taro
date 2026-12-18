@@ -122,6 +122,20 @@ final class WindowFileNavigatorTests: XCTestCase {
         XCTAssertEqual(selected(in: tree), url)
     }
 
+    func testRestoringWorkspaceAfterNestedDocumentKeepsRequestedRoot() throws {
+        let workspace = root.appending(path: "workspace", directoryHint: .isDirectory)
+        let nestedFile = try file("workspace/Folder/nested/document.md")
+        let tree = ProjectNavigatorView()
+        let sidebar = SidebarViewController(navigator: tree)
+        sidebar.prepare(for: nestedFile)
+        XCTAssertEqual(tree.rootURL, nestedFile.deletingLastPathComponent())
+
+        sidebar.openFolder(workspace, selectedFileURL: nestedFile)
+
+        XCTAssertEqual(tree.rootURL, workspace)
+        XCTAssertEqual(selected(in: tree), nestedFile)
+    }
+
     func testDeletionSelectsNextThenPreviousAndKeepsTreeFocus() throws {
         let files = try ["A.md", "B.md", "C.md"].map(file)
         let tree = ProjectNavigatorView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
