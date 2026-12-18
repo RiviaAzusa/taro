@@ -3,7 +3,7 @@ import { focusDocumentEnd } from './end-of-document.ts'
 import { Table } from '@tiptap/extension-table'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
-import { addRowAfter, cellAround, findTable, goToNextCell, isInTable, TableMap } from '@tiptap/pm/tables'
+import { addRowAfter, CellSelection, cellAround, findTable, fixTables, goToNextCell, isInTable, tableEditingKey, TableMap } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 
 interface ActiveCellState {
@@ -30,6 +30,40 @@ function compactCellText(value: string): string {
 }
 
 export const MarkdownTable = Table.extend({
+  addProseMirrorPlugins() {
+    return (this.parent?.() ?? []).map(plugin => {
+      if (plugin.spec.key !== tableEditingKey) return plugin
+      const props = plugin.spec.props!
+      return new Plugin({
+        ...plugin.spec,
+        props: {
+          ...props,
+          handleDOMEvents: {
+            ...props.handleDOMEvents,
+            mousedown(view, event) {
+              // Ordinary dragging follows document order, including across table edges.
+              // Option-drag explicitly requests a rectangular cell selection.
+              if (!view.editable || !event.altKey) return false
+              return props.handleDOMEvents?.mousedown?.call(this, view, event)
+            },
+          },
+          handleTripleClick: () => false,
+          handleKeyDown(view, event) {
+            if (event.shiftKey && event.key.startsWith('Arrow') && !(view.state.selection instanceof CellSelection)) {
+              return false
+            }
+            return props.handleKeyDown?.call(this, view, event)
+          },
+        },
+        appendTransaction(transactions, oldState, state) {
+          // Table normalization truncates text ranges ending at a cell's first
+          // position. Keep those ranges intact while still repairing table structure.
+          if (state.selection instanceof TextSelection) return fixTables(state, oldState)
+          return plugin.spec.appendTransaction?.call(this, transactions, oldState, state)
+        },
+      })
+    })
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -72,10 +106,13 @@ export const MarkdownTable = Table.extend({
 
 function selectionCellPosition(state: EditorState): number | null {
   if (!(state.selection instanceof TextSelection)) return null
-  const { $from } = state.selection
+  const { $from, $to } = state.selection
   for (let depth = $from.depth; depth > 0; depth -= 1) {
     const name = $from.node(depth).type.name
-    if (name === 'tableHeader' || name === 'tableCell') return $from.before(depth)
+    if (name === 'tableHeader' || name === 'tableCell') {
+      const position = $from.before(depth)
+      return $to.depth >= depth && $to.before(depth) === position ? position : null
+    }
   }
   return null
 }
