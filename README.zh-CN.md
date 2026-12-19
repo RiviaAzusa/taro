@@ -8,7 +8,7 @@
 
 [使用指南（英文）](docs/user-guide.md) · [发布版本](https://github.com/RiviaAzusa/taro/releases) · [反馈问题](https://github.com/RiviaAzusa/taro/issues)
 
-![阅读模式下的海岛手记，含 Mermaid 路线图、表格和任务列表](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/a2eb9c90-zh.png?raw=true)
+![文件树与阅读模式下的海岛手记，含 Mermaid 路线图、表格和任务列表](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/657322bd-zh.png?raw=true)
 
 ## 从阅读到写作
 
@@ -19,7 +19,7 @@
 - **查看图表。** Taro 在本地渲染 Mermaid 图表。可以在富文本模式下编辑图表，也可以复制为 PNG。
 - **与其他工具协作。** 用其他编辑器打开当前文稿，或交给支持的 AI 应用处理。传递文件或文件路径之前，Taro 会先保存改动。
 
-![深色模式下同一篇手记的 Markdown 源码](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/b5471350-zh-source.png?raw=true)
+![深色模式下的文件树与海岛手记的 Markdown 源码](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/fef4a06f-zh-source.png?raw=true)
 
 ## 在访达中快速查看
 

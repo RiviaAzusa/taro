@@ -8,7 +8,7 @@ English · [简体中文](README.zh-CN.md)
 
 [User guide](docs/user-guide.md) · [Releases](https://github.com/RiviaAzusa/taro/releases) · [Report an issue](https://github.com/RiviaAzusa/taro/issues)
 
-![Island field notes with a Mermaid route, a table, and a checklist in Read Mode](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/bf7081de-reading.png?raw=true)
+![Island Survey sidebar and field notes with a Mermaid route, a table, and a checklist in Read Mode](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/395b65b8-reading.png?raw=true)
 
 ## From reading to writing
 
@@ -19,7 +19,7 @@ English · [简体中文](README.zh-CN.md)
 - **Work with diagrams.** Taro renders Mermaid locally. Edit a diagram in Rich Text or copy it as a PNG.
 - **Move between tools.** Open the current file in another editor or send it to a supported AI app. Taro saves pending changes before handing off a file or its path.
 
-![The same field notes in Markdown Source with dark appearance](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/93b65711-source.png?raw=true)
+![The file tree and field notes in Markdown Source with dark appearance](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/e9a1a6f9-source.png?raw=true)
 
 ## Quick Look in Finder
 
