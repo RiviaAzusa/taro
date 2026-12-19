@@ -29,9 +29,18 @@ codesign --force --sign - --timestamp=none --options runtime \
 codesign --verify --deep --strict "$app"
 
 mkdir -p build/releases
-archive="Taro-$version-$build-universal-adhoc.zip"
-ditto -c -k --keepParent "$app" "build/releases/$archive"
+base="Taro-$version-$build-universal-adhoc"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+ditto "$app" "$stage/Taro.app"
+ln -s /Applications "$stage/Applications"
+hdiutil create -ov -format UDZO -fs HFS+ -volname "Taro $version" \
+    -srcfolder "$stage" "build/releases/$base.dmg"
+ditto -c -k --keepParent "$app" "build/releases/$base.zip"
 cd build/releases
-unzip -tq "$archive"
-shasum -a 256 "$archive" > "$archive.sha256"
-shasum -a 256 -c "$archive.sha256"
+hdiutil verify "$base.dmg"
+unzip -tq "$base.zip"
+for archive in "$base.dmg" "$base.zip"; do
+    shasum -a 256 "$archive" > "$archive.sha256"
+    shasum -a 256 -c "$archive.sha256"
+done

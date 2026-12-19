@@ -33,7 +33,7 @@ Reading and editing work offline, with no telemetry. Remote images load from the
 
 ## Install Taro
 
-Download the file ending in `universal-adhoc.zip` from [GitHub Releases](https://github.com/RiviaAzusa/taro/releases). Unzip it and drag **Taro.app** to Applications. The same build runs on Apple silicon and Intel Macs. To update, quit Taro before replacing the app.
+Download the file ending in `universal-adhoc.dmg` from [GitHub Releases](https://github.com/RiviaAzusa/taro/releases). Open the disk image and drag **Taro.app** to Applications. A ZIP is also available. The same build runs on Apple silicon and Intel Macs. To update, quit Taro before replacing the app.
 
 This build uses an ad hoc signature and has no Apple notarization. macOS may block the first launch. If you trust the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445).
 
@@ -49,7 +49,7 @@ open -a build/DerivedData/Build/Products/Debug/Taro.app samples/rendering-layout
 
 This opens an unsigned Debug build. Try switching modes on the [sample document](samples/rendering-layout.md), or open the [Mermaid examples](samples/mermaid-heavy.md).
 
-For a Universal Release build, run `./scripts/release.sh` after installing dependencies. The ZIP and SHA-256 checksum are in `build/releases/`.
+For a Universal Release build, run `./scripts/release.sh` after installing dependencies. The DMG, ZIP and SHA-256 checksums are in `build/releases/`.
 
 ## Contributing
 
