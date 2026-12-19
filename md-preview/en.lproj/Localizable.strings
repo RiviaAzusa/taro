@@ -601,3 +601,8 @@
 "Enable Rule" = "Enable Rule";
 "Remove Rule" = "Remove Rule";
 "Add Rule" = "Add Rule";
+"Software Update" = "Software Update";
+"Check for Updates…" = "Check for Updates…";
+"Automatically check for updates" = "Automatically check for updates";
+"Download updates and install on quit" = "Download updates and install on quit";
+"Last checked" = "Last checked";

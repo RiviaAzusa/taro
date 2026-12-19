@@ -2,6 +2,10 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "$0")/.."
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --updates ) ]]; then
+    echo "usage: $0 [--updates]" >&2
+    exit 2
+fi
 npm --prefix editor run build
 xcodebuild -project md-preview.xcodeproj -scheme Taro -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath build/ReleaseData \
@@ -22,25 +26,62 @@ for arch in arm64 x86_64; do
 done
 node scripts/verify-editor-bundle.mjs "$app/Contents/Resources/EditorBundle"
 
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+# Ad hoc signatures have no Team ID for library validation.
+cp md-preview/md-preview.entitlements "$stage/adhoc.plist"
+/usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$stage/adhoc.plist"
+sparkle=build/ReleaseData/SourcePackages/artifacts/sparkle/Sparkle
+framework="$app/Contents/Frameworks/Sparkle.framework"
+cp "$sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
+# Xcode strips headers from the binary package when embedding the framework.
+codesign --force --sign - --timestamp=none --options runtime "$framework"
 codesign --force --sign - --timestamp=none --options runtime \
     --entitlements quick-look/QuickLook.entitlements "$preview"
 codesign --force --sign - --timestamp=none --options runtime \
-    --entitlements md-preview/md-preview.entitlements "$app"
+    --entitlements "$stage/adhoc.plist" "$app"
 codesign --verify --deep --strict "$app"
 
-mkdir -p build/releases
+output="$stage/output"
+destination=build/releases
+if [[ ${1:-} == --updates ]]; then
+    destination="$destination/v$version-$build"
+    public=$("$sparkle/bin/generate_keys" --account dev.azusa.taro -p)
+    test "$public" = "$(plutil -extract SUPublicEDKey raw "$plist")" || {
+        echo "Sparkle key does not match Taro" >&2
+        exit 1
+    }
+fi
+mkdir -p "$output"
 base="Taro-$version-$build-universal-adhoc"
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
-ditto "$app" "$stage/Taro.app"
-ln -s /Applications "$stage/Applications"
+mkdir "$stage/dmg"
+ditto "$app" "$stage/dmg/Taro.app"
+ln -s /Applications "$stage/dmg/Applications"
 hdiutil create -ov -format UDZO -fs HFS+ -volname "Taro $version" \
-    -srcfolder "$stage" "build/releases/$base.dmg"
-ditto -c -k --keepParent "$app" "build/releases/$base.zip"
-cd build/releases
-hdiutil verify "$base.dmg"
-unzip -tq "$base.zip"
-for archive in "$base.dmg" "$base.zip"; do
-    shasum -a 256 "$archive" > "$archive.sha256"
-    shasum -a 256 -c "$archive.sha256"
-done
+    -srcfolder "$stage/dmg" "$output/$base.dmg"
+ditto -c -k --keepParent "$app" "$output/$base.zip"
+(
+    cd "$output"
+    hdiutil verify "$base.dmg"
+    unzip -tq "$base.zip"
+    for archive in "$base.dmg" "$base.zip"; do
+        shasum -a 256 "$archive" > "$archive.sha256"
+        shasum -a 256 -c "$archive.sha256"
+    done
+)
+
+if [[ ${1:-} == --updates ]]; then
+    mkdir "$stage/feed"
+    cp "$output/$base.zip" "$stage/feed/"
+    "$sparkle/bin/generate_appcast" --account dev.azusa.taro --maximum-deltas 0 \
+        --download-url-prefix "https://github.com/RiviaAzusa/taro/releases/download/v$version/" \
+        "$stage/feed"
+    feed="$stage/feed/appcast.xml"
+    "$sparkle/bin/sign_update" --account dev.azusa.taro --verify "$feed"
+    signature=$(xmllint --xpath 'string(//enclosure/@*[local-name()="edSignature"])' "$feed")
+    "$sparkle/bin/sign_update" --account dev.azusa.taro --verify "$output/$base.zip" "$signature"
+    cp "$feed" "$output/appcast.xml"
+fi
+mkdir -p "$destination"
+mv "$output"/* "$destination/"
+echo "Built $destination"

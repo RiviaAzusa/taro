@@ -35,7 +35,7 @@ Taro 将文稿保存为纯文本 Markdown，粘贴的图片存放在文稿旁的
 
 ## 安装 Taro
 
-从 [GitHub Releases](https://github.com/RiviaAzusa/taro/releases) 下载以 `universal-adhoc.dmg` 结尾的磁盘映像，打开后将 **Taro.app** 拖入「应用程序」。也可以下载 ZIP 并解压安装。支持 Apple 芯片和 Intel Mac。更新时请先退出 Taro，再替换应用。
+从 [GitHub Releases](https://github.com/RiviaAzusa/taro/releases) 下载以 `universal-adhoc.dmg` 结尾的磁盘映像，打开后将 **Taro.app** 拖入「应用程序」。也可以下载 ZIP 并解压安装。支持 Apple 芯片和 Intel Mac。如果「Taro」菜单中没有「检查更新…」，请退出并手动替换应用一次。带更新功能的发行版默认每天向 GitHub 检查更新，后台下载签名包并在退出时安装。可在「设置 → 通用 → 软件更新」中关闭。
 
 此版本使用临时签名，未经 Apple 公证。macOS 可能会拦截首次启动。请先确认下载来源可信，再参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
 

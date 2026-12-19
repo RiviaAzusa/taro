@@ -601,3 +601,8 @@
 "Enable Rule" = "启用规则";
 "Remove Rule" = "删除规则";
 "Add Rule" = "添加规则";
+"Software Update" = "软件更新";
+"Check for Updates…" = "检查更新…";
+"Automatically check for updates" = "自动检查更新";
+"Download updates and install on quit" = "后台下载更新，退出时安装";
+"Last checked" = "上次检查";

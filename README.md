@@ -33,7 +33,7 @@ Reading and editing work offline, with no telemetry. Remote images load from the
 
 ## Install Taro
 
-Download the file ending in `universal-adhoc.dmg` from [GitHub Releases](https://github.com/RiviaAzusa/taro/releases). Open the disk image and drag **Taro.app** to Applications. A ZIP is also available. The same build runs on Apple silicon and Intel Macs. To update, quit Taro before replacing the app.
+Download the file ending in `universal-adhoc.dmg` from [GitHub Releases](https://github.com/RiviaAzusa/taro/releases). Open the disk image and drag **Taro.app** to Applications. A ZIP is also available. The same build runs on Apple silicon and Intel Macs. If your version has no **Check for Updates…** menu item, quit Taro and replace it manually once. Official builds with the updater check GitHub daily, download signed updates in the background and install on quit. Change these options in **Settings → General → Software Update**.
 
 This build uses an ad hoc signature and has no Apple notarization. macOS may block the first launch. If you trust the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445).
 

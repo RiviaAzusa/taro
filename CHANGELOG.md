@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] – 2026-12-20 – Automatic updates
+
+### Added
+
+- **Software Update.** Taro checks GitHub daily, downloads signed updates in the background and installs them when you quit. Choose Taro → Check for Updates… to check manually, or change the defaults in Settings → General.
+- **Upgrading from 0.2.0 or earlier.** Quit Taro and replace it manually once to enable future automatic updates.
+
 ## [0.2.0] – 2026-12-20 – Quick Look everywhere
 
 ### Added

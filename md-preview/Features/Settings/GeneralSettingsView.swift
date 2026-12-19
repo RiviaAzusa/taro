@@ -17,6 +17,14 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
+            if let controller = SoftwareUpdates.controller {
+                Section {
+                    LabeledContent(columnLabel("Software Update")) {
+                        SoftwareUpdateSettings(controller: controller)
+                    }
+                    .settingsGroupGap()
+                }
+            }
             Section {
                 Picker(columnLabel("Language"), selection: $model.appLanguage) {
                     Text(L("System Default")).tag(AppLanguageSetting.systemDefault)

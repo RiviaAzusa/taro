@@ -301,6 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             appMenu.items[(about + 1)...].firstIndex(where: \.isSeparatorItem)
         }
         appMenu.insertItem(item, at: separatorIndex.map { $0 + 1 } ?? 0)
+        SoftwareUpdates.installMenuItem(in: appMenu, at: aboutIndex.map { $0 + 1 } ?? 0)
     }
 
     @objc func showSettingsWindow(_ sender: Any?) {

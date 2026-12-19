@@ -78,3 +78,6 @@ editor/dist/
 
 # Python bytecode
 __pycache__/
+
+# Machine-local agent skills
+/.agents/skills/local*/
