@@ -96,6 +96,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     private func persistZoom(_ factor: CGFloat) {
         editorViewController?.setZoom(factor, persist: true)
         SettingsModel.shared.adoptDocumentZoom()
+        SettingsModel.shared.previewSettings.publish()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

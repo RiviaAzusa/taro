@@ -54,6 +54,26 @@ final class SettingsModelTests: XCTestCase {
         Harness()
     }
 
+    @MainActor
+    func testQuickLookUsesSavedReadingPreferences() {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let model = harness.model
+        model.setAppearance(.dark)
+        model.contentWidth = .fullWidth
+        model.wrapsCodeBlocksByDefault = true
+        TextSizeSetting.storeZoom(1.25, in: harness.defaults)
+        model.adoptDocumentZoom()
+        let snapshot = model.previewSettings
+        XCTAssertEqual(snapshot.appearance, "dark")
+        XCTAssertEqual(snapshot.zoom, 1.25)
+        XCTAssertTrue(snapshot.wrapCode)
+        XCTAssertEqual(snapshot.theme, model.themeColors.editorOverrideCSS)
+        XCTAssertEqual(snapshot.layout, model.readerLayout.editorCSS(
+            font: model.documentFont, alignment: model.textAlignment, fullWidth: true
+        ))
+    }
+
     private func preset(_ name: String) -> ThemePreset {
         guard let preset = ThemePreset.builtIn.first(where: { $0.name == name }) else {
             fatalError("missing built-in theme \(name)")

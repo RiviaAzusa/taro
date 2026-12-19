@@ -2,6 +2,14 @@
 
 [Back to Taro](../README.md)
 
+## Quick Look in Finder
+
+Open Taro once to share your reading preferences. In Finder, select a Markdown file and press **Space**. Use the arrow keys to change files before clicking in the preview. Click and drag to select text, then press **⌘C**. The lower-right button copies the entire Markdown source. The toolbar opens the file in its default app.
+
+Quick Look uses the saved file and loads local images and Mermaid diagrams offline. Remote images stay unloaded. For files over 2 MiB, it shows the first 256 KiB as read-only text and disables full-document copying.
+
+If a different preview appears, choose **Taro → Settings → General → Manage Quick Look Extensions…**, enable **Taro Quick Look**, and turn off other Markdown preview extensions. The default app for opening files is a separate setting.
+
 ## Features
 
 **App language:** Choose **Settings → General → Language** to use a bundled translation independently of your system language. The app offers to restart right away so the choice applies to settings, menus, and document controls; choose **Later** to keep working, and it applies the next time you open the app. **System Default** removes the app override and follows macOS again. This preference persists across launches. Available languages are discovered from the app’s bundled translations.

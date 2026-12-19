@@ -209,6 +209,9 @@
 "Currently opened with %@" = "当前由 %@ 打开";
 "No default app is set" = "未设置默认应用";
 
+"Manage Quick Look Extensions…" = "管理快速查看扩展…";
+"Press Space in Finder to preview Markdown. If another app provides the preview, enable Taro and turn off competing Markdown extensions." = "在访达中按空格键预览 Markdown。若显示其他应用的预览，请启用 Taro 并关闭其他 Markdown 预览扩展。";
+
 /* URL scheme errors */
 "Cannot open link" = "无法打开链接";
 "“%@” is not a link Taro understands. Use taro://file/ followed by the absolute path of the file, for example taro://file/Users/me/notes/README.md." = "Taro 无法识别链接“%@”。请使用 taro://file/ 加文件的绝对路径，例如 taro://file/Users/me/notes/README.md。";

@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let appearanceMode = model.appliedPreset.requiredAppearance ?? model.appearance
         if appearanceMode != model.appearance { model.setAppearance(appearanceMode) }
         applyAppearanceMode(appearanceMode, refreshEditorAppearance: false)
+        model.previewSettings.publish()
         installStaticMenuShortcuts()
         installAppearanceMenuItems()
         installContentWidthMenuItems()
@@ -352,6 +353,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// The window side of one settings commit. The store has already persisted
     /// the new values; this only repaints what each kind of change reaches.
     func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
+        switch change {
+        case .appearance, .readingLook, .themeColors, .documentFont, .textAlignment, .readerLayout,
+             .codeWrap, .contentWidth, .textSize, .externalReload:
+            model.previewSettings.publish()
+        default: break
+        }
         switch change {
         case .appLanguage:
             guard AppLanguageSetting.relaunchChangesLanguage(

@@ -13,3 +13,8 @@ test -f "$source_dir/index.html"
 mkdir -p "$resource_dir"
 /usr/bin/rsync -a --delete "$source_dir/" "$resource_dir/"
 node scripts/verify-editor-bundle.mjs "$resource_dir"
+
+# Both hosts load the same offline assets. Finder previews never fetch remote resources.
+policy="default-src 'none'; script-src file:; style-src 'unsafe-inline'; img-src md-asset: data: blob:; font-src data:; base-uri md-asset:"
+sed "s|<head>|<head><meta http-equiv=\"Content-Security-Policy\" content=\"$policy\">|" \
+    "$resource_dir/index.html" > "$resource_dir/quick-look.html"

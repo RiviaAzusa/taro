@@ -74,6 +74,16 @@ struct GeneralSettingsView: View {
 
             Section {
                 defaultMarkdownAppRow
+
+                LabeledContent(columnLabel("Quick Look")) {
+                    Button(L("Manage Quick Look Extensions…")) {
+                        let pane = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
+                        let url = URL(string: pane + "?extensionPointIdentifier=com.apple.quicklook.preview")!
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                SettingsCaption(L("Press Space in Finder to preview Markdown. If another app provides the preview, enable Taro and turn off competing Markdown extensions."))
+                    .settingsGroupGap()
             }
 
             Section {

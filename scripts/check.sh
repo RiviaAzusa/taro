@@ -13,3 +13,5 @@ swift test --package-path tests/swift-tests --parallel
 xcodebuild -project md-preview.xcodeproj -scheme Taro -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath build/DerivedData \
     TARO_EDITOR_PREBUILT=YES CODE_SIGNING_ALLOWED=NO build
+
+./scripts/test-quick-look.sh
