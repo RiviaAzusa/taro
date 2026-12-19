@@ -31,6 +31,12 @@ final class ShortcutStore: NSObject, ObservableObject {
         super.init()
     }
 
+    func toolTip(_ title: String, for id: String) -> String {
+        guard let command = ShortcutRegistry.byID[id],
+              let binding = bindings(for: command).first else { return title }
+        return "\(title)  \(binding.display)"
+    }
+
     func isCustomized(_ id: String) -> Bool {
         overrides[id] != nil
     }

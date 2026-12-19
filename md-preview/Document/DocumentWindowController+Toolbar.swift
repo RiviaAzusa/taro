@@ -118,6 +118,9 @@ extension DocumentWindowController {
 
     /// Save migrations immediately, before another window can restore them.
     func observeAndPersistToolbarPreferences(_ toolbar: NSToolbar) {
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshShortcutToolTips),
+                                               name: ShortcutStore.didChange, object: ShortcutStore.shared)
+        refreshShortcutToolTips()
         toolbarItemOrderPersistenceReady = true
         saveToolbarItemOrder(toolbar)
         saveToolbarDisplayPreferences(toolbar)
@@ -137,7 +140,56 @@ extension DocumentWindowController {
         ]
     }
 
+    @objc private func refreshShortcutToolTips() {
+        documentWindow.toolbar?.items.forEach { updateShortcutToolTip($0) }
+        updateEditToolbarItem()
+    }
+
+    func updateShortcutToolTip(_ item: NSToolbarItem) {
+        let store = ShortcutStore.shared
+        func set(_ title: String, _ command: String) {
+            let tip = store.toolTip(title, for: command)
+            item.toolTip = tip
+            item.view?.toolTip = tip
+        }
+        func segments(_ commands: [(String, String)]) {
+            guard let group = item as? NSToolbarItemGroup else { return }
+            for (index, pair) in zip(group.subitems, commands).enumerated() {
+                let (subitem, (title, command)) = pair
+                let tip = store.toolTip(title, for: command)
+                subitem.toolTip = tip
+                (group.view as? NSSegmentedControl)?.setToolTip(tip, forSegment: index)
+            }
+        }
+        switch item.itemIdentifier {
+        case .toggleSidebar:
+            set(sidebarMenuState.sidebarVisible ? L("Hide Sidebar") : L("Show Sidebar"), "sidebar")
+        case .sidebarMode:
+            segments([(L("Table of Contents"), "outline"), (L("Project Navigator"), "navigator")])
+        case .navigation:
+            segments([(L("Back"), "back"), (L("Forward"), "forward")])
+        case .zoom:
+            segments([(L("Zoom Out"), "zoomOut"), (L("Zoom In"), "zoomIn")])
+        case .inspector:
+            set(isInspectorToggleSelected ? L("Hide Inspector") : L("Show Inspector"), "inspector")
+        case .alwaysOnTop:
+            set(L("Keep Taro windows in front of other apps"), "alwaysOnTop")
+        case .exportPDF:
+            set(item.label, "exportPDF")
+        case .searchForDocument:
+            set(L("Search for a file by name"), "searchDocument")
+        case .search:
+            set(L("Search in Document"), "system.performFindPanelAction:1")
+            (item as? NSSearchToolbarItem)?.searchField.toolTip = item.toolTip
+        default:
+            break
+        }
+    }
+
     func toolbarWillAddItem(_ notification: Notification) {
+        if let item = notification.userInfo?["item"] as? NSToolbarItem {
+            updateShortcutToolTip(item)
+        }
         persistCustomizedToolbarItemOrder()
     }
 
@@ -218,9 +270,6 @@ extension DocumentWindowController {
         // Keep both arrows visible when the toolbar runs out of room.
         item.controlRepresentation = .expanded
         item.autovalidates = false
-        item.subitems.first?.toolTip = back
-        item.subitems.last?.toolTip = forward
-
         if willBeInsertedIntoToolbar {
             navigationItem = item
         }
@@ -286,8 +335,6 @@ extension DocumentWindowController {
             action: #selector(toggleInspector(_:))
         )
         item.paletteLabel = NSLocalizedString("Get Info", comment: "Inspector toolbar palette label")
-        item.toolTip = NSLocalizedString("Show the inspector", comment: "Inspector toolbar item tooltip")
-        button.toolTip = item.toolTip
 
         if willBeInsertedIntoToolbar {
             inspectorButton = button
@@ -305,9 +352,6 @@ extension DocumentWindowController {
             label: NSLocalizedString("Always on Top", comment: "Always on Top toolbar item label"),
             action: #selector(toggleAlwaysOnTop(_:))
         )
-        item.toolTip = NSLocalizedString("Keep Taro windows in front of other apps",
-                                         comment: "Always on Top toolbar item tooltip")
-        button.toolTip = item.toolTip
         button.state = isAlwaysOnTop ? .on : .off
 
         if willBeInsertedIntoToolbar {
@@ -405,16 +449,9 @@ extension DocumentWindowController {
         group.label = zoom
         group.paletteLabel = zoom
         group.toolTip = zoom
-        for (subitem, tooltip) in zip(group.subitems, [zoomOut, zoomIn]) {
-            subitem.toolTip = tooltip
-        }
         // .expanded keeps the two-segment "A A" pair visible like Books / Reader,
         // instead of collapsing into a single button + menu when space is tight.
         group.controlRepresentation = .expanded
-        if let segmented = group.view as? NSSegmentedControl {
-            segmented.setToolTip(zoomOut, forSegment: 0)
-            segmented.setToolTip(zoomIn, forSegment: 1)
-        }
         return group
     }
 
@@ -546,6 +583,9 @@ extension DocumentWindowController {
     private func setInspectorToggleSelected(_ isSelected: Bool) {
         isInspectorToggleSelected = isSelected
         inspectorButton?.state = isSelected ? .on : .off
+        if let item = documentWindow.toolbar?.items.first(where: { $0.itemIdentifier == .inspector }) {
+            updateShortcutToolTip(item)
+        }
     }
 
     func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {

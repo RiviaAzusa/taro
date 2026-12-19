@@ -46,13 +46,13 @@ final class EmptyDocumentStateView: NSView {
         // The default button: Return starts a document from the empty page.
         newDocumentButton.keyEquivalent = "\r"
         newDocumentButton.bezelStyle = .rounded
-        newDocumentButton.toolTip = newDocumentTitle
+        newDocumentButton.toolTip = ShortcutStore.shared.toolTip(newDocumentTitle, for: "system.newDocument:")
 
         openButton.title = NSLocalizedString("Open…", comment: "Empty document page button")
         openButton.target = self
         openButton.action = #selector(openDocument(_:))
         openButton.bezelStyle = .rounded
-        openButton.toolTip = NSLocalizedString("Open…", comment: "Empty document page button")
+        openButton.toolTip = ShortcutStore.shared.toolTip(openButton.title, for: "system.openDocument:")
 
         let buttons = NSStackView(views: [newDocumentButton, openButton])
         buttons.orientation = .horizontal

@@ -94,7 +94,8 @@ extension DocumentWindowController {
     private func refreshModeControl(item: NSToolbarItem?, button: EditorModeButton?) {
         let mode = editorMode
         let isEnabled = canChangeEditorMode
-        let tip = modeToolTip(mode)
+        let next = EditorModeCycle.next(after: mode)
+        let tip = ShortcutStore.shared.toolTip(modeToolTip(mode), for: "mode.\(next.rawValue)")
 
         button?.image = modeImage(mode)
         button?.isEnabled = isEnabled

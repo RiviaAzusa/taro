@@ -1092,6 +1092,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let source = NSMenuItem(title: L("Toggle Markdown Source"),
                                 action: #selector(toggleEditorSourceModeFromMenu(_:)), keyEquivalent: "")
         source.target = self
+        source.isHidden = true
+        source.allowsKeyEquivalentWhenHidden = true
         shortcutMenuBindings.attach(source, to: "toggleSource")
         viewMenu.insertItem(source, at: index + 1)
         viewMenu.insertItem(.separator(), at: index + 2)
