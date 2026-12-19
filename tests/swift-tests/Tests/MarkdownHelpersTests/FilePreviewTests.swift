@@ -28,8 +28,6 @@ final class FilePreviewTests: XCTestCase {
         editor.view = text
         pane.show(editor)
         let controller = FilePreviewController()
-        var opened: URL?
-        controller.onOpen = { opened = $0 }
         controller.onReturn = {
             controller.close()
             pane.dismissPreview(controller)
@@ -44,12 +42,10 @@ final class FilePreviewTests: XCTestCase {
         XCTAssertFalse(preview.autostarts)
         controller.show(pdf)
         XCTAssertEqual(preview.previewItem as? URL, pdf)
-        let header = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? NSStackView }.first)
-        let buttons = header.arrangedSubviews.compactMap { $0 as? NSButton }
-        XCTAssertEqual(buttons.count, 2)
-        buttons.last?.performClick(nil)
-        XCTAssertEqual(opened, pdf)
-        buttons.first?.performClick(nil)
+        window.layoutIfNeeded()
+        XCTAssertEqual(controller.fileURL, pdf)
+        XCTAssertEqual(preview.frame, controller.view.safeAreaRect)
+        controller.onReturn?()
         XCTAssertNil(controller.fileURL)
         XCTAssertTrue(pane.children.first === editor)
         XCTAssertFalse(text.isHidden)

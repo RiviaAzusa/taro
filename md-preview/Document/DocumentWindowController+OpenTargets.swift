@@ -54,7 +54,30 @@ extension DocumentWindowController {
         return item
     }
 
+    private func configurePreviewOpen(_ item: NSMenuToolbarItem?) -> Bool {
+        guard let url = mainSplit.filePreview?.fileURL else { return false }
+        guard let item else { return true }
+        let app = NSWorkspace.shared.urlForApplication(toOpen: url)
+        let title = app.map { localizedOpenIn(displayName(for: $0)) } ?? L("Open with Default Application")
+        item.image = openWithImage(for: app)
+        item.toolTip = title
+        item.menu = deferredMenu(replacing: item.menu) { [weak self] in
+            let menu = NSMenu()
+            let entry = menu.addItem(withTitle: title, action: #selector(DocumentWindowController.openPreviewFile(_:)), keyEquivalent: "")
+            entry.target = self
+            return menu
+        }
+        return true
+    }
+
+    @objc private func openPreviewFile(_ sender: Any?) {
+        if let url = mainSplit.filePreview?.fileURL {
+            mainSplit.navigator.openExternalFile(url)
+        }
+    }
+
     func refreshOpenActionsItem() {
+        if configurePreviewOpen(openActionsItem) { return }
         let editors = currentEditorCandidates()
         let defaultEditor = resolveDefaultEditor(among: editors)
         let llmApps = llmCandidates()
@@ -184,6 +207,7 @@ extension DocumentWindowController {
     }
 
     @objc private func openActionsPrimaryAction(_ sender: Any?) {
+        if mainSplit.isPreviewing { return openPreviewFile(sender) }
         let editors = currentEditorCandidates()
         let defaultEditor = resolveDefaultEditor(among: editors)
         let llmApps = llmCandidates()
@@ -478,6 +502,7 @@ extension DocumentWindowController {
     }
 
     func refreshOpenWithItem() {
+        if configurePreviewOpen(openWithItem) { return }
         let candidates = currentEditorCandidates()
         let resolvedDefault = resolveDefaultEditor(among: candidates)
         let openInTitle = resolvedDefault.map { localizedOpenIn(displayName(for: $0.url)) }
@@ -502,6 +527,7 @@ extension DocumentWindowController {
     }
 
     @objc private func openWithPrimaryAction(_ sender: Any?) {
+        if mainSplit.isPreviewing { return openPreviewFile(sender) }
         let candidates = currentEditorCandidates()
         if let editor = resolveDefaultEditor(among: candidates) {
             launchCurrentDocument(with: editor.url)

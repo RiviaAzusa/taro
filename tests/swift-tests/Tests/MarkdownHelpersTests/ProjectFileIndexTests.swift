@@ -49,6 +49,30 @@ final class ProjectFileIndexTests: XCTestCase {
         XCTAssertEqual(paths(), files.sorted())
     }
 
+    func testNavigatorModesAndAttachmentCategories() throws {
+        let notes = ["README.MD", "build/report.txt"]
+        let attachments = ["photo.HEIC", "diagram.svg", "report.PDF", "audio.mp3", "clip.mov", "plan.docx", "talk.key"]
+        let others = ["main.swift", "manifest.json", "archive.zip", "a/node_modules/readme.md", "__pycache__/a.md"]
+        for file in notes + attachments + others + [".hidden.md"] { try write(file) }
+        XCTAssertEqual(paths(scope: .navigator(.init())), (notes + attachments).sorted())
+        XCTAssertEqual(paths(scope: .navigator(.init(mode: .documents))), notes)
+        XCTAssertEqual(paths(scope: .navigator(.init(attachments: [.pdf]))), notes + ["report.PDF"])
+        XCTAssertEqual(paths(scope: .allFiles), (notes + attachments + others).sorted())
+    }
+
+    func testRulesMatchComponentsAndPruneBeforeCountingFiles() throws {
+        let hidden = ["a.generated.md", "one/two/b.generated.md", "assets/private/a/b.md", "drafts/x.md"]
+        for path in hidden + ["nested/drafts/x.md"] { try write(path) }
+        let rules = ["**/*.generated.md", "assets/private/**", "drafts"].map { FileTreeSettings.Rule(pattern: $0) }
+        let settings = FileTreeSettings(rules: rules + [.init(pattern: "**/*.md", enabled: false)])
+        let snapshot = ProjectFileIndex.build(root: root, scope: .navigator(settings), maximumFileCount: 1)
+        XCTAssertFalse(snapshot.isTruncated)
+        XCTAssertEqual(snapshot.candidates.map(\.relativePath), ["nested/drafts/x.md"])
+        XCTAssertFalse(FileTreeSettings.Rule(pattern: "nested/*.md").matches("nested/drafts/x.md"))
+        XCTAssertTrue(FileTreeSettings.Rule(pattern: "nested/**/x.md").matches("nested/x.md"))
+        XCTAssertEqual(paths(), (hidden + ["nested/drafts/x.md"]).sorted())
+    }
+
     func testNestedFilesAreFound() throws {
         try write("README.md")
         try write("docs/guide.md")

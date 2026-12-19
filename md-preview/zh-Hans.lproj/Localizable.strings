@@ -225,7 +225,6 @@
 "Copy File Contents" = "拷贝文件内容";
 "Set as Root Folder" = "设为根目录";
 "Copy Path" = "拷贝路径";
-"Return to Document" = "返回文稿";
 "Preview unavailable" = "无法预览此文件";
 "Quick Look" = "快速查看";
 "Open with Default Application" = "用默认应用打开";
@@ -585,3 +584,20 @@
 
 "Locate Current File" = "定位当前文件";
 "Show in File Tree" = "在文件树中显示";
+
+"Show files" = "显示范围";
+"Documents Only" = "仅文稿";
+"Documents and Attachments" = "文稿与附件";
+"All Files" = "所有文件";
+"Customize Display Rules…" = "自定义显示规则…";
+"File Display Rules" = "文件显示规则";
+"Attachment Types" = "附件类型";
+"PDF" = "PDF";
+"Audio and Video" = "音频与视频";
+"Office and iWork" = "Office 与 iWork 文稿";
+"Hide Files and Folders" = "隐藏文件和文件夹";
+"Paths start at the file tree root. Use * within a name and ** across folders. All Files ignores these rules." = "路径从文件树根目录开始。用 * 匹配名称中的字符，用 ** 匹配任意层级的文件夹。选择「所有文件」时忽略这些规则。";
+"Restore Defaults" = "恢复默认设置";
+"Enable Rule" = "启用规则";
+"Remove Rule" = "删除规则";
+"Add Rule" = "添加规则";

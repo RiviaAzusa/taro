@@ -13,7 +13,9 @@ actor ProjectFileIndex {
 
     enum Scope: Sendable, Hashable {
         case documents
-        case allFiles
+        case navigator(FileTreeSettings)
+
+        static let allFiles = Scope.navigator(FileTreeSettings(mode: .all))
     }
 
     /// The files under one root at one moment.
@@ -121,26 +123,30 @@ actor ProjectFileIndex {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey])
             let isPackage = values?.isPackage == true
 
-            if values?.isDirectory == true && !isPackage {
-                if enumerator.level >= maximumDepth || prunedDirectoryNames.contains(url.lastPathComponent) {
-                    enumerator.skipDescendants()
-                }
-                continue
-            }
-
-            guard isPackage || values?.isRegularFile == true else { continue }
-            guard scope == .allFiles || MarkdownFileTypes.extensions.contains(url.pathExtension.lowercased())
-            else { continue }
-
-            guard candidates.count < maximumFileCount else {
-                isTruncated = true
-                break
-            }
-
+            let directory = values?.isDirectory == true && !isPackage
+            guard directory || isPackage || values?.isRegularFile == true else { continue }
             let components = url.standardizedFileURL.pathComponents
             guard components.count > rootComponents.count,
                   Array(components.prefix(rootComponents.count)) == rootComponents else { continue }
             let relativePath = components.dropFirst(rootComponents.count).joined(separator: "/")
+
+            let included: Bool
+            switch scope {
+            case .documents:
+                included = directory ? !prunedDirectoryNames.contains(url.lastPathComponent)
+                    : MarkdownFileTypes.extensions.contains(url.pathExtension.lowercased())
+            case .navigator(let settings):
+                included = settings.includes(url, relativePath: relativePath, isDirectory: directory)
+            }
+            if directory {
+                if !included || enumerator.level >= maximumDepth { enumerator.skipDescendants() }
+                continue
+            }
+            guard included else { continue }
+            guard candidates.count < maximumFileCount else {
+                isTruncated = true
+                break
+            }
 
             candidates.append(FileSearchMatcher.Candidate(fileName: url.lastPathComponent,
                                                           relativePath: relativePath))

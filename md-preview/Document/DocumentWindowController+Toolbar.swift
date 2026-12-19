@@ -186,9 +186,32 @@ extension DocumentWindowController {
         }
     }
 
+    func updatePreviewToolbar() {
+        refreshOpenActionsItem()
+        refreshOpenWithItem()
+        updateEditToolbarItem()
+        documentWindow.toolbar?.items.forEach { configureDocumentControl($0) }
+    }
+
+    private func configureDocumentControl(_ item: NSToolbarItem) {
+        switch item.itemIdentifier {
+        case .inspector, .themesAndSettings, .zoom, .search, .copyMarkdown, .openInLLM:
+            let enabled = !mainSplit.isPreviewing
+            item.autovalidates = false
+            item.isEnabled = enabled
+            (item.view as? NSControl)?.isEnabled = enabled
+            (item as? NSSearchToolbarItem)?.searchField.isEnabled = enabled
+        case .share:
+            item.validate()
+        default:
+            break
+        }
+    }
+
     func toolbarWillAddItem(_ notification: Notification) {
         if let item = notification.userInfo?["item"] as? NSToolbarItem {
             updateShortcutToolTip(item)
+            configureDocumentControl(item)
         }
         persistCustomizedToolbarItemOrder()
     }
@@ -219,7 +242,6 @@ extension DocumentWindowController {
     /// The canonical item order is saved only on item edits or initialization.
     /// Display changes in another window must not overwrite that shared order.
     private func saveToolbarDisplayPreferences(_ toolbar: NSToolbar) {
-        guard !mainSplit.isPreviewing else { return }
         UserDefaults.standard.set(toolbar.configuration, forKey: "MainToolbar.configuration")
     }
 
@@ -370,7 +392,7 @@ extension DocumentWindowController {
 
     private func makeShareItem() -> NSToolbarItem {
         let item = ShareToolbarItem(itemIdentifier: .share)
-        item.hasItems = { [weak self] in self?.liveDocumentSnapshot != nil }
+        item.hasItems = { [weak self] in self?.mainSplit.isPreviewing == false && self?.liveDocumentSnapshot != nil }
         item.label = NSLocalizedString("Share", comment: "Share toolbar item label")
         item.paletteLabel = NSLocalizedString("Share", comment: "Share toolbar palette label")
         item.toolTip = NSLocalizedString("Share document", comment: "Share toolbar item tooltip")
@@ -590,7 +612,7 @@ extension DocumentWindowController {
     }
 
     func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {
-        guard let snapshot = liveDocumentSnapshot else { return [] }
+        guard !mainSplit.isPreviewing, let snapshot = liveDocumentSnapshot else { return [] }
         // The item sets itself up: the plain text is enough for that. The
         // header, with its word count, is for the popover.
         guard (pickerToolbarItem as? ShareToolbarItem)?.isAttaching != true else { return [snapshot.markdown] }

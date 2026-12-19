@@ -73,6 +73,8 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                FileTreeSettingsView().settingsGroupGap()
+
                 defaultMarkdownAppRow
 
                 LabeledContent(columnLabel("Quick Look")) {

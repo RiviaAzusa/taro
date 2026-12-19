@@ -42,7 +42,7 @@ final class WorkspaceItemKindTests: XCTestCase {
                      "Demo.app/Contents/secret.md", "Demo.rtfd/TXT.rtf"] {
             _ = try write(path)
         }
-        let node = FileNode(url: root, isDirectory: true)
+        let node = FileNode(url: root, isDirectory: true, settings: .init(mode: .all))
 
         XCTAssertNil(node.cachedChildren)
         let children = node.children()

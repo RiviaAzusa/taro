@@ -23,7 +23,6 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         }
         let preview = FilePreviewController()
         preview.onReturn = onReturn
-        preview.onOpen = { [weak navigator] in navigator?.openExternalFile($0) }
         restoreInspector = isInspectorVisible
         if restoreInspector { toggleInspector() }
         filePreview = preview

@@ -6,7 +6,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     let mainSplit = MainSplitViewController()
     let previewEscape = EscapeKeyMonitor()
-    var previewToolbarVisible: Bool?
     struct Member { weak var session: DocumentSession? }
     var members: [Member] = []
     weak var selected: DocumentSession?

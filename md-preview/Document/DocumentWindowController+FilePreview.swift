@@ -6,8 +6,7 @@ extension DocumentWindowController {
             guard mainSplit.isPreviewing else { return }
             previewEscape.stop()
             mainSplit.dismissPreview()
-            if let previewToolbarVisible { documentWindow.toolbar?.isVisible = previewToolbarVisible }
-            previewToolbarVisible = nil
+            updatePreviewToolbar()
             if let selected {
                 documentWindow.title = selected.title
                 selected.updateWindowSubtitle()
@@ -16,7 +15,6 @@ extension DocumentWindowController {
         }
 
         if !mainSplit.isPreviewing {
-            previewToolbarVisible = documentWindow.toolbar?.isVisible
             previewEscape.start { [weak self] in
                 guard let self, documentWindow.isKeyWindow, documentWindow.attachedSheet == nil,
                       !(documentWindow.firstResponder is NavigatorOutlineView),
@@ -28,7 +26,7 @@ extension DocumentWindowController {
         mainSplit.showPreview(url) { [weak self] in self?.returnFromPreview() }
         documentWindow.title = url.lastPathComponent
         documentWindow.subtitle = ""
-        documentWindow.toolbar?.isVisible = false
+        updatePreviewToolbar()
     }
 
     private func returnFromPreview() {

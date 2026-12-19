@@ -43,6 +43,7 @@ final class ProjectNavigatorView: NSView {
     var accessoriesActive = false { didSet { updateBarVisibility() } }
     private lazy var favoritesTip = FavoriteFoldersTipPresenter(anchor: folderPopUp)
     private var favoritesTipCheck: DispatchWorkItem?
+    private var displaySettings = FileTreeSettings.load()
     private var rootNode: FileNode?
     /// The outline uses object identity across its data source and selection queries.
     private var mergedRootChildren: [FileNode]?
@@ -196,6 +197,10 @@ final class ProjectNavigatorView: NSView {
         let folderCapsule = ProjectNavigatorFilterBar.capsule(around: popUpRow)
         topBar.addSubview(folderCapsule)
 
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(displaySettingsChanged(_:)),
+                                               name: FileTreeSettings.didChange, object: nil)
+
         // The full menu is built only when it opens: it reads the disk,
         // and other windows change the favorites and the recent folders.
         NotificationCenter.default.addObserver(self,
@@ -329,6 +334,24 @@ final class ProjectNavigatorView: NSView {
 
     @objc private func resetFilter() { filterBar.clearFilter() }
 
+    @objc private func displaySettingsChanged(_ notification: Notification) {
+        guard let settings = notification.object as? FileTreeSettings, settings != displaySettings else { return }
+        displaySettings = settings
+        guard let rootNode else { return }
+        let origin = scrollView.contentView.bounds.origin
+        let selected = currentlySelectedURL()
+        rootNode.settings = settings
+        refreshTree()
+        restoreSelection(afterReload: selected)
+        if selected != nil && currentlySelectedURL() == nil {
+            onPreviewFile?(nil)
+            externalFileActions.closeQuickLook()
+            restoreDocumentSelection()
+        }
+        scrollView.contentView.scroll(to: origin)
+        if isFiltering { applyFilter(reloadingIndex: true) }
+    }
+
     func setRoot(_ url: URL?) {
         guard rootURL != url?.standardizedFileURL else { return }
         onPreviewFile?(nil)
@@ -344,7 +367,7 @@ final class ProjectNavigatorView: NSView {
         visibleChildren.removeAll()
         mergedRootChildren = nil
         expandedBeforeFilter = []
-        rootNode = url.map { FileNode(url: $0.standardizedFileURL, isDirectory: true) }
+        rootNode = url.map { FileNode(url: $0.standardizedFileURL, isDirectory: true, settings: displaySettings) }
         expansion.restore {
             outlineView.reloadData()
             if let rootNode { restoreSavedFolders(below: rootNode) }
@@ -382,7 +405,7 @@ final class ProjectNavigatorView: NSView {
                 self.indexIsStale = false
                 await ProjectFileIndex.shared.invalidate(root: root)
             }
-            let snapshot = await ProjectFileIndex.shared.snapshot(for: root, scope: .allFiles)
+            let snapshot = await ProjectFileIndex.shared.snapshot(for: root, scope: .navigator(self.displaySettings))
             let visible = await Self.visiblePaths(in: snapshot, query: query, recentPaths: recentPaths)
             guard !Task.isCancelled else { return }
             self.showFiltered(visible)
@@ -817,7 +840,8 @@ final class ProjectNavigatorView: NSView {
         }
         if let directory = changedDirectory, movedParents.remove(directory.standardizedFileURL.path) != nil,
            let node = rootNode?.loadedNode(atPath: directory.standardizedFileURL.path) {
-            let disk = FileNode(url: directory, isDirectory: true).children()
+            let disk = FileNode(url: directory, isDirectory: true, settings: displaySettings,
+                                relativePath: node.relativePath).children()
             let rows = childrenShown(of: node).filter { $0.placeholderID == nil }
             if disk.elementsEqual(rows, by: { $0.displayName == $1.displayName && $0.isDirectory == $1.isDirectory }) {
                 return
