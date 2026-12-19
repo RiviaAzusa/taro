@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DD7100000000000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = DD7100000000000000000002; };
 		AB7100000000000000000015 /* TaroQuickLook.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000014; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB710000000000000000000D /* PreviewSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000003 /* PreviewSettings.swift */; };
 		AB710000000000000000000C /* URLSchemeTaskCallbackGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000002 /* URLSchemeTaskCallbackGate.swift */; };
@@ -72,6 +73,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9A33940A2FA5AF500015D9A4 /* Markdown in Frameworks */,
+				DD7100000000000000000001 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -134,6 +136,7 @@
 			);
 			name = Taro;
 			packageProductDependencies = (
+				DD7100000000000000000002 /* Sparkle */,
 				9A3394092FA5AF500015D9A4 /* Markdown */,
 			);
 			productName = Taro;
@@ -166,6 +169,7 @@
 			mainGroup = 9A0207B82FA0ED7C00092060;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				DD7100000000000000000003 /* Sparkle */,
 				9A3394082FA5AF500015D9A4 /* XCRemoteSwiftPackageReference "swift-markdown" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -493,6 +497,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		DD7100000000000000000003 /* Sparkle */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/sparkle-project/Sparkle"; requirement = {kind = exactVersion; version = 2.11.0; }; };
 		9A3394082FA5AF500015D9A4 /* XCRemoteSwiftPackageReference "swift-markdown" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/swiftlang/swift-markdown.git";
@@ -504,6 +509,7 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		DD7100000000000000000002 /* Sparkle */ = {isa = XCSwiftPackageProductDependency; package = DD7100000000000000000003; productName = Sparkle; };
 		9A3394092FA5AF500015D9A4 /* Markdown */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 9A3394082FA5AF500015D9A4 /* XCRemoteSwiftPackageReference "swift-markdown" */;
