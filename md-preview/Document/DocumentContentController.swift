@@ -33,6 +33,22 @@ final class DocumentPaneHost: NSViewController {
             previous.removeFromParent()
         }
         current = controller
+        install(controller)
+    }
+
+    // Keep WebKit attached to its window and undo manager while browsing files.
+    func showPreview(_ controller: NSViewController) {
+        current?.view.isHidden = true
+        install(controller)
+    }
+
+    func dismissPreview(_ controller: NSViewController) {
+        controller.view.removeFromSuperview()
+        controller.removeFromParent()
+        current?.view.isHidden = false
+    }
+
+    private func install(_ controller: NSViewController) {
         addChild(controller)
         controller.view.frame = view.bounds
         controller.view.autoresizingMask = [.width, .height]

@@ -25,6 +25,7 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
     var canRenameRow: ((Int) -> Bool)?
     var onRenameRow: ((Int) -> Void)?
     var onActivateRow: ((Int) -> Void)?
+    var onBrowseRow: ((Int) -> Void)?
     var onQuickLookRow: ((Int) -> Void)?
     var onTrashRow: ((Int) -> Void)?
     var canShowContextMenuAtRow: ((Int) -> Bool)?
@@ -109,6 +110,13 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
 
     override func keyDown(with event: NSEvent) {
         if handleTrashShortcut(event) { return }
+        if ownsTreeFocus, event.keyCode == 125 || event.keyCode == 126,
+           ProjectNavigatorInteractionPolicy.Modifiers(event.modifierFlags).isEmpty {
+            let previous = selectedRow
+            super.keyDown(with: event)
+            if selectedRow != previous { onBrowseRow?(selectedRow) }
+            return
+        }
         guard ownsTreeFocus, selectedRow >= 0, let action = action(for: event) else {
             super.keyDown(with: event)
             return

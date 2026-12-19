@@ -12,7 +12,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
     var activeHost: DocumentWindowController? { isSelected ? host : nil }
     var title = "Taro" {
         didSet {
-            if isSelected { documentWindow.title = title }
+            if isSelected && !host.mainSplit.isPreviewing { documentWindow.title = title }
             host.refresh()
         }
     }
@@ -235,6 +235,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
 
     func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true, newlyCreated: Bool = false,
                  heading: Int? = nil) {
+        activeHost?.previewFile(nil)
         navigationRequestID = nil
         cancelFileLoadIndicator()
         let destination = url

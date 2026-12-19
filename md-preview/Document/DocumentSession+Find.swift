@@ -197,6 +197,7 @@ extension DocumentSession {
     }
 
     func handleFindAction(_ sender: Any?) {
+        activeHost?.previewFile(nil)
         let tag = (sender as? NSValidatedUserInterfaceItem)?.tag ?? 1
         switch tag {
         case NSTextFinder.Action.nextMatch.rawValue:

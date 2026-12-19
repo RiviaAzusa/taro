@@ -90,6 +90,62 @@ final class WindowFileNavigatorTests: XCTestCase {
         return NSApp.sendAction(action, to: item.target, from: item)
     }
 
+    func testGlobalDisplayChangesRestoreVisibleSelectionAndExpansion() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let note = try file("folder/note.md")
+        let image = try file("folder/image.png")
+        _ = try file("folder/code.swift")
+        let trees = [ProjectNavigatorView(), ProjectNavigatorView()]
+        for tree in trees {
+            tree.setRoot(root)
+            tree.setCurrentFile(note)
+            tree.restoreDocumentSelection()
+            XCTAssertEqual(tree.outlineView.numberOfRows, 3)
+            tree.outlineView.selectRowIndexes([try row(image, in: tree)], byExtendingSelection: false)
+        }
+        var dismissed = 0
+        for tree in trees {
+            tree.onPreviewFile = { if $0 == nil { dismissed += 1 } }
+        }
+        let settings = FileTreeSettings(mode: .documents, attachments: [.images], rules: [.init(pattern: "**/drafts")])
+        settings.save(to: defaults)
+        XCTAssertEqual(FileTreeSettings.load(from: defaults), settings)
+        XCTAssertEqual(dismissed, 2)
+        for tree in trees {
+            XCTAssertEqual(tree.outlineView.numberOfRows, 2)
+            XCTAssertEqual(selected(in: tree), note)
+        }
+        FileTreeSettings(mode: .all).save(to: defaults)
+        for tree in trees {
+            XCTAssertEqual(tree.outlineView.numberOfRows, 4)
+            XCTAssertEqual(selected(in: tree), note)
+        }
+    }
+
+    func testBrowsingExternalFilesNeverChangesTheDocumentSession() throws {
+        let tree = ProjectNavigatorView()
+        let document = try file("note.md")
+        let image = try file("image.png")
+        let pdf = try file("report.pdf")
+        tree.setRoot(root)
+        tree.setCurrentFile(document)
+        tree.outlineView.selectRowIndexes([try row(pdf, in: tree)], byExtendingSelection: false)
+        tree.restoreDocumentSelection()
+        XCTAssertEqual(selected(in: tree), document)
+        tree.onSelectFile = { _ in XCTFail("Preview selected a new document") }
+        var items: [URL?] = []
+        tree.onPreviewFile = { items.append($0?.standardizedFileURL) }
+        tree.outlineView.onBrowseRow?(try row(image, in: tree))
+        tree.outlineView.onBrowseRow?(try row(pdf, in: tree))
+        tree.outlineView.onBrowseRow?(try row(document, in: tree))
+        XCTAssertEqual(items, [image, pdf, nil])
+        tree.outlineView.onBrowseRow?(try row(image, in: tree))
+        tree.setRoot(nil)
+        XCTAssertEqual(items, [image, pdf, nil, image, nil])
+    }
+
     func testExternalDoubleClickAndQuickLookUseInjectedSystemActionsOnce() throws {
         let document = try file("index.md")
         let external = try file("pixel.png")

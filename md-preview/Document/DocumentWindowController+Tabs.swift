@@ -25,6 +25,7 @@ extension DocumentWindowController {
 
     func activate(_ session: DocumentSession) {
         guard sessions.contains(where: { $0 === session }) else { return }
+        previewFile(nil)
         guard selected !== session else { refresh(); return }
         guard documentWindow.attachedSheet == nil else { return }
 

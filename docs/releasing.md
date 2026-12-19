@@ -14,7 +14,7 @@
 - [ ] 按[贡献指南](../CONTRIBUTING.md)走 PR。更新 [Version.xcconfig](../Version.xcconfig)，版本号与 Tag 对应，每次对外分发递增构建号。
 - [ ] 从干净检出执行 `npm --prefix editor ci` 和 `./scripts/check.sh`。涉及编辑器时运行 `npm --prefix editor run test:e2e`。记录提交、Xcode 和 Node.js 版本。
 - [ ] 在通过检查的 main 提交上按以下一种方式打包，核对成品版本、支持架构、签名权限和离线编辑器资源。
-  - **临时签名试用包**。执行 `./scripts/release.sh`，从 `build/releases/` 取出 Universal ZIP 和对应的 SHA-256 文件。脚本验证 arm64、x86_64、应用标识、编辑器资源、签名和 ZIP 完整性。发布说明须注明未使用 Developer ID 签名、未经 Apple 公证，以及 [macOS 首次打开时可能拦截](https://support.apple.com/zh-cn/102445)。
+  - **临时签名试用包**。执行 `./scripts/release.sh`，从 `build/releases/` 取出 Universal DMG、ZIP 和对应的 SHA-256 文件。脚本验证 arm64、x86_64、应用标识、编辑器资源、签名和 DMG、ZIP 完整性。发布说明须注明未使用 Developer ID 签名、未经 Apple 公证，以及 [macOS 首次打开时可能拦截](https://support.apple.com/zh-cn/102445)。
   - **Developer ID 公证包**。用 Xcode 归档 Release 配置，按 [Apple 分发指南](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)完成 Developer ID 签名、公证和票据装订。若分发 ZIP，装订应用后重新打包。
 - [ ] 从浏览器下载候选包，在干净环境验证首次启动、最低支持系统和声明支持的架构。后续版本另测覆盖安装、偏好和收藏夹保留。
 - [ ] 用副本验证中文输入、三种模式切换、原文未改时字节一致、局部编辑、外部并发修改、相对图片和离线 Mermaid。确认保存失败时不会交接旧文件。

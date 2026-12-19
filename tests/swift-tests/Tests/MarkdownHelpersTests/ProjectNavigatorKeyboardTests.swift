@@ -151,6 +151,20 @@ final class ProjectNavigatorKeyboardTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === outline)
     }
 
+    func testArrowsBrowseWithTreeFocusWithoutOpeningFiles() {
+        let (window, outline, data) = makeWindowWithOutline()
+        defer { withExtendedLifetime(data) {} }
+        var browsed: [Int] = []
+        outline.onBrowseRow = { browsed.append($0) }
+        outline.onActivateRow = { _ in XCTFail("Unexpected external open") }
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        XCTAssertTrue(window.makeFirstResponder(outline))
+        outline.keyDown(with: makeKeyEvent(characters: "\u{F701}", keyCode: 125, modifiers: [.function, .numericPad]))
+        outline.keyDown(with: makeKeyEvent(characters: "\u{F700}", keyCode: 126, modifiers: [.function, .numericPad]))
+        XCTAssertEqual(browsed, [1, 0])
+        XCTAssertTrue(window.firstResponder === outline)
+    }
+
     func testSpacePrefersTheQuickLookRouteOverOrdinaryActivation() {
         let (window, outline, _) = makeWindowWithOutline()
         var activated = 0

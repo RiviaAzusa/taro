@@ -40,6 +40,8 @@
 
 提交 PR 前按 [AGENTS.md](./AGENTS.md) 运行本地门禁命令 `./scripts/check.sh`，并在 PR 中如实记录改动范围、测试结果与实测证据（UI/排版改动附改前/改后截图），模板见 [.github/pull_request_template.md](./.github/pull_request_template.md)。
 
+产品截图统一使用本地 `build/screenshots/Island Survey/` 示例目录，保留完整文件树。阅读和源码模式分别使用浅色和深色外观。截图前确认没有个人置顶标签或路径。
+
 ## 发版流程
 
 1. 更新 `Version.xcconfig` 中的版本号和构建号，评审后合入 `main`。

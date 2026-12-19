@@ -42,7 +42,7 @@ final class WorkspaceItemKindTests: XCTestCase {
                      "Demo.app/Contents/secret.md", "Demo.rtfd/TXT.rtf"] {
             _ = try write(path)
         }
-        let node = FileNode(url: root, isDirectory: true)
+        let node = FileNode(url: root, isDirectory: true, settings: .init(mode: .all))
 
         XCTAssertNil(node.cachedChildren)
         let children = node.children()
@@ -76,7 +76,7 @@ final class WorkspaceItemKindTests: XCTestCase {
                        .openDocument(newTab: true))
         XCTAssertEqual(Policy.activationAction(for: .document, trigger: .keyboard(quickLook: true)),
                        .openDocument(newTab: false))
-        XCTAssertEqual(Policy.activationAction(for: .external, trigger: .click(modifiers: [])), .select)
+        XCTAssertEqual(Policy.activationAction(for: .external, trigger: .click(modifiers: [])), .preview)
         XCTAssertEqual(Policy.activationAction(for: .external, trigger: .click(modifiers: .command)), .select)
         XCTAssertEqual(Policy.activationAction(for: .external, trigger: .doubleClick),
                        .openWithDefaultApplication)

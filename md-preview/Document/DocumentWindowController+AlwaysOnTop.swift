@@ -74,6 +74,7 @@ extension DocumentWindowController {
             return true
         }
         if menuItem.action == #selector(toggleInspector(_:)) {
+            guard !mainSplit.isPreviewing else { return false }
             // The title says what the click does, so the item carries no
             // check mark — the split's state is not a preference.
             let isVisible = mainSplit.isInspectorVisible

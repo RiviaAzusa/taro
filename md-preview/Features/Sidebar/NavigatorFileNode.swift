@@ -13,9 +13,14 @@ final class FileNode: NSObject {
     let isDirectory: Bool
     let kind: WorkspaceItemKind
     let placeholderID: UUID?
+    let relativePath: String
+    var settings: FileTreeSettings
     private var loadedChildren: [FileNode]?
 
-    init(url: URL, isDirectory: Bool, placeholderID: UUID? = nil) {
+    init(url: URL, isDirectory: Bool, placeholderID: UUID? = nil,
+         settings: FileTreeSettings = .init(), relativePath: String = "") {
+        self.settings = settings
+        self.relativePath = relativePath
         self.url = url
         self.isDirectory = isDirectory
         self.kind = WorkspaceItemKind(url: url, isDirectory: isDirectory, isPlaceholder: placeholderID != nil)
@@ -48,11 +53,12 @@ final class FileNode: NSObject {
             guard let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey])
             else { return nil }
             let isPackage = values.isPackage == true
-            if values.isDirectory == true && !isPackage {
-                return FileNode(url: entry, isDirectory: true)
-            }
-            guard isPackage || values.isRegularFile == true else { return nil }
-            return FileNode(url: entry, isDirectory: false)
+            let directory = values.isDirectory == true && !isPackage
+            guard directory || isPackage || values.isRegularFile == true else { return nil }
+            let name = entry.lastPathComponent
+            let path = relativePath.isEmpty ? name : relativePath + "/" + name
+            guard settings.includes(entry, relativePath: path, isDirectory: directory) else { return nil }
+            return FileNode(url: entry, isDirectory: directory, settings: settings, relativePath: path)
         }
         let sorted = nodes.sorted(by: Self.orderedBefore)
         loadedChildren = sorted

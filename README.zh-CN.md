@@ -8,17 +8,18 @@
 
 [使用指南（英文）](docs/user-guide.md) · [发布版本](https://github.com/RiviaAzusa/taro/releases) · [反馈问题](https://github.com/RiviaAzusa/taro/issues)
 
-![阅读模式下的海岛手记，含 Mermaid 路线图、表格和任务列表](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/a2eb9c90-zh.png?raw=true)
+![文件树与阅读模式下的海岛手记，含 Mermaid 路线图、表格和任务列表](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/657322bd-zh.png?raw=true)
 
 ## 从阅读到写作
 
 - **打开即读。** 已有文件默认以阅读模式打开。通过大纲跳转到章节，调整正文宽度或切换主题。收藏的文件夹可以单独设置打开模式。
 - **随时编辑。** 在富文本模式下编辑标题、列表和表格，或切到源码模式精确调整 Markdown。按 **⌘N** 新建富文本文稿。
 - **浏览项目。** 按 **⇧⌘O**，输入文件名或相对路径查找文稿。点击相对链接即可在文稿之间跳转，正文也能显示本地图片。
+- **预览文件。** 单击边栏中的图片、PDF 等文件，在原窗口快速查看。按 **Esc** 返回正在写的文稿。
 - **查看图表。** Taro 在本地渲染 Mermaid 图表。可以在富文本模式下编辑图表，也可以复制为 PNG。
 - **与其他工具协作。** 用其他编辑器打开当前文稿，或交给支持的 AI 应用处理。传递文件或文件路径之前，Taro 会先保存改动。
 
-![深色模式下同一篇手记的 Markdown 源码](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/b5471350-zh-source.png?raw=true)
+![深色模式下的文件树与海岛手记的 Markdown 源码](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/fef4a06f-zh-source.png?raw=true)
 
 ## 在访达中快速查看
 
@@ -34,7 +35,7 @@ Taro 将文稿保存为纯文本 Markdown，粘贴的图片存放在文稿旁的
 
 ## 安装 Taro
 
-从 [GitHub Releases](https://github.com/RiviaAzusa/taro/releases) 下载以 `universal-adhoc.zip` 结尾的安装包，解压后将 **Taro.app** 拖入「应用程序」。支持 Apple 芯片和 Intel Mac。更新时请先退出 Taro，再替换应用。
+从 [GitHub Releases](https://github.com/RiviaAzusa/taro/releases) 下载以 `universal-adhoc.dmg` 结尾的磁盘映像，打开后将 **Taro.app** 拖入「应用程序」。也可以下载 ZIP 并解压安装。支持 Apple 芯片和 Intel Mac。更新时请先退出 Taro，再替换应用。
 
 此版本使用临时签名，未经 Apple 公证。macOS 可能会拦截首次启动。请先确认下载来源可信，再参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
 
@@ -50,7 +51,7 @@ open -a build/DerivedData/Build/Products/Debug/Taro.app samples/rendering-layout
 
 这会启动未签名的 Debug 版本。可以用[排版示例](samples/rendering-layout.md)体验模式切换，或打开 [Mermaid 示例](samples/mermaid-heavy.md)查看图表。
 
-安装依赖后，运行 `./scripts/release.sh` 可构建兼容 Apple 芯片和 Intel 的 Release 版本。ZIP 和 SHA-256 校验文件位于 `build/releases/`。
+安装依赖后，运行 `./scripts/release.sh` 可构建兼容 Apple 芯片和 Intel 的 Release 版本。DMG、ZIP 和 SHA-256 校验文件位于 `build/releases/`。
 
 ## 参与开发
 

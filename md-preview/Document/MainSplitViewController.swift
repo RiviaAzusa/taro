@@ -12,6 +12,31 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     private let inspectorHost = DocumentPaneHost()
     private weak var panes: DocumentPanes?
     private var editorViewController: EditorViewController? { panes?.editorViewController }
+    private(set) var filePreview: FilePreviewController?
+    private var restoreInspector = false
+    var isPreviewing: Bool { filePreview != nil }
+
+    func showPreview(_ url: URL, onReturn: @escaping () -> Void) {
+        if let filePreview {
+            filePreview.show(url)
+            return
+        }
+        let preview = FilePreviewController()
+        preview.onReturn = onReturn
+        restoreInspector = isInspectorVisible
+        if restoreInspector { toggleInspector() }
+        filePreview = preview
+        editorHost.showPreview(preview)
+        preview.show(url)
+    }
+
+    func dismissPreview() {
+        guard let filePreview else { return }
+        filePreview.close()
+        self.filePreview = nil
+        editorHost.dismissPreview(filePreview)
+        if restoreInspector && !isInspectorVisible { toggleInspector() }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -137,6 +162,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
 
     @discardableResult
     func toggleInspector() -> Bool {
+        guard !isPreviewing else { return false }
         guard let inspector = splitViewItems.last else { return false }
         let shouldShow = inspector.isCollapsed
         if !shouldShow { inspector.isCollapsed = true }

@@ -225,6 +225,7 @@
 "Copy File Contents" = "Copy File Contents";
 "Set as Root Folder" = "Set as Root Folder";
 "Copy Path" = "Copy Path";
+"Preview unavailable" = "Preview unavailable";
 "Quick Look" = "Quick Look";
 "Open with Default Application" = "Open with Default Application";
 "Taro couldn’t open “%@”." = "Taro couldn’t open “%@”.";
@@ -583,3 +584,20 @@
 
 "Locate Current File" = "Locate Current File";
 "Show in File Tree" = "Show in File Tree";
+
+"Show files" = "Show files";
+"Documents Only" = "Documents Only";
+"Documents and Attachments" = "Documents and Attachments";
+"All Files" = "All Files";
+"Customize Display Rules…" = "Customize Display Rules…";
+"File Display Rules" = "File Display Rules";
+"Attachment Types" = "Attachment Types";
+"PDF" = "PDF";
+"Audio and Video" = "Audio and Video";
+"Office and iWork" = "Office and iWork";
+"Hide Files and Folders" = "Hide Files and Folders";
+"Paths start at the file tree root. Use * within a name and ** across folders. All Files ignores these rules." = "Paths start at the file tree root. Use * within a name and ** across folders. All Files ignores these rules.";
+"Restore Defaults" = "Restore Defaults";
+"Enable Rule" = "Enable Rule";
+"Remove Rule" = "Remove Rule";
+"Add Rule" = "Add Rule";

@@ -195,6 +195,7 @@ extension DocumentWindowController {
     }
 
     @objc func selectOutlineMode(_ sender: Any?) {
+        previewFile(nil)
         guard let split = selected?.panes else { return }
         split.setSidebarMode(.outline)
         SidebarVisibility.write(false)
@@ -214,6 +215,7 @@ extension DocumentWindowController {
 
     /// Shows the file tree with the open file's row expanded to and in view.
     func revealOpenFileInNavigator() {
+        previewFile(nil)
         selectFilesMode(nil)
         selected?.panes.revealOpenFileInNavigator()
     }
