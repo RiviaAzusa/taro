@@ -8,7 +8,7 @@ Open Taro once to share your reading preferences. In Finder, select a Markdown f
 
 Quick Look uses the saved file and loads local images and Mermaid diagrams offline. Remote images stay unloaded. For files over 2 MiB, it shows the first 256 KiB as read-only text and disables full-document copying.
 
-If a different preview appears, search System Settings for **Quick Look**, enable **Taro Quick Look**, and turn off other Markdown preview extensions. The default app for opening files is a separate setting.
+If a different preview appears, choose **Taro → Settings → General → Manage Quick Look Extensions…**, enable **Taro Quick Look**, and turn off other Markdown preview extensions. The default app for opening files is a separate setting.
 
 ## Features
 
