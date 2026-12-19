@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 final class ProjectNavigatorView: NSView {
 
+    var onPreviewFile: ((URL?) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
     /// Asks the owner to show `folder` as the root, keeping the open file.
@@ -124,6 +125,10 @@ final class ProjectNavigatorView: NSView {
         outlineView.onRenameRow = { [weak self] row in
             guard let self, let node = self.outlineView.item(atRow: row) as? FileNode else { return }
             self.beginRenaming(node.url, row: row)
+        }
+        outlineView.onBrowseRow = { [weak self] row in
+            guard let self, row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
+            onPreviewFile?(node.kind == .external ? node.url : nil)
         }
         outlineView.onActivateRow = { [weak self] row in self?.activateRow(row) }
         outlineView.onQuickLookRow = { [weak self] row in self?.activateRow(row, quickLook: true) }
@@ -326,6 +331,7 @@ final class ProjectNavigatorView: NSView {
 
     func setRoot(_ url: URL?) {
         guard rootURL != url?.standardizedFileURL else { return }
+        onPreviewFile?(nil)
         if rootNode != nil { externalFileActions.closeQuickLook() }
         movingChildren.removeAll()
         movedParents.removeAll()
@@ -608,6 +614,7 @@ final class ProjectNavigatorView: NSView {
     private var folderChangedWhileRenaming = false
 
     private func beginRenaming(_ url: URL, row: Int, openOnCommit: Bool = false) {
+        onPreviewFile?(nil)
         guard let node = outlineView.item(atRow: row) as? FileNode,
               let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileCellView else { return }
         renameSession = ProjectNavigatorRename(url: url, openOnCommit: openOnCommit)
@@ -881,6 +888,10 @@ final class ProjectNavigatorView: NSView {
         currentFileURL = url.map(urlInTree)
     }
 
+    func restoreDocumentSelection() {
+        updateSelection(refreshIfMissing: false)
+    }
+
     @objc private func revealCurrentFile() { onRevealCurrentFile?() }
 
     @objc private func showMoreMenu(_ sender: NSButton) {
@@ -1064,11 +1075,15 @@ final class ProjectNavigatorView: NSView {
 
     private func activateRow(_ row: Int, trigger: ProjectNavigatorActivationTrigger) {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FileNode else { return }
+        if node.kind != .external { onPreviewFile?(nil) }
         if let id = node.placeholderID {
             if id != currentPendingDocumentID { onSelectPendingDocument?(id) }
             return
         }
         switch ProjectNavigatorInteractionPolicy.activationAction(for: node.kind, trigger: trigger) {
+        case .preview:
+            window?.makeFirstResponder(outlineView)
+            onPreviewFile?(node.url)
         case .select, .none:
             return
         case .openDocument(let newTab):
@@ -1089,7 +1104,7 @@ final class ProjectNavigatorView: NSView {
         }
     }
 
-    private func openExternalFile(_ url: URL) {
+    func openExternalFile(_ url: URL) {
         guard WorkspaceItemKind(url: url, isDirectory: false) == .external,
               !externalFileActions.open(withDefaultApplication: url) else { return }
         let alert = NSAlert()
@@ -1317,6 +1332,7 @@ final class ProjectNavigatorView: NSView {
     }
 
     private func moveToTrash(_ url: URL) {
+        onPreviewFile?(nil)
         guard let window, let projectRoot = rootNode?.url, url.isDescendantOrSame(of: projectRoot) else { return }
         let history = SidebarTrashHistories.shared.history(for: projectRoot)
         guard let operation = history.begin(.trash, in: window) else { return }

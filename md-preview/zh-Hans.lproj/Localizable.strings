@@ -225,6 +225,8 @@
 "Copy File Contents" = "拷贝文件内容";
 "Set as Root Folder" = "设为根目录";
 "Copy Path" = "拷贝路径";
+"Return to Document" = "返回文稿";
+"Preview unavailable" = "无法预览此文件";
 "Quick Look" = "快速查看";
 "Open with Default Application" = "用默认应用打开";
 "Taro couldn’t open “%@”." = "Taro 无法打开“%@”。";

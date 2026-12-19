@@ -225,6 +225,8 @@
 "Copy File Contents" = "Copy File Contents";
 "Set as Root Folder" = "Set as Root Folder";
 "Copy Path" = "Copy Path";
+"Return to Document" = "Return to Document";
+"Preview unavailable" = "Preview unavailable";
 "Quick Look" = "Quick Look";
 "Open with Default Application" = "Open with Default Application";
 "Taro couldn’t open “%@”." = "Taro couldn’t open “%@”.";

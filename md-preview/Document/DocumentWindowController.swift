@@ -5,6 +5,8 @@ import Cocoa
 final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSSharingServicePickerToolbarItemDelegate, NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation, NSPopoverDelegate {
 
     let mainSplit = MainSplitViewController()
+    let previewEscape = EscapeKeyMonitor()
+    var previewToolbarVisible: Bool?
     struct Member { weak var session: DocumentSession? }
     var members: [Member] = []
     weak var selected: DocumentSession?
@@ -17,7 +19,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var isPendingNewDocument: Bool { selected?.isPendingNewDocument == true }
     var liveDocumentSnapshot: EditorDocumentSnapshot? { selected?.liveDocumentSnapshot }
     var editorMode: EditorMode { selected?.editorMode ?? .wysiwyg }
-    var canChangeEditorMode: Bool { selected?.canChangeEditorMode == true }
+    var canChangeEditorMode: Bool { !mainSplit.isPreviewing && selected?.canChangeEditorMode == true }
     var projectRootURL: URL? { selected?.projectRootURL }
     var backHistory: [DocumentSession.HistoryEntry] { selected?.backHistory ?? [] }
     var forwardHistory: [DocumentSession.HistoryEntry] { selected?.forwardHistory ?? [] }
@@ -95,6 +97,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         documentWindow.delegate = self
         documentWindow.tabbingMode = .disallowed
         configureTabs()
+        mainSplit.navigator.onPreviewFile = { [weak self] url in self?.previewFile(url) }
         documentWindow.contentViewController = DocumentContentController(split: mainSplit)
         documentWindow.setContentSize(NSSize(width: 1100, height: 720))
         documentWindow.center()
@@ -250,6 +253,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowWillClose(_ notification: Notification) {
+        previewFile(nil)
         chromeAppearanceObservation = nil
         fullscreenToolbarTheme.restore()
         themesPopoverEscapeMonitor.stop()

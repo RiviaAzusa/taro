@@ -50,6 +50,7 @@ enum ProjectNavigatorActivationTrigger {
 
 enum ProjectNavigatorActivationAction: Equatable {
     case select
+    case preview
     case openDocument(newTab: Bool)
     case openWithDefaultApplication
     case quickLook
@@ -105,8 +106,8 @@ enum ProjectNavigatorInteractionPolicy {
             return .openDocument(newTab: false)
         case (.document, .doubleClick):
             return .none
-        case (.external, .click):
-            return .select
+        case (.external, .click(let modifiers)):
+            return modifiers.isEmpty ? .preview : .select
         case (.external, .doubleClick), (.external, .keyboard(quickLook: false)):
             return .openWithDefaultApplication
         case (.external, .keyboard(quickLook: true)):

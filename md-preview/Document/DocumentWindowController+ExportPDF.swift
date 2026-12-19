@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 extension DocumentWindowController {
     var canExportPDF: Bool {
-        !exportingPDF && selected?.panes.editorViewController.canExportPDF == true
+        !mainSplit.isPreviewing && !exportingPDF && selected?.panes.editorViewController.canExportPDF == true
     }
 
     func makeExportPDFItem() -> NSToolbarItem {

@@ -76,7 +76,7 @@ final class WorkspaceItemKindTests: XCTestCase {
                        .openDocument(newTab: true))
         XCTAssertEqual(Policy.activationAction(for: .document, trigger: .keyboard(quickLook: true)),
                        .openDocument(newTab: false))
-        XCTAssertEqual(Policy.activationAction(for: .external, trigger: .click(modifiers: [])), .select)
+        XCTAssertEqual(Policy.activationAction(for: .external, trigger: .click(modifiers: [])), .preview)
         XCTAssertEqual(Policy.activationAction(for: .external, trigger: .click(modifiers: .command)), .select)
         XCTAssertEqual(Policy.activationAction(for: .external, trigger: .doubleClick),
                        .openWithDefaultApplication)

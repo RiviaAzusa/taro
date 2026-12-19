@@ -90,6 +90,28 @@ final class WindowFileNavigatorTests: XCTestCase {
         return NSApp.sendAction(action, to: item.target, from: item)
     }
 
+    func testBrowsingExternalFilesNeverChangesTheDocumentSession() throws {
+        let tree = ProjectNavigatorView()
+        let document = try file("note.md")
+        let image = try file("image.png")
+        let pdf = try file("report.pdf")
+        tree.setRoot(root)
+        tree.setCurrentFile(document)
+        tree.outlineView.selectRowIndexes([try row(pdf, in: tree)], byExtendingSelection: false)
+        tree.restoreDocumentSelection()
+        XCTAssertEqual(selected(in: tree), document)
+        tree.onSelectFile = { _ in XCTFail("Preview selected a new document") }
+        var items: [URL?] = []
+        tree.onPreviewFile = { items.append($0?.standardizedFileURL) }
+        tree.outlineView.onBrowseRow?(try row(image, in: tree))
+        tree.outlineView.onBrowseRow?(try row(pdf, in: tree))
+        tree.outlineView.onBrowseRow?(try row(document, in: tree))
+        XCTAssertEqual(items, [image, pdf, nil])
+        tree.outlineView.onBrowseRow?(try row(image, in: tree))
+        tree.setRoot(nil)
+        XCTAssertEqual(items, [image, pdf, nil, image, nil])
+    }
+
     func testExternalDoubleClickAndQuickLookUseInjectedSystemActionsOnce() throws {
         let document = try file("index.md")
         let external = try file("pixel.png")

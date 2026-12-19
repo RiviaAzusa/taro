@@ -15,6 +15,7 @@ English · [简体中文](README.zh-CN.md)
 - **Read first.** Existing files open in Read Mode by default. Jump between headings in the outline, adjust the reading width, or choose a theme. Set a different opening mode for a favorite folder.
 - **Edit in place.** Switch to Rich Text to format headings, lists, and tables, or to Markdown Source for precise edits. Press **⌘N** to start a new document in Rich Text.
 - **Navigate a project.** Press **⇧⌘O** to find a document by name or relative path. Follow links between files and view images alongside the text.
+- **Preview files.** Click an image, PDF, or other file in the sidebar to preview it with Quick Look. Press **Esc** to return to your document.
 - **Work with diagrams.** Taro renders Mermaid locally. Edit a diagram in Rich Text or copy it as a PNG.
 - **Move between tools.** Open the current file in another editor or send it to a supported AI app. Taro saves pending changes before handing off a file or its path.
 

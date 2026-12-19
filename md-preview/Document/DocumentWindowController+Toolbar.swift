@@ -219,6 +219,7 @@ extension DocumentWindowController {
     /// The canonical item order is saved only on item edits or initialization.
     /// Display changes in another window must not overwrite that shared order.
     private func saveToolbarDisplayPreferences(_ toolbar: NSToolbar) {
+        guard !mainSplit.isPreviewing else { return }
         UserDefaults.standard.set(toolbar.configuration, forKey: "MainToolbar.configuration")
     }
 

@@ -3,7 +3,7 @@ import Cocoa
 extension DocumentSession {
     var editorMode: EditorMode { panes.editorViewController.mode }
     var canChangeEditorMode: Bool { panes.editorViewController.hasLoadedDocument }
-    var canFormatMarkdown: Bool { canChangeEditorMode && editorMode == .wysiwyg }
+    var canFormatMarkdown: Bool { !host.mainSplit.isPreviewing && canChangeEditorMode && editorMode == .wysiwyg }
     var hasPendingEditorChanges: Bool {
         hasUnsavedEditorChanges || isEditorCommitInFlight || panes.editorViewController.recoveryCopy != nil
     }

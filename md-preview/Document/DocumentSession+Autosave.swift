@@ -68,7 +68,7 @@ extension DocumentSession {
     }
 
     func updateWindowSubtitle() {
-        guard isSelected else { return }
+        guard isSelected, !host.mainSplit.isPreviewing else { return }
         if let pendingNewDocument, !hasUnsavedEditorChanges {
             documentWindow.subtitle = String(format: NSLocalizedString("First edit will save to %@",
                 comment: "Destination of a new document"), pendingNewDocument.workspaceRoot.lastPathComponent)

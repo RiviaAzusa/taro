@@ -30,7 +30,7 @@ final class DocumentPanes {
     init(navigator: ProjectNavigatorView) {
         sidebarViewController = SidebarViewController(navigator: navigator)
         let sidebarVC = sidebarViewController
-        sidebarVC.onReturnToDocument = { [weak self] in self?.editorViewController.returnFromSidebar() }
+        sidebarVC.onReturnToDocument = { [weak self] in self?.returnFromSidebar() }
         sidebarVC.headingAtIndex = { [weak self] index in
             self?.editorViewController.headingMenuTarget(at: index)
         }
@@ -168,8 +168,16 @@ final class DocumentPanes {
         if mode == .outline { editorViewController.refreshActiveHeading() }
     }
 
+    private func returnFromSidebar() {
+        if let preview = split?.filePreview {
+            preview.onReturn?()
+        } else {
+            editorViewController.returnFromSidebar()
+        }
+    }
+
     func focusSidebarRows() {
-        sidebarViewController.focusRows { [weak self] in self?.editorViewController.returnFromSidebar() }
+        sidebarViewController.focusRows { [weak self] in self?.returnFromSidebar() }
     }
 
     func focusPendingFileRow(_ id: UUID) {
