@@ -17,6 +17,7 @@ import SwiftUI
 enum SettingsPane: String, CaseIterable {
     case general = "General"
     case reading = "Reading"
+    case insert = "Insert"
     case shortcuts = "Shortcuts"
 
     var title: String { NSLocalizedString(rawValue, comment: "Settings pane") }
@@ -25,6 +26,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: "gearshape"
         case .reading: "book"
+        case .insert: "text.badge.plus"
         case .shortcuts: "keyboard"
         }
     }
@@ -34,6 +36,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: GeneralSettingsView()
         case .reading: ReadingSettingsView()
+        case .insert: InsertSettingsView()
         case .shortcuts: ShortcutsSettingsView()
         }
     }

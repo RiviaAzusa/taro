@@ -88,10 +88,12 @@ nonisolated struct EditorBridgeDocument {
     let defaultCodeWrap: Bool
     let foldedHeadings: [String]?
     let codeWrapOverrides: [String: Bool]?
+    let slashConfig: [String: Any]?
 
     init(markdown: String, draftMarkdown: String? = nil, fileURL: URL?, mode: EditorMode, docVersion: Int,
          showSourceLineNumbers: Bool = true, defaultCodeWrap: Bool = false,
-         codeWrapOverrides: [String: Bool]? = nil, foldedHeadings: [String]? = nil) {
+         codeWrapOverrides: [String: Bool]? = nil, foldedHeadings: [String]? = nil,
+         slashConfig: [String: Any]? = nil) {
         self.markdown = markdown
         self.draftMarkdown = draftMarkdown
         baseUrl = fileURL.map { MarkdownAssetResolution.baseHref(forFolder: $0.deletingLastPathComponent()) }
@@ -101,6 +103,7 @@ nonisolated struct EditorBridgeDocument {
         self.defaultCodeWrap = defaultCodeWrap
         self.foldedHeadings = foldedHeadings
         self.codeWrapOverrides = codeWrapOverrides
+        self.slashConfig = slashConfig
     }
 
     var arguments: [String: Any] {
@@ -111,6 +114,7 @@ nonisolated struct EditorBridgeDocument {
         values["defaultCodeWrap"] = defaultCodeWrap
         values["foldedHeadings"] = foldedHeadings
         values["codeWrapOverrides"] = codeWrapOverrides
+        values["slashConfig"] = slashConfig
         return values
     }
 }

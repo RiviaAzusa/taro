@@ -28,6 +28,7 @@ enum SettingsChange: Equatable {
     case contentWidth
     case sourceLineNumbers
     case codeWrap
+    case slashCommands
     case autoSaveInterval
     case textSize
     case alwaysOnTop
@@ -49,6 +50,7 @@ struct ExternalSettingsChange: Equatable {
     /// Appearance, theme colors, font, layout, alignment, source line numbers.
     var readingLook = false
     var codeWrap = false
+    var slashCommands = false
     var appLanguage = false
     var contentWidth = false
     var autoSaveInterval = false
@@ -73,6 +75,7 @@ struct SettingsState: Equatable {
     var contentWidth: ContentWidthSetting
     var showSourceLineNumbers: Bool
     var wrapsCodeBlocksByDefault: Bool
+    var slashCommands: SlashCommandsSetting
     var autoSaveIntervalMinutes: Int
     var newWindowZoom: CGFloat
     var textSize: TextSizeSetting?
@@ -93,6 +96,7 @@ struct SettingsState: Equatable {
              contentWidth: ContentWidthSetting.read(from: defaults),
              showSourceLineNumbers: SourceLineNumberSetting.read(from: defaults),
              wrapsCodeBlocksByDefault: CodeWrapSetting.read(from: defaults),
+             slashCommands: SlashCommandsSetting.read(from: defaults),
              autoSaveIntervalMinutes: AutoSaveSetting.currentMinutes(from: defaults),
              newWindowZoom: TextSizeSetting.currentZoom(from: defaults),
              textSize: TextSizeSetting.read(from: defaults),
@@ -228,6 +232,49 @@ final class SettingsModel {
         set {
             commit(newValue, to: \.wrapsCodeBlocksByDefault, change: .codeWrap, persist: CodeWrapSetting.write)
         }
+    }
+
+    var slashCommands: SlashCommandsSetting { state.slashCommands }
+    var slashDateFormat: String { state.slashCommands.dateFormat }
+    var slashTimeFormat: String { state.slashCommands.timeFormat }
+    var slashSnippets: [SlashSnippetSetting] { state.slashCommands.snippets }
+
+    func setSlashDateFormat(_ value: String) {
+        var next = state.slashCommands
+        next.dateFormat = value
+        commitSlashCommands(next)
+    }
+
+    func setSlashTimeFormat(_ value: String) {
+        var next = state.slashCommands
+        next.timeFormat = value
+        commitSlashCommands(next)
+    }
+
+    func addSlashSnippet() {
+        var next = state.slashCommands
+        next.snippets.append(SlashSnippetSetting())
+        commitSlashCommands(next)
+    }
+
+    func updateSlashSnippet(_ id: UUID, name: String? = nil, text: String? = nil) {
+        var next = state.slashCommands
+        guard let index = next.snippets.firstIndex(where: { $0.id == id }) else { return }
+        if let name { next.snippets[index].name = name }
+        if let text { next.snippets[index].text = text }
+        commitSlashCommands(next)
+    }
+
+    func removeSlashSnippet(_ id: UUID) {
+        var next = state.slashCommands
+        next.snippets.removeAll { $0.id == id }
+        commitSlashCommands(next)
+    }
+
+    private func commitSlashCommands(_ next: SlashCommandsSetting) {
+        commit(.slashCommands,
+               persist: { SlashCommandsSetting.write(next, to: self.defaults) },
+               mutate: { $0.slashCommands = next })
     }
 
     var previewSettings: PreviewSettings {
@@ -420,6 +467,7 @@ final class SettingsModel {
                 || persisted.textAlignment != state.textAlignment
                 || persisted.showSourceLineNumbers != state.showSourceLineNumbers,
             codeWrap: persisted.wrapsCodeBlocksByDefault != state.wrapsCodeBlocksByDefault,
+            slashCommands: persisted.slashCommands != state.slashCommands,
             appLanguage: persisted.appLanguage != state.appLanguage,
             contentWidth: persisted.contentWidth != state.contentWidth,
             autoSaveInterval: persisted.autoSaveIntervalMinutes != state.autoSaveIntervalMinutes,

@@ -2,6 +2,12 @@
 
 [Back to Taro](../README.md)
 
+## Slash commands
+
+In rich text or source mode, type a command and press Return. Use `/date` for today's date and `/time` for the local time. Set defaults in **Settings → Insert**, or use `/date:yyyy/MM/dd` and `/time:HH:mm:ss` for a single insertion. Uppercase `MM` means month and lowercase `mm` means minutes.
+
+Start a paragraph with `/table`, `/code` or `/math` to insert a block. To create a shortcut for frequently used text, choose **Add Snippet** in **Settings → Insert** and enter a name such as `sig`. Type `/sig` and press Return to expand it.
+
 ## Quick Look in Finder
 
 Open Taro once to share your reading preferences. In Finder, select a Markdown file and press **Space**. Use the arrow keys to change files before clicking in the preview. Click and drag to select text, then press **⌘C**. The lower-right button copies the entire Markdown source. The toolbar opens the file in its default app.

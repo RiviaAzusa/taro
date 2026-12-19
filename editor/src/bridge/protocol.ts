@@ -36,6 +36,17 @@ export interface EditorStateSnapshot {
   selectionText: string
 }
 
+export interface SlashSnippet {
+  name: string
+  text: string
+}
+
+export interface SlashConfig {
+  timeFormat?: string
+  dateFormat?: string
+  snippets?: SlashSnippet[]
+}
+
 export interface LoadDocumentRequest {
   markdown: string
   draftMarkdown?: string
@@ -43,6 +54,7 @@ export interface LoadDocumentRequest {
   defaultCodeWrap?: boolean
   foldedHeadings?: string[]
   codeWrapOverrides?: Record<string, boolean>
+  slashConfig?: SlashConfig
   baseUrl?: string
   mode?: EditorMode
   docVersion: number
@@ -185,6 +197,7 @@ export interface TaroEditorBridge {
   getFoldedHeadings(): string[]
   setFoldedHeadings(keys: string[]): void
   setDefaultCodeWrap(enabled: boolean): void
+  setSlashConfig(config: SlashConfig): void
   getOutline(): Outline
   getSectionMarkdown(index: number): string | null
   linkHeadings(markdown: string): HeadingItem[]

@@ -215,7 +215,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                                            showSourceLineNumbers: SourceLineNumberSetting.current,
                                            defaultCodeWrap: SettingsModel.shared.wrapsCodeBlocksByDefault,
                                            codeWrapOverrides: savedView?.codeWrapOverrides,
-                                           foldedHeadings: savedView?.foldedHeadings)
+                                           foldedHeadings: savedView?.foldedHeadings,
+                                           slashConfig: SettingsModel.shared.slashCommands.bridgeValue)
         applyAppearance()
         call("""
         const editor = window.__taroEditor;
@@ -502,6 +503,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         if let assetBase, bridgeReady {
             call("window.__taroEditor.setAssetBaseUrl(base)", ["base": MarkdownAssetResolution.baseHref(forFolder: assetBase)])
         }
+    }
+
+    func setSlashCommands(_ config: [String: Any]) {
+        guard hasLoadedDocument, bridgeReady else { return }
+        call("window.__taroEditor.setSlashConfig(config)", ["config": config])
     }
 
     func setDefaultCodeWrap(_ enabled: Bool) {

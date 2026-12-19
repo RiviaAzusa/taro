@@ -170,6 +170,38 @@ final class SettingsModelTests: XCTestCase {
     }
 
     @MainActor
+    func testSlashCommandsPersistFormatsAndSnippetsForReopenAndBridge() throws {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let model = harness.model
+        XCTAssertEqual(model.slashDateFormat, "yyyy-MM-dd")
+        XCTAssertEqual(model.slashTimeFormat, "HH:mm")
+        XCTAssertTrue(model.slashSnippets.isEmpty)
+
+        model.setSlashDateFormat("yyyy/MM/dd")
+        model.setSlashTimeFormat("HH:mm:ss")
+        model.addSlashSnippet()
+        let snippet = try XCTUnwrap(model.slashSnippets.first)
+        model.updateSlashSnippet(snippet.id, name: "sig", text: "— Azusa")
+
+        XCTAssertEqual(harness.observer.changes.count, 4)
+        XCTAssertEqual(harness.observer.changes.last, .slashCommands)
+        let reopened = harness.reopenedModel()
+        XCTAssertEqual(reopened.slashDateFormat, "yyyy/MM/dd")
+        XCTAssertEqual(reopened.slashTimeFormat, "HH:mm:ss")
+        XCTAssertEqual(reopened.slashSnippets.map { [$0.name, $0.text] }, [["sig", "— Azusa"]])
+        let bridge = model.slashCommands.bridgeValue
+        XCTAssertEqual(bridge["dateFormat"] as? String, "yyyy/MM/dd")
+        XCTAssertEqual(bridge["timeFormat"] as? String, "HH:mm:ss")
+        let snippets = try XCTUnwrap(bridge["snippets"] as? [[String: String]])
+        XCTAssertEqual(snippets, [["name": "sig", "text": "— Azusa"]])
+
+        model.removeSlashSnippet(snippet.id)
+        XCTAssertTrue(model.slashSnippets.isEmpty)
+        XCTAssertTrue(harness.observer.changes.last == .slashCommands)
+    }
+
+    @MainActor
     func testCodeWrapDefaultUsesSparsePreferenceAndBroadcasts() {
         let harness = makeHarness()
         defer { harness.cleanup() }

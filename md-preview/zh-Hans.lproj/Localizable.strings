@@ -89,6 +89,15 @@
 "Insert Table" = "插入表格";
 "Insert Link" = "插入链接";
 "Insert" = "插入";
+"Date format" = "日期格式";
+"Time format" = "时间格式";
+"Type /date, /time, /table, /code or /math and press Return to insert. Date and time accept yyyy-MM-dd HH:mm:ss tokens; type /time:HH:mm or /date:yyyy/MM/dd to override the format inline." = "输入 /date、/time、/table、/code 或 /math 后按回车插入。日期和时间支持 yyyy-MM-dd HH:mm:ss 格式标记；也可直接输入 /time:HH:mm 或 /date:yyyy/MM/dd 临时指定格式。";
+"Command" = "命令";
+"Text" = "文本";
+"Remove Snippet" = "删除自定义文本";
+"Custom snippets" = "自定义文本";
+"Add Snippet" = "添加自定义文本";
+"Type a custom command name and press Return to insert its text. Built-in commands keep priority." = "输入自定义命令名后按回车即可插入对应文本；内置命令优先。";
 
 /* Open panel */
 "Choose a Markdown file or folder" = "选择 Markdown 文件或文件夹";
