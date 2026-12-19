@@ -230,6 +230,14 @@ final class SettingsModel {
         }
     }
 
+    var previewSettings: PreviewSettings {
+        let layout = readerLayout.editorCSS(font: documentFont, alignment: textAlignment,
+                                            fullWidth: contentWidth == .fullWidth)
+        return PreviewSettings(theme: themeColors.editorOverrideCSS, layout: layout,
+                               appearance: appearance.rawValue, zoom: state.newWindowZoom,
+                               wrapCode: wrapsCodeBlocksByDefault, language: AppLanguageSetting.loadedLanguage())
+    }
+
     var documentFont: DocumentFontSetting {
         get { state.documentFont }
         set { setDocumentFont(newValue) }

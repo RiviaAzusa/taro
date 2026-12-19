@@ -7,15 +7,58 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB7100000000000000000015 /* TaroQuickLook.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000014; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AB710000000000000000000D /* PreviewSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000003 /* PreviewSettings.swift */; };
+		AB710000000000000000000C /* URLSchemeTaskCallbackGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000002 /* URLSchemeTaskCallbackGate.swift */; };
+		AB710000000000000000000B /* MarkdownAssetSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000001 /* MarkdownAssetSchemeHandler.swift */; };
+		AB710000000000000000000A /* MarkdownAssetURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7100000000000000000000 /* MarkdownAssetURL.swift */; };
 		9A33940A2FA5AF500015D9A4 /* Markdown in Frameworks */ = {isa = PBXBuildFile; productRef = 9A3394092FA5AF500015D9A4 /* Markdown */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		AB7100000000000000000016 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9A0207B92FA0ED7C00092060 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB7100000000000000000017;
+			remoteInfo = TaroQuickLook;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AB7100000000000000000018 /* Embed Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AB7100000000000000000015 /* TaroQuickLook.appex in Embed Extensions */,
+			);
+			name = "Embed Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB7100000000000000000019 = {isa = PBXTargetDependency; target = AB7100000000000000000017; targetProxy = AB7100000000000000000016; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AB710000000000000000001A = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist, ); target = AB7100000000000000000017; };
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileReference section */
+		AB7100000000000000000014 /* TaroQuickLook.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TaroQuickLook.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB7100000000000000000003 /* PreviewSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "md-preview/Rendering/PreviewSettings.swift"; sourceTree = SOURCE_ROOT; };
+		AB7100000000000000000002 /* URLSchemeTaskCallbackGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "md-preview/Rendering/URLSchemeTaskCallbackGate.swift"; sourceTree = SOURCE_ROOT; };
+		AB7100000000000000000001 /* MarkdownAssetSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "md-preview/Rendering/MarkdownAssetSchemeHandler.swift"; sourceTree = SOURCE_ROOT; };
+		AB7100000000000000000000 /* MarkdownAssetURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "md-preview/Rendering/MarkdownAssetURL.swift"; sourceTree = SOURCE_ROOT; };
 		9A0207C12FA0ED7C00092060 /* Taro.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Taro.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A0209A02FA1100100092060 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		AB710000000000000000001B /* quick-look */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB710000000000000000001A, ); path = "quick-look"; sourceTree = "<group>"; };
 		9A0207C32FA0ED7C00092060 /* md-preview */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "md-preview";
@@ -38,6 +81,7 @@
 		9A0207B82FA0ED7C00092060 = {
 			isa = PBXGroup;
 			children = (
+				AB710000000000000000001B /* quick-look */,
 				9A0209A02FA1100100092060 /* Version.xcconfig */,
 				9A0207C32FA0ED7C00092060 /* md-preview */,
 				9A0207C22FA0ED7C00092060 /* Products */,
@@ -48,6 +92,7 @@
 			isa = PBXGroup;
 			children = (
 				9A0207C12FA0ED7C00092060 /* Taro.app */,
+				AB7100000000000000000014 /* TaroQuickLook.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,6 +100,20 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AB7100000000000000000017 /* TaroQuickLook */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB710000000000000000001C;
+			buildPhases = (
+				AB710000000000000000001D /* Sources */,
+			);
+			fileSystemSynchronizedGroups = (
+				AB710000000000000000001B /* quick-look */,
+			);
+			name = TaroQuickLook;
+			productName = TaroQuickLook;
+			productReference = AB7100000000000000000014 /* TaroQuickLook.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		9A0207C02FA0ED7C00092060 /* Taro */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9A0207D02FA0ED7D00092060 /* Build configuration list for PBXNativeTarget "Taro" */;
@@ -63,10 +122,12 @@
 				9A0207BE2FA0ED7C00092060 /* Frameworks */,
 				9A0207BF2FA0ED7C00092060 /* Resources */,
 				9A0207DF2FA0ED7C00092060 /* Bundle TipTap editor */,
+				AB7100000000000000000018 /* Embed Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AB7100000000000000000019 /* Quick Look */,
 			);
 			fileSystemSynchronizedGroups = (
 				9A0207C32FA0ED7C00092060 /* md-preview */,
@@ -112,6 +173,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				AB7100000000000000000017 /* TaroQuickLook */,
 				9A0207C02FA0ED7C00092060 /* Taro */,
 			);
 		};
@@ -141,6 +203,17 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		AB710000000000000000001D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB710000000000000000000A /* MarkdownAssetURL.swift in Sources */,
+				AB710000000000000000000B /* MarkdownAssetSchemeHandler.swift in Sources */,
+				AB710000000000000000000C /* URLSchemeTaskCallbackGate.swift in Sources */,
+				AB710000000000000000000D /* PreviewSettings.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9A0207BD2FA0ED7C00092060 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -151,6 +224,44 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		AB710000000000000000001F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "quick-look/QuickLook.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "quick-look/Info.plist";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.azusa.taro.quicklook;
+				PRODUCT_NAME = TaroQuickLook;
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AB710000000000000000001E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "quick-look/QuickLook.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "quick-look/Info.plist";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.azusa.taro.dev.quicklook;
+				PRODUCT_NAME = TaroQuickLook;
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
 		9A0207CE2FA0ED7D00092060 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 9A0209A02FA1100100092060 /* Version.xcconfig */;
@@ -352,6 +463,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AB710000000000000000001C /* TaroQuickLook */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB710000000000000000001E /* Debug */,
+				AB710000000000000000001F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		9A0207BC2FA0ED7C00092060 /* Build configuration list for PBXProject "md-preview" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

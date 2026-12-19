@@ -20,6 +20,12 @@
 
 ![深色模式下同一篇手记的 Markdown 源码](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/b5471350-zh-source.png?raw=true)
 
+## 在访达中快速查看
+
+选中 Markdown 文件，按**空格键**预览，用方向键切换文件，再按空格键关闭。点右下角的按钮可复制 Markdown 原文。预览支持本地图片和离线 Mermaid 图表，不加载远程图片。
+
+如果看到其他应用的预览，在系统设置中搜索“快速查看”，启用 Taro Quick Look，并停用冲突的 Markdown 预览扩展。默认打开应用可以保持不变。
+
 ## 文件与隐私
 
 Taro 将文稿保存为纯文本 Markdown，粘贴的图片存放在文稿旁的 `assets/` 文件夹中。默认停止输入两秒后自动保存。你可以在「设置 → 通用」中调整，也可以随时按 **⌘S** 保存。

@@ -12,13 +12,18 @@ plist="$app/Contents/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$plist")" = dev.azusa.taro
 version=$(plutil -extract CFBundleShortVersionString raw "$plist")
 build=$(plutil -extract CFBundleVersion raw "$plist")
+preview="$app/Contents/PlugIns/TaroQuickLook.appex"
+test "$(plutil -extract CFBundleIdentifier raw "$preview/Contents/Info.plist")" = dev.azusa.taro.quicklook
+preview_archs=$(lipo -archs "$preview/Contents/MacOS/TaroQuickLook")
 archs=$(lipo -archs "$app/Contents/MacOS/Taro")
 for arch in arm64 x86_64; do
     grep -qw "$arch" <<< "$archs" || { echo "Missing $arch" >&2; exit 1; }
+    grep -qw "$arch" <<< "$preview_archs" || { echo "Quick Look missing $arch" >&2; exit 1; }
 done
 node scripts/verify-editor-bundle.mjs "$app/Contents/Resources/EditorBundle"
 
-# Apple silicon requires a valid local signature even without Developer ID.
+codesign --force --sign - --timestamp=none --options runtime \
+    --entitlements quick-look/QuickLook.entitlements "$preview"
 codesign --force --sign - --timestamp=none --options runtime \
     --entitlements md-preview/md-preview.entitlements "$app"
 codesign --verify --deep --strict "$app"

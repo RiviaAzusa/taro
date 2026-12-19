@@ -20,6 +20,10 @@ English · [简体中文](README.zh-CN.md)
 
 ![The same field notes in Markdown Source with dark appearance](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/93b65711-source.png?raw=true)
 
+## Quick Look in Finder
+
+Select a Markdown file and press **Space**. Use the arrow keys to browse files and press **Space** again to close. The button at the bottom right copies the original Markdown. Quick Look loads local images and Mermaid diagrams offline. If another app handles previews, see [Quick Look setup](docs/user-guide.md#quick-look-in-finder).
+
 ## Files and privacy
 
 Taro saves plain Markdown. Pasted images go into an `assets/` folder beside the document. The default autosave interval is two seconds after typing stops. Change it in **Settings → General** or press **⌘S** to save immediately.
