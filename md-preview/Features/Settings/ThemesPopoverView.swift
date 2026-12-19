@@ -12,6 +12,7 @@
 import SwiftUI
 
 struct ThemesPopoverView: View {
+    @ObservedObject private var shortcuts = ShortcutStore.shared
     @Bindable private var model = SettingsModel.shared
 
     private let decreaseTextSize: () -> Void
@@ -101,11 +102,11 @@ struct ThemesPopoverView: View {
     /// driving the same document zoom actions.
     private var textSizeControl: some View {
         HStack(spacing: 0) {
-            textSizeButton(sampleSize: 12, title: L("Zoom Out"),
+            textSizeButton(sampleSize: 12, title: L("Zoom Out"), command: "zoomOut",
                            action: decreaseTextSize)
             Divider()
                 .padding(.vertical, 9)
-            textSizeButton(sampleSize: 17, title: L("Zoom In"),
+            textSizeButton(sampleSize: 17, title: L("Zoom In"), command: "zoomIn",
                            action: increaseTextSize)
         }
         .frame(maxWidth: .infinity)
@@ -150,7 +151,7 @@ struct ThemesPopoverView: View {
     }
 
     private func textSizeButton(sampleSize: CGFloat,
-                                title: String,
+                                title: String, command: String,
                                 action: @escaping () -> Void) -> some View {
         Button {
             changeTextSize(action)
@@ -161,7 +162,7 @@ struct ThemesPopoverView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(title)
+        .help(shortcuts.toolTip(title, for: command))
         .accessibilityLabel(title)
     }
 

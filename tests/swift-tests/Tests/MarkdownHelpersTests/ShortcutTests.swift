@@ -21,6 +21,17 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutRegistry.byID["codeBlock"]?.defaults, [.init("c", [.command, .option])])
     }
 
+    @MainActor
+    func testToolTipsFollowCurrentShortcut() async {
+        let store = makeStore()
+        XCTAssertEqual(store.toolTip("Hide Sidebar", for: "sidebar"), "Hide Sidebar  ⌘L")
+        XCTAssertEqual(store.toolTip("Find", for: "system.performFindPanelAction:1"), "Find  ⌘F")
+        XCTAssertEqual(store.apply(.binding(.init("l", [.control, .command])), to: "sidebar"), .allowed)
+        XCTAssertEqual(store.toolTip("Show Sidebar", for: "sidebar"), "Show Sidebar  ⌃⌘L")
+        XCTAssertEqual(store.apply(.unbound, to: "sidebar"), .allowed)
+        XCTAssertEqual(store.toolTip("Show Sidebar", for: "sidebar"), "Show Sidebar")
+    }
+
     func testFileTreeShortcutsDescribeRenameOpenNewTabAndTrash() {
         XCTAssertEqual(
             ShortcutRegistry.byID["File Tree.Rename Selected Item"]?.defaults,

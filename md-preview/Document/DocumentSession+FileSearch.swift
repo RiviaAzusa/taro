@@ -74,8 +74,6 @@ extension DocumentWindowController {
         let label = NSLocalizedString("Search for Document", comment: "Search for Document toolbar item label")
         item.label = label
         item.paletteLabel = label
-        item.toolTip = NSLocalizedString("Search for a file by name",
-                                         comment: "Search for Document toolbar item tooltip")
         item.image = NSImage(systemSymbolName: "doc.text.magnifyingglass",
                              accessibilityDescription: label)
         item.isBordered = true

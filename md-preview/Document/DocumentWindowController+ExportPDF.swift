@@ -13,11 +13,9 @@ extension DocumentWindowController {
         let button = NSButton(image: image, target: self, action: #selector(exportPDF(_:)))
         button.setButtonType(.momentaryPushIn)
         button.isBordered = true
-        button.toolTip = label
         button.isEnabled = canExportPDF
         item.label = label
         item.paletteLabel = label
-        item.toolTip = label
         item.view = button
         item.target = self
         item.action = #selector(exportPDF(_:))

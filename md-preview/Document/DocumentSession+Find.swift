@@ -15,7 +15,6 @@ extension DocumentWindowController {
             comment: "Toolbar search field tooltip and placeholder"
         )
         item.label = NSLocalizedString("Search", comment: "Toolbar search item label")
-        item.toolTip = searchInDocument
         item.preferredWidthForSearchField = 320
         item.searchField.placeholderString = searchInDocument
         item.searchField.sendsSearchStringImmediately = true

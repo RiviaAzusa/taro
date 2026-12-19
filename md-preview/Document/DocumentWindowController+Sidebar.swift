@@ -45,8 +45,6 @@ extension DocumentWindowController {
         // Keep both segments visible instead of collapsing into a single
         // button + overflow menu when the toolbar gets tight.
         item.controlRepresentation = .expanded
-        item.subitems.first?.toolTip = outlineLabel
-        item.subitems.last?.toolTip = filesLabel
         // Per-subitem actions: on macOS 26 the group has no backing
         // NSSegmentedControl and its selectedIndex does not report the
         // clicked segment, so the group action alone cannot tell them apart.
@@ -55,13 +53,6 @@ extension DocumentWindowController {
         item.subitems.first?.action = #selector(selectOutlineModeFromToolbar(_:))
         item.subitems.last?.target = self
         item.subitems.last?.action = #selector(selectFilesModeFromToolbar(_:))
-        // Pre-26 the group is backed by an NSSegmentedControl; on 26 `view`
-        // is nil and AppKit draws the subitems itself.
-        if let segmented = item.view as? NSSegmentedControl {
-            segmented.setToolTip(outlineLabel, forSegment: 0)
-            segmented.setToolTip(filesLabel, forSegment: 1)
-        }
-
         if willBeInsertedIntoToolbar {
             sidebarModeItem = item
         }
@@ -128,6 +119,9 @@ extension DocumentWindowController {
         guard !sidebarToolbarSyncInProgress else { return }
         sidebarToolbarSyncInProgress = true
         let collapsed = !currentSidebarMenuState().sidebarVisible
+        if let toggle = toolbar.items.first(where: { $0.itemIdentifier == .toggleSidebar }) {
+            updateShortcutToolTip(toggle)
+        }
         // A transient collapse must not replace the user's saved layout.
         let autosaves = toolbar.autosavesConfiguration
         toolbar.autosavesConfiguration = false
