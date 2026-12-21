@@ -1,0 +1,66 @@
+"""Run against the production editor bundle in a system WKWebView."""
+
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROBE = ROOT / ".agents/skills/verification/scripts/bridge-probe"
+SPACE = ["--key", "49", " "]
+ENTER = ["--key", "36", "\r"]
+BULLET = ["--key", "27", "-", *SPACE]
+HASH = ["--key", "20", "#"]
+HEADING = [*HASH, *HASH, *SPACE]
+
+
+def probe(*actions):
+    output = subprocess.check_output([
+        PROBE, ROOT / "editor/dist", *actions,
+        "--eval", """Array.from(document.querySelectorAll('.tiptap p, .tiptap h2'),
+            e => [e.parentElement.tagName, e.tagName, e.textContent, e.offsetTop])""",
+    ])
+    return json.loads(output)
+
+
+class MarkdownTyping(unittest.TestCase):
+    def test_space_converts_before_composition(self):
+        self.assertEqual(probe(*BULLET)["evalResult"][0][0], "LI")
+        self.assertEqual(probe(*HEADING)["evalResult"][0][1], "H2")
+
+    def test_heading(self):
+        result = probe(*HEADING, "--ime", "dong", "东方")
+        self.assertEqual(result["evalResult"][0][1:3], ["H2", "东方"])
+        self.assertEqual(result["markdown"], "## 东方")
+
+    def test_ordered_list(self):
+        result = probe("--key", "18", "1", "--key", "47", ".", *SPACE,
+                       "--ime", "yi", "一", *ENTER, "--ime", "er", "二")
+        self.assertEqual(result["markdown"], "1. 一\n2. 二")
+
+    def test_literal_nonbreaking_space(self):
+        result = probe("--key", "27", "-", "--key", "49", "\u00a0")
+        self.assertEqual(result["markdown"], "-\u00a0")
+
+    def test_backspace_restores_marker(self):
+        result = probe(*BULLET, "--key", "51", "\x7f")
+        self.assertEqual(result["markdown"], "- ")
+
+    def test_list_continuation_and_reload(self):
+        for keys, expected in [
+            (["--ime", "jia", "甲", *ENTER, "--ime", "yi", "乙"], "- 甲\n- 乙"),
+            (["--key", "0", "a", *ENTER, "--key", "11", "b"], "- a\n- b"),
+        ]:
+            with self.subTest(keys=keys), tempfile.TemporaryDirectory() as directory:
+                result = probe(*BULLET, *keys)
+                self.assertEqual(result["markdown"], expected)
+                rows = result["evalResult"]
+                self.assertEqual([row[0] for row in rows], ["LI", "LI"])
+                path = Path(directory) / "list.md"
+                path.write_text(result["markdown"], encoding="utf-8")
+                self.assertEqual(probe("--markdown", path)["evalResult"], rows)
+
+
+if __name__ == "__main__":
+    unittest.main()
