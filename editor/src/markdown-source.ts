@@ -265,7 +265,11 @@ export class MarkdownSource {
     const replacement = chunks.join(separator)
 
     if (start === end) {
-      if (right) return [gap(before), block(replacement), gap(separator, true)]
+      if (right) {
+        // The replacement already renders the implicit paragraphs in this gap.
+        const prefix = resizeGap(before, oldStart - oldEnd, 0, lineEnding)
+        return [gap(prefix), block(replacement), gap(separator, true)]
+      }
       if (terminalInsertion) {
         // One trailing blank becomes the separator before the inserted block.
         const oldBlanks = Math.max(0, oldEnd - oldStart - 1)

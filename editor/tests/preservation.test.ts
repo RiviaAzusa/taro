@@ -422,3 +422,40 @@ it('文末新增块与没有末尾换行的引用定义分行', () => {
   view.dispatch(state.tr.insert(state.doc.content.size, paragraph))
   expect(controller.getMarkdown()).toBe(markdown + '\nQ')
 })
+
+it.each(['', 'First', 'First\r\n', 'First\n\nLast'])('连续回车后用纯换行还原空段落 %j', markdown => {
+  const { controller } = controllerFixture(markdown)
+  controller.editor.commands.setTextSelection(1)
+  for (let i = 0; i < 4; i++) expect(controller.editor.commands.splitBlock()).toBe(true)
+  const doc = controller.editor.getJSON()
+  const saved = controller.getMarkdown()
+  expect(saved).toBe((markdown.includes('\r') ? '\r\n' : '\n').repeat(8) + markdown)
+  controller.loadDocument({ markdown: saved, docVersion: 2 })
+  expect(controller.editor.getJSON()).toEqual(doc)
+})
+
+it('新增正文与文末空段落一起保存并重开', () => {
+  const { controller } = controllerFixture('')
+  controller.editor.commands.insertContent('A')
+  for (let i = 0; i < 5; i++) controller.editor.commands.splitBlock()
+  const saved = controller.getMarkdown()
+  expect(saved).toBe('A' + '\n'.repeat(10))
+  const doc = controller.editor.getJSON()
+  controller.loadDocument({ markdown: saved, docVersion: 2 })
+  expect(controller.editor.getJSON()).toEqual(doc)
+})
+
+it.each([
+  ['A\n\n\n\n\n\n\n\nB', 4, 'A\n\nX\n\n\n\n\n\nB'],
+  ['\n\n\n\n\n\nA', 3, '\n\nX\n\n\n\nA'],
+  ['- A\n\n\n\n\n\nB', 8, '- A\n\nX\n\n\n\nB'],
+  ['A\n\n\n\n\n\n', 4, 'A\n\nX\n\n\n\n'],
+])('在已有空段落里输入不重复添加换行 %j', (markdown, pos, expected) => {
+  const { controller } = controllerFixture(markdown)
+  const { state, view } = controller.editor
+  view.dispatch(state.tr.insertText('X', pos))
+  expect(controller.getMarkdown()).toBe(expected)
+  const doc = controller.editor.getJSON()
+  controller.loadDocument({ markdown: expected, docVersion: 2 })
+  expect(controller.editor.getJSON()).toEqual(doc)
+})

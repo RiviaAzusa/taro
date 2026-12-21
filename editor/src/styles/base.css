@@ -321,14 +321,16 @@ body {
 .tiptap li > :is(ul, ol) { margin-top: 3px; }
 .tiptap li > p:first-child { margin-top: 0; }
 .tiptap li > pre { margin-inline-start: 0; }
-.tiptap li[data-checked] { display: flex; align-items: flex-start; gap: 0.45em; list-style: none; }
-.tiptap ul[data-type="taskList"] + ul[data-type="taskList"] { margin-top: 3px; }
+.tiptap li[data-checked] { display: flex; align-items: flex-start; list-style: none; }
+.tiptap :is(ul, ol) + :is(ul, ol) { margin-top: 3px; }
 .tiptap li[data-checked] > div { flex: 1; min-width: 0; }
 .tiptap li[data-checked] > div > p:first-child { margin-top: 0; }
 .tiptap li[data-checked="true"] > div > :not(ul, ol) {
   color: color-mix(in srgb, var(--secondary), var(--text) 30%);
 }
 .tiptap li[data-checked] > label {
+  position: absolute;
+  inset-inline-end: calc(100% + 0.45em);
   display: flex;
   align-items: center;
   height: 1lh;

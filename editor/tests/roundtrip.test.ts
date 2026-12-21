@@ -228,3 +228,20 @@ describe('TipTap Markdown 原型兼容性', () => {
     }
   })
 })
+
+it.each(['- parent\n\n  - ', '- parent\n  - child\n  - ', '- parent\n  1. '])('嵌套空列表项以纯 Markdown 往返 %j', markdown => {
+  expect(roundTrip(markdown).output).toBe(markdown)
+})
+
+it('普通正文中的比较和查询参数保持原文，HTML 与实体仍按文本往返', () => {
+  const text = 'A & B, 1 < 2, ?a=1&b=2, <span>, &nbsp;'
+  const editor = createEditor('')
+  try {
+    editor.view.dispatch(editor.state.tr.insertText(text))
+    const markdown = editor.getMarkdown()
+    expect(markdown).toBe('A & B, 1 < 2, ?a=1&b=2, &lt;span>, &amp;nbsp;')
+    expect(roundTrip(markdown).doc.textContent).toBe(text)
+  } finally {
+    editor.destroy()
+  }
+})

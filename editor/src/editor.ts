@@ -358,14 +358,17 @@ export const MarkdownListItem = ListItem.extend({
     if (ordered && attrs?.delimiter === ')') output = output.replace(/^(\d+)\./, '$1)')
     else if (context.parentType === 'bulletList' && attrs?.marker) output = String(attrs.marker) + output.slice(1)
     const hasLeadingText = Boolean(node.content?.[0]?.content?.length)
+    if (!hasLeadingText) output = output.replace(/^([-*+]|\d+[.)]) &nbsp;(?=\n|$)/, '$1 ')
     const next = node.content?.[1]
     const hasCodeBlock = next?.type === 'codeBlock'
       || (next?.type === 'mermaidOrMathFence' && isMermaidFence(String(next.attrs?.raw)))
     if (hasLeadingText && next?.type === 'codeBlock') {
       output = output.replace(/\n(?=[ \t]+(?:`{3,}|~{3,}))/, '\n\n')
     } else if (!hasLeadingText && hasCodeBlock) {
-      output = output.replace(/^([-*+]|\d+[.)]) (?:&nbsp;)?\n[ \t]+(?=`{3,}|~{3,})/, '$1 ')
+      output = output.replace(/^([-*+]|\d+[.)]) \n[ \t]+(?=`{3,}|~{3,})/, '$1 ')
     }
+    // Separate a bare leading dash from the parent text to avoid a Setext heading.
+    if (context.level > 1 && context.index === 0 && /^- *(?:\n|$)/.test(output)) output = '\n' + output
     return trimBlankLinesOutsideFences(output)
   },
 })
@@ -388,8 +391,9 @@ export const MarkdownParagraph = Paragraph.extend({
     }
     return this.parent?.(token, helpers) ?? []
   },
-  renderMarkdown(node, helpers, context) {
-    const markdown = this.parent?.(node, helpers, context) ?? ''
+  renderMarkdown(node, helpers) {
+    if (!node.content?.length) return ''
+    const markdown = helpers.renderChildren(node.content)
     return markdown.replace(/^ +/, spaces => '&#32;'.repeat(spaces.length))
   },
 })
@@ -603,7 +607,10 @@ export function createEditor(
   if (hasUnsafeNestedLink(markdown)) {
     throw new Error('Nested link markup requires source mode')
   }
-  const content = markdown.trim() ? markdown : { type: 'doc', content: [{ type: 'paragraph' }] }
+  const content = markdown.trim() ? markdown : {
+    type: 'doc',
+    content: Array.from({ length: 1 + (markdown.match(/\n\n/g)?.length ?? 0) }, () => ({ type: 'paragraph' })),
+  }
   return new Editor({
     element,
     content,
