@@ -418,6 +418,44 @@ export const MarkdownTyping = Extension.create({
     const lex = typingLexer(editor)
     let composition: Composition | null = null
 
+    function handleTextInput(view: EditorView, from: number, to: number, text: string) {
+      if (!view.editable || view.composing || composition || !text || /[\r\n]/.test(text)) return false
+      const { state } = view
+      const $from = state.doc.resolve(from)
+      if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false
+      if (text === ' ' && from === to && state.selection.head === from && exitMarks(view, true)) return true
+      if ((state.storedMarks ?? $from.marks()).some(mark => mark.type.spec.code)) return false
+
+      const previous = typingKey.getState(state)
+      if (text === previous?.closer && from === to && from === state.selection.head) {
+        const tr = restoreInput(state.tr, previous)
+        const start = tr.selection.from
+        tr.insertText(text)
+        applyMarkdownTyping(tr, { from: start, to: start + text.length }, lex)
+        view.dispatch(tr.scrollIntoView())
+        return true
+      }
+
+      const input = state.tr.insertText(text, from, to)
+      input.setSelection(TextSelection.create(input.doc, from + text.length))
+      const draft = EditorState.create({ doc: input.doc, selection: input.selection })
+      const tr = draft.tr
+      applyMarkdownTyping(tr, { from, to: from + text.length }, lex)
+      if (!tr.docChanged) return false
+      view.dispatch(input)
+      if (view.state.doc.eq(tr.before)) {
+        view.dispatch(closeHistory(tr).scrollIntoView())
+      } else if (view.state.selection.eq(draft.selection) &&
+          view.state.doc.textBetween(from, from + text.length) === text) {
+        // Autolink can add marks to the inserted text before we apply
+        // the conversion. Replan against the committed document.
+        const updated = view.state.tr
+        applyMarkdownTyping(updated, { from, to: from + text.length }, lex)
+        if (updated.docChanged) view.dispatch(closeHistory(updated).scrollIntoView())
+      }
+      return true
+    }
+
     return [new Plugin({
       key: typingKey,
       state: {
@@ -436,43 +474,7 @@ export const MarkdownTyping = Extension.create({
         },
       },
       props: {
-        handleTextInput(view, from, to, text) {
-          if (!view.editable || view.composing || composition || !text || /[\r\n]/.test(text)) return false
-          const { state } = view
-          const $from = state.doc.resolve(from)
-          if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false
-          if (text === ' ' && from === to && state.selection.head === from && exitMarks(view, true)) return true
-          if ((state.storedMarks ?? $from.marks()).some(mark => mark.type.spec.code)) return false
-
-          const previous = typingKey.getState(state)
-          if (text === previous?.closer && from === to && from === state.selection.head) {
-            const tr = restoreInput(state.tr, previous)
-            const start = tr.selection.from
-            tr.insertText(text)
-            applyMarkdownTyping(tr, { from: start, to: start + text.length }, lex)
-            view.dispatch(tr.scrollIntoView())
-            return true
-          }
-
-          const input = state.tr.insertText(text, from, to)
-          input.setSelection(TextSelection.create(input.doc, from + text.length))
-          const draft = EditorState.create({ doc: input.doc, selection: input.selection })
-          const tr = draft.tr
-          applyMarkdownTyping(tr, { from, to: from + text.length }, lex)
-          if (!tr.docChanged) return false
-          view.dispatch(input)
-          if (view.state.doc.eq(tr.before)) {
-            view.dispatch(closeHistory(tr).scrollIntoView())
-          } else if (view.state.selection.eq(draft.selection) &&
-              view.state.doc.textBetween(from, from + text.length) === text) {
-            // Autolink can add marks to the inserted text before we apply
-            // the conversion. Replan against the committed document.
-            const updated = view.state.tr
-            applyMarkdownTyping(updated, { from, to: from + text.length }, lex)
-            if (updated.docChanged) view.dispatch(closeHistory(updated).scrollIntoView())
-          }
-          return true
-        },
+        handleTextInput,
         handleKeyDown(view, event) {
           if (!view.editable || view.composing || event.isComposing || event.shiftKey ||
               event.altKey || event.ctrlKey || event.metaKey) return false
@@ -499,6 +501,16 @@ export const MarkdownTyping = Extension.create({
           return true
         },
         handleDOMEvents: {
+          beforeinput(view, event) {
+            // WebKit rewrites a trailing space to NBSP before ProseMirror reads the DOM.
+            if (!event.cancelable || event.isComposing || event.inputType !== 'insertText' ||
+                event.data !== ' ') return false
+            const { selection } = view.state
+            if (!(selection instanceof TextSelection) || !selection.empty || selection.$head.nodeAfter ||
+                !handleTextInput(view, selection.head, selection.head, event.data)) return false
+            event.preventDefault()
+            return true
+          },
           blur() {
             composition = null
             return false

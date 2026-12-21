@@ -8,6 +8,7 @@ uv run --no-project python tests/test-pr-image.py
 npm --prefix editor run typecheck
 npm --prefix editor test
 npm --prefix editor run build
+uv run --no-project python tests/test-markdown-typing.py
 swift test --package-path tests/swift-tests --parallel
 
 xcodebuild -project md-preview.xcodeproj -scheme Taro -configuration Debug \
