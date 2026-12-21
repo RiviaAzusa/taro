@@ -382,6 +382,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             DocumentSession.all.forEach {
                 $0.panes.editorViewController.setDefaultCodeWrap(model.wrapsCodeBlocksByDefault)
             }
+        case .slashCommands:
+            DocumentSession.all.forEach {
+                $0.panes.editorViewController.setSlashCommands(model.slashCommands.bridgeValue)
+            }
         case .contentWidth:
             syncContentWidthMenuState()
             refreshDocumentEditorAppearance()
@@ -409,6 +413,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if change.codeWrap {
                 DocumentSession.all.forEach {
                     $0.panes.editorViewController.setDefaultCodeWrap(model.wrapsCodeBlocksByDefault)
+                }
+            }
+            if change.slashCommands {
+                DocumentSession.all.forEach {
+                    $0.panes.editorViewController.setSlashCommands(model.slashCommands.bridgeValue)
                 }
             }
             if change.autoSaveInterval {

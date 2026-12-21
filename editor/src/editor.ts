@@ -21,6 +21,8 @@ import { rawMarkdownExtensions } from './raw-nodes.ts'
 import { MarkdownTable, TableUX } from './table-ux.ts'
 import { MarkdownTyping } from './markdown-typing.ts'
 import { TabIndent } from './tab-indent.ts'
+import { SlashInsertion } from './slash.ts'
+import type { EditorMode, NativeEvent, SlashConfig } from './bridge/protocol.ts'
 
 const IMEKeyGuard = Extension.create({
   name: 'imeKeyGuard',
@@ -587,6 +589,10 @@ export interface CreateEditorOptions {
   onCopyCode?: (text: string) => boolean
   onToggleCodeWrap?: (pos: number) => void
   onCopyImage?: (png: Promise<Blob>) => Promise<boolean>
+  getSlashConfig?: () => SlashConfig
+  isSlashComposing?: () => boolean
+  getSlashContext?: () => { docVersion: number; contentRevision: number; mode: EditorMode }
+  onSlashEvent?: (event: NativeEvent) => boolean | void
 }
 
 export function createEditor(
@@ -635,6 +641,12 @@ export function createEditor(
       MarkdownTable,
       TableUX,
       TabIndent,
+      SlashInsertion.configure({
+        getConfig: options.getSlashConfig,
+        isComposing: options.isSlashComposing,
+        getContext: options.getSlashContext,
+        onEvent: options.onSlashEvent,
+      }),
       MarkdownTaskList,
       MarkdownTaskItem.configure({ nested: true }),
       ...rawMarkdownExtensions(options.onCopyImage),

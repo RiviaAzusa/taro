@@ -25,6 +25,8 @@ import type {
   Outline,
   ReadingPosition,
   SelectionBookmark,
+  SlashConfig,
+  SlashExecutionRequest,
   TaroEditorBridge,
 } from './bridge/protocol.ts'
 import { ReadingIndex } from './reading-position.ts'
@@ -36,6 +38,12 @@ import { codeWrapKeys } from './code-wrap.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
 import { focusDocumentEnd, isVirtualEnd } from './end-of-document.ts'
 import { indentSource } from './tab-indent.ts'
+import {
+  applySourceSlash,
+  dismissSlashMenu as dismissSlash,
+  executeSlashItem as executeSlash,
+  publishSlashMenu,
+} from './slash.ts'
 import { editTable } from './table-ux.ts'
 import { pasteContent } from './paste.ts'
 import { foldedKeys, revealPosition, setFolds } from './heading-fold.ts'
@@ -69,6 +77,13 @@ export interface EditorElements {
 interface ModelSnapshot {
   body: ProseMirrorNode
   frontmatter: string
+}
+
+interface SourceSlashEdit {
+  before: string
+  after: string
+  selectionBefore: [number, number]
+  selectionAfter: [number, number]
 }
 
 interface SourceBaseline {
@@ -194,6 +209,10 @@ export class TaroEditorController implements TaroEditorBridge {
   private readonly sourceLineNumbers: SourceLineNumbers
   private showSourceLineNumbers = true
   private defaultCodeWrap = false
+  private slashConfig: SlashConfig = {}
+  private sourceSlashUndo: SourceSlashEdit[] = []
+  private sourceSlashRedo: SourceSlashEdit[] = []
+  private sourceSlashApplying = false
   private codeWrapOverrides = new Map<string, boolean>()
   private codeWrapKeys = new Map<number, string>()
   private lastOutline: HeadingItem[] | null = null
@@ -372,6 +391,33 @@ export class TaroEditorController implements TaroEditorBridge {
     }, { signal })
 
     this.elements.source.addEventListener('keydown', event => {
+      if (this.mode !== 'source' || event.key !== 'Enter' || event.keyCode === 229 || event.isComposing ||
+          this.composing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+      const source = this.elements.source
+      const before = source.value
+      const selectionBefore: [number, number] = [source.selectionStart, source.selectionEnd]
+      this.sourceSlashApplying = true
+      let applied = false
+      try {
+        applied = applySourceSlash(source, this.slashConfig)
+      } finally {
+        this.sourceSlashApplying = false
+      }
+      if (!applied) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (source.value !== before) {
+        // Each fallback undo entry retains both source snapshots.
+        const limit = Math.min(32, Math.max(1, Math.floor(4_000_000 / Math.max(1, source.value.length))))
+        this.sourceSlashUndo.splice(0, this.sourceSlashUndo.length - limit + 1)
+        this.sourceSlashUndo.push({
+          before, after: source.value, selectionBefore,
+          selectionAfter: [source.selectionStart, source.selectionEnd],
+        })
+        this.sourceSlashRedo = []
+      }
+    }, { signal })
+    this.elements.source.addEventListener('keydown', event => {
       if (this.mode !== 'source' || event.key !== 'Tab' || event.isComposing ||
           this.composing || event.altKey || event.ctrlKey || event.metaKey) return
       event.preventDefault()
@@ -382,11 +428,20 @@ export class TaroEditorController implements TaroEditorBridge {
     let sourceEdit: { start: number; end: number; length: number; type: string } | undefined
     this.elements.source.addEventListener('beforeinput', event => {
       if (this.mode !== 'source') return
+      if ((event.inputType === 'historyUndo' || event.inputType === 'historyRedo') &&
+          this.applySourceSlashHistory(event.inputType === 'historyUndo')) {
+        event.preventDefault()
+        return
+      }
       const { selectionStart, selectionEnd, value } = this.elements.source
       sourceEdit = { start: selectionStart, end: selectionEnd, length: value.length, type: event.inputType }
     }, { signal })
     this.elements.source.addEventListener('input', event => {
       if (this.mode !== 'source') return
+      if (!this.sourceSlashApplying && event instanceof InputEvent &&
+          event.inputType !== 'historyRedo' && event.inputType !== 'historyUndo') {
+        this.sourceSlashRedo = []
+      }
       this.sourceLineNumbers.schedule()
       this.sourceTyping = event.isTrusted && event instanceof InputEvent &&
         ['insertText', 'insertCompositionText', 'deleteContentBackward', 'deleteContentForward'].includes(event.inputType)
@@ -418,6 +473,7 @@ export class TaroEditorController implements TaroEditorBridge {
       recoverCompositionEnd(event)
     }, { signal })
     window.addEventListener('scroll', () => {
+      this.closeSlashMenu()
       this.scheduleActiveHeading()
       if (this.mode !== 'source') this.publishScroll()
     }, { passive: true, signal })
@@ -462,8 +518,10 @@ export class TaroEditorController implements TaroEditorBridge {
       this.sourceLayout.invalidate()
       this.sourceLineNumbers.schedule()
       this.scheduleActiveHeading()
+      this.closeSlashMenu()
     }
     window.addEventListener('resize', updateLayout, { signal })
+    window.addEventListener('blur', () => this.closeSlashMenu(), { signal })
     document.fonts?.addEventListener('loadingdone', updateLayout, { signal })
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(updateLayout)
@@ -526,6 +584,14 @@ export class TaroEditorController implements TaroEditorBridge {
         type: 'copyCode',
         payload: { docVersion: this.docVersion, text },
       }) !== false,
+      getSlashConfig: () => this.slashConfig,
+      isSlashComposing: () => this.composing,
+      getSlashContext: () => ({
+        docVersion: this.docVersion,
+        contentRevision: this.contentRevision,
+        mode: this.mode,
+      }),
+      onSlashEvent: event => this.sendEvent(event),
       onCopyImage: async png => {
         if (!window.webkit?.messageHandlers?.taroEditor) return copyPNG(png)
         const docVersion = this.docVersion
@@ -554,6 +620,7 @@ export class TaroEditorController implements TaroEditorBridge {
         }
         if (this.mode === 'source') {
           observedDoc = state.doc
+          publishSlashMenu(next.view)
           return
         }
         if (baseline || !observedDoc.eq(state.doc)) {
@@ -565,6 +632,7 @@ export class TaroEditorController implements TaroEditorBridge {
           this.publishOutline()
         }
         if (this.findQueryId !== undefined) this.publishFindResult(getFindResult(this.currentEditor))
+        publishSlashMenu(next.view)
       },
       onSelectionUpdate: () => {
         if (ready) this.publishSelection()
@@ -689,6 +757,53 @@ export class TaroEditorController implements TaroEditorBridge {
     })
   }
 
+  private applySourceSlashHistory(undo: boolean): boolean {
+    if (this.mode !== 'source' || this.composing) return false
+    const source = this.elements.source
+    const from = undo ? this.sourceSlashUndo : this.sourceSlashRedo
+    const to = undo ? this.sourceSlashRedo : this.sourceSlashUndo
+    const edit = from.at(-1)
+    if (!edit || source.value !== (undo ? edit.after : edit.before)) return false
+    from.pop()
+    to.push(edit)
+    const value = undo ? edit.before : edit.after
+    const [start, end] = undo ? edit.selectionBefore : edit.selectionAfter
+    this.sourceSlashApplying = true
+    try {
+      source.value = value
+      source.setSelectionRange(start, end)
+      source.dispatchEvent(new InputEvent('input', {
+        bubbles: true,
+        inputType: undo ? 'historyUndo' : 'historyRedo',
+        data: null,
+      }))
+    } finally {
+      this.sourceSlashApplying = false
+    }
+    this.publishSelection()
+    return true
+  }
+
+  private closeSlashMenu(rearmOnMovement = true): void {
+    dismissSlash(this.currentEditor.view, rearmOnMovement)
+  }
+
+  dismissSlashMenu(docVersion: number): void {
+    if (docVersion === this.docVersion) this.closeSlashMenu()
+  }
+
+  setSlashConfig(config: SlashConfig): void {
+    this.slashConfig = config ?? {}
+    const { state, view } = this.currentEditor
+    view.dispatch(state.tr.setMeta('slashConfigChanged', true))
+  }
+
+  executeSlashItem(request: SlashExecutionRequest): boolean {
+    if (this.mode !== 'wysiwyg' || this.composing || request.docVersion !== this.docVersion ||
+        request.contentRevision !== this.contentRevision) return false
+    return executeSlash(this.currentEditor, request)
+  }
+
   setDefaultCodeWrap(enabled: boolean): void {
     if (enabled === this.defaultCodeWrap) return
     this.defaultCodeWrap = enabled
@@ -727,6 +842,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private setComposing(isComposing: boolean): void {
     if (isComposing === this.composing) return
     this.composing = isComposing
+    this.closeSlashMenu()
     this.sendEvent({ type: 'compositionChanged', payload: { docVersion: this.docVersion, isComposing } })
   }
 
@@ -766,6 +882,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot {
+    this.closeSlashMenu()
     this.findDepartureRecorded = false
     const markdown = request.draftMarkdown ?? request.markdown
     const hasDraft = markdown !== request.markdown
@@ -780,11 +897,14 @@ export class TaroEditorController implements TaroEditorBridge {
     this.sourceTyping = false
     this.sourceEntryMarkdown = markdown
     this.sourceLineEnding = this.envelope.lineEnding
+    this.sourceSlashUndo = []
+    this.sourceSlashRedo = []
     this.search = null
     this.sourceFind = null
     this.findQueryId = undefined
     this.mode = request.mode ?? 'readonly'
     this.defaultCodeWrap = request.defaultCodeWrap ?? false
+    this.slashConfig = request.slashConfig ?? {}
     this.codeWrapOverrides = new Map(Object.entries(request.codeWrapOverrides ?? {}))
     if (this.pruneCodeWrapOverrides()) this.publishCodeWrap()
     if (request.showSourceLineNumbers !== undefined) {
@@ -851,6 +971,7 @@ export class TaroEditorController implements TaroEditorBridge {
       docVersion: request.docVersion,
       mode: this.mode,
       defaultCodeWrap: this.defaultCodeWrap,
+      slashConfig: this.slashConfig,
       foldedHeadings: this.getFoldedHeadings(),
       codeWrapOverrides: Object.fromEntries(this.codeWrapOverrides),
     })
@@ -1027,6 +1148,9 @@ export class TaroEditorController implements TaroEditorBridge {
   setMode(mode: EditorMode): EditorStateSnapshot {
     if (mode === this.mode || this.composing) return this.getState()
     const previousMode = this.mode
+    if (previousMode === 'wysiwyg' && mode !== 'wysiwyg') this.closeSlashMenu(false)
+    this.sourceSlashUndo = []
+    this.sourceSlashRedo = []
     this.resetActiveHeadingTracking()
     const search = this.search
     const queryId = this.findQueryId
@@ -1959,6 +2083,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   destroy(): void {
+    this.closeSlashMenu()
     this.resetActiveHeadingTracking()
     this.abortController.abort()
     this.sourceLineNumbers.destroy()

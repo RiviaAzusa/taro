@@ -26,6 +26,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     private var codeLanguagePopover: CodeLanguagePopoverController?
     private var imageSizePopover: ImageSizePopoverController?
     private var mermaidEditorSheet: MermaidEditorSheetController?
+    private let slashMenu = SlashMenuPanelController()
+    private var slashMenuSession: SlashMenuUpdateEvent.Payload?
     private weak var findOverlay: NSView?
     private var loadError: NSTextField?
     private var imagePasteInProgress = false
@@ -70,6 +72,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     var onOpenMarkdownLink: ((URL, Bool) -> Void)?
 
     override func loadView() {
+        slashMenu.onSelect = { [weak self] item in self?.activateSlashItem(item) }
+        slashMenu.onDismiss = { [weak self] in
+            guard let self else { return }
+            self.slashMenuSession = nil
+            self.call("window.__taroEditor.dismissSlashMenu(version)", ["version": self.docVersion])
+        }
         let container = EditorSurfaceView()
         container.appearanceChanged = { [weak self] in self?.applyAppearance() }
         container.pasteImageShortcut = { [weak self] in
@@ -178,6 +186,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     }
 
     private func invalidateDocument() {
+        closeSlashMenu()
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
         imageSizePopover?.close()
@@ -215,7 +224,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                                            showSourceLineNumbers: SourceLineNumberSetting.current,
                                            defaultCodeWrap: SettingsModel.shared.wrapsCodeBlocksByDefault,
                                            codeWrapOverrides: savedView?.codeWrapOverrides,
-                                           foldedHeadings: savedView?.foldedHeadings)
+                                           foldedHeadings: savedView?.foldedHeadings,
+                                           slashConfig: SettingsModel.shared.slashCommands.bridgeValue)
         applyAppearance()
         call("""
         const editor = window.__taroEditor;
@@ -335,6 +345,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         if mode == .source && self.mode != .source { sourceEntryMode = self.mode }
         self.mode = mode
         if mode != .wysiwyg {
+            closeSlashMenu()
             codeLanguagePopover?.close()
             codeLanguagePopover = nil
             imageSizePopover?.close()
@@ -421,6 +432,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
 
     func reloadDocument(markdown: String, completion: @escaping (EditorReloadResult) -> Void) {
         guard hasLoadedDocument, pendingReloadVersion == nil else { completion(.notReady); return }
+        closeSlashMenu()
         let expected = docVersion
         let next = issueDocVersion()
         let compositionRevision = compositionRevision
@@ -502,6 +514,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         if let assetBase, bridgeReady {
             call("window.__taroEditor.setAssetBaseUrl(base)", ["base": MarkdownAssetResolution.baseHref(forFolder: assetBase)])
         }
+    }
+
+    func setSlashCommands(_ config: [String: Any]) {
+        guard hasLoadedDocument, bridgeReady else { return }
+        call("window.__taroEditor.setSlashConfig(config)", ["config": config])
     }
 
     func setDefaultCodeWrap(_ enabled: Bool) {
@@ -891,6 +908,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             if hasLoadedDocument, !isRestoringScroll,
                let update = EditorBridgeEvent.decode(message.body, as: EditorScrollUpdate.self),
                update.docVersion == docVersion, update.scrollY.isFinite {
+                closeSlashMenu()
                 readingPosition = update.position
                 if let departure = update.departure {
                     navigationBookmark = departure
@@ -900,6 +918,15 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                 }
                 scrollPosition = max(0, update.scrollY)
                 persistScrollPosition()
+            }
+            return
+        }
+        if let body = message.body as? [String: Any], let type = body["type"] as? String,
+           type == "slashMenuUpdated" || type == "slashMenuKey" {
+            if type == "slashMenuUpdated", let event = EditorBridgeEvent.decode(body, as: SlashMenuUpdateEvent.self) {
+                receiveSlashUpdate(event)
+            } else if type == "slashMenuKey", let event = EditorBridgeEvent.decode(body, as: SlashMenuKeyEvent.self) {
+                receiveSlashKey(event)
             }
             return
         }
@@ -936,6 +963,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             guard let isComposing = payload.isComposing else { return }
             compositionRevision += 1
             self.isComposing = isComposing
+            if isComposing { closeSlashMenu() }
             onCompositionChange?(isComposing)
         case .selectionChanged:
             navigationBookmark = payload.bookmark
@@ -996,6 +1024,72 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         case .contentError:
             logger.error("TipTap returned to source mode: \(payload.message ?? "Unknown error", privacy: .private)")
         }
+    }
+
+    private func receiveSlashUpdate(_ event: SlashMenuUpdateEvent) {
+        guard event.type == "slashMenuUpdated" else { return }
+        let payload = event.payload
+        guard payload.docVersion == docVersion else { return }
+        guard payload.active else {
+            if let session = slashMenuSession, let from = payload.from, let to = payload.to,
+               (session.from != from || session.to != to) { return }
+            closeSlashMenu()
+            return
+        }
+        guard hasLoadedDocument, mode == .wysiwyg, !isComposing, pendingReloadVersion == nil,
+              payload.contentRevision == documentContent.details?.contentRevision,
+              let from = payload.from, let to = payload.to, from >= 0, to >= from,
+              payload.query?.hasPrefix("/") == true, payload.rect != nil,
+              payload.items?.isEmpty == false else { return }
+        slashMenu.update(payload, relativeTo: webView)
+        slashMenuSession = payload
+    }
+
+    private func receiveSlashKey(_ event: SlashMenuKeyEvent) {
+        guard event.type == "slashMenuKey" else { return }
+        let payload = event.payload
+        guard hasLoadedDocument, mode == .wysiwyg, !isComposing, pendingReloadVersion == nil,
+              payload.docVersion == docVersion,
+              payload.contentRevision == documentContent.details?.contentRevision,
+              let session = slashMenuSession,
+              session.contentRevision == payload.contentRevision,
+              session.from == payload.from, session.to == payload.to else { return }
+        switch payload.key {
+        case .enter, .tab:
+            if let item = slashMenu.selectedItem { activateSlashItem(item) }
+        case .escape:
+            closeSlashMenu()
+        default:
+            slashMenu.handle(payload.key)
+        }
+    }
+
+    private func activateSlashItem(_ item: SlashMenuItem) {
+        guard let session = slashMenuSession, hasLoadedDocument, mode == .wysiwyg,
+              !isComposing, pendingReloadVersion == nil,
+              session.docVersion == docVersion,
+              session.contentRevision == documentContent.details?.contentRevision,
+              let from = session.from, let to = session.to,
+              session.items?.contains(where: { $0.id == item.id && $0.format == item.format }) == true else { return }
+        var request: [String: Any] = [
+            "docVersion": session.docVersion,
+            "contentRevision": session.contentRevision,
+            "from": from,
+            "to": to,
+            "itemId": item.id,
+        ]
+        if let format = item.format { request["format"] = format }
+        closeSlashMenu()
+        call("return window.__taroEditor.executeSlashItem(request)", ["request": request]) { [weak self] result in
+            guard let self else { return }
+            if result as? Bool != true { NSSound.beep() }
+            self.focusEditor()
+        }
+    }
+
+    private func closeSlashMenu() {
+        slashMenuSession = nil
+        slashMenu.close()
     }
 
     private func canEditHeading(_ target: EditorNodeTarget) -> Bool {

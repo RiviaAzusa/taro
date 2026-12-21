@@ -89,6 +89,13 @@
 "Insert Table" = "Insert Table";
 "Insert Link" = "Insert Link";
 "Insert" = "Insert";
+"Date & Time" = "Date & Time";
+"Custom Snippets" = "Custom Snippets";
+"Blocks" = "Blocks";
+"Date" = "Date";
+"Time" = "Time";
+"Math Formula" = "Math Formula";
+"Mermaid Diagram" = "Mermaid Diagram";
 
 /* Open panel */
 "Choose a Markdown file or folder" = "Choose a Markdown file or folder";

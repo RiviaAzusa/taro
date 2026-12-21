@@ -2,6 +2,16 @@
 
 [Back to Taro](../README.md)
 
+## Slash commands
+
+In Rich Text, type `/` at the caret to open the native insert menu. Keep typing to filter by command, alias, English name, or Chinese name. Use **↑/↓** to move through items, **←/→** to switch groups, **Return/Tab** to insert, and **Esc** to dismiss. The menu also supports hover and single-click selection. It does not open in Read Mode, Markdown Source, code blocks, inline code, or during IME composition.
+
+Use `/date` for today's date and `/time` for the local time. Set defaults in **Settings → Insert**, or use `/date:yyyy/MM/dd` and `/time:HH:mm:ss` for a single insertion; the menu previews the formatted value. Uppercase `MM` means month and lowercase `mm` means minutes.
+
+The Blocks group includes `/table`, `/code`, `/math` (`formula`), `/mermaid`, `/hr` (`divider`), `/quote` (`blockquote`), `/task` (`todo`, `checklist`), `/bullet` (`ul`), and `/number` (`ol`). Use `/h1` through `/h6` for headings. Blocks replace an empty paragraph or appear below a non-empty paragraph; headings, quotes, and lists transform the current paragraph.
+
+To create a shortcut for frequently used text, choose **Add Snippet** in **Settings → Insert** and enter a name such as `sig`. Type `/sig` and insert it from the menu. Markdown Source retains Return expansion for date, time, snippets, tables, code blocks, and math blocks without opening the native menu.
+
 ## Quick Look in Finder
 
 Open Taro once to share your reading preferences. In Finder, select a Markdown file and press **Space**. Use the arrow keys to change files before clicking in the preview. Click and drag to select text, then press **⌘C**. The lower-right button copies the entire Markdown source. The toolbar opens the file in its default app.

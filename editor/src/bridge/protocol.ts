@@ -36,6 +36,65 @@ export interface EditorStateSnapshot {
   selectionText: string
 }
 
+export interface SlashSnippet {
+  name: string
+  text: string
+}
+
+export interface SlashConfig {
+  timeFormat?: string
+  dateFormat?: string
+  snippets?: SlashSnippet[]
+}
+
+export type SlashMenuSection = 'datetime' | 'snippets' | 'blocks' | 'headings'
+
+export interface SlashMenuItem {
+  id: string
+  section: SlashMenuSection
+  command: string
+  snippetName?: string
+  preview?: string
+  format?: string
+}
+
+export type SlashMenuUpdate = {
+  docVersion: number
+  contentRevision: number
+  active: true
+  from: number
+  to: number
+  query: string
+  rect: ViewportRect
+  items: SlashMenuItem[]
+} | {
+  docVersion: number
+  contentRevision: number
+  active: false
+  from?: number
+  to?: number
+  query?: string
+}
+
+export type SlashMenuKey = 'up' | 'down' | 'left' | 'right' | 'enter' | 'tab' | 'escape'
+
+export interface SlashMenuKeyRequest {
+  docVersion: number
+  contentRevision: number
+  from: number
+  to: number
+  key: SlashMenuKey
+}
+
+export interface SlashExecutionRequest {
+  docVersion: number
+  contentRevision: number
+  from: number
+  to: number
+  itemId: string
+  format?: string
+}
+
 export interface LoadDocumentRequest {
   markdown: string
   draftMarkdown?: string
@@ -43,6 +102,7 @@ export interface LoadDocumentRequest {
   defaultCodeWrap?: boolean
   foldedHeadings?: string[]
   codeWrapOverrides?: Record<string, boolean>
+  slashConfig?: SlashConfig
   baseUrl?: string
   mode?: EditorMode
   docVersion: number
@@ -185,6 +245,9 @@ export interface TaroEditorBridge {
   getFoldedHeadings(): string[]
   setFoldedHeadings(keys: string[]): void
   setDefaultCodeWrap(enabled: boolean): void
+  setSlashConfig(config: SlashConfig): void
+  executeSlashItem(request: SlashExecutionRequest): boolean
+  dismissSlashMenu(docVersion: number): void
   getOutline(): Outline
   getSectionMarkdown(index: number): string | null
   linkHeadings(markdown: string): HeadingItem[]
@@ -221,6 +284,8 @@ export interface NativeEventPayloads {
   compositionChanged: { docVersion: number; isComposing: boolean }
   dirtyChanged: { docVersion: number; dirty: boolean }
   contentChanged: { docVersion: number; dirty: boolean; markdown?: string; details: DocumentDetails }
+  slashMenuUpdated: SlashMenuUpdate
+  slashMenuKey: SlashMenuKeyRequest
   findResultChanged: FindResult & { docVersion: number; queryId: number }
   saveConfirmed: { docVersion: number; dirty: boolean; markdown?: string }
   selectionChanged: {
