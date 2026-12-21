@@ -1,23 +1,55 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TextSelection } from '@tiptap/pm/state'
-import { formatSlashDate, findSlashMatch, slashHint } from '../src/slash.ts'
+import type { NativeEvent } from '../src/bridge/protocol.ts'
+import { findSlashMatch, formatSlashDate, slashMenuItems } from '../src/slash.ts'
 import { controllerFixture } from './helpers.ts'
 
 const fixed = new Date(2024, 4, 6, 9, 8, 7, 65)
+type Fixture = ReturnType<typeof controllerFixture>
+type SlashUpdateEvent = Extract<NativeEvent, { type: 'slashMenuUpdated' }>
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
-function pressEnter(controller: ReturnType<typeof controllerFixture>['controller']) {
-  const { view } = controller.editor
-  return view.someProp('handleKeyDown', handler => handler(
-    view,
-    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-  )) ?? false
+function latestMenu(events: NativeEvent[]): SlashUpdateEvent['payload'] | undefined {
+  return events.filter((event): event is SlashUpdateEvent => event.type === 'slashMenuUpdated').at(-1)?.payload
 }
 
-function insertAtCaret(controller: ReturnType<typeof controllerFixture>['controller'], text: string) {
+function activeMenu(events: NativeEvent[]) {
+  const menu = latestMenu(events)
+  if (!menu?.active) throw new Error('Expected an active slash menu')
+  return menu
+}
+
+function pressMenuKey(
+  { controller, events }: Fixture,
+  key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Enter' | 'Tab' | 'Escape',
+  itemId?: string,
+): boolean {
+  const { view } = controller.editor
+  const handled = view.someProp('handleKeyDown', handler => handler(
+    view,
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  )) ?? false
+  if (key === 'Enter' || key === 'Tab') {
+    const menu = latestMenu(events)
+    if (menu?.active) {
+      const item = menu.items.find(item => item.id === itemId) ?? menu.items[0]!
+      controller.executeSlashItem({
+        docVersion: menu.docVersion,
+        contentRevision: menu.contentRevision,
+        from: menu.from,
+        to: menu.to,
+        itemId: item.id,
+        format: item.format,
+      })
+    }
+  }
+  return handled
+}
+
+function insertAtCaret(controller: Fixture['controller'], text: string) {
   const { view } = controller.editor
   const pos = view.state.selection.from
   const tr = view.state.tr.insertText(text, pos)
@@ -25,7 +57,7 @@ function insertAtCaret(controller: ReturnType<typeof controllerFixture>['control
   view.dispatch(tr)
 }
 
-function selectTextEnd(controller: ReturnType<typeof controllerFixture>['controller'], needle: string) {
+function selectTextEnd(controller: Fixture['controller'], needle: string) {
   const { state } = controller.editor
   let found = -1
   state.doc.descendants((node, pos) => {
@@ -36,154 +68,342 @@ function selectTextEnd(controller: ReturnType<typeof controllerFixture>['control
   controller.editor.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, found)))
 }
 
-describe('slash date formatting and matching', () => {
-  it('formats local time with yyyy/yy/MM/dd/HH/mm/ss tokens and literals', () => {
+describe('slash catalog, formatting and filtering', () => {
+  it('formats local time with tokens and literals', () => {
     expect(formatSlashDate(fixed, 'yyyy-MM-dd HH:mm:ss.SSS')).toBe('2024-05-06 09:08:07.065')
     expect(formatSlashDate(fixed, 'yy/M/d hh:mm a')).toBe('24/5/6 09:08 AM')
     expect(formatSlashDate(fixed, 'yyyy年MM月dd日 HH:mm')).toBe('2024年05月06日 09:08')
     expect(formatSlashDate(fixed, "'date:' EEE MMM")).toBe('date: Mon May')
   })
 
-  it('matches commands only after a boundary and accepts inline formats', () => {
+  it('lists all four groups in product order with snippets after date and time', () => {
+    const items = slashMenuItems('/', {
+      snippets: [{ name: 'sig', text: 'First line\nSecond line' }],
+    }, fixed)
+    expect(items.map(item => item.id)).toEqual([
+      'date', 'time', 'snippet:sig',
+      'table', 'code', 'math', 'mermaid', 'hr', 'quote', 'task', 'bullet', 'number',
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    ])
+    expect(items.find(item => item.id === 'snippet:sig')).toMatchObject({
+      section: 'snippets', snippetName: 'sig', preview: 'First line',
+    })
+    expect(items.find(item => item.id === 'date')?.preview).toBe('2024-05-06')
+    expect(items.find(item => item.id === 'time')?.preview).toBe('09:08')
+    expect(items.find(item => item.id === 'mermaid')?.preview).toBe('/mermaid')
+  })
+
+  it('keeps strict section order when one filter mixes snippets and multiple block matches', () => {
+    const config = { snippets: [{ name: 'doc', text: 'Document' }, { name: 'custom', text: 'Custom' }] }
+    expect(slashMenuItems('/d', config, fixed).map(item => item.id)).toEqual([
+      'date', 'snippet:doc', 'code', 'mermaid', 'hr',
+    ])
+    expect(slashMenuItems('/d', config, fixed).map(item => item.section)).toEqual([
+      'datetime', 'snippets', 'blocks', 'blocks', 'blocks',
+    ])
+    expect(slashMenuItems('/c', config, fixed).map(item => item.id)).toEqual([
+      'snippet:custom', 'code', 'task',
+    ])
+  })
+
+  it('reserves only built-in command names and formula for snippets', () => {
+    const config = {
+      snippets: [
+        { name: 'list', text: 'List' },
+        { name: 'block', text: 'Block' },
+        { name: 'todo', text: 'Todo' },
+        { name: '标题', text: 'Heading' },
+        { name: 'formula', text: 'Formula' },
+        { name: 'date', text: 'Date' },
+      ],
+    }
+    expect(slashMenuItems('/list', config).map(item => item.id)).toEqual(['snippet:list'])
+    expect(slashMenuItems('/block', config).map(item => item.id)).toEqual(['snippet:block', 'quote'])
+    expect(slashMenuItems('/todo', config).map(item => item.id)).toEqual(['snippet:todo', 'task'])
+    expect(slashMenuItems('/标题', config).map(item => item.id)).toEqual([
+      'snippet:标题', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    ])
+    expect(slashMenuItems('/formula', config).map(item => item.id)).toEqual(['math'])
+    expect(slashMenuItems('/date', config).map(item => item.id)).toEqual(['date'])
+  })
+
+  it('matches commands, aliases, English and Chinese names case-insensitively', () => {
+    expect(slashMenuItems('/FORMULA').map(item => item.id)).toEqual(['math'])
+    expect(slashMenuItems('/divider').map(item => item.id)).toEqual(['hr'])
+    expect(slashMenuItems('/blockquote').map(item => item.id)).toEqual(['quote'])
+    expect(slashMenuItems('/todo').map(item => item.id)).toEqual(['task'])
+    expect(slashMenuItems('/checklist').map(item => item.id)).toEqual(['task'])
+    expect(slashMenuItems('/ul').map(item => item.id)).toEqual(['bullet'])
+    expect(slashMenuItems('/ol').map(item => item.id)).toEqual(['number'])
+    expect(slashMenuItems('/数学').map(item => item.id)).toEqual(['math'])
+    expect(slashMenuItems('/日期').map(item => item.id)).toEqual(['date'])
+    expect(slashMenuItems('/h3').map(item => item.id)).toEqual(['h3'])
+  })
+
+  it('keeps only the date or time row for inline formats, including slashes in the format', () => {
+    expect(slashMenuItems('/date:yyyy/MM/dd', {}, fixed)).toEqual([
+      expect.objectContaining({ id: 'date', preview: '2024/05/06', format: 'yyyy/MM/dd' }),
+    ])
+    expect(slashMenuItems('/time:HH:mm:ss', {}, fixed)).toEqual([
+      expect.objectContaining({ id: 'time', preview: '09:08:07', format: 'HH:mm:ss' }),
+    ])
+    expect(slashMenuItems('/table:yyyy')).toEqual([])
+    expect(slashMenuItems('/unknown')).toEqual([])
+    expect(slashMenuItems('/time extra')).toEqual([])
+  })
+
+  it('retains source-mode exact matching and inline formats containing spaces', () => {
     expect(findSlashMatch('/time')).toMatchObject({ start: 0, name: 'time' })
     expect(findSlashMatch('meet /date:yyyy/MM/dd HH:mm')).toMatchObject({
       start: 5, name: 'date', format: 'yyyy/MM/dd HH:mm',
     })
     expect(findSlashMatch('foo/time')).toBeNull()
-    expect(findSlashMatch('/time extra')).toBeNull()
-    expect(findSlashMatch('/table:yyyy')).toBeNull()
-  })
-
-  it('offers inline completion hints for partial command names', () => {
-    expect(slashHint('/ti')).toEqual({ start: 0, suffix: 'me' })
-    expect(slashHint('/time')).toEqual({ start: 0, suffix: '↵' })
-    expect(slashHint('/zz')).toBeNull()
-    expect(slashHint('/')?.suffix).toContain('date')
-    expect(slashHint('https://')).toBeNull()
   })
 })
 
-describe('rich slash insertion', () => {
-  it('inserts local time/date with Enter, supports inline format and undo', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(fixed)
-    const { controller, editor } = controllerFixture('')
-    insertAtCaret(controller, '/time')
-    expect(pressEnter(controller)).toBe(true)
-    expect(editor.textContent).toBe('09:08')
-    expect(controller.getState().dirty).toBe(true)
-    expect(controller.execCommand('undo')).toBe(true)
-    expect(controller.editor.state.doc.textContent).toBe('/time')
-    expect(controller.execCommand('redo')).toBe(true)
-    expect(controller.editor.state.doc.textContent).toBe('09:08')
+describe('rich native slash menu', () => {
+  it('opens at any caret position and reports a caret rect and versioned range', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, 'http/')
+    const menu = activeMenu(fixture.events)
+    expect(menu).toMatchObject({ docVersion: 1, from: 5, to: 6, query: '/' })
+    expect(menu.items.length).toBeGreaterThan(10)
+    expect(menu.rect.height).toBeGreaterThanOrEqual(0)
+    expect(fixture.editor.querySelector('.taro-slash-hint')).toBeNull()
 
-    const second = controllerFixture('')
-    insertAtCaret(second.controller, '/date:yyyy/MM/dd HH:mm:ss')
-    expect(pressEnter(second.controller)).toBe(true)
-    expect(second.editor.textContent).toBe('2024/05/06 09:08:07')
+    insertAtCaret(fixture.controller, 'date')
+    expect(activeMenu(fixture.events)).toMatchObject({ from: 5, to: 10, query: '/date' })
   })
 
-  it('uses configured formats and custom text snippets', () => {
+  it('closes when filtering has no match and does not forward ordinary Enter', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, '/d')
+    expect(latestMenu(fixture.events)?.active).toBe(true)
+    insertAtCaret(fixture.controller, 'xyz')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    const count = fixture.events.length
+    pressMenuKey(fixture, 'Enter')
+    expect(fixture.events.slice(count).some(event => event.type === 'slashMenuKey')).toBe(false)
+  })
+
+  it('never opens in code blocks or inline code', () => {
+    const code = controllerFixture('```\n```')
+    const state = code.controller.editor.state
+    const tr = state.tr.insertText('/time', 1)
+    tr.setSelection(TextSelection.create(tr.doc, 6))
+    code.controller.editor.view.dispatch(tr)
+    expect(latestMenu(code.events)?.active).not.toBe(true)
+    const count = code.events.length
+    pressMenuKey(code, 'Enter')
+    expect(code.events.slice(count).some(event => event.type === 'slashMenuKey')).toBe(false)
+    expect(code.controller.editor.state.doc.textContent).toContain('/time')
+    expect(code.controller.editor.state.doc.textContent).not.toContain('09:08')
+
+    const inline = controllerFixture('`/time`')
+    selectTextEnd(inline.controller, '/time')
+    inline.controller.editor.view.dispatch(inline.controller.editor.state.tr.setMeta('refreshSlash', true))
+    expect(latestMenu(inline.events)?.active).not.toBe(true)
+  })
+
+  it('dismisses with Escape without reopening while typing, and rearms after caret movement', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, '/ti')
+    expect(pressMenuKey(fixture, 'Escape')).toBe(true)
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    expect(fixture.controller.editor.state.doc.textContent).toBe('/ti')
+    insertAtCaret(fixture.controller, 'm')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    insertAtCaret(fixture.controller, 'x')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    const { view } = fixture.controller.editor
+    const end = view.state.selection.head
+    view.dispatch(view.state.tr.delete(end - 1, end))
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)))
+    expect(latestMenu(fixture.events)?.active).toBe(true)
+  })
+
+  it('closes on scroll, composition and non-editing modes', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, '/time')
+    window.dispatchEvent(new Event('scroll'))
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+
+    fixture.controller.editor.commands.setTextSelection(5)
+    expect(latestMenu(fixture.events)?.active).toBe(true)
+    fixture.editor.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    fixture.editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+
+    fixture.controller.setMode('readonly')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    fixture.controller.setMode('source')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+  })
+
+  it('clears the session and stops forwarding keys after a readonly round trip', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, '/ti')
+    expect(latestMenu(fixture.events)?.active).toBe(true)
+    fixture.controller.setMode('readonly')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    fixture.controller.setMode('wysiwyg')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    const count = fixture.events.length
+    pressMenuKey(fixture, 'ArrowDown')
+    pressMenuKey(fixture, 'Enter')
+    expect(fixture.events.slice(count).some(event => event.type === 'slashMenuKey')).toBe(false)
+  })
+
+  it('does not reopen an old query after an unchanged source round trip', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, '/ti')
+    expect(latestMenu(fixture.events)?.active).toBe(true)
+    fixture.controller.setMode('source')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    fixture.controller.setMode('wysiwyg')
+    expect(latestMenu(fixture.events)?.active).toBe(false)
+    expect(fixture.events.filter(event => event.type === 'slashMenuUpdated' && event.payload.active)).toHaveLength(1)
+    const count = fixture.events.length
+    pressMenuKey(fixture, 'ArrowDown')
+    expect(fixture.events.slice(count).some(event => event.type === 'slashMenuKey')).toBe(false)
+  })
+
+  it('forwards arrows and confirmation without stealing modified or IME keys', () => {
+    const fixture = controllerFixture('')
+    insertAtCaret(fixture.controller, '/')
+    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const) {
+      expect(pressMenuKey(fixture, key)).toBe(true)
+    }
+    const keys = fixture.events.filter(event => event.type === 'slashMenuKey')
+    expect(keys.map(event => event.type === 'slashMenuKey' ? event.payload.key : '')).toEqual([
+      'up', 'down', 'left', 'right',
+    ])
+    const { view } = fixture.controller.editor
+    const composing = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true })
+    const beforeComposing = fixture.events.length
+    view.someProp('handleKeyDown', handler => handler(view, composing))
+    expect(fixture.events.slice(beforeComposing).some(event => event.type === 'slashMenuKey')).toBe(false)
+    const count = fixture.events.length
+    view.someProp('handleKeyDown', handler => handler(view,
+      new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true })))
+    expect(fixture.events.slice(count).some(event => event.type === 'slashMenuKey')).toBe(false)
+  })
+
+  it('inserts live date/time and snippets with strict execution guards and one-step undo', () => {
     vi.useFakeTimers()
     vi.setSystemTime(fixed)
-    const { controller, editor } = controllerFixture('')
-    controller.loadDocument({
-      markdown: '',
-      mode: 'wysiwyg',
-      docVersion: 2,
-      slashConfig: {
-        dateFormat: 'yyyy年MM月dd日',
-        timeFormat: 'HH:mm:ss',
-        snippets: [{ name: 'sign', text: '— Azusa' }],
-      },
+    const fixture = controllerFixture('')
+    fixture.controller.setSlashConfig({
+      dateFormat: 'yyyy年MM月dd日',
+      snippets: [{ name: 'sig', text: '— Azusa' }],
     })
-    insertAtCaret(controller, '/date')
-    expect(pressEnter(controller)).toBe(true)
-    expect(editor.textContent).toBe('2024年05月06日')
-
-    const time = controllerFixture('')
-    time.controller.setSlashConfig({ timeFormat: 'HH:mm:ss' })
-    insertAtCaret(time.controller, '/time')
-    expect(pressEnter(time.controller)).toBe(true)
-    expect(time.editor.textContent).toBe('09:08:07')
+    insertAtCaret(fixture.controller, '/date:yyyy/MM/dd')
+    expect(activeMenu(fixture.events).items[0]?.preview).toBe('2024/05/06')
+    expect(pressMenuKey(fixture, 'Enter')).toBe(true)
+    expect(fixture.editor.textContent).toBe('2024/05/06')
+    expect(fixture.controller.execCommand('undo')).toBe(true)
+    expect(fixture.controller.editor.state.doc.textContent).toBe('/date:yyyy/MM/dd')
+    expect(fixture.controller.execCommand('redo')).toBe(true)
+    expect(fixture.editor.textContent).toBe('2024/05/06')
 
     const snippet = controllerFixture('')
-    snippet.controller.setSlashConfig({ snippets: [{ name: 'sign', text: '— Azusa' }] })
-    insertAtCaret(snippet.controller, '/sign')
-    expect(pressEnter(snippet.controller)).toBe(true)
-    expect(snippet.editor.textContent).toBe('— Azusa')
+    snippet.controller.setSlashConfig({ snippets: [{ name: 'sig', text: '— Azusa' }] })
+    insertAtCaret(snippet.controller, '/sig')
+    const menu = activeMenu(snippet.events)
+    const stale = {
+      docVersion: menu.docVersion,
+      contentRevision: menu.contentRevision + 1,
+      from: menu.from,
+      to: menu.to,
+      itemId: 'snippet:sig',
+    }
+    expect(snippet.controller.executeSlashItem(stale)).toBe(false)
+    pressMenuKey(snippet, 'Tab')
     expect(snippet.controller.getMarkdown()).toBe('— Azusa')
-
-    const chinese = controllerFixture('')
-    chinese.controller.setSlashConfig({ snippets: [{ name: '签名', text: '阿梓' }] })
-    insertAtCaret(chinese.controller, '记录/签名')
-    expect(pressEnter(chinese.controller)).toBe(true)
-    expect(chinese.controller.getMarkdown()).toBe('记录阿梓')
   })
 
-  it('inserts table, code block and math block from slash commands', () => {
+  it('inserts table, code, math, Mermaid and horizontal rule blocks', () => {
     const table = controllerFixture('')
     insertAtCaret(table.controller, '/table')
-    expect(pressEnter(table.controller)).toBe(true)
-    expect(table.editor.querySelector('table')).not.toBeNull()
+    pressMenuKey(table, 'Enter')
     expect(table.editor.querySelectorAll('tr')).toHaveLength(2)
-    const tableMd = table.controller.getMarkdown()
-    expect(tableMd).toContain('| --- | --- |')
+    expect(table.controller.getMarkdown()).toContain('| --- | --- |')
 
     const code = controllerFixture('')
     insertAtCaret(code.controller, '/code')
-    expect(pressEnter(code.controller)).toBe(true)
+    pressMenuKey(code, 'Enter')
     expect(code.editor.querySelector('pre code')).not.toBeNull()
-    expect(code.controller.getMarkdown()).toContain('```')
 
     const math = controllerFixture('')
     insertAtCaret(math.controller, '/math')
-    expect(pressEnter(math.controller)).toBe(true)
+    pressMenuKey(math, 'Enter')
     expect(math.controller.getMarkdown()).toContain('$$\n\n$$')
+
+    const mermaid = controllerFixture('')
+    insertAtCaret(mermaid.controller, '/mermaid')
+    pressMenuKey(mermaid, 'Enter')
+    expect(mermaid.controller.editor.state.doc.firstChild?.type.name).toBe('mermaidOrMathFence')
+    expect(mermaid.controller.getMarkdown()).toBe('```mermaid\n\n```')
+
+    const hr = controllerFixture('')
+    insertAtCaret(hr.controller, '/hr')
+    pressMenuKey(hr, 'Enter')
+    expect(hr.controller.getMarkdown()).toBe('---')
   })
 
-  it('works inside table cells and code blocks', () => {
+  it('replaces an empty paragraph but inserts below a non-empty paragraph', () => {
+    const fixture = controllerFixture('Before  after')
+    const { view } = fixture.controller.editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8)))
+    insertAtCaret(fixture.controller, '/table')
+    pressMenuKey(fixture, 'Enter')
+    expect(fixture.controller.editor.state.doc.firstChild?.type.name).toBe('paragraph')
+    expect(fixture.controller.editor.state.doc.firstChild?.textContent).toBe('Before  after')
+    expect(fixture.controller.editor.state.doc.child(1).type.name).toBe('table')
+    expect(fixture.controller.getMarkdown()).not.toContain('/table')
+  })
+
+  it('turns the current paragraph into headings, quote and all list types', () => {
+    for (const level of [1, 2, 3, 4, 5, 6] as const) {
+      const fixture = controllerFixture('')
+      insertAtCaret(fixture.controller, `/h${level}`)
+      pressMenuKey(fixture, 'Enter')
+      expect(fixture.controller.editor.state.doc.firstChild).toMatchObject({
+        type: { name: 'heading' }, attrs: { level },
+      })
+    }
+
+    for (const [command, node] of [['quote', 'blockquote'], ['task', 'taskList'],
+      ['bullet', 'bulletList'], ['number', 'orderedList']] as const) {
+      const fixture = controllerFixture('')
+      insertAtCaret(fixture.controller, `/${command}`)
+      pressMenuKey(fixture, 'Enter')
+      expect(fixture.controller.editor.state.doc.firstChild?.type.name).toBe(node)
+    }
+
+    const sentence = controllerFixture('Before  after')
+    const { view } = sentence.controller.editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8)))
+    insertAtCaret(sentence.controller, '/h2')
+    pressMenuKey(sentence, 'Enter')
+    expect(sentence.controller.editor.state.doc.firstChild).toMatchObject({
+      type: { name: 'heading' }, attrs: { level: 2 },
+    })
+    expect(sentence.controller.editor.state.doc.textContent).toBe('Before  after')
+    expect(sentence.controller.execCommand('undo')).toBe(true)
+    expect(sentence.controller.editor.state.doc.textContent).toBe('Before /h2 after')
+  })
+
+  it('still inserts inline text in table cells', () => {
     vi.useFakeTimers()
     vi.setSystemTime(fixed)
-    const { controller, editor } = controllerFixture('| A | B |\n| --- | --- |\n| /time | d |')
-    selectTextEnd(controller, '/time')
-    expect(pressEnter(controller)).toBe(true)
-    expect(editor.querySelectorAll('td')[0]?.textContent).toBe('09:08')
-    expect(controller.getMarkdown()).toMatch(/\|\s*09:08\s*\|\s*d\s*\|/)
-
-    const code = controllerFixture('```\n```')
-    const codeState = code.controller.editor.state
-    const insert = codeState.tr.insertText('/time', 1)
-    insert.setSelection(TextSelection.create(insert.doc, 6))
-    code.controller.editor.view.dispatch(insert)
-    expect(pressEnter(code.controller)).toBe(true)
-    expect(code.controller.editor.state.doc.firstChild?.textContent).toBe('09:08')
-    expect(code.controller.getMarkdown()).toBe('```\n09:08\n```')
-  })
-
-  it('shows an inline hint without a floating popup and ignores composition', () => {
-    const { controller, editor } = controllerFixture('')
-    insertAtCaret(controller, '/ti')
-    expect(editor.querySelector<HTMLElement>('.taro-slash-hint')?.dataset.hint).toBe('me')
-    expect(editor.querySelector('[style*="position: absolute"], [style*="position: absolute;"]')).toBeNull()
-
-    const { view } = controller.editor
-    const composing = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true })
-    view.someProp('handleKeyDown', handler => handler(view, composing))
-    expect(controller.editor.state.doc.textContent).toBe('/ti')
-  })
-
-  it('leaves unknown commands and modifier Enter on the ordinary path', () => {
-    const { controller, editor } = controllerFixture('')
-    insertAtCaret(controller, '/unknown')
-    pressEnter(controller)
-    expect(editor.textContent).toBe('/unknown')
-    const normal = controllerFixture('')
-    insertAtCaret(normal.controller, '/time')
-    const shiftEnter = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true })
-    const { view } = normal.controller.editor
-    view.someProp('handleKeyDown', handler => handler(view, shiftEnter))
-    expect(normal.controller.editor.state.doc.textContent).toBe('/time')
+    const fixture = controllerFixture('| A | B |\n| --- | --- |\n| /time | d |')
+    selectTextEnd(fixture.controller, '/time')
+    fixture.controller.editor.view.dispatch(fixture.controller.editor.state.tr.setMeta('refreshSlash', true))
+    pressMenuKey(fixture, 'Enter')
+    expect(fixture.editor.querySelectorAll('td')[0]?.textContent).toBe('09:08')
   })
 })
 
@@ -238,10 +458,12 @@ describe('source slash insertion', () => {
     source.dispatchEvent(redo)
     expect(redo.defaultPrevented).toBe(true)
     expect(source.value).toBe('2024-05-06')
+    expect(controller.getMarkdown()).toBe('2024-05-06')
   })
 
-  it('inserts block templates in source and skips composition/IME', () => {
-    const { controller, source } = controllerFixture('', { mode: 'source' })
+  it('inserts block templates in source and skips composition/IME without native menu events', () => {
+    const fixture = controllerFixture('', { mode: 'source' })
+    const { controller, source } = fixture
     source.value = '/table'
     source.setSelectionRange(6, 6)
     expect(pressSourceEnter(source)).toBe(true)
@@ -265,5 +487,6 @@ describe('source slash insertion', () => {
     source.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
     expect(pressSourceEnter(source)).toBe(false)
     expect(source.value).toBe('/time')
+    expect(fixture.events.some(event => event.type === 'slashMenuUpdated' && event.payload.active)).toBe(false)
   })
 })

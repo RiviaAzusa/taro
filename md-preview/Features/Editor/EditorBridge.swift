@@ -161,6 +161,52 @@ nonisolated struct EditorViewportRect: Decodable {
     }
 }
 
+nonisolated struct SlashMenuItem: Decodable, Equatable, Sendable {
+    enum Section: String, Decodable, Sendable {
+        case datetime, snippets, blocks, headings
+    }
+
+    let id: String
+    let section: Section
+    let command: String
+    let snippetName: String?
+    let preview: String?
+    let format: String?
+}
+
+nonisolated struct SlashMenuUpdateEvent: Decodable {
+    struct Payload: Decodable {
+        let docVersion: Int
+        let contentRevision: Int
+        let active: Bool
+        let from: Int?
+        let to: Int?
+        let query: String?
+        let rect: EditorViewportRect?
+        let items: [SlashMenuItem]?
+    }
+
+    let type: String
+    let payload: Payload
+}
+
+nonisolated struct SlashMenuKeyEvent: Decodable {
+    enum Key: String, Decodable {
+        case up, down, left, right, enter, tab, escape
+    }
+
+    struct Payload: Decodable {
+        let docVersion: Int
+        let contentRevision: Int
+        let from: Int
+        let to: Int
+        let key: Key
+    }
+
+    let type: String
+    let payload: Payload
+}
+
 nonisolated struct EditorNodeTarget: Decodable {
     enum Kind: String, Decodable {
         case codeBlock, image, mermaid, heading

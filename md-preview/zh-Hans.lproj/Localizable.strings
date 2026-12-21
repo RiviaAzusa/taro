@@ -89,6 +89,13 @@
 "Insert Table" = "插入表格";
 "Insert Link" = "插入链接";
 "Insert" = "插入";
+"Date & Time" = "日期与时间";
+"Custom Snippets" = "自定义文本";
+"Blocks" = "块与结构";
+"Date" = "日期";
+"Time" = "时间";
+"Math Formula" = "数学公式";
+"Mermaid Diagram" = "Mermaid 图表";
 "Date format" = "日期格式";
 "Time format" = "时间格式";
 "Type /date, /time, /table, /code or /math and press Return to insert. Date and time accept yyyy-MM-dd HH:mm:ss tokens; type /time:HH:mm or /date:yyyy/MM/dd to override the format inline." = "输入 /date、/time、/table、/code 或 /math 后按回车插入。日期和时间支持 yyyy-MM-dd HH:mm:ss 格式标记；也可直接输入 /time:HH:mm 或 /date:yyyy/MM/dd 临时指定格式。";

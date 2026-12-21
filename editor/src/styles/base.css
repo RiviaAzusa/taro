@@ -824,11 +824,3 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   }
   .tiptap :is(th, td) { overflow-wrap: anywhere; }
 }
-
-.tiptap.ProseMirror-focused[contenteditable="true"] .taro-slash-hint::after {
-  content: attr(data-hint);
-  color: var(--tertiary);
-  pointer-events: none;
-  user-select: none;
-  white-space: pre;
-}
