@@ -84,9 +84,11 @@ export const MarkdownWithCodeSpans = Markdown.extend({
       escapeMarkdownSyntax(text: string): string
       encodeTextForMarkdown(text: string, node: JSONContent, parent?: JSONContent): string
     }
-    // Skip the upstream Markdown escapes and keep > literal. The upstream
-    // HTML encoding of & and < still protects text from being read as HTML.
-    codec.escapeMarkdownSyntax = htmlEncodedText => htmlEncodedText.replaceAll('&gt;', '>')
+    // Keep comparisons and query strings readable, protecting HTML and entity syntax.
+    codec.escapeMarkdownSyntax = text => text
+      .replaceAll('&gt;', '>')
+      .replace(/&lt;(?=[\s\d=])/g, '<')
+      .replace(/&amp;(?![a-zA-Z][a-zA-Z0-9]*;|#(?:[0-9]+|[xX][a-fA-F0-9]+);)/g, '&')
     const encode = codec.encodeTextForMarkdown.bind(manager)
     codec.encodeTextForMarkdown = (text, node, parent) => {
       const raw = node.marks?.find(mark => mark.type === 'markdownEscape')?.attrs?.raw
