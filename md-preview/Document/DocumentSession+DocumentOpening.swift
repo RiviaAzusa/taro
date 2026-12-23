@@ -17,7 +17,8 @@ extension DocumentSession {
         openDocumentWindow(for: fileURL, placement: .newWindow)
     }
 
-    func openDocumentWindow(for fileURL: URL, placement: DocumentOpenPlacements.Strategy? = nil, heading: Int? = nil) {
+    func openDocumentWindow(for fileURL: URL, placement: DocumentOpenPlacements.Strategy? = nil,
+                            heading: Int? = nil, newlyCreated: Bool = false) {
         let fragment = fileURL.fragment?.removingPercentEncoding
         let url = Self.fileURLWithoutFragment(fileURL)
         if let target = Self.openController(for: url) {
@@ -28,7 +29,9 @@ extension DocumentSession {
         }
         let documents = NSDocumentController.shared
         let placements = (documents as? MarkdownDocumentController)?.openPlacements
-        let request = placement.flatMap { placements?.enqueue(url: url, strategy: $0, host: documentWindow) }
+        let request = placement.flatMap {
+            placements?.enqueue(url: url, strategy: $0, host: documentWindow, newlyCreated: newlyCreated)
+        }
         documents.openDocument(withContentsOf: url, display: true) { [weak self] document, alreadyOpen, error in
             defer {
                 if let request { placements?.finish(request) }
@@ -179,9 +182,7 @@ extension DocumentSession {
         activeHost?.refreshOpenInLLMItem()
         activeHost?.updateEditToolbarItem()
         markdownDocument?.replaceContents(markdown: text, fileURL: fileURL)
-        let preferred = SettingsModel.shared.openingMode(for: fileURL)
-        renderCurrentDocument(text: text, fileURL: fileURL,
-                              mode: newlyCreated && preferred == .readonly ? .wysiwyg : preferred)
+        renderCurrentDocument(text: text, fileURL: fileURL, newlyCreated: newlyCreated)
     }
 
     /// Only the newest read may report a failure: an older read failing
@@ -196,8 +197,10 @@ extension DocumentSession {
         NSAlert(error: error).beginSheetModal(for: documentWindow)
     }
 
-    func renderCurrentDocument(text: String, fileURL: URL?, mode: EditorMode? = nil) {
-        let openingMode = mode ?? SettingsModel.shared.openingMode(for: fileURL)
+    func renderCurrentDocument(text: String, fileURL: URL?, mode: EditorMode? = nil, newlyCreated: Bool = false) {
+        let openingMode = mode ?? ViewStateStore.shared.resolveOpeningMode(for: fileURL, newlyCreated: newlyCreated) {
+            SettingsModel.shared.openingMode(for: fileURL)
+        }
         panes.display(markdown: text, fileName: MarkdownDocument.displayName(for: fileURL),
                            url: fileURL, mode: openingMode)
     }

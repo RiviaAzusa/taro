@@ -47,6 +47,48 @@ final class ViewStateStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testManualModeSurvivesCacheEvictionAndRenameUntilReset() throws {
+        let directory = try makeDirectory()
+        let file = directory.appending(path: "Input.md")
+        let moved = directory.appending(path: "renamed.md")
+        let stateURL = directory.appending(path: "view-state.json")
+        let store = ViewStateStore(fileURL: stateURL)
+        XCTAssertEqual(store.resolveOpeningMode(for: file, newlyCreated: false) { .readonly }, .readonly)
+        XCTAssertNil(store.openingMode(for: file))
+        store.setOpeningMode(.wysiwyg, for: file)
+        for index in 0...500 {
+            store.updateDocument(for: directory.appending(path: "doc-\(index).md")) { $0.scrollY = 100 }
+        }
+        store.migrateDocument(from: file, to: moved)
+        store.flushSync()
+
+        let reopened = ViewStateStore(fileURL: stateURL)
+        XCTAssertNil(reopened.openingMode(for: file))
+        XCTAssertEqual(reopened.resolveOpeningMode(for: moved, newlyCreated: false) { .source }, .wysiwyg)
+        reopened.updateDocument(for: moved) { $0.scrollY = 70 }
+        reopened.setOpeningMode(.readonly, for: moved)
+        XCTAssertEqual(reopened.openingMode(for: moved), .readonly)
+        reopened.setOpeningMode(nil, for: moved)
+        reopened.flushSync()
+        let reset = ViewStateStore(fileURL: stateURL)
+        XCTAssertEqual(reset.resolveOpeningMode(for: moved, newlyCreated: false) { .source }, .source)
+        XCTAssertEqual(reset.document(for: moved)?.scrollY, 70)
+    }
+
+    @MainActor
+    func testNewDocumentIgnoresPreviousFileAtSamePath() throws {
+        let directory = try makeDirectory()
+        let store = ViewStateStore(fileURL: directory.appending(path: "view-state.json"))
+        let file = directory.appending(path: "new.md")
+        store.setOpeningMode(.source, for: file)
+        XCTAssertEqual(store.resolveOpeningMode(for: file, newlyCreated: true) { .readonly }, .wysiwyg)
+        XCTAssertNil(store.openingMode(for: file))
+        XCTAssertEqual(store.resolveOpeningMode(for: file, newlyCreated: true) { .source }, .source)
+        XCTAssertEqual(store.resolveOpeningMode(for: nil, newlyCreated: false) { .source }, .wysiwyg)
+        XCTAssertNil(store.openingMode(for: file))
+    }
+
+    @MainActor
     func testSparseDeletion() throws {
         let directory = try makeDirectory()
         let file = directory.appending(path: "notes.md")

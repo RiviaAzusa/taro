@@ -32,8 +32,12 @@ extension DocumentSession {
         }
     }
 
-    func setEditorMode(_ mode: EditorMode) {
-        panes.editorViewController.setMode(mode)
+    var canRestoreDefaultMode: Bool {
+        canChangeEditorMode && panes.editorViewController.hasModeOverride
+    }
+
+    func setEditorMode(_ mode: EditorMode?) {
+        panes.editorViewController.selectMode(mode)
     }
 
     func toggleEditorSourceMode() {
@@ -73,7 +77,8 @@ extension DocumentWindowController {
             return EditorModeMenu.make(current: editorMode,
                                        isEnabled: canChangeEditorMode,
                                        target: self,
-                                       action: #selector(selectEditorMode(_:)))
+                                       action: #selector(selectEditorMode(_:)),
+                                       restoreAction: #selector(restoreDefaultMode(_:)))
         }
         let item = EditorModeToolbarItem.make(identifier: .editDocument,
                                               label: editingModeLabel,
@@ -113,8 +118,14 @@ extension DocumentWindowController {
         formItem.submenu = EditorModeMenu.make(current: mode,
                                                isEnabled: isEnabled,
                                                target: self,
-                                               action: #selector(selectEditorMode(_:)))
+                                               action: #selector(selectEditorMode(_:)),
+                                               restoreAction: #selector(restoreDefaultMode(_:)))
         item.menuFormRepresentation = formItem
+    }
+
+    @objc func restoreDefaultMode(_ sender: NSMenuItem) {
+        guard selected?.canRestoreDefaultMode == true else { return }
+        selected?.setEditorMode(nil)
     }
 
     @objc func cycleEditorMode(_ sender: Any?) {

@@ -56,6 +56,9 @@ extension DocumentWindowController {
         if menuItem.action == #selector(saveDocument(_:)) {
             return canChangeEditorMode || selected?.hasPendingEditorChanges == true
         }
+        if menuItem.action == #selector(restoreDefaultMode(_:)) {
+            return selected?.canRestoreDefaultMode == true
+        }
         if menuItem.action == #selector(selectEditorMode(_:)) {
             menuItem.state = (menuItem.representedObject as? String) == editorMode.rawValue ? .on : .off
             return canChangeEditorMode

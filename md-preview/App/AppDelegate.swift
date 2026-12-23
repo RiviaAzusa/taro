@@ -540,6 +540,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(selectAutoSaveIntervalFromMenu(_:)):
             menuItem.state = autoSaveMenuState(for: menuItem, current: AutoSaveSetting.currentMinutes)
             return true
+        case #selector(restoreDefaultMode(_:)):
+            return activeDocumentWindowController?.selected?.canRestoreDefaultMode == true
         case #selector(selectEditorModeFromMenu(_:)):
             menuItem.state = (menuItem.representedObject as? String) == activeDocumentWindowController?.editorMode.rawValue ? .on : .off
             return activeDocumentWindowController?.canChangeEditorMode == true
@@ -1102,6 +1104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             shortcutMenuBindings.attach(item, to: "mode.\(mode.rawValue)")
             modes.addItem(item)
         }
+        EditorModeMenu.addRestoreItem(to: modes, target: self, action: #selector(restoreDefaultMode(_:)))
         root.submenu = modes
         let index = viewMenu.items.firstIndex { Self.actualSizeMenuTitles.contains($0.title) } ?? viewMenu.numberOfItems
         viewMenu.insertItem(root, at: index)
@@ -1114,6 +1117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         shortcutMenuBindings.attach(source, to: "toggleSource")
         viewMenu.insertItem(source, at: index + 1)
         viewMenu.insertItem(.separator(), at: index + 2)
+    }
+
+    @objc private func restoreDefaultMode(_ sender: NSMenuItem) {
+        activeDocumentWindowController?.restoreDefaultMode(sender)
     }
 
     @objc private func selectEditorModeFromMenu(_ sender: NSMenuItem) {

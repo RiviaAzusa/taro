@@ -27,7 +27,8 @@ enum EditorModeMenu {
     static func make(current: EditorMode,
                      isEnabled: Bool,
                      target: AnyObject?,
-                     action: Selector) -> NSMenu {
+                     action: Selector,
+                     restoreAction: Selector? = nil) -> NSMenu {
         let menu = NSMenu()
         menu.allowsContextMenuPlugIns = false
         for mode in EditorModeCycle.order {
@@ -38,7 +39,14 @@ enum EditorModeMenu {
             item.isEnabled = isEnabled
             menu.addItem(item)
         }
+        if let restoreAction { addRestoreItem(to: menu, target: target, action: restoreAction) }
         return menu
+    }
+
+    static func addRestoreItem(to menu: NSMenu, target: AnyObject?, action: Selector) {
+        menu.addItem(.separator())
+        let title = NSLocalizedString("Restore Default Mode", comment: "Clear the document's opening mode")
+        menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = target
     }
 }
 
