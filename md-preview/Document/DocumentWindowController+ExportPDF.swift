@@ -2,6 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension DocumentWindowController {
+    var isExportPDFControlEnabled: Bool {
+        !mainSplit.isPreviewing && !exportingPDF && selected?.panes.editorViewController.hasExportableDocument == true
+    }
+
     var canExportPDF: Bool {
         !mainSplit.isPreviewing && !exportingPDF && selected?.panes.editorViewController.canExportPDF == true
     }
@@ -11,11 +15,14 @@ extension DocumentWindowController {
         let item = NSToolbarItem(itemIdentifier: .exportPDF)
         let image = NSImage(systemSymbolName: PDFToolbar.exportSymbolName, accessibilityDescription: label) ?? NSImage()
         let button = NSButton(image: image, target: self, action: #selector(exportPDF(_:)))
+        let enabled = isExportPDFControlEnabled
         button.setButtonType(.momentaryPushIn)
         button.isBordered = true
-        button.isEnabled = canExportPDF
+        button.isEnabled = enabled
         item.label = label
         item.paletteLabel = label
+        item.autovalidates = false
+        item.isEnabled = enabled
         item.view = button
         item.target = self
         item.action = #selector(exportPDF(_:))
@@ -27,8 +34,9 @@ extension DocumentWindowController {
     }
 
     func updateExportPDFItem() {
-        exportItem?.isEnabled = canExportPDF
-        (exportItem?.view as? NSButton)?.isEnabled = canExportPDF
+        let enabled = isExportPDFControlEnabled
+        exportItem?.isEnabled = enabled
+        (exportItem?.view as? NSButton)?.isEnabled = enabled
     }
 
     @objc func exportPDF(_ sender: Any?) {

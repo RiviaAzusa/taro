@@ -15,7 +15,6 @@ extension DocumentSession {
             else { self.recheckExternalChanges() }
         }
         editor.onCompositionChange = { [weak self] isComposing in
-            self?.activeHost?.updateExportPDFItem()
             if !isComposing {
                 self?.resumeAutoSaveAfterComposition()
                 self?.materializeAfterFirstEdit()

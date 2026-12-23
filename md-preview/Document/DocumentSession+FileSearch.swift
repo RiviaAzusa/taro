@@ -82,7 +82,7 @@ extension DocumentWindowController {
     }
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
-        item.itemIdentifier != .exportPDF || canExportPDF
+        item.itemIdentifier != .exportPDF || isExportPDFControlEnabled
     }
 
 }
