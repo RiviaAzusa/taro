@@ -59,7 +59,7 @@ final class MarkdownDocument: NSDocument {
             session.pendingNewDocument = PendingNewDocument(workspaceRoot: workspace)
             session.display(markdown: "", fileURL: nil)
         } else {
-            session.display(markdown: markdown, fileURL: fileURL)
+            session.display(markdown: markdown, fileURL: fileURL, newlyCreated: placement?.newlyCreated == true)
         }
     }
 

@@ -16,6 +16,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     var documentSnapshot: EditorDocumentSnapshot? { documentContent.snapshot }
     var pendingImageDestination: (() -> URL?)?
     private var sourceURL: URL?
+    private var untitledMode: EditorMode?
     private var viewStateFileURL: URL?
     private var assetBase: URL?
     private var bridgeReady = false
@@ -264,6 +265,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         documentContent.draftMarkdown = nil
         needsDocumentLoad = false
         scrollPosition = 0
+        untitledMode = nil
         setAssetBase(nil)
         invalidateDocument()
     }
@@ -331,11 +333,25 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         loadError = label
     }
 
-    func setMode(_ mode: EditorMode) {
+    var hasModeOverride: Bool {
+        if let file = viewStateFileURL { return ViewStateStore.shared.openingMode(for: file) != nil }
+        return untitledMode != nil
+    }
+
+    func selectMode(_ choice: EditorMode?) {
         guard hasLoadedDocument else { return }
+        let version = docVersion
+        let mode = choice ?? SettingsModel.shared.openingMode(for: sourceURL)
         call("return window.__taroEditor.setMode(mode)", ["mode": mode.rawValue]) { [weak self] result in
             guard let self, let state = EditorBridgeEvent.decode(result, as: LoadedState.self),
-                  state.docVersion == self.docVersion else { return }
+                  version == self.docVersion, state.docVersion == version else { return }
+            if state.mode == mode {
+                if let file = self.viewStateFileURL {
+                    ViewStateStore.shared.setOpeningMode(choice, for: file)
+                } else {
+                    self.untitledMode = choice
+                }
+            }
             self.applyMode(state.mode)
             if state.mode != .readonly { self.focusEditor() }
         }
@@ -510,6 +526,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     }
 
     func sourceFileURLDidChange(_ fileURL: URL) {
+        if sourceURL == nil {
+            ViewStateStore.shared.setOpeningMode(untitledMode, for: fileURL)
+            untitledMode = nil
+        }
         setAssetBase(fileURL)
         if let assetBase, bridgeReady {
             call("window.__taroEditor.setAssetBaseUrl(base)", ["base": MarkdownAssetResolution.baseHref(forFolder: assetBase)])
@@ -1263,7 +1283,8 @@ extension EditorViewController {
             guard id == .editMode else { return nil }
             let item = NSMenuItem(title: NSLocalizedString("Editing Mode", comment: "Context menu"), action: nil, keyEquivalent: "")
             item.submenu = EditorModeMenu.make(current: self.mode, isEnabled: window.canChangeEditorMode,
-                                               target: window, action: #selector(window.selectEditorMode(_:)))
+                                               target: window, action: #selector(window.selectEditorMode(_:)),
+                                               restoreAction: #selector(window.restoreDefaultMode(_:)))
             return item
         }) { [weak self, weak window] id in
             guard let self, let window, self.docVersion == bookmark.docVersion, self.mode == bookmark.mode,

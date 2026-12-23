@@ -174,7 +174,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         stopAutoSaveTimer()
     }
 
-    func display(markdown: String, fileURL: URL?) {
+    func display(markdown: String, fileURL: URL?, newlyCreated: Bool = false) {
         replaceReloadSession(with: DocumentReloadSession(fileURL: fileURL, diskMarkdown: markdown))
         if fileURL == nil {
             stopAutoSaveTimer()
@@ -189,7 +189,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         shouldFocusEditor = fileURL != nil || isPendingNewDocument
         connectEditor()
         LaunchSignposts.interval("loadEditorBeforeShow") {
-            renderCurrentDocument(text: markdown, fileURL: fileURL)
+            renderCurrentDocument(text: markdown, fileURL: fileURL, newlyCreated: newlyCreated)
         }
         if let workspace = pendingNewDocument?.workspaceRoot {
             panes.openFolder(workspace, selectedFileURL: nil, revealSidebar: false)
@@ -265,7 +265,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         func redirectPinnedNavigation() -> Bool {
             guard tabID.requiresNewTab(current: currentFileURL, target: url)
                     || PinnedTabsStore.shared.contains(url) else { return false }
-            openDocumentWindow(for: destination, placement: .newTab, heading: heading)
+            openDocumentWindow(for: destination, placement: .newTab, heading: heading, newlyCreated: newlyCreated)
             return true
         }
         guard !activateExisting(), !redirectPinnedNavigation(), !panes.editorViewController.isComposing else { return }

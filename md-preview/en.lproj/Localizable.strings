@@ -45,6 +45,7 @@
 "Hide Inspector" = "Hide Inspector";
 
 /* Editor modes */
+"Restore Default Mode" = "Restore Default Mode";
 "Editing Mode" = "Editing Mode";
 "Editing mode: %1$@. Click for %2$@." = "Editing mode: %1$@. Click for %2$@.";
 "Rich Text" = "Rich Text";

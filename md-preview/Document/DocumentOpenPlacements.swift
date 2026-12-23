@@ -13,13 +13,16 @@ final class DocumentOpenPlacements {
     final class Request {
         let url: URL
         let strategy: Strategy
+        let newlyCreated: Bool
         let expiresAt: ContinuousClock.Instant
         private(set) weak var host: NSWindow?
 
-        init(url: URL, strategy: Strategy, host: NSWindow?, expiresAt: ContinuousClock.Instant) {
+        init(url: URL, strategy: Strategy, host: NSWindow?, newlyCreated: Bool,
+             expiresAt: ContinuousClock.Instant) {
             self.url = url
             self.strategy = strategy
             self.host = host
+            self.newlyCreated = newlyCreated
             self.expiresAt = expiresAt
         }
     }
@@ -27,13 +30,14 @@ final class DocumentOpenPlacements {
     private var pending: [URL: [Request]] = [:]
 
     func enqueue(url: URL, strategy: Strategy, host: NSWindow?,
-                 at now: ContinuousClock.Instant = .now) -> Request {
+                 newlyCreated: Bool = false, at now: ContinuousClock.Instant = .now) -> Request {
         pending = pending.compactMapValues { requests in
             let active = requests.filter { $0.expiresAt > now }
             return active.isEmpty ? nil : active
         }
         let key = Self.key(for: url)
-        let request = Request(url: key, strategy: strategy, host: host, expiresAt: now + Self.requestLifetime)
+        let request = Request(url: key, strategy: strategy, host: host,
+                              newlyCreated: newlyCreated, expiresAt: now + Self.requestLifetime)
         pending[key, default: []].append(request)
         return request
     }

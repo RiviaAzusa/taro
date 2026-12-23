@@ -3,6 +3,8 @@ import Foundation
 nonisolated struct PersistedViewState: Codable, Equatable, Sendable {
     var version = 1
     var documents: [String: DocumentViewState] = [:]
+    // Explicit choices outlive the recent-document cache.
+    var openingModes: [String: String]?
     var workspaces: [String: WorkspaceViewState] = [:]
 }
 
@@ -54,6 +56,29 @@ final class ViewStateStore {
         read()
     }
 
+    func resolveOpeningMode(for url: URL?, newlyCreated: Bool, fallback: () -> EditorMode) -> EditorMode {
+        guard let url else { return .wysiwyg }
+        if newlyCreated {
+            setOpeningMode(nil, for: url)
+            let mode = fallback()
+            return mode == .readonly ? .wysiwyg : mode
+        }
+        return openingMode(for: url) ?? fallback()
+    }
+
+    func openingMode(for url: URL) -> EditorMode? {
+        state.openingModes?[url.persistedPath].flatMap(EditorMode.init(rawValue:))
+    }
+
+    func setOpeningMode(_ mode: EditorMode?, for url: URL) {
+        let key = url.persistedPath
+        guard state.openingModes?[key] != mode?.rawValue else { return }
+        if state.openingModes == nil { state.openingModes = [:] }
+        state.openingModes?[key] = mode?.rawValue
+        if state.openingModes?.isEmpty == true { state.openingModes = nil }
+        scheduleWrite()
+    }
+
     func document(for url: URL) -> DocumentViewState? {
         let key = url.persistedPath
         guard state.documents[key] != nil else { return nil }
@@ -81,7 +106,12 @@ final class ViewStateStore {
     func migrateDocument(from oldURL: URL, to newURL: URL) {
         let oldKey = oldURL.persistedPath
         let newKey = newURL.persistedPath
-        guard oldKey != newKey, var document = state.documents.removeValue(forKey: oldKey) else { return }
+        guard oldKey != newKey else { return }
+        if let mode = state.openingModes?.removeValue(forKey: oldKey) {
+            state.openingModes?[newKey] = mode
+            scheduleWrite()
+        }
+        guard var document = state.documents.removeValue(forKey: oldKey) else { return }
         if let destination = state.documents[newKey] {
             if document.scrollY == nil {
                 document.scrollY = destination.scrollY

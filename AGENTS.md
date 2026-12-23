@@ -18,7 +18,7 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS 原生 Markdown 写作与阅读应用（
 
 ## 核心架构契约
 
-1. **单层纯画布与原生边界**：主窗口只有单个透明 `WKWebView`，由原生控件切换 `wysiwyg` / `readonly` / `source`。已有文件（含侧栏新建文件）出厂默认只读，沿父目录向上优先采用最近一级收藏的模式覆写，否则采用全局设置。无路径新文稿默认富文本。侧栏树根独立取最外层有效收藏，当前根已在其上层时保留。WebView 内必须是纯文档画布，禁止自绘顶栏、浮窗或外层卡片；样式严格复用现有 CSS 变量及 `#mdp-theme-overrides` / `#mdp-reader-layout` 注入槽，窗口级控件一律由 AppKit 实现。
+1. **单层纯画布与原生边界**：主窗口只有单个透明 `WKWebView`，由原生控件切换 `wysiwyg` / `readonly` / `source`。已有文件优先恢复手动选择的模式，恢复默认后沿父目录向上采用最近一级显式指定的收藏夹模式，否则采用全局设置（出厂只读）。无路径新文稿默认富文本，侧栏新建文件按目录和全局设置打开，只读时改用富文本。侧栏树根独立取最外层有效收藏，当前根已在其上层时保留。WebView 内必须是纯文档画布，禁止自绘顶栏、浮窗或外层卡片；样式严格复用现有 CSS 变量及 `#mdp-theme-overrides` / `#mdp-reader-layout` 注入槽，窗口级控件一律由 AppKit 实现。
 2. **Swift ↔ JS 桥接与版本守卫**：唯一桥接契约为 `editor/src/bridge/protocol.ts` ↔ `EditorBridge.swift`。原生调用 `window.__taroEditor`，JS 通过 `taroEditor` 回传事件，滚动位置单独走 `taroScroll`。跨边界异步写操作（保存回执、外部重载、异步面板回填）必须校验 `docVersion`；跨原生弹窗的选区操作复用 `captureSelectionBookmark` / `applyAtBookmark`，同时检查内容修订、模式和组字状态。节点操作另行校验目标与修订。
 3. **双基线与并发热重载**：严格分离「已提交磁盘原文（UTF-8 字节级）」与「编辑模型基线」；禁止用固定时间窗口丢弃 `FileWatcher` 事件。窗口控制器扩展 `DocumentWindowController+Autosave.swift` 管理计时，`DocumentWindowController+EditSession.swift` 获取快照、检查 IME 组字并处理保存回执，`DocumentFileWriter.swift` 实际写盘，`DocumentReloadSession.swift` 管理自写消重与重载。
 4. **纯离线打包与资源安全**：`editor/` 的主包和按需加载的 `mermaid.js` 均须为可由 `WKWebView` 直接从 `file://` 加载的离线 classic IIFE。禁止引入在线 CDN 或依赖 `file://` CORS 的 ES module。本地相对资源统一经 `md-asset://` 与 `setAssetBaseUrl` 解析，序列化不得篡改 Markdown 原始相对路径。

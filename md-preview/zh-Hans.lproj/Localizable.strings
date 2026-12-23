@@ -45,6 +45,7 @@
 "Hide Inspector" = "隐藏检查器";
 
 /* Editor modes */
+"Restore Default Mode" = "恢复默认模式";
 "Editing Mode" = "编辑模式";
 "Editing mode: %1$@. Click for %2$@." = "编辑模式：%1$@。点击切换到%2$@。";
 "Rich Text" = "所见即所得";

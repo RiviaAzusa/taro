@@ -10,7 +10,7 @@ final class DocumentOpenPlacementsTests: XCTestCase {
     func testReversedWindowCreationKeepsEachRequestsPlacementAndHost() {
         let placements = DocumentOpenPlacements()
         let host = NSWindow()
-        let tab = placements.enqueue(url: firstURL, strategy: .newTab, host: host)
+        let tab = placements.enqueue(url: firstURL, strategy: .newTab, host: host, newlyCreated: true)
         let window = placements.enqueue(url: secondURL, strategy: .newWindow, host: nil)
 
         let openedWindow = placements.consume(for: secondURL)
@@ -21,6 +21,8 @@ final class DocumentOpenPlacementsTests: XCTestCase {
         XCTAssertIdentical(openedTab, tab)
         XCTAssertEqual(openedTab?.strategy, .newTab)
         XCTAssertIdentical(openedTab?.host, host)
+        XCTAssertEqual(openedTab?.newlyCreated, true)
+        XCTAssertEqual(openedWindow?.newlyCreated, false)
         XCTAssertNil(placements.consume(for: firstURL))
         XCTAssertNil(placements.consume(for: secondURL))
     }

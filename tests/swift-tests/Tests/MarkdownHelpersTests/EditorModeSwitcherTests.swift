@@ -13,6 +13,10 @@ final class EditorModeSwitcherTests: XCTestCase {
             selected.append(sender.representedObject as? String ?? "")
         }
 
+        @objc func restoreDefaultMode(_ sender: NSMenuItem) {
+            selected.append("restore")
+        }
+
         @objc func cycleEditorMode(_ sender: Any?) {
             selected.append("cycle")
         }
@@ -80,6 +84,20 @@ final class EditorModeSwitcherTests: XCTestCase {
         XCTAssertEqual(menu.items.compactMap { $0.representedObject as? String },
                        EditorModeCycle.order.map(\.rawValue))
         XCTAssertTrue(menu.items.allSatisfy { $0.target === recorder && $0.action == #selector(ActionRecorder.selectEditorMode(_:)) })
+    }
+
+    func testRestoreDefaultIsSeparateFromModeChoices() throws {
+        _ = NSApplication.shared
+        let recorder = ActionRecorder()
+        let menu = EditorModeMenu.make(current: .source, isEnabled: true, target: recorder,
+                                       action: #selector(ActionRecorder.selectEditorMode(_:)),
+                                       restoreAction: #selector(ActionRecorder.restoreDefaultMode(_:)))
+        XCTAssertTrue(menu.items[3].isSeparatorItem)
+        let restore = try XCTUnwrap(menu.items.last)
+        XCTAssertTrue(restore.target === recorder)
+        XCTAssertNil(restore.representedObject)
+        menu.performActionForItem(at: 4)
+        XCTAssertEqual(recorder.selected, ["restore"])
     }
 
     func testRightClickAsksForAFreshMenuEachTime() {
