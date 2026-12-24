@@ -398,6 +398,32 @@ describe('段内换行后的块级输入', () => {
   })
 })
 
+describe('在已有段落行首输入标题标记', () => {
+  it.each(['标题', '标题 **详情**'])('保留 %s 的内容、格式和光标位置', text => {
+    const { controller } = controllerFixture(text)
+    const { editor } = controller
+    const content = editor.state.doc.firstChild!.content
+    editor.commands.setTextSelection(1)
+    type(editor, '## ')
+    const heading = editor.state.doc.firstChild!
+    expect(heading.type.name).toBe('heading')
+    expect(heading.attrs.level).toBe(2)
+    expect(heading.content.eq(content)).toBe(true)
+    expect(editor.state.selection.head).toBe(1)
+    expect(controller.getMarkdown()).toBe('## ' + text)
+    expect(pressKey(editor, 'Backspace')).toBe(true)
+    expect(editor.state.doc.firstChild!.type.name).toBe('paragraph')
+    expect(editor.state.selection.head).toBe(4)
+  })
+
+  it('保留正文中间的井号', () => {
+    const { controller } = controllerFixture('正文')
+    controller.editor.commands.setTextSelection(2)
+    type(controller.editor, '## ')
+    expect(controller.getMarkdown()).toBe('正## 文')
+  })
+})
+
 describe('已有标题行首切换级别', () => {
   it.each(['undo', 'Backspace'])('%s 还原标题级别、输入前缀和原行内格式', action => {
     const { controller } = controllerFixture('### **标题** tail')

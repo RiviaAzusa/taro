@@ -149,6 +149,7 @@ function convertInline(tr: Transaction, range: Range, lex: LexInline): string | 
   return closer
 }
 
+const headingMarker = /^ {0,3}(#{1,6}) /
 const taskMarker = /^\[([ xX])\] /
 const listMarker = /^ {0,3}(?:([-+*])|(\d{1,9})([.)])) /
 const lineBreaks = new Set(['hardBreak', 'softBreak'])
@@ -236,9 +237,13 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
   const { node, index, offset } = block.childBefore($head.parentOffset)
   if (!node?.isText || node.marks.length) return 0
   if (!index) {
-    if (block.childCount !== 1) return 0
-    if ($head.parentOffset !== block.content.size &&
-        (enter || $head.node(-1).type.name !== 'listItem' || !taskMarker.test(node.text!))) return 0
+    if (!enter && headingMarker.test(node.text!)) {
+      if (block.children.some(child => lineBreaks.has(child.type.name))) return 0
+    } else {
+      if (block.childCount !== 1) return 0
+      if ($head.parentOffset !== block.content.size &&
+          (enter || $head.node(-1).type.name !== 'listItem' || !taskMarker.test(node.text!))) return 0
+    }
     return convertParagraph(tr, range, enter)
   }
 
@@ -297,7 +302,7 @@ function convertParagraph(tr: Transaction, range: Range, enter: boolean): number
   }
   if (enter) return 0
 
-  const heading = /^ {0,3}(#{1,6}) /.exec(text)
+  const heading = headingMarker.exec(text)
   if (heading && touched(heading[0].length) && parent.canReplaceWith(index, index + 1, nodes.heading!)) {
     tr.delete(start, start + heading[0].length).setNodeMarkup(start - 1, nodes.heading, { level: heading[1]!.length })
     return heading[0].length
