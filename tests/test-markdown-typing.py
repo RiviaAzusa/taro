@@ -34,6 +34,14 @@ class MarkdownTyping(unittest.TestCase):
         self.assertEqual(result["evalResult"][0][1:3], ["H2", "东方"])
         self.assertEqual(result["markdown"], "## 东方")
 
+    def test_heading_before_existing_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "title.md"
+            path.write_text("已有标题", encoding="utf-8")
+            result = probe("--markdown", path, *HEADING)
+            self.assertEqual(result["evalResult"][0][1:3], ["H2", "已有标题"])
+            self.assertEqual(result["markdown"], "## 已有标题")
+
     def test_ordered_list(self):
         result = probe("--key", "18", "1", "--key", "47", ".", *SPACE,
                        "--ime", "yi", "一", *ENTER, "--ime", "er", "二")
