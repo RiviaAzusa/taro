@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { isBodyParagraphNode } from './line-breaks.ts'
 import { pasteContent, taroClipboardAttribute } from './paste.ts'
 
 export async function copyPlainText(text: string, copyToHost?: (text: string) => boolean): Promise<boolean> {
@@ -95,12 +96,20 @@ export const MarkdownClipboard = Extension.create({
               return markdown.serialize({ type: 'paragraph', content: fragment.content.toJSON() ?? [] })
             }
           }
-          const blocks: string[] = []
+          let result = ''
+          let previous: boolean | null = null
           slice.content.forEach(node => {
-            const block = markdown.serialize(node.toJSON()).replace(/^\n+|\n+$/g, '')
-            if (block) blocks.push(block)
+            const bodyPara = isBodyParagraphNode(node)
+            const raw = markdown.serialize(node.toJSON())
+            const block = bodyPara ? raw : raw.replace(/^\n+|\n+$/g, '')
+            if (!bodyPara && !block.trim()) return
+            if (previous !== null) {
+              result += previous && bodyPara ? '\n' : '\n\n'
+            }
+            result += block
+            previous = bodyPara
           })
-          return blocks.join('\n\n')
+          return result
         },
       },
     })]

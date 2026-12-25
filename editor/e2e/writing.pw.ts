@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 const snapshotDir = resolve(process.env.TARO_EDITOR_SNAPSHOT_DIR ??
   fileURLToPath(new URL('../../build/editor-snapshots/', import.meta.url)))
 
-async function loadMarkdown(page: Page, markdown: string, mode: 'wysiwyg' | 'source' = 'wysiwyg') {
+async function loadMarkdown(page: Page, markdown: string, mode: 'wysiwyg' | 'readonly' | 'source' = 'wysiwyg') {
   const url = process.env.TARO_EDITOR_BASE_URL
   if (!url) throw new Error('Vite preview URL is unavailable')
   await page.goto(url)
@@ -42,8 +42,7 @@ async function placeCaret(block: Locator, offset: number) {
 test('文中空段和文末空段可点击和用方向键进入', async ({ page, browserName }) => {
   await loadMarkdown(page, 'first\n\nlast')
   const paragraphs = page.locator('.tiptap > p')
-  await placeCaret(paragraphs.first(), 5)
-  await page.keyboard.press('Enter')
+  await expect(paragraphs).toHaveCount(3)
   await placeCaret(paragraphs.last(), 4)
   await page.keyboard.press('Enter')
   await expect(paragraphs).toHaveCount(4)
@@ -73,14 +72,14 @@ test('在已有文末空段续写并回车只保留相应的空行', async ({ pa
   const markdown = 'First\n\nLast\n\n\n\n'
   await loadMarkdown(page, markdown)
   const paragraphs = page.locator('.tiptap > p')
-  await expect(paragraphs).toHaveCount(4)
+  await expect(paragraphs).toHaveCount(7)
   await paragraphs.last().click()
   await page.keyboard.insertText('Q')
-  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown + 'Q\n')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown + 'Q')
 
   await page.keyboard.press('Enter')
-  await expect(paragraphs).toHaveCount(5)
-  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown + 'Q\n\n')
+  await expect(paragraphs).toHaveCount(8)
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown + 'Q\n')
 })
 
 test('空段支持先输入内容和先配对两种反引号写法', async ({ page }) => {
@@ -325,7 +324,7 @@ test('右方向键离开行内代码和链接，保持 Markdown 原样', async (
   await expect(code).toHaveText('sd')
   await expect(paragraphs.nth(0)).toHaveText('sd Xtail')
 
-  const finalCode = paragraphs.nth(1).locator('code')
+  const finalCode = paragraphs.nth(2).locator('code')
   await placeCaret(finalCode, 1)
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
@@ -334,14 +333,14 @@ test('右方向键离开行内代码和链接，保持 Markdown 原样', async (
     return anchorNode === node.parentNode && anchorNode?.childNodes[anchorOffset - 1] === node
   })).toBe(true)
   await page.keyboard.press('ArrowRight')
-  await expect.poll(() => selectionIn(page, '.tiptap > p:nth-child(3)')).toBe(true)
+  await expect.poll(() => selectionIn(page, '.tiptap > p:nth-child(4)')).toBe(true)
 
   await placeCaret(finalCode, 1)
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.insertText('Y')
   await expect(finalCode).toHaveText('sd')
-  await expect(paragraphs.nth(1)).toHaveText('sdY')
+  await expect(paragraphs.nth(2)).toHaveText('sdY')
 
   const before = await page.evaluate(() => window.__taroEditor.getMarkdown())
   const link = paragraphs.last().locator('a')
@@ -382,7 +381,7 @@ test('英语和中文强调输入规则保留相邻文字，Markdown 保留普�
   await expect(page.locator('.tiptap strong')).toHaveText(['bold', '中文', '加粗'])
   await expect(page.locator('.tiptap em')).toHaveText('斜体')
   const output = await page.evaluate(() => window.__taroEditor.getMarkdown())
-  expect(output).toBe(`${plain}\n\n**bold**\n\n**中文**\n\n文字**加粗**\n\n*斜体*`)
+  expect(output).toBe(`${plain.replace('2*3', '2\\*3')}\n**bold**\n**中文**\n文字**加粗**\n*斜体*`)
   await loadMarkdown(page, output)
   await expect(page.locator('.tiptap strong')).toHaveText(['bold', '中文', '加粗'])
   await expect(page.locator('.tiptap em')).toHaveText('斜体')
@@ -467,9 +466,13 @@ test('逐字任务语法和显式反斜杠保留 Markdown 源码', async ({ page
 for (const kind of ['hardBreak', 'softBreak']) {
   test(`${kind} 的空行光标与正文字框对齐，跨段选择恢复合成层`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await loadMarkdown(page, 'Normal text\n\nURL: [example.com](https://example.com)' +
-      (kind === 'softBreak' ? '\nx' : '') + '\n\nFollowing paragraph')
-    const paragraph = page.locator('.tiptap > p').nth(1)
+    const markdown = kind === 'softBreak'
+      ? 'Normal text\n\n> URL: [example.com](https://example.com)\n> x\n\nFollowing paragraph'
+      : 'Normal text\n\nURL: [example.com](https://example.com)\n\nFollowing paragraph'
+    await loadMarkdown(page, markdown)
+    const paragraph = kind === 'softBreak'
+      ? page.locator('.tiptap > blockquote > p').first()
+      : page.locator('.tiptap > p').nth(2)
     const link = paragraph.locator('a')
     if (kind === 'softBreak') {
       await placeCaret(paragraph, 'URL: example.comx'.length)
@@ -580,3 +583,159 @@ test('反向多行选区逐行缩进、退格和撤销，末行行首排除在�
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(paragraphs)
 })
+
+for (const mode of ['wysiwyg', 'readonly'] as const) {
+  test(`正文按源码换行数排版 ${mode}`, async ({ page, browserName }) => {
+    const text = Array.from({ length: 11 }, (_, i) => '\n'.repeat(i) + 'A').join('')
+    await loadMarkdown(page, text, mode)
+    for (const [size, height] of [[16, 1.5], [20, 1.8]] as const) {
+      const result = await page.locator('.tiptap').evaluate((root, { size, height }) => {
+        root.style.fontSize = size + 'px'
+        root.style.lineHeight = String(height)
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        const tops: number[] = []
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.textContent !== 'A') continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          tops.push(range.getBoundingClientRect().top)
+        }
+        return tops.slice(1).map((top, i) => top - tops[i]!)
+      }, { size, height })
+      expect(result).toHaveLength(10)
+      result.forEach((gap, i) => expect(Math.abs(gap - (i + 1) * size * height)).toBeLessThan(1))
+    }
+    await mkdir(snapshotDir, { recursive: true })
+    await loadMarkdown(page, '111\n22\n\nsdfdsf', mode)
+    await page.setViewportSize({ width: 360, height: 220 })
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.evaluate(theme => window.__taroEditor.setTheme(theme), colorScheme)
+      await expect(page.locator('html')).toHaveAttribute('data-mdp-color-scheme', colorScheme)
+      await page.screenshot({ path: resolve(snapshotDir, `lines-${mode}-${colorScheme}-${browserName}.png`) })
+    }
+  })
+}
+
+test('正文回车逐行移动，切换源码、重开、退格后保持行数', async ({ page }) => {
+  await loadMarkdown(page, '111')
+  const paragraphs = page.locator('.tiptap > p')
+  await placeCaret(paragraphs.first(), 3)
+  const markdown = () => page.evaluate(() => window.__taroEditor.getMarkdown())
+  const first = (await paragraphs.first().boundingBox())!
+  for (let i = 1; i <= 4; i++) {
+    await page.keyboard.press('Enter')
+    expect(await markdown()).toBe('111' + '\n'.repeat(i))
+    const last = (await paragraphs.last().boundingBox())!
+    expect(Math.abs(last.y - first.y - i * first.height)).toBeLessThan(1)
+  }
+  await page.keyboard.insertText('22')
+  const saved = await markdown()
+  expect(saved).toBe('111\n\n\n\n22')
+  await page.evaluate(() => window.__taroEditor.setMode('source'))
+  await expect(page.locator('#source')).toHaveValue(saved)
+  await loadMarkdown(page, saved)
+  await placeCaret(paragraphs.last(), 0)
+  for (let i = 3; i >= 0; i--) {
+    await page.keyboard.press('Backspace')
+    expect(await markdown()).toBe('111' + '\n'.repeat(i) + '22')
+  }
+  await page.keyboard.press('Shift+Enter')
+  expect(await markdown()).toBe('111  \n22')
+})
+
+test('正文空行支持上下方向键逐行停靠、点击进入与直接编辑', async ({ page }) => {
+  await loadMarkdown(page, '111\n22\n\nsdfdsfs')
+  const paragraphs = page.locator('.tiptap > p')
+  await expect(paragraphs).toHaveCount(4)
+  await placeCaret(paragraphs.nth(3), 0)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => paragraphs.nth(2).evaluate(el => {
+    const sel = window.getSelection()
+    return sel?.isCollapsed && el.contains(sel.anchorNode)
+  })).toBe(true)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => paragraphs.nth(1).evaluate(el => {
+    const sel = window.getSelection()
+    return sel?.isCollapsed && el.contains(sel.anchorNode)
+  })).toBe(true)
+  await paragraphs.nth(2).click()
+  await page.keyboard.insertText('mid')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('111\n22\nmid\nsdfdsfs')
+})
+
+for (const [label, markdown, targetText] of [
+  ['hardBreak', '111  \n22\n\nsdfdsf', '22'],
+  ['crossLineBold', '**111\n22**\n\nsdfdsf', '22'],
+] as const) {
+  test(`段内换行后行首、行中和行尾的光标与文字等高 ${label}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await loadMarkdown(page, markdown)
+    const root = page.locator('.tiptap')
+    const first = root.locator('> p').first()
+    for (const zoom of [1, 1.5]) {
+      await page.evaluate(zoom => window.__taroEditor.setZoom(zoom), zoom)
+      await first.evaluate((el, text) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+          if (walker.currentNode.textContent === text) {
+            getSelection()?.collapse(walker.currentNode, 0)
+            return
+          }
+        }
+      }, targetText)
+      const anchor = first.locator('.taro-break-caret')
+      await expect(anchor).toHaveCount(1)
+      const start = await anchor.evaluate((node, text) => {
+        const rect = Array.from(node.getClientRects()).at(-1)!
+        const walker = document.createTreeWalker(node.parentElement!, NodeFilter.SHOW_TEXT)
+        let target: Node | null = null
+        while (walker.nextNode()) {
+          if (walker.currentNode.textContent === text) { target = walker.currentNode; break }
+        }
+        const range = document.createRange()
+        range.selectNodeContents(target!)
+        const box = range.getBoundingClientRect()
+        return [rect.top - box.top, rect.height - box.height]
+      }, targetText)
+      for (const delta of start) expect(Math.abs(delta)).toBeLessThan(1)
+      for (let offset = 1; offset <= 2; offset++) {
+        await page.keyboard.press('ArrowRight')
+        await expect.poll(() => root.evaluate((root, { zoom, offset }) => {
+          const selection = getSelection()!
+          if (selection.anchorOffset !== offset || !root.classList.contains('has-line-caret')) return Infinity
+          const text = selection.getRangeAt(0).getBoundingClientRect()
+          const box = root.getBoundingClientRect()
+          const style = getComputedStyle(root, '::after')
+          return Math.max(Math.abs(parseFloat(style.left) * zoom + box.left - text.left),
+            Math.abs(parseFloat(style.top) * zoom + box.top - text.top),
+            Math.abs(parseFloat(style.height) * zoom - text.height))
+        }, { zoom, offset })).toBeLessThan(1)
+      }
+      await page.keyboard.press('Shift+ArrowLeft')
+      await expect(root).not.toHaveClass(/has-line-caret/)
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe('2')
+    }
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.insertText('字')
+    const afterMid = label === 'crossLineBold' ? '**111**\n**2字2**\n\nsdfdsf' : markdown.replace('22', '2字2')
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(afterMid)
+    await expect(root).toHaveClass(/has-line-caret/)
+    await first.evaluate(el => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        if (walker.currentNode.textContent === '2字2') {
+          getSelection()?.collapse(walker.currentNode, 0)
+          return
+        }
+      }
+    })
+    await expect(first.locator('.taro-break-caret')).toHaveCount(1)
+    await page.keyboard.insertText('中')
+    const afterStart = label === 'crossLineBold' ? '**111**\n中**2字2**\n\nsdfdsf' : markdown.replace('22', '中2字2')
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(afterStart)
+    await expect(first.locator('.taro-break-caret')).toHaveCount(0)
+    await expect(root).toHaveClass(/has-line-caret/)
+    await page.evaluate(() => window.__taroEditor.setMode('readonly'))
+    await expect(root).not.toHaveClass(/has-line-caret/)
+  })
+}

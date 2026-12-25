@@ -206,7 +206,7 @@ test('链接书签返回可见选区和光标的视口位置', async ({ page }) 
   const selection = await page.evaluate(() => window.__taroEditor.captureLinkSelection())
   expect(selection?.rect?.width).toBeGreaterThan(0)
   const link = await page.evaluate(() => window.__taroEditor.captureLinkSelection({
-    ...window.__taroEditor.captureSelectionBookmark(), from: 13, to: 13,
+    ...window.__taroEditor.captureSelectionBookmark(), from: 15, to: 15,
   }))
   expect(link?.href).toBe('note.md')
   expect(link!.rect!.y).toBeGreaterThan(selection!.rect!.y)

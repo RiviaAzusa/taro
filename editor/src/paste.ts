@@ -236,6 +236,41 @@ function standardMarkdown(editor: Editor, content: JSONContent[]): Fragment {
   }))
 }
 
+// Browsers may put each copied line in a separate <div> or <p>. Only
+// trust the plain flavor for spacing when it describes the same text.
+function richTextLines(content: Fragment, text: string): Fragment {
+  if (content.childCount < 2) return content
+  if (!text) {
+    const blocks: ProseMirrorNode[] = []
+    for (let i = 0; i < content.childCount; i++) {
+      const block = content.child(i)
+      const prev = blocks.at(-1)
+      if (prev?.type.name === 'paragraph' && prev.content.size > 0 &&
+          block.type.name === 'paragraph' && block.content.size > 0) {
+        blocks.push(block.type.create())
+      }
+      blocks.push(block)
+    }
+    return Fragment.fromArray(blocks)
+  }
+  if (!text.includes('\n')) return content
+  const blocks: ProseMirrorNode[] = []
+  let offset = 0
+  for (let i = 0; i < content.childCount; i++) {
+    const block = content.child(i)
+    if (block.type.name !== 'paragraph') return content
+    if (!block.content.size) continue
+    const line = block.textBetween(0, block.content.size, '', '\n')
+    const breaks = text.slice(offset).match(/^\n+/)?.[0].length ?? 0
+    if ((!breaks && blocks.length) || !text.startsWith(line, offset + breaks)) return content
+    if (breaks && !blocks.length) return content
+    offset += breaks + line.length
+    for (let j = 1; j < breaks; j++) blocks.push(block.type.create())
+    blocks.push(block)
+  }
+  return offset === text.length ? Fragment.fromArray(blocks) : content
+}
+
 function textSlice(state: EditorState, text: string, inlineCode = false): Slice {
   if (!text) return Slice.empty
   const { schema, selection } = state
@@ -302,10 +337,10 @@ export function pasteContent(
   }
 
   let slice: Slice
-  if (literal || inlineCode || code) {
+  if (literal || inlineCode || code || (!rich && /^\n+$/.test(text))) {
     slice = textSlice(state, text, Boolean(inlineCode))
   } else if (rich && (!text || (!sourceText && !isSourceHTML(rich)))) {
-    slice = blockSlice(cleanHTML(document, rich, state.schema))
+    slice = blockSlice(richTextLines(cleanHTML(document, rich, state.schema), text))
   } else {
     const markdown = text ? markdownContent(editor, text) : []
     if (isLiteralLine(markdown, text)) {

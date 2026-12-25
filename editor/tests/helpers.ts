@@ -35,14 +35,23 @@ export function controllerFixture(
 }
 
 export function appendToLastTextblock(controller: TaroEditorController, text: string): void {
-  let last: { position: number; nodeSize: number } | undefined
-  controller.editor.state.doc.descendants((node, position) => {
-    if (node.isTextblock) last = { position, nodeSize: node.nodeSize }
+  const { doc } = controller.editor.state
+  let target: { position: number; nodeSize: number } | undefined
+  let previous: { position: number; nodeSize: number; type: string; empty: boolean } | undefined
+  let lastEmpty = false
+  doc.descendants((node, position) => {
+    if (!node.isTextblock) return
+    previous = target ? { ...target, type: lastEmpty ? 'empty' : 'text', empty: lastEmpty } : undefined
+    target = { position, nodeSize: node.nodeSize }
+    lastEmpty = node.type.name === 'paragraph' && node.content.size === 0
   })
-  if (!last) throw new Error('Document has no editable textblock')
-  controller.editor.view.dispatch(
-    controller.editor.state.tr.insertText(text, last.position + last.nodeSize - 1),
-  )
+  // A single trailing empty paragraph represents a POSIX final newline on a body paragraph.
+  const trailingSingleNewline = lastEmpty && doc.childCount >= 2 &&
+    doc.lastChild?.type.name === 'paragraph' && doc.lastChild.content.size === 0 &&
+    doc.child(doc.childCount - 2).type.name === 'paragraph' && doc.child(doc.childCount - 2).content.size > 0
+  const chosen = trailingSingleNewline && previous ? previous : target
+  if (!chosen) throw new Error('Document has no editable textblock')
+  controller.editor.view.dispatch(controller.editor.state.tr.insertText(text, chosen.position + chosen.nodeSize - 1))
 }
 
 export function appendToFirstTextblock(controller: TaroEditorController, text: string): void {

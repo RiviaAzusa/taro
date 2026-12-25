@@ -43,7 +43,7 @@ it('选中分隔线后删除会移除该块并可撤销', () => {
     handler(view, new KeyboardEvent('keydown', { key: 'Delete' })))
   expect(remove()).toBe(true)
   expect(editor.querySelector('hr')).toBeNull()
-  expect(controller.getMarkdown()).toBe('Above\n\nBelow')
+  expect(controller.getMarkdown()).toBe('Above\nBelow')
 
   expect(controller.execCommand('undo')).toBe(true)
   expect(editor.querySelector('hr')).not.toBeNull()

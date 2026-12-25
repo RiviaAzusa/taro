@@ -53,7 +53,7 @@ it.each(['j', 'j k'])('清空组字 %s 时保留新段落，下一次普通退�
   const { view } = editor
   view.focus()
   editor.commands.setTextSelection(9)
-  expect(editor.commands.splitBlock()).toBe(true)
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true)
   const start = view.state.selection.from
   const emptyLine = view.state.doc
 
@@ -113,7 +113,7 @@ it.each(['Escape', '鼠标'] as const)('%s取消组字后立即按普通退格�
   const { view } = editor
   view.focus()
   editor.commands.setTextSelection(9)
-  expect(editor.commands.splitBlock()).toBe(true)
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true)
   const position = view.state.selection.from
   composition(view, 'compositionstart')
   view.dispatch(view.state.tr.insertText('j').setMeta('composition', 1))
