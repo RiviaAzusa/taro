@@ -241,8 +241,12 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
       if (block.children.some(child => lineBreaks.has(child.type.name))) return 0
     } else {
       if (block.childCount !== 1) return 0
-      if ($head.parentOffset !== block.content.size &&
-          (enter || $head.node(-1).type.name !== 'listItem' || !taskMarker.test(node.text!))) return 0
+      const listPrefix = listMarker.exec(node.text!)
+      const leadingTask = !enter && (
+        ($head.node(-1).type.name === 'listItem' && taskMarker.test(node.text!)) ||
+        (Boolean(listPrefix && !listPrefix[2]) && taskMarker.test(node.text!.slice(listPrefix![0].length)))
+      )
+      if ($head.parentOffset !== block.content.size && !leadingTask) return 0
     }
     return convertParagraph(tr, range, enter)
   }
@@ -376,6 +380,33 @@ export function typingLexer(editor: Editor): LexInline {
   }
 }
 
+function bodyParagraph(pos: ResolvedPos): boolean {
+  return pos.depth === 1 && pos.parent.type.name === 'paragraph'
+}
+
+function splitLine(view: EditorView): boolean {
+  const { state } = view
+  const { $from, $to } = state.selection
+  if (!bodyParagraph($from) || !bodyParagraph($to)) return false
+  const tr = state.tr.deleteSelection()
+  const pos = tr.selection.from
+  if (!canSplit(tr.doc, pos)) return false
+  tr.split(pos)
+  view.dispatch(tr.scrollIntoView())
+  return true
+}
+
+function deleteLineBreak(view: EditorView, back: boolean): boolean {
+  const { state } = view
+  const { $from, empty } = state.selection
+  if (!empty || !bodyParagraph($from)) return false
+  const adjacent = back ? $from.nodeBefore : $from.nodeAfter
+  if (!adjacent || !lineBreaks.has(adjacent.type.name)) return false
+  const pos = back ? $from.pos - 1 : $from.pos
+  view.dispatch(state.tr.delete(pos, pos + 1).scrollIntoView())
+  return true
+}
+
 function exitMarks(view: EditorView, space: boolean): boolean {
   const { state } = view
   const { selection, storedMarks } = state
@@ -490,7 +521,12 @@ export const MarkdownTyping = Extension.create({
             view.dispatch(restoreInput(closeHistory(state.tr), previous).scrollIntoView())
             return true
           }
-          if (event.key !== 'Enter' || !(state.selection instanceof TextSelection) || !state.selection.empty) return false
+          if (!(state.selection instanceof TextSelection)) return false
+          if (event.key === 'Backspace' || event.key === 'Delete') {
+            return deleteLineBreak(view, event.key === 'Backspace')
+          }
+          if (event.key !== 'Enter') return false
+          if (!state.selection.empty) return splitLine(view)
           const { $head } = state.selection
           const tr = state.tr
           if ($head.parent.type.name === 'paragraph' && !$head.nodeAfter && $head.nodeBefore?.text?.endsWith('\\') &&
@@ -501,7 +537,7 @@ export const MarkdownTyping = Extension.create({
           } else {
             applyMarkdownTyping(tr, { from: $head.pos, to: $head.pos }, lex, true)
           }
-          if (!tr.docChanged) return false
+          if (!tr.docChanged) return splitLine(view)
           view.dispatch(closeHistory(tr).scrollIntoView())
           return true
         },

@@ -33,7 +33,7 @@ const blocks = [
 ].join('\n\n')
 const types = [
   'heading', 'heading', 'bulletList', 'orderedList', 'taskList', 'blockquote',
-  'codeBlock', 'table', 'horizontalRule', 'paragraph', 'paragraph',
+  'codeBlock', 'table', 'horizontalRule', 'paragraph', 'paragraph', 'paragraph',
 ]
 const dirtyHTML = /<\/?(?:div|span|font|pre|u|svg|script|style|p|o:p|b|strong)\b|<!--|\bstyle=|&nbsp;/i
 
@@ -384,8 +384,9 @@ it('去掉块末尾的剪贴板占位换行，保留块内换行与格式', () =
   const { doc } = controller.editor.state
   expect(doc.child(0).children.map(node => node.type.name)).toEqual(['text', 'hardBreak', 'text'])
   expect(doc.child(0).lastChild?.marks[0]?.type.name).toBe('link')
-  expect(doc.child(1).children.map(node => node.type.name)).toEqual(['text', 'hardBreak', 'image', 'text'])
-  expect(doc.child(2).firstChild?.firstChild?.lastChild?.type.name).toBe('text')
+  expect(doc.child(1).content.size).toBe(0)
+  expect(doc.child(2).children.map(node => node.type.name)).toEqual(['text', 'hardBreak', 'image', 'text'])
+  expect(doc.child(3).firstChild?.firstChild?.lastChild?.type.name).toBe('text')
 })
 
 it('连续的末尾换行仅清理最后一个占位符', () => {

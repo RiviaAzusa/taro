@@ -11,6 +11,7 @@ import { common, createLowlight } from 'lowlight'
 import { copyPlainText, MarkdownClipboard } from './clipboard.ts'
 import { HeadingFold } from './heading-fold.ts'
 import { EndOfDocument, focusDocumentEnd } from './end-of-document.ts'
+import { lineCaret } from './line-caret.ts'
 import { Find } from './find.ts'
 import { InlineCode, MarkdownEscape, MarkdownWithCodeSpans } from './inline-code.ts'
 import { bindCopyAction, blockAction } from './block-actions.ts'
@@ -73,6 +74,7 @@ const EditorSelection = Extension.create({
 
   addProseMirrorPlugins() {
     return [new Plugin({
+      view: lineCaret,
       props: {
         decorations(state) {
           const { from, to, empty } = state.selection
@@ -84,8 +86,8 @@ const EditorSelection = Extension.create({
               })])
             }
             const last = $head.nodeBefore
-            if ($head.nodeAfter || !last || !['hardBreak', 'softBreak'].includes(last.type.name)) return null
-            // Give the final visual line an inline box with the surrounding font metrics.
+            if (!last || !['hardBreak', 'softBreak'].includes(last.type.name)) return null
+            // Use the surrounding font metrics for the caret immediately after a break.
             return DecorationSet.create(state.doc, [Decoration.node(from - last.nodeSize, from, {
               nodeName: 'span', class: 'taro-break-caret',
             })])
@@ -609,7 +611,7 @@ export function createEditor(
   }
   const content = markdown.trim() ? markdown : {
     type: 'doc',
-    content: Array.from({ length: 1 + (markdown.match(/\n\n/g)?.length ?? 0) }, () => ({ type: 'paragraph' })),
+    content: Array.from({ length: 1 + (markdown.match(/\n/g)?.length ?? 0) }, () => ({ type: 'paragraph' })),
   }
   return new Editor({
     element,

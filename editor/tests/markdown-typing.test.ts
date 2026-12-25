@@ -368,7 +368,7 @@ describe('段内换行后的块级输入', () => {
   it('只转换两次软换行之间的当前行，退格还原内容和选区', () => {
     const { controller } = controllerFixture('first\nTitle\n*last*')
     const { editor } = controller
-    editor.commands.setTextSelection(1 + 'first'.length + 1)
+    editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize + 1)
     type(editor, '##')
     const caret = editor.state.selection.head + 1
     type(editor, ' ')
@@ -382,7 +382,7 @@ describe('段内换行后的块级输入', () => {
   it('逐字输入任务项标记时保留同一行后方的文字及光标位置', () => {
     const { controller } = controllerFixture('before\ntask')
     const { editor } = controller
-    editor.commands.setTextSelection(1 + 'before'.length + 1)
+    editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize + 1)
     type(editor, '- [ ] ')
     expect(controller.getMarkdown()).toBe('before\n\n- [ ] task')
     expect(editor.state.selection.$head.parentOffset).toBe(0)

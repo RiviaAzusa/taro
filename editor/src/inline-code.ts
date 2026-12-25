@@ -1,6 +1,7 @@
 import { Extension, Mark, type JSONContent } from '@tiptap/core'
 import { Code } from '@tiptap/extension-code'
 import { Markdown } from '@tiptap/markdown'
+import { installMarkdownLines } from './line-breaks.ts'
 
 export const InlineCode = Code.extend({ exitable: false, addKeyboardShortcuts: () => ({}) })
 
@@ -75,9 +76,18 @@ function withCodeSpanOutput(node: JSONContent): JSONContent {
 
 export const MarkdownWithCodeSpans = Markdown.extend({
   onBeforeCreate(event) {
+    const initial = this.editor.options.content
+    const markdown = this.editor.options.contentType === 'markdown' && typeof initial === 'string'
+    if (markdown) this.editor.options.content = ''
     this.parent?.(event)
     const manager = this.storage.manager
     manager.registerExtension(CodeSpanOutput)
+
+    installMarkdownLines(this.editor, manager)
+    if (markdown) {
+      const doc = manager.parse(initial)
+      this.editor.options.content = doc.content?.length ? doc : initial
+    }
 
     // Both standalone and marked text use the pinned MarkdownManager's text codec.
     const codec = manager as unknown as {
@@ -95,6 +105,12 @@ export const MarkdownWithCodeSpans = Markdown.extend({
       if (typeof raw === 'string' && explicitEscape.test(raw) && text &&
           [...text].every(char => char === raw[1])) return raw.repeat(text.length)
       const encoded = encode(text, node, parent)
+      // A literal opener can otherwise pair with a delimiter on a later line.
+      if (!node.marks?.length && encoded.includes('*') && parent?.type === 'paragraph' &&
+          parent.content?.some(child => child.type === 'softBreak') &&
+          parent.content.some(child => child.marks?.some(mark => mark.type === 'bold' || mark.type === 'italic'))) {
+        return encoded.replace(/(?<![\\*])\*(?=[^\s*])/g, '\\*')
+      }
       if (!node.marks?.some(mark => mark.type === 'link')) return encoded
       // Escape label brackets and backslashes that could consume a label delimiter.
       return encoded.replace(/\\(?=[\\[\]]|$)|[\[\]]/g, '\\$&')

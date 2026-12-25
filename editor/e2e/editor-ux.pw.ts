@@ -789,7 +789,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.keyboard.press('Backspace')
     await expect(page.locator('.tiptap > hr')).toHaveCount(0)
-    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('前端文字\n\n后端文字')
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('前端文字\n后端文字')
   })
 }
 
