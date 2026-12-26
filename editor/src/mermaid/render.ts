@@ -44,7 +44,7 @@ const render: MermaidRenderer['render'] = (source, origin, signal) => {
       htmlLabels: false,
       fontFamily: 'system-ui, "PingFang SC", sans-serif',
       flowchart: { useMaxWidth: false, wrappingWidth: 320, minNodeWidth: 56 },
-      elk: { lineHops: false },
+      elk: { lineHops: false, keepEntryNodeOnTop: true, considerModelOrder: 'NODES_AND_EDGES' },
     }
     if (usesBeautifiedLayout(source)) {
       config.layout = flowchart.name

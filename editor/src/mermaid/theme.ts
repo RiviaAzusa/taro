@@ -17,6 +17,7 @@ export function diagramPalette(page: RGB, text: RGB, surface: RGB, secondary: RG
     canvas: hex(page),
     text: hex(text),
     surface: hex(surface),
+    nodeBorder: hex(mix(page, text, 0.32)),
     line: hex(mix(page, text, 0.64)),
     cluster: hex(mix(page, surface, 0.56)),
     clusterBorder: hex(mix(grid, border, 0.4)),

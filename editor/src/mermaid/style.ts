@@ -58,17 +58,22 @@ export function themeVariables(colors: DiagramPalette) {
 export function flowchartCSS(colors: DiagramPalette) {
   // Mermaid's RoughJS shapes emit separate fill and outline paths.
   return `
-    .cluster rect { fill:${colors.cluster}; stroke:${colors.clusterBorder}; stroke-width:1px; }
-    .cluster-label text { fill:${colors.clusterText}; }
+    .clusters .cluster > rect {
+      rx:14px; ry:14px; fill:${colors.text} !important; fill-opacity:0.045 !important;
+      stroke:${colors.text} !important; stroke-opacity:0.17 !important; stroke-width:1px !important;
+    }
+    .cluster .cluster-label text, .cluster .cluster-label text tspan { fill:${colors.text} !important; }
+    .cluster-label text { opacity:0.84; font-size:13px; }
+    .cluster-label text tspan { font-weight:600; }
     .node text { font-size:13px; font-weight:500; fill:${colors.text}; }
     .edgeLabels text { font-size:12px; font-weight:500; fill:${colors.text}; }
     .node tspan[font-weight="normal"], .edgeLabels tspan[font-weight="normal"] { font-weight:500; }
-    .node rect { rx:10px; ry:10px; }
+    .node > rect.label-container { rx:8px; ry:8px; stroke:${colors.nodeBorder}; }
     .node :is(rect, path, polygon, circle, ellipse, .label-container) { stroke-width:1px; }
     .node .label-container > path[stroke="none"] { stroke:none; }
     .node .label-container > path[fill="none"] { fill:none; }
     .node.beautified-decision .label-container { fill:${colors.canvas}; stroke:${colors.line}; stroke-dasharray:2 2; }
-    .edgeLabel .label rect { opacity:1; fill:${colors.canvas}; stroke:${colors.line}; stroke-width:1px; }
+    .edgeLabel .label rect { opacity:1; fill:${colors.canvas}; stroke:${colors.clusterBorder}; stroke-width:1px; }
     .edgePaths .flowchart-link { stroke:${colors.line}; stroke-width:1px; stroke-linecap:round; stroke-linejoin:round; }
     .marker { fill:${colors.line}; stroke:${colors.line}; }
   `

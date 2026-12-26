@@ -423,3 +423,72 @@ test('分组流程图按长标签扩展并保留决策回边与标签留白', as
   await expect(svg.locator('.edgeLabel rect.background')).toHaveCount(2)
   await expectClean(page, markdown)
 })
+
+test('子图的内联配色随主题变化，保留节点语义色与原文', async ({ page }) => {
+  await openEditor(page)
+  const markdown = fence([
+    'graph TD',
+    '  subgraph G1["输入"]',
+    '    A[原始记录] --> B[已复核]',
+    '  end',
+    '  subgraph G2["输出"]',
+    '    C[结果]',
+    '  end',
+    '  G1 -->|发布| G2',
+    '  G2 -->|反馈| G1',
+    '  style G1 fill:#f5fffa,stroke:#009966,color:#333333',
+    '  classDef groupStyle fill:#f0f8ff,stroke:#0066cc,color:#982abc',
+    '  class G2 groupStyle',
+    '  style B fill:#bde4ca,stroke:#267140',
+  ].join('\n'))
+  await loadMarkdown(page, markdown, 'readonly')
+  const svg = page.locator('.mermaid-preview svg')
+  await page.evaluate(() => {
+    document.querySelector('#mdp-theme-overrides')!.textContent =
+      ':root[data-mdp-color-scheme="light"] { --text:#202020; } :root[data-mdp-color-scheme="dark"] { --text:#e6e6e6; }'
+  })
+  const frames = svg.locator('.cluster > rect')
+  await expect(frames).toHaveCount(2)
+  for (const [scheme, ink] of [['light', 'rgb(32, 32, 32)'], ['dark', 'rgb(230, 230, 230)']] as const) {
+    await page.evaluate(scheme => window.__taroEditor.setTheme(scheme), scheme)
+    for (const frame of await frames.all()) {
+      await expect(frame).toHaveCSS('fill', ink)
+      await expect(frame).toHaveCSS('fill-opacity', '0.045')
+      await expect(frame).toHaveCSS('stroke', ink)
+      await expect(frame).toHaveCSS('rx', '14px')
+    }
+    const title = svg.locator('.cluster-label').filter({ hasText: '输入' })
+    await expect(title.locator('text')).toHaveCSS('fill', ink)
+    await expect(svg.locator('.cluster-label').filter({ hasText: '输出' }).locator('tspan').last()).toHaveCSS('fill', ink)
+    const node = svg.locator('.node').filter({ hasText: '已复核' }).locator('rect.label-container')
+    await expect(node).toHaveCSS('rx', '8px')
+    await expect(node).toHaveCSS('fill', 'rgb(189, 228, 202)')
+    await expectClean(page, markdown)
+  }
+})
+
+test('分组流程图适度缩放，窄窗口保留滚动与文字大小', async ({ page }) => {
+  await openEditor(page)
+  const markdown = fence([
+    'flowchart TD',
+    '  subgraph inputs[输入]',
+    '    A[收集来自多个项目的本周记录与成员反馈]',
+    '    B[核对需要进一步处理的任务与交付时间]',
+    '    C[确认所有附件已经完成上传并可以访问]',
+    '  end',
+    '  inputs --> review[评审]',
+  ].join('\n'))
+  await loadMarkdown(page, markdown, 'readonly')
+  const preview = page.locator('.mermaid-preview')
+  const svg = preview.locator('svg')
+  await expect(svg.locator('.cluster')).toBeVisible()
+  const width = await svg.evaluate(el => (el as SVGSVGElement).viewBox.baseVal.width)
+  expect(width).toBeGreaterThan(500)
+  for (const fraction of [0.9, 0.5]) {
+    await preview.evaluate((el, size) => { el.style.width = size + 'px' }, width * fraction)
+    const size = await svg.boundingBox()
+    expect(size!.width).toBeCloseTo(width * Math.max(fraction, 0.74), 0)
+    expect(await preview.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(fraction < 0.74)
+  }
+  await expectClean(page, markdown)
+})
