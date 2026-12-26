@@ -4,8 +4,6 @@
 //
 //  A sample page in a reading look: an "Aa" in the reading face over prose
 //  set with the look's spacing and margins, cut off by a fade at the bottom.
-//  The Customize Theme sheet shows its draft in it; the Appearance settings
-//  pane shows the live settings.
 //
 
 import SwiftUI
@@ -14,6 +12,7 @@ struct ThemeSamplePage<Header: View>: View {
     let readerLayout: ReaderLayoutSetting
     let documentFont: DocumentFontSetting
     let themeColors: ThemeColorsSetting
+    var themeSurface: ThemeSurfaceSetting = ThemeSurfaceSetting()
     var columns: [String]
     var titleSize: CGFloat = 40
     var bodySize: CGFloat = 18
@@ -26,12 +25,11 @@ struct ThemeSamplePage<Header: View>: View {
 
     var body: some View {
         let scheme: ThemeColorScheme = colorScheme == .dark ? .dark : .light
-        // Same fallback the colour wells use, so with no overrides stored the
-        // sample shows what the page actually renders.
         let page = Color(nsColor: themeColors.color(.windowBackground, scheme)
             ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme))
         let text = Color(nsColor: themeColors.color(.textColor, scheme)
             ?? ThemeColorsSetting.defaultColor(.textColor, scheme))
+
         VStack(alignment: .leading, spacing: 16) {
             header
             Text(verbatim: "Aa")
@@ -43,12 +41,28 @@ struct ThemeSamplePage<Header: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: pageHeight, alignment: .top)
-        .background(page)
+        .background(sampleBackdrop(page: page, dark: scheme == .dark))
     }
 
-    /// Wrapped over enough lines that line spacing, word spacing and the
-    /// margins read as themselves. The page continues past the fade the way
-    /// a real page would.
+    @ViewBuilder
+    private func sampleBackdrop(page: Color, dark: Bool) -> some View {
+        if themeSurface.usesGlassBackdrop {
+            ZStack {
+                LinearGradient(
+                    colors: dark
+                        ? [Color(white: 0.22), Color(white: 0.14), Color(white: 0.20)]
+                        : [Color(white: 0.86), Color(white: 0.93), Color(white: 0.84)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Rectangle().fill(.ultraThinMaterial)
+                page.opacity(ThemeSurfaceSetting.clampOpacity(themeSurface.glassOpacity))
+            }
+        } else {
+            page
+        }
+    }
+
     private func prose(text: Color) -> some View {
         let applied = readerLayout.effective
         let extraLeading = bodySize * CGFloat(applied.lineSpacing - 1.0)
@@ -82,8 +96,6 @@ struct ThemeSamplePage<Header: View>: View {
 /// The sample page's prose, shared by the Customize Theme sheet and the
 /// Appearance settings pane.
 enum ThemeSampleProse {
-    /// Reading prose rather than a description of the controls: the point is to
-    /// judge a face and a spacing, which needs ordinary sentences.
     static let columns: [String] = [
         L("""
         The team looking after our recommendation system has been spiking out \

@@ -65,7 +65,17 @@ struct ThemesPopoverView: View {
             .padding(.top, 12)
 
             ThemePresetGallery(spacing: 8, cardInset: 2)
-            .padding(.top, 6)
+                .padding(.top, 6)
+
+            Toggle(L("Liquid Glass"), isOn: Binding(
+                get: { model.themeSurface.usesGlassBackdrop },
+                set: { model.themeSurface.style = $0 ? .glass : .solid }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .font(.system(size: 13))
+            .padding(.horizontal, 5)
+            .padding(.top, 16)
 
             Button(action: openCustomize) {
                 Label(L("Customize"), systemImage: "gearshape")

@@ -18,8 +18,8 @@ final class ThemePresetTests: XCTestCase {
     }
 
     func testEveryFixedPresetLocksItsAppearanceAndOriginalRemainsAdjustable() {
-        let light = Set(["Paper", "Bold", "Calm", "Focus"])
-        let dark = Set(["Quiet", "Graphite", "Dusk", "Midnight"])
+        let light = Set(["Paper", "Editorial", "Frost"])
+        let dark = Set(["Graphite", "Smoke"])
         for preset in ThemePreset.builtIn {
             let required = preset.requiredAppearance
             if light.contains(preset.name) { XCTAssertEqual(required, .light, preset.name) }
@@ -128,5 +128,96 @@ final class ThemePresetTests: XCTestCase {
                 XCTAssertEqual(preset.setting.hexValue(.linkColor, scheme), palette.accent)
             }
         }
+    }
+
+    func testGalleryDesignsAndPrintedStyles() {
+        XCTAssertEqual(ThemePreset.builtIn.map(\.design),
+                       [.original, .paper, .editorial, .graphite, .frost, .smoke])
+        for preset in ThemePreset.builtIn {
+            let css = preset.editorCSS(colors: preset.setting, surface: preset.surface,
+                                       font: preset.font, reduceTransparency: true)
+            XCTAssertFalse(css.contains("background: transparent !important"))
+            if preset.design == .original {
+                XCTAssertEqual(css, "")
+            } else {
+                XCTAssertTrue(css.contains(".tiptap blockquote"))
+            }
+            if preset.design == .paper || preset.design == .smoke {
+                XCTAssertTrue(css.contains("Songti SC"))
+                let custom = preset.editorCSS(colors: preset.setting, surface: preset.surface,
+                                              font: .system, reduceTransparency: false)
+                XCTAssertFalse(custom.contains("Songti SC"))
+            }
+        }
+    }
+
+    func testEditorialMigrationUpdatesFactoryValuesInActiveAndSavedLooks() throws {
+        let suite = "dev.azusa.taro.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let editorial = try XCTUnwrap(ThemePreset.builtIn.first { $0.design == .editorial })
+        let old = ThemePreset(.editorial, flavor: .light,
+                              palette: .init(pageBackground: "#FAFAF8", codeBackground: "#EEF1EF",
+                                             text: "#202422", accent: "#20604F"))
+        var look = ThemePreset.SavedLook(colors: old.setting, font: .iowan,
+                                         layout: .init(isCustomized: true, lineSpacing: 1.72, marginsPercent: 16),
+                                         appearance: .light)
+        editorial.recordApplied(in: defaults)
+        ThemeColorsSetting.write(look.colors, to: defaults)
+        DocumentFontSetting.write(look.font, to: defaults)
+        ReaderLayoutSetting.write(look.layout, to: defaults)
+        look.font = .georgia
+        look.colors.setHex("#774433", .linkColor, .light)
+        look.layout.lineSpacing = 1.9
+        editorial.save(look, in: defaults)
+
+        ThemePreset.migrate(in: defaults)
+        XCTAssertEqual(ThemeColorsSetting.read(from: defaults), editorial.setting)
+        XCTAssertEqual(DocumentFontSetting.read(from: defaults), .system)
+        XCTAssertEqual(ReaderLayoutSetting.read(from: defaults), editorial.layout)
+        let restored = editorial.restoredLook(in: defaults)
+        XCTAssertEqual(restored.colors.hexValue(.linkColor, .light), "#774433")
+        XCTAssertEqual(restored.colors.hexValue(.textColor, .light), editorial.palette.text)
+        XCTAssertEqual(restored.font, .georgia)
+        XCTAssertEqual(restored.layout, look.layout)
+        ThemePreset.migrate(in: defaults)
+        XCTAssertEqual(editorial.restoredLook(in: defaults), restored)
+    }
+
+    func testReadingLookMigrationPreservesCustomizations() throws {
+        let suite = "dev.azusa.taro.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let paper = try XCTUnwrap(ThemePreset.builtIn.first { $0.design == .paper })
+        let previous = ThemePreset(.paper, flavor: .light,
+                                   palette: .init(pageBackground: "#EEEDED", codeBackground: "#E3E1E1",
+                                                  text: "#262626", accent: "#DE4A4F"))
+        paper.recordApplied(in: defaults)
+        ThemeColorsSetting.write(previous.setting, to: defaults)
+        let customLayout = ReaderLayoutSetting(isCustomized: true, lineSpacing: 1.4)
+        ReaderLayoutSetting.write(customLayout, to: defaults)
+        var custom = paper.restoredLook(in: defaults)
+        custom.colors.setHex("#FFFFFF", .windowBackground, .light)
+        paper.save(custom, in: defaults)
+        ThemePreset.migrate(in: defaults)
+        XCTAssertEqual(ThemeColorsSetting.read(from: defaults), paper.setting)
+        XCTAssertEqual(ReaderLayoutSetting.read(from: defaults), customLayout)
+        XCTAssertEqual(paper.restoredLook(in: defaults), custom)
+    }
+
+    func testRetiredThemeRestoresDestinationWithoutOverwritingIt() throws {
+        let suite = "dev.azusa.taro.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let graphite = try XCTUnwrap(ThemePreset.builtIn.first { $0.design == .graphite })
+        var saved = graphite.restoredLook(in: defaults)
+        saved.surface = ThemeSurfaceSetting(style: .glass, glassOpacity: 0.8)
+        graphite.save(saved, in: defaults)
+        defaults.set("Dusk", forKey: ThemePreset.appliedPresetKey)
+        ThemePreset.migrate(in: defaults)
+        XCTAssertEqual(ThemePreset.applied(in: defaults), graphite)
+        XCTAssertEqual(ThemeSurfaceSetting.read(from: defaults), saved.surface)
+        XCTAssertEqual(graphite.restoredLook(in: defaults), saved)
+        XCTAssertNotNil(defaults.data(forKey: "MarkdownPreview.theme.savedLook.v1.Dusk"))
     }
 }

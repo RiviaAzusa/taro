@@ -76,6 +76,26 @@ struct CustomizeThemeView: View {
                     }
                 }
 
+                Section {
+                    Toggle(L("Liquid Glass"), isOn: Binding(
+                        get: { draft.themeSurface.usesGlassBackdrop },
+                        set: { draft.themeSurface.style = $0 ? .glass : .solid }
+                    ))
+                    if draft.themeSurface.usesGlassBackdrop {
+                        sliderRow(L("Glass Opacity"),
+                                  systemImage: "circle.lefthalf.striped.horizontal",
+                                  value: $draft.themeSurface.glassOpacity,
+                                  range: ThemeSurfaceSetting.glassOpacityRange,
+                                  display: { "\(Int(($0 * 100).rounded()))%" })
+                    }
+                } header: {
+                    Text(L("Surface"))
+                } footer: {
+                    if draft.themeSurface.usesGlassBackdrop {
+                        Text(L("Glass backgrounds use native macOS behind-window translucency and fall back to solid fills in Full Screen or when Reduce Transparency is enabled."))
+                    }
+                }
+
                 // The colors the popover's preset cards write, exposed one
                 // surface at a time. The presets live in the popover; this is
                 // where a reader adjusts what a preset filled in.
@@ -207,6 +227,7 @@ struct CustomizeThemeView: View {
         ThemeSamplePage(readerLayout: draft.readerLayout,
                         documentFont: draft.documentFont,
                         themeColors: draft.themeColors,
+                        themeSurface: draft.themeSurface,
                         columns: ThemeSampleProse.columns) {
             header
         }

@@ -441,7 +441,9 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         func updateBackground() {
             let scheme: ThemeColorScheme = effectiveAppearance
                 .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
-            if let color = ThemeColorsSetting.current.color(.windowBackground, scheme) {
+            let usesGlass = ThemeSurfaceSetting.current.usesGlassBackdrop
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            if !usesGlass, let color = ThemeColorsSetting.current.color(.windowBackground, scheme) {
                 if themeFill == nil {
                     let fill = NSView(frame: bounds)
                     fill.wantsLayer = true

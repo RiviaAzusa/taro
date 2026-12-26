@@ -351,14 +351,17 @@
 
 /* Theme names */
 "theme_Original" = "Original";
-"theme_Quiet" = "Quiet";
 "theme_Paper" = "Paper";
-"theme_Bold" = "Bold";
-"theme_Calm" = "Calm";
-"theme_Focus" = "Focus";
+"theme_Editorial" = "Editorial";
 "theme_Graphite" = "Graphite";
-"theme_Dusk" = "Dusk";
-"theme_Midnight" = "Midnight";
+"theme_Frost" = "Frost";
+"theme_Smoke" = "Smoke";
+
+/* Theme surface */
+"Surface" = "Surface";
+"Liquid Glass" = "Liquid Glass";
+"Glass Opacity" = "Glass Opacity";
+"Glass backgrounds use native macOS behind-window translucency and fall back to solid fills in Full Screen or when Reduce Transparency is enabled." = "Glass backgrounds use native macOS behind-window translucency and fall back to solid fills in Full Screen or when Reduce Transparency is enabled.";
 
 /* Document fonts */
 "Original" = "Original";
