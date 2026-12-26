@@ -567,6 +567,16 @@ body {
 .tiptap :is(th, td):not(:last-child) { border-inline-end: 1px solid var(--grid); }
 .tiptap th { font-weight: 600; }
 .tiptap :is(th, td) p { margin: 0; }
+
+:root:not([data-export="pdf"]) .tiptap .tableWrapper {
+  table { width: max-content; }
+  :is(th, td) p {
+    max-width: 16em;
+    overflow-wrap: anywhere;
+  }
+  table:not(:has(col:nth-child(4))) :is(th, td) { min-width: 7em; }
+}
+
 .tiptap [align="center"] { text-align: center; }
 .tiptap [align="right"] { text-align: right; }
 .tiptap [align="left"] { text-align: left; }
