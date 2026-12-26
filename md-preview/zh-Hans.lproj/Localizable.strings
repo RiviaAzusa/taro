@@ -40,6 +40,7 @@
 "Show Sidebar" = "显示边栏";
 "Hide Sidebar" = "隐藏边栏";
 "Table of Contents" = "目录";
+"Reveal in Project Navigator" = "在项目导航器中定位当前文件";
 "Project Navigator" = "项目导航器";
 "Show Inspector" = "显示检查器";
 "Hide Inspector" = "隐藏检查器";

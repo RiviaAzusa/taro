@@ -573,6 +573,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return tabForShortcut(menuItem.tag) != nil
         case #selector(closeFromMenu(_:)):
             return NSApp.keyWindow?.styleMask.contains(.closable) == true
+        case #selector(revealFile(_:)), #selector(showInFinder(_:)):
+            return activeDocumentWindowController?.currentFileURL != nil
         case #selector(pinTab(_:)):
             menuItem.title = L(activeDocumentWindowController?.selected?.tabID.isPinned == true ? "Unpin Tab" : "Pin Tab")
             return activeDocumentWindowController?.currentFileURL != nil
@@ -762,6 +764,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return order.indices.contains(number - 1) ? order[number - 1] : nil
     }
 
+    @objc private func revealFile(_ sender: Any?) {
+        activeDocumentWindowController?.revealOpenFileInNavigator()
+    }
+
+    @objc private func showInFinder(_ sender: Any?) {
+        guard let url = activeDocumentWindowController?.currentFileURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     @objc private func pinTab(_ sender: Any?) {
         if let url = activeDocumentWindowController?.currentFileURL { PinnedTabsStore.shared.toggle(url) }
     }
@@ -827,6 +838,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                               shortcut: "back", symbol: "chevron.backward"))
         menu.addItem(makeItem("Forward", action: #selector(DocumentWindowController.navigateForward(_:)),
                               shortcut: "forward", symbol: "chevron.forward"))
+        menu.addItem(.separator())
+        let reveal = makeItem("Reveal in Project Navigator", action: #selector(revealFile(_:)),
+                              shortcut: "revealFile", symbol: "folder")
+        reveal.target = self
+        menu.addItem(reveal)
+        let finder = makeItem("Show in Finder", action: #selector(showInFinder(_:)),
+                              shortcut: "showInFinder", symbol: "magnifyingglass")
+        finder.target = self
+        menu.addItem(finder)
         menu.addItem(.separator())
         menu.addItem(makeItem("Previous Heading",
                               action: #selector(EditorViewController.mdScrollPreviousHeading(_:)),

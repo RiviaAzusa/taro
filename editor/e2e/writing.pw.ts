@@ -739,3 +739,41 @@ for (const [label, markdown, targetText] of [
     await expect(root).not.toHaveClass(/has-line-caret/)
   })
 }
+
+test('无选区剪切源码行后一次撤销恢复全文', async ({ page }) => {
+  const text = 'alpha\nbeta\ngamma'
+  await loadMarkdown(page, text, 'source')
+  const source = page.locator('#source')
+  await source.focus()
+  await source.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(7, 7))
+  await page.keyboard.press('Meta+x')
+  await expect(source).toHaveValue('alpha\ngamma', { timeout: 1200 })
+  await page.keyboard.press('Meta+z')
+  await expect(source).toHaveValue(text)
+})
+
+test('无选区剪切嵌套任务项后一次撤销恢复结构', async ({ page }) => {
+  const text = '- [x] parent\n  - [ ] child\n- [ ] sibling'
+  await loadMarkdown(page, text)
+  await placeCaret(page.locator('.tiptap li p').first(), 2)
+  await page.keyboard.press('Meta+x')
+  await expect(page.locator('.tiptap li p')).toHaveText(['sibling'])
+  await page.keyboard.press('Meta+z')
+  await expect.poll(() => page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(text)
+})
+
+test('无选区复制保留标题标记且不修改正文', async ({ page }) => {
+  const text = '# Title\n\nBody'
+  await loadMarkdown(page, text)
+  await placeCaret(page.locator('.tiptap h1'), 2)
+  await page.evaluate(() => {
+    const setData = DataTransfer.prototype.setData
+    DataTransfer.prototype.setData = function (type, value) {
+      if (type === 'text/plain') document.title = value
+      setData.call(this, type, value)
+    }
+  })
+  await page.keyboard.press('Meta+c')
+  await expect(page).toHaveTitle('# Title')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(text)
+})

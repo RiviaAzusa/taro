@@ -32,7 +32,7 @@ import type {
 import { ReadingIndex } from './reading-position.ts'
 import { postToNative } from './bridge/protocol.ts'
 import { localizeBlockActions } from './block-actions.ts'
-import { copyPNG, pngBase64 } from './clipboard.ts'
+import { copyNow, copyPNG, currentBlock, lineAt, pngBase64 } from './clipboard.ts'
 import { menuContext } from './context-menu.ts'
 import { codeWrapKeys } from './code-wrap.ts'
 import { createEditor, requestCodeLanguage } from './editor.ts'
@@ -489,6 +489,39 @@ export class TaroEditorController implements TaroEditorBridge {
     window.addEventListener('keydown', event => {
       if (JUMP_INTERRUPT_KEYS.has(event.key)) this.interruptHeadingJump()
     }, { signal })
+    document.addEventListener('keydown', event => {
+      if (!event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.defaultPrevented ||
+          event.isComposing || this.composing || !['c', 'x'].includes(event.key.toLowerCase())) return
+      const cut = event.key.toLowerCase() === 'x'
+      if (cut && this.mode === 'readonly') return
+      const source = this.elements.source
+      if (this.mode === 'source') {
+        if (event.target !== source || source.selectionStart !== source.selectionEnd) return
+        const line = lineAt(source.value, source.selectionStart)
+        if (line.from === line.to) return
+        event.preventDefault()
+        if (!copyNow(line.text) || !cut) return
+        const caret = source.selectionStart
+        source.setSelectionRange(line.from, line.to)
+        if (!document.execCommand('delete')) source.setSelectionRange(caret, caret)
+        return
+      }
+      const editor = this.currentEditor
+      const selection = document.getSelection()
+      if (editor.view.composing || !selection?.isCollapsed) return
+      let position: number | undefined
+      if (this.mode === 'readonly') {
+        if (!selection.anchorNode || !editor.view.dom.contains(selection.anchorNode)) return
+        position = editor.view.posAtDOM(selection.anchorNode, selection.anchorOffset)
+      } else if (event.target !== editor.view.dom) return
+      const block = currentBlock(editor, position)
+      if (!block || block.from === block.to) return
+      event.preventDefault()
+      if (!copyNow(block.text) || !cut) return
+      const tr = closeHistory(editor.state.tr).deleteRange(block.from, block.to)
+      editor.view.dispatch(tr.scrollIntoView())
+      editor.view.dispatch(closeHistory(editor.state.tr))
+    }, { capture: true, signal })
     for (const eventName of ['select', 'keyup', 'click']) {
       this.elements.source.addEventListener(eventName, () => {
         if (this.mode === 'source') this.publishSelection()
