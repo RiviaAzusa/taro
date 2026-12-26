@@ -27,7 +27,17 @@ final class ShortcutStore: NSObject, ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let data = defaults.data(forKey: Self.defaultsKey)
-        overrides = data.flatMap { try? JSONDecoder().decode([String: Change].self, from: $0) } ?? [:]
+        var overrides = data.flatMap { try? JSONDecoder().decode([String: Change].self, from: $0) } ?? [:]
+        // A saved binding takes precedence over a newly introduced default.
+        let assigned = Set(overrides.values.compactMap { change -> ShortcutBinding? in
+            if case .binding(let key) = change { return key }
+            return nil
+        })
+        for command in ShortcutRegistry.commands where overrides[command.id] == nil &&
+            !assigned.isDisjoint(with: command.defaults) {
+            overrides[command.id] = .unbound
+        }
+        self.overrides = overrides
         super.init()
     }
 

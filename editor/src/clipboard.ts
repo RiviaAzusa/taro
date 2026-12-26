@@ -1,5 +1,5 @@
-import { Extension } from '@tiptap/core'
-import { DOMSerializer } from '@tiptap/pm/model'
+import { type Editor, Extension } from '@tiptap/core'
+import { DOMSerializer, Fragment } from '@tiptap/pm/model'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { isBodyParagraphNode } from './line-breaks.ts'
 import { pasteContent, taroClipboardAttribute } from './paste.ts'
@@ -15,6 +15,10 @@ export async function copyPlainText(text: string, copyToHost?: (text: string) =>
     // The browser may deny clipboard access in a local preview.
   }
 
+  return copyNow(text)
+}
+
+export function copyNow(text: string): boolean {
   // Supply the copy event directly so the editor's focus and selection stay put.
   let supplied = false
   const supplyText = (event: ClipboardEvent) => {
@@ -115,3 +119,34 @@ export const MarkdownClipboard = Extension.create({
     })]
   },
 })
+
+export function lineAt(value: string, offset: number) {
+  const start = value.slice(0, offset).lastIndexOf('\n') + 1
+  const end = value.indexOf('\n', offset)
+  const to = end < 0 ? value.length : end + 1
+  const from = end < 0 && start > 0 ? start - 1 : start
+  return { from, to, text: value.slice(start, to) || '\n' }
+}
+
+export function currentBlock(editor: Editor, position?: number) {
+  const { selection } = editor.state
+  if (position === undefined && (!(selection instanceof TextSelection) || !selection.empty)) return
+  const $from = position === undefined ? selection.$from : editor.state.doc.resolve(position)
+  let depth = $from.depth
+  for (let i = depth; i > 0; i--) {
+    const name = $from.node(i).type.name
+    if (name === 'table') return
+    if (depth === $from.depth && (name === 'listItem' || name === 'taskItem')) depth = i
+  }
+  if ($from.parent.type.name === 'codeBlock') {
+    const line = lineAt($from.parent.textContent, $from.parentOffset)
+    return { from: $from.start() + line.from, to: $from.start() + line.to, text: line.text }
+  }
+  if (!['paragraph', 'heading'].includes($from.parent.type.name)) return
+  const block = $from.node(depth)
+  const inList = depth < $from.depth
+  const node = inList ? $from.node(depth - 1).copy(Fragment.from(block)) : block
+  const text = editor.markdown!.serialize(node.toJSON()) || '\n'
+  if (inList && $from.node(depth - 1).childCount === 1) depth--
+  return { from: $from.before(depth), to: $from.after(depth), text }
+}

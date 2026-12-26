@@ -195,21 +195,27 @@ extension DocumentWindowController {
     }
 
     @objc func selectOutlineMode(_ sender: Any?) {
-        previewFile(nil)
-        guard let split = selected?.panes else { return }
-        split.setSidebarMode(.outline)
-        SidebarVisibility.write(false)
-        split.showSidebar()
-        if sender is NSMenuItem, NSApp.currentEvent?.type == .keyDown { split.focusSidebarRows() }
-        syncSidebarToolbarState()
+        selectSidebarMode(.outline, sender: sender)
     }
 
     @objc func selectFilesMode(_ sender: Any?) {
-        guard let split = selected?.panes else { return }
-        split.setSidebarMode(.files)
+        selectSidebarMode(.files, sender: sender)
+    }
+
+    private func selectSidebarMode(_ mode: SidebarViewController.Mode, sender: Any?) {
+        guard let panes = selected?.panes else { return }
+        let keyboard = sender is NSMenuItem && NSApp.currentEvent?.type == .keyDown
+        if keyboard, panes.isSidebarVisible, panes.sidebarMode == mode,
+           let rows = window?.firstResponder as? PersistentOutlineView,
+           rows.isDescendant(of: panes.sidebarViewController.view) {
+            rows.returnToDocument?()
+            return
+        }
+        if mode == .outline { previewFile(nil) }
+        panes.setSidebarMode(mode)
         SidebarVisibility.write(false)
-        split.showSidebar()
-        if sender is NSMenuItem, NSApp.currentEvent?.type == .keyDown { split.focusSidebarRows() }
+        panes.showSidebar()
+        if keyboard { panes.focusSidebarRows() }
         syncSidebarToolbarState()
     }
 

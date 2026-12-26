@@ -17,14 +17,27 @@ final class ShortcutTests: XCTestCase {
                    "width.fullWidth", "horizontalRule", "insertTable"] {
             XCTAssertEqual(ShortcutRegistry.byID[id]?.defaults, [], id)
         }
-        XCTAssertEqual(ShortcutRegistry.byID["exportPDF"]?.defaults, [.init("e", [.command, .shift])])
+        XCTAssertEqual(ShortcutRegistry.byID["exportPDF"]?.defaults, [.init("e", [.command, .option])])
         XCTAssertEqual(ShortcutRegistry.byID["codeBlock"]?.defaults, [.init("c", [.command, .option])])
+    }
+
+    @MainActor
+    func testSavedShortcutTakesPriorityOverNewDefaults() async throws {
+        let defaults = makeDefaults()
+        let old = ["bold": ShortcutStore.Change.binding(.init("p"))]
+        defaults.set(try JSONEncoder().encode(old), forKey: "MarkdownPreview.shortcuts")
+        let store = ShortcutStore(defaults: defaults)
+        let search = try XCTUnwrap(ShortcutRegistry.byID["searchDocument"])
+        XCTAssertEqual(store.bindings(for: search), [])
+        XCTAssertEqual(store.validate(.restoreDefault, for: search.id), .conflict(["bold"]))
+        store.resetAll()
+        XCTAssertEqual(store.bindings(for: search), [.init("p")])
     }
 
     @MainActor
     func testToolTipsFollowCurrentShortcut() async {
         let store = makeStore()
-        XCTAssertEqual(store.toolTip("Hide Sidebar", for: "sidebar"), "Hide Sidebar  ⌘L")
+        XCTAssertEqual(store.toolTip("Hide Sidebar", for: "sidebar"), "Hide Sidebar  ⇧⌘E")
         XCTAssertEqual(store.toolTip("Find", for: "system.performFindPanelAction:1"), "Find  ⌘F")
         XCTAssertEqual(store.apply(.binding(.init("l", [.control, .command])), to: "sidebar"), .allowed)
         XCTAssertEqual(store.toolTip("Show Sidebar", for: "sidebar"), "Show Sidebar  ⌃⌘L")
@@ -60,7 +73,7 @@ final class ShortcutTests: XCTestCase {
             .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "inspector",
                     "mode.wysiwyg", "mode.readonly", "mode.source", "toggleSource",
                     "appearance.automatic", "appearance.light", "appearance.dark", "width.normal", "width.fullWidth"],
-            .navigation: ["back", "forward", "previousHeading", "nextHeading"],
+            .navigation: ["back", "forward", "revealFile", "showInFinder", "previousHeading", "nextHeading"],
             .format: (0...6).map { "h\($0)" } + ["bold", "italic", "strikethrough", "code", "link", "bulletList",
                       "orderedList", "taskList", "quote", "codeBlock", "horizontalRule", "insertTable"],
         ])
@@ -268,7 +281,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutBinding(ShortcutBinding.functionKey(NSF8FunctionKey), []).display, "F8")
 
         let documentSearch = try XCTUnwrap(ShortcutRegistry.byID["searchDocument"])
-        XCTAssertTrue(ShortcutSearch.matches("file ⌘⇧o", descriptor: documentSearch, bindings: documentSearch.defaults))
+        XCTAssertTrue(ShortcutSearch.matches("file ⌘p", descriptor: documentSearch, bindings: documentSearch.defaults))
         XCTAssertFalse(ShortcutSearch.matches("⌘b", descriptor: documentSearch, bindings: documentSearch.defaults))
 
         let source = try XCTUnwrap(ShortcutRegistry.byID["mode.source"])
@@ -282,11 +295,11 @@ final class ShortcutTests: XCTestCase {
         var capture = ShortcutSettingsCapture()
         capture.setQuery("bold")
         capture.startFilter()
-        let shifted = try event("O", flags: [.command, .shift, .capsLock, .numericPad], keyCode: 31)
-        XCTAssertTrue(capture.handle(shifted, store: store))
+        let search = try event("p", flags: [.command, .capsLock, .numericPad], keyCode: 35)
+        XCTAssertTrue(capture.handle(search, store: store))
         XCTAssertFalse(capture.isCapturingFilter)
         XCTAssertEqual(capture.query, "")
-        XCTAssertEqual(capture.binding, ShortcutBinding("o", [.command, .shift]))
+        XCTAssertEqual(capture.binding, ShortcutBinding("p"))
         XCTAssertEqual(ShortcutSearch.results(for: capture.query, binding: capture.binding, filter: .all, store: store)
             .map(\.id), ["searchDocument"])
         XCTAssertTrue(ShortcutSearch.results(for: "", binding: ShortcutBinding("o"), filter: .all, store: store).contains { $0.group == .fileTree })
@@ -537,12 +550,12 @@ final class ShortcutTests: XCTestCase {
         }
 
         let bulletList = try XCTUnwrap(menu.item(withTitle: "bulletList"))
-        XCTAssertEqual(bulletList.keyEquivalent, "7")
+        XCTAssertEqual(bulletList.keyEquivalent, "8")
         XCTAssertEqual(bulletList.keyEquivalentModifierMask, [.command, .shift])
 
         // AppKit uses hardware key codes when resolving shifted equivalents.
-        let search = try menuEvent(keyCode: 31, flags: [.maskCommand, .maskShift])
-        let bullet = try menuEvent(keyCode: 26, flags: [.maskCommand, .maskShift])
+        let search = try menuEvent(keyCode: 35, flags: .maskCommand)
+        let bullet = try menuEvent(keyCode: 28, flags: [.maskCommand, .maskShift])
         let plus = try menuEvent(keyCode: 24, flags: [.maskCommand, .maskShift])
         let equals = try menuEvent(keyCode: 24, flags: .maskCommand)
         XCTAssertTrue(menu.performKeyEquivalent(with: search))

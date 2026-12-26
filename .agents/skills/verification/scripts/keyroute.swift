@@ -12,7 +12,7 @@ private final class MenuTarget: NSObject, NSMenuItemValidation {
     @objc func invoke(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
         actions.append(id)
-        guard id != "link", id != "save" else { return }
+        guard id != "link", id != "save", ShortcutRegistry.byID[id]?.group == .format || id == "undo" || id == "redo" else { return }
         let (command, payload) = EditorCommandMapping.translate(id)
         editor.view.callAsyncJavaScript("return window.__taroEditor.execCommand(command, payload);",
                                        arguments: ["command": command, "payload": payload],
@@ -40,7 +40,7 @@ private struct Chord {
     @MainActor
     func event(in window: NSWindow) throws -> NSEvent {
         let modifiers = binding.modifiers
-        let shifted = ["7": "&", "9": "("]
+        let shifted = ["7": "&", "8": "*"]
         let key = binding.key
         let characters = modifiers.contains(.shift) ? shifted[key] ?? key.uppercased() : key
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
@@ -97,6 +97,20 @@ struct KeyRoute {
             item.representedObject = name
             controls.addItem(item)
             menuBindings.attach(item, to: "system.\(selector)")
+        }
+        let shift: NSEvent.ModifierFlags = [.command, .shift]
+        let option: NSEvent.ModifierFlags = [.command, .option]
+        let documentKeys = [
+            ("sidebar", Chord("e", 14, shift)), ("outline", Chord("d", 2, shift)),
+            ("navigator", Chord("f", 3, shift)), ("searchDocument", Chord("p", 35)),
+            ("revealFile", Chord("l", 37, option)), ("showInFinder", Chord("r", 15, option)),
+            ("pinTab", Chord("p", 35, option)), ("exportPDF", Chord("e", 14, option)),
+        ]
+        for (id, _) in documentKeys {
+            let item = controls.addItem(withTitle: id, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = id
+            menuBindings.attach(item, to: id)
         }
         let mainMenu = NSMenu()
         for menu in [NSMenu(title: "KeyRoute"), format, controls] {
@@ -165,8 +179,9 @@ struct KeyRoute {
 
         let bold = Chord("b", 11)
         let italic = Chord("i", 34)
-        let shift: NSEvent.ModifierFlags = [.command, .shift]
-        let option: NSEvent.ModifierFlags = [.command, .option]
+        for (id, chord) in documentKeys {
+            try check(id, chord, action: id, markdown: "Text")
+        }
         try check("bold", bold, action: "bold", markdown: "**Text**")
         try check("undo", Chord("z", 6), action: "undo", markdown: "Text", webHistory: true)
         try check("redo", Chord("z", 6, shift), action: "redo", markdown: "**Text**", webHistory: true)
@@ -176,9 +191,9 @@ struct KeyRoute {
             ("strikethrough", Chord("x", 7, shift), "~~Text~~"),
             ("code", Chord("m", 46, shift), "`Text`"),
             ("link", Chord("k", 40), "Text"),
-            ("bulletList", Chord("7", 26, shift), "- Text"),
-            ("orderedList", Chord("9", 25, shift), "1. Text"),
-            ("taskList", Chord("l", 37, shift), "- [ ] Text"),
+            ("bulletList", Chord("8", 28, shift), "- Text"),
+            ("orderedList", Chord("7", 26, shift), "1. Text"),
+            ("taskList", Chord("l", 37), "- [ ] Text"),
             ("quote", Chord("'", 39), "> Text"),
             ("codeBlock", Chord("c", 8, option), "```\nText\n```"),
             ("save", Chord("s", 1), "Text"),
@@ -191,6 +206,26 @@ struct KeyRoute {
         for (id, chord, expected) in cases {
             try checkFormat(id, chord, expectedMarkdown: expected)
         }
+        try editor.loadDocument(markdown: "Text")
+        try focusEditor()
+        // Exercise the native key path without changing the user's pasteboard.
+        _ = try editor.evaluate("""
+        const original = document.execCommand.bind(document);
+        document.execCommand = (name, ...args) => {
+            if (name !== 'copy') return original(name, ...args);
+            const data = new DataTransfer();
+            document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, cancelable: true }));
+            window.keyrouteCopy = data.getData('text/plain');
+            return true;
+        };
+        """)
+        try check("copy block", Chord("c", 8), markdown: "Text")
+        guard try editor.evaluate("return window.keyrouteCopy") as? String == "Text" else {
+            throw ProbeError("Copy did not supply the current block")
+        }
+        try check("cut block", Chord("x", 7), markdown: "")
+        try check("undo cut", Chord("z", 6), action: "undo", markdown: "Text", webHistory: true)
+        _ = try editor.evaluate("delete document.execCommand")
         let headingKeys: [UInt16] = [18, 19, 20, 21, 23, 22]
         for (index, keyCode) in headingKeys.enumerated() {
             let level = index + 1
