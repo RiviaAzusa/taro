@@ -375,7 +375,7 @@ final class TabButton: TabBarNonMovingView {
             shape.stroke()
         } else if selected {
             let scheme: ThemeColorScheme = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
-            DocumentTabBarTheme.capsuleTint(colors: .current, scheme: scheme).setFill()
+            DocumentTabBarTheme.capsuleTint(colors: .current, scheme: scheme, surface: .current).setFill()
             shape.fill()
             NSColor.labelColor.withAlphaComponent(0.08).setStroke()
             shape.stroke()

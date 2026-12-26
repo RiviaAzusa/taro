@@ -84,6 +84,7 @@ enum PDFExporter {
 
         let appearance = options.currentTheme ? scheme : .light
         let colors = options.currentTheme ? ThemeColorsSetting.current : ThemeColorsSetting()
+        let surface = options.currentTheme ? ThemeSurfaceSetting.current : ThemeSurfaceSetting()
         let paper = colors.color(.windowBackground, appearance)
             ?? ThemeColorsSetting.defaultColor(.windowBackground, appearance)
         let layoutCSS = ReaderLayoutSetting.current.editorCSS(font: .current, alignment: .current, fullWidth: false)
@@ -101,7 +102,7 @@ enum PDFExporter {
             return JSON.stringify(await editor.preparePDF());
             """, arguments: [
                 "paper": ThemeColorsSetting.hexString(from: paper) ?? "#ffffff",
-                "themeCSS": options.currentTheme ? colors.editorOverrideCSS : "",
+                "themeCSS": options.currentTheme ? ThemePreset.applied().editorCSS(colors: colors, surface: surface, font: .current, reduceTransparency: true) : "",
                 "layoutCSS": layoutCSS, "scheme": appearance.rawValue, "scale": options.compact ? 0.9 : 1.0,
                 "markdown": markdown, "baseUrl": folder.map(MarkdownAssetResolution.baseHref(forFolder:)) ?? ""
             ], in: nil, contentWorld: .page)

@@ -36,7 +36,8 @@ enum SettingsChange: Equatable {
     case opensDocumentsInTabs
     case opensMarkdownLinksInNewWindows
     case themeColors
-    /// Theme colors, reading face, layout, and appearance in one transaction.
+    case themeSurface
+    /// Theme colors, surface material, reading face, layout, and appearance in one transaction.
     case readingLook
     /// Values another writer persisted behind this process (a second instance,
     /// or a document window's zoom). See `ExternalSettingsChange`.
@@ -85,6 +86,7 @@ struct SettingsState: Equatable {
     var opensDocumentsInTabs: Bool
     var opensMarkdownLinksInNewWindows: Bool
     var themeColors: ThemeColorsSetting
+    var themeSurface: ThemeSurfaceSetting
     var appliedPreset: ThemePreset
 
     static func load(from defaults: UserDefaults, languageDomain: String?) -> Self {
@@ -106,6 +108,7 @@ struct SettingsState: Equatable {
              opensDocumentsInTabs: TabOpeningPolicy.read(from: defaults),
              opensMarkdownLinksInNewWindows: defaults.bool(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey),
              themeColors: ThemeColorsSetting.read(from: defaults),
+             themeSurface: ThemeSurfaceSetting.read(from: defaults),
              appliedPreset: ThemePreset.applied(in: defaults))
     }
 }
@@ -130,6 +133,7 @@ final class SettingsModel {
          languageDomain: String? = Bundle.main.bundleIdentifier) {
         self.defaults = defaults
         self.languageDomain = languageDomain
+        ThemePreset.migrate(in: defaults)
         state = SettingsState.load(from: defaults, languageDomain: languageDomain)
     }
 
@@ -280,7 +284,8 @@ final class SettingsModel {
     var previewSettings: PreviewSettings {
         let layout = readerLayout.editorCSS(font: documentFont, alignment: textAlignment,
                                             fullWidth: contentWidth == .fullWidth)
-        return PreviewSettings(theme: themeColors.editorOverrideCSS, layout: layout,
+        let theme = appliedPreset.editorCSS(colors: themeColors, surface: themeSurface, font: documentFont, reduceTransparency: true)
+        return PreviewSettings(theme: theme, layout: layout,
                                appearance: appearance.rawValue, zoom: state.newWindowZoom,
                                wrapCode: wrapsCodeBlocksByDefault, language: AppLanguageSetting.loadedLanguage())
     }
@@ -358,27 +363,39 @@ final class SettingsModel {
         commit(colors, to: \.themeColors, change: .themeColors, persist: ThemeColorsSetting.write)
     }
 
+    var themeSurface: ThemeSurfaceSetting {
+        get { state.themeSurface }
+        set { setThemeSurface(newValue) }
+    }
+
+    func setThemeSurface(_ surface: ThemeSurfaceSetting) {
+        commit(surface, to: \.themeSurface, change: .themeSurface, persist: ThemeSurfaceSetting.write)
+    }
+
     /// Everything a theme reset or the Customize Theme sheet changes at once.
     struct ReadingLook: Equatable {
         var readerLayout: ReaderLayoutSetting
         var documentFont: DocumentFontSetting
         var themeColors: ThemeColorsSetting
         var appearance: AppearanceMode
+        var themeSurface: ThemeSurfaceSetting = ThemeSurfaceSetting()
     }
 
     var readingLook: ReadingLook {
         ReadingLook(readerLayout: state.readerLayout, documentFont: state.documentFont,
-                    themeColors: state.themeColors, appearance: state.appearance)
+                    themeColors: state.themeColors, appearance: state.appearance,
+                    themeSurface: state.themeSurface)
     }
 
     /// The applied theme's own look: what Reset Theme in the Customize Theme
     /// sheet returns to.
     var appliedPresetLook: ReadingLook {
         let preset = state.appliedPreset
-        return ReadingLook(readerLayout: ReaderLayoutSetting(boldText: preset.boldText),
+        return ReadingLook(readerLayout: preset.layout,
                            documentFont: preset.font,
                            themeColors: preset.setting,
-                           appearance: preset.requiredAppearance ?? .automatic)
+                           appearance: preset.requiredAppearance ?? .automatic,
+                           themeSurface: preset.surface)
     }
 
     /// Applies a whole reading look in one commit — what the Customize Theme
@@ -387,12 +404,14 @@ final class SettingsModel {
         commit(.readingLook,
                persist: {
                    ThemeColorsSetting.write(look.themeColors, to: self.defaults)
+                   ThemeSurfaceSetting.write(look.themeSurface, to: self.defaults)
                    DocumentFontSetting.write(look.documentFont, to: self.defaults)
                    ReaderLayoutSetting.write(look.readerLayout, to: self.defaults)
                    AppearanceMode.write(look.appearance, to: self.defaults)
                },
                mutate: {
                    $0.themeColors = look.themeColors
+                   $0.themeSurface = look.themeSurface
                    $0.documentFont = look.documentFont
                    $0.readerLayout = look.readerLayout
                    $0.appearance = look.appearance
@@ -425,6 +444,7 @@ final class SettingsModel {
         var next = current
         next.appliedPreset = preset
         next.themeColors = look.colors
+        next.themeSurface = look.surface
         next.documentFont = look.font
         next.readerLayout = look.layout
         next.appearance = look.appearance
@@ -437,11 +457,13 @@ final class SettingsModel {
                        current.appliedPreset.save(.init(colors: current.themeColors,
                                                         font: current.documentFont,
                                                         layout: current.readerLayout,
-                                                        appearance: current.appearance),
+                                                        appearance: current.appearance,
+                                                        surface: current.themeSurface),
                                                   in: self.defaults)
                    }
                    preset.recordApplied(in: self.defaults)
                    ThemeColorsSetting.write(next.themeColors, to: self.defaults)
+                   ThemeSurfaceSetting.write(next.themeSurface, to: self.defaults)
                    DocumentFontSetting.write(next.documentFont, to: self.defaults)
                    ReaderLayoutSetting.write(next.readerLayout, to: self.defaults)
                    AppearanceMode.write(next.appearance, to: self.defaults)
@@ -460,8 +482,10 @@ final class SettingsModel {
         let persisted = SettingsState.load(from: defaults, languageDomain: languageDomain)
         guard persisted != state else { return false }
         let change = ExternalSettingsChange(
-            readingLook: persisted.appearance != state.appearance
+            readingLook: persisted.appliedPreset != state.appliedPreset
+                || persisted.appearance != state.appearance
                 || persisted.themeColors != state.themeColors
+                || persisted.themeSurface != state.themeSurface
                 || persisted.documentFont != state.documentFont
                 || persisted.readerLayout != state.readerLayout
                 || persisted.textAlignment != state.textAlignment

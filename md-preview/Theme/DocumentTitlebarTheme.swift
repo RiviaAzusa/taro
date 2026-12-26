@@ -3,11 +3,20 @@ import AppKit
 @MainActor
 enum DocumentTitlebarTheme {
     static func usesWindowBackground(colors: ThemeColorsSetting, scheme: ThemeColorScheme,
-                                     isFullScreen: Bool) -> Bool {
-        colors.hasWindowBackgroundOverride(for: scheme) && !isFullScreen
+                                     isFullScreen: Bool,
+                                     surface: ThemeSurfaceSetting = ThemeSurfaceSetting()) -> Bool {
+        guard !isFullScreen else { return false }
+        return surface.usesGlassBackdrop || colors.hasWindowBackgroundOverride(for: scheme)
     }
 
-    static func apply(to window: NSWindow, colors: ThemeColorsSetting) {
+    static func apply(to window: NSWindow, colors: ThemeColorsSetting,
+                      surface: ThemeSurfaceSetting = ThemeSurfaceSetting()) {
+        let isFullScreen = window.styleMask.contains(.fullScreen)
+        if surface.usesGlassBackdrop && !isFullScreen {
+            if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+            if window.titlebarSeparatorStyle != .none { window.titlebarSeparatorStyle = .none }
+            return
+        }
         guard #available(macOS 26.0, *) else {
             window.titlebarAppearsTransparent = false
             window.titlebarSeparatorStyle = .automatic
@@ -16,7 +25,7 @@ enum DocumentTitlebarTheme {
         let scheme: ThemeColorScheme = window.effectiveAppearance
             .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         let themed = usesWindowBackground(colors: colors, scheme: scheme,
-                                         isFullScreen: window.styleMask.contains(.fullScreen))
+                                         isFullScreen: isFullScreen, surface: surface)
         let separator: NSTitlebarSeparatorStyle = themed ? .none : .automatic
         if window.titlebarAppearsTransparent != themed {
             window.titlebarAppearsTransparent = themed

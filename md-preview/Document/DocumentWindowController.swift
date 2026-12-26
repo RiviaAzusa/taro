@@ -26,6 +26,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     weak var navigationItem: NSToolbarItemGroup?
     private let fullscreenToolbarTheme = FullscreenToolbarTheme()
     private var chromeAppearanceObservation: NSKeyValueObservation?
+    private var accessibilityDisplayObserver: NSObjectProtocol?
     var isInspectorToggleSelected = false
     weak var openActionsItem: NSMenuToolbarItem?
     weak var openWithItem: NSMenuToolbarItem?
@@ -113,6 +114,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                 self.applyChromeTheme()
             }
         }
+        accessibilityDisplayObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.applyThemeColorsSetting()
+            }
+        }
     }
 
     /// The toolbar is attached by `display(markdown:fileURL:)`, after the
@@ -156,18 +166,37 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     private func applyWindowBackgroundTheme(to window: NSWindow) {
-        // The window background shows through the transparent titlebar and tab bar.
-        window.backgroundColor = NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return ThemeColorsSetting.current.color(
-                .windowBackground, isDark ? .dark : .light
-            ) ?? ThemeColorsSetting.defaultColor(.windowBackground, isDark ? .dark : .light)
+        let surface = ThemeSurfaceSetting.current
+        let colors = ThemeColorsSetting.current
+        let isFullScreen = window.styleMask.contains(.fullScreen)
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let activeGlass = surface.usesGlassBackdrop && !isFullScreen && !reduceTransparency
+
+        if let content = window.contentViewController as? DocumentContentController {
+            content.applyBackdrop(surface: surface, colors: colors, isFullScreen: isFullScreen)
+        }
+
+        if activeGlass {
+            if window.isOpaque { window.isOpaque = false }
+            window.backgroundColor = .clear
+        } else {
+            if !window.isOpaque { window.isOpaque = true }
+            // The window background shows through the transparent titlebar and tab bar.
+            window.backgroundColor = NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                return ThemeColorsSetting.current.color(
+                    .windowBackground, isDark ? .dark : .light
+                ) ?? ThemeColorsSetting.defaultColor(.windowBackground, isDark ? .dark : .light)
+            }
         }
     }
 
     private func applyChromeTheme(refreshBackground: Bool = false) {
-        if refreshBackground { applyWindowBackgroundTheme(to: documentWindow) }
-        DocumentTitlebarTheme.apply(to: documentWindow, colors: ThemeColorsSetting.current)
+        let surface = ThemeSurfaceSetting.current
+        if refreshBackground || surface.usesGlassBackdrop {
+            applyWindowBackgroundTheme(to: documentWindow)
+        }
+        DocumentTitlebarTheme.apply(to: documentWindow, colors: ThemeColorsSetting.current, surface: surface)
         refresh()
         selected?.findBarOverlay?.updateBackground()
         updateFullscreenToolbarTheme()
@@ -254,6 +283,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     func windowWillClose(_ notification: Notification) {
         previewFile(nil)
         chromeAppearanceObservation = nil
+        if let observer = accessibilityDisplayObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            accessibilityDisplayObserver = nil
+        }
         fullscreenToolbarTheme.restore()
         themesPopoverEscapeMonitor.stop()
         exportEscapeMonitor.stop()
@@ -267,12 +300,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     func windowDidEnterFullScreen(_ notification: Notification) {
         // The toolbar now has a separate AppKit host window.
-        applyChromeTheme()
+        applyThemeColorsSetting()
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         applyAlwaysOnTopLevel(isFullScreen: false)
         // Back to the themed chrome.
-        applyChromeTheme()
+        applyThemeColorsSetting()
     }
 }

@@ -355,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// the new values; this only repaints what each kind of change reaches.
     func settingsDidCommit(_ change: SettingsChange, from model: SettingsModel) {
         switch change {
-        case .appearance, .readingLook, .themeColors, .documentFont, .textAlignment, .readerLayout,
+        case .appearance, .readingLook, .themeColors, .themeSurface, .documentFont, .textAlignment, .readerLayout,
              .codeWrap, .contentWidth, .textSize, .externalReload:
             model.previewSettings.publish()
         default: break
@@ -374,7 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             // values already in the model, once for the whole change.
             applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
             syncThemesMenuState()
-        case .themeColors:
+        case .themeColors, .themeSurface:
             applyThemeColorsSetting()
         case .documentFont, .textAlignment, .readerLayout, .sourceLineNumbers:
             refreshDocumentEditorAppearance()
@@ -1018,15 +1018,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         setSymbolImage("paintpalette", on: themesItem)
 
         let submenu = NSMenu(title: themesTitle)
-        themePresetMenuItems = ThemePreset.builtIn.map { preset in
+        var entries: [(preset: ThemePreset, item: NSMenuItem)] = []
+        for preset in ThemePreset.builtIn {
             let item = NSMenuItem(title: preset.localizedName,
                                   action: #selector(selectThemePresetFromMenu(_:)),
                                   keyEquivalent: "")
             item.target = self
             item.representedObject = preset.id
             submenu.addItem(item)
-            return (preset, item)
+            entries.append((preset, item))
         }
+        themePresetMenuItems = entries
         themesItem.submenu = submenu
         let insertIndex = viewMenu.items
             .firstIndex(where: { Self.contentWidthMenuTitles.contains($0.title) })

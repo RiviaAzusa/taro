@@ -374,20 +374,20 @@ final class SettingsModelTests: XCTestCase {
     func testThemePresetIsOneCommitAndOneNotification() {
         let harness = makeHarness()
         defer { harness.cleanup() }
-        let quiet = preset("Quiet")
+        let graphite = preset("Graphite")
         let originalLook = harness.model.readingLook
 
-        harness.model.applyThemePreset(quiet)
+        harness.model.applyThemePreset(graphite)
 
         XCTAssertEqual(harness.observer.changes, [.readingLook])
-        XCTAssertEqual(harness.model.appliedPreset, quiet)
-        XCTAssertEqual(ThemePreset.applied(in: harness.defaults), quiet)
+        XCTAssertEqual(harness.model.appliedPreset, graphite)
+        XCTAssertEqual(ThemePreset.applied(in: harness.defaults), graphite)
         XCTAssertEqual(harness.model.appearance, .dark)
         XCTAssertEqual(AppearanceMode.read(from: harness.defaults), .dark)
-        XCTAssertEqual(ThemeColorsSetting.read(from: harness.defaults), quiet.setting)
-        XCTAssertEqual(DocumentFontSetting.read(from: harness.defaults), quiet.font)
+        XCTAssertEqual(ThemeColorsSetting.read(from: harness.defaults), graphite.setting)
+        XCTAssertEqual(DocumentFontSetting.read(from: harness.defaults), graphite.font)
         XCTAssertEqual(ReaderLayoutSetting.read(from: harness.defaults),
-                       ReaderLayoutSetting(boldText: quiet.boldText))
+                       graphite.layout)
 
         // The outgoing look is retained under the theme it was edited in.
         XCTAssertEqual(ThemePreset.defaultPreset.restoredLook(in: harness.defaults),
@@ -421,11 +421,11 @@ final class SettingsModelTests: XCTestCase {
     func testReapplyingTheSelectedPresetPublishesNothing() {
         let harness = makeHarness()
         defer { harness.cleanup() }
-        harness.model.applyThemePreset(preset("Quiet"))
+        harness.model.applyThemePreset(preset("Graphite"))
         let afterFirstApply = harness.model.state
         harness.observer.reset()
 
-        harness.model.applyThemePreset(preset("Quiet"))
+        harness.model.applyThemePreset(preset("Graphite"))
 
         XCTAssertEqual(harness.model.state, afterFirstApply)
         XCTAssertTrue(harness.observer.changes.isEmpty)
@@ -437,8 +437,8 @@ final class SettingsModelTests: XCTestCase {
     func testReapplyingTheSelectedPresetRestoresItsOwnLook() {
         let harness = makeHarness()
         defer { harness.cleanup() }
-        let quiet = preset("Quiet")
-        harness.model.applyThemePreset(quiet)
+        let graphite = preset("Graphite")
+        harness.model.applyThemePreset(graphite)
 
         var customized = harness.model.readingLook
         customized.documentFont = .georgia
@@ -446,11 +446,11 @@ final class SettingsModelTests: XCTestCase {
         harness.model.applyReadingLook(customized)
         harness.observer.reset()
 
-        harness.model.applyThemePreset(quiet)
+        harness.model.applyThemePreset(graphite)
 
         XCTAssertEqual(harness.observer.changes, [.readingLook])
-        XCTAssertEqual(harness.model.documentFont, quiet.font)
-        XCTAssertEqual(harness.model.themeColors, quiet.setting)
+        XCTAssertEqual(harness.model.documentFont, graphite.font)
+        XCTAssertEqual(harness.model.themeColors, graphite.setting)
     }
 
     @MainActor
@@ -458,7 +458,7 @@ final class SettingsModelTests: XCTestCase {
         let harness = makeHarness()
         defer { harness.cleanup() }
 
-        harness.model.applyThemePreset(preset("Quiet"))
+        harness.model.applyThemePreset(preset("Graphite"))
         harness.observer.reset()
 
         harness.model.setAppearance(.light)

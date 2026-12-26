@@ -556,11 +556,18 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         guard isViewLoaded else { return }
         let scheme: ThemeColorScheme = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         let colors = ThemeColorsSetting.current
-        webView?.underPageBackgroundColor = colors.color(.windowBackground, scheme)
-            ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
+        let surface = ThemeSurfaceSetting.current
+        let isFullScreen = view.window?.styleMask.contains(.fullScreen) == true
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || isFullScreen
+        let activeGlass = surface.usesGlassBackdrop && !reduceTransparency
+        webView?.underPageBackgroundColor = activeGlass
+            ? .clear
+            : (colors.color(.windowBackground, scheme)
+                ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme))
         emptyStatePage?.applyTheme()
         guard bridgeReady else { return }
         let layout = ReaderLayoutSetting.current.editorCSS(font: .current, alignment: .current, fullWidth: ContentWidthSetting.current == .fullWidth)
+        let themeCSS = ThemePreset.applied().editorCSS(colors: colors, surface: surface, font: .current, reduceTransparency: reduceTransparency)
         call("""
         document.getElementById('mdp-theme-overrides').textContent = themeCSS;
         document.getElementById('mdp-reader-layout').textContent = layoutCSS;
@@ -568,7 +575,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         window.__taroEditor.setZoom(zoom);
         window.__taroEditor.setLanguage(language);
         window.__taroEditor.setSourceLineNumbers(showSourceLineNumbers);
-        """, ["themeCSS": colors.editorOverrideCSS, "layoutCSS": layout, "scheme": scheme.rawValue,
+        """, ["themeCSS": themeCSS, "layoutCSS": layout, "scheme": scheme.rawValue,
               "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage(),
               "showSourceLineNumbers": SourceLineNumberSetting.current])
     }
