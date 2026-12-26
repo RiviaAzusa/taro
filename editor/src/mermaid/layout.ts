@@ -30,10 +30,23 @@ export function beautifiedLayout(elk: LayoutLoaderDefinition): LayoutLoaderDefin
               node.shape = 'rect'
               node.padding = 10
               node.labelPaddingX = 18
+              if (node.parentId) node.wrappingWidth = 180
               node.height = Math.max(node.height ?? 0, 40)
             }
           }
           await renderer.render(graph, svg, helpers, options)
+
+          // Mermaid emits subgraph styles as inline !important declarations.
+          // Only the group frame and title belong to the reading theme.
+          svg.node()?.querySelectorAll<SVGGElement>('.cluster').forEach(group => {
+            const frame = group.querySelector<SVGRectElement>(':scope > rect')
+            for (const property of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity']) {
+              frame?.style.removeProperty(property)
+            }
+            const title = group.querySelector<SVGGElement>(':scope > .cluster-label')
+            title?.querySelectorAll<SVGElement>('text, tspan').forEach(text => text.style.removeProperty('fill'))
+            title?.querySelector('g')?.setAttribute('transform', 'translate(0, 9)')
+          })
 
           // ELK 1.0.1 draws the edge labels itself. Measure the rendered text.
           svg.node()?.querySelectorAll<SVGGElement>('.edgeLabel .label').forEach(label => {

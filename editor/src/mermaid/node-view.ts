@@ -77,6 +77,11 @@ export function mermaidNodeView(
           diagram.style.width = diagram.style.maxWidth
           diagram.style.removeProperty('max-width')
         }
+        // Fit modest overflow without shrinking large charts into unreadable text.
+        if (diagram?.querySelector('.clusters > .cluster') && diagram.viewBox.baseVal.width > 0) {
+          diagram.style.maxWidth = `max(100%, ${diagram.viewBox.baseVal.width * 0.74}px)`
+          diagram.style.height = 'auto'
+        }
         preview.hidden = copy.hidden = copy.disabled = false
         fallback.hidden = error.hidden = true
       }, reason => {

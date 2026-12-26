@@ -724,6 +724,7 @@ sup.raw-source-inline { padding-inline: 0.12em; font-size: 0.75em; line-height: 
   .tiptap.ProseMirror-focused[contenteditable="true"] .taro-break-caret::after { animation: none; }
 }
 
+.mermaid-measure, .mermaid-preview { letter-spacing: normal; word-spacing: normal; }
 .mermaid-measure {
   position: fixed;
   left: -100000px;
