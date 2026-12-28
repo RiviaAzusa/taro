@@ -8,85 +8,20 @@
 import Cocoa
 import SwiftUI
 
-extension NSToolbarItem.Identifier {
-    static let openActions = NSToolbarItem.Identifier("OpenActions")
-    static let openWith = NSToolbarItem.Identifier("OpenWith")
-    static let openInLLM = NSToolbarItem.Identifier("OpenInLLM")
-    static let inspector = NSToolbarItem.Identifier("Inspector")
-    static let search = NSToolbarItem.Identifier("Search")
-    static let searchForDocument = NSToolbarItem.Identifier("SearchForDocument")
-    static let copyMarkdown = NSToolbarItem.Identifier("CopyMarkdown")
-    static let zoom = NSToolbarItem.Identifier("Zoom")
-    static let themesAndSettings = NSToolbarItem.Identifier("ThemesAndSettings")
-    static let editDocument = NSToolbarItem.Identifier("EditDocument")
-    static let navigation = NSToolbarItem.Identifier("Navigation")
-    static let alwaysOnTop = NSToolbarItem.Identifier("AlwaysOnTop")
-}
-
-private extension Array where Element == NSToolbarItem.Identifier {
-    mutating func insertAfterOpenActions(_ identifier: NSToolbarItem.Identifier) {
-        guard let index = firstIndex(of: .openActions) else {
-            append(identifier)
-            return
-        }
-        insert(identifier, at: index + 1)
-    }
-}
-
 extension DocumentWindowController {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        let leading: [NSToolbarItem.Identifier] = [
-            .flexibleSpace, .sidebarMode, .sidebarTrackingSeparator
-        ]
-        let identifiers: [NSToolbarItem.Identifier] = leading + [
-            .navigation,
-            .flexibleSpace,
-            .openActions,
-            .space,
-            .themesAndSettings,
-            .space,
-            .inspector
-        ] + PDFToolbar.actions + [
-            .editDocument,
-            .search
-        ]
-        if #unavailable(macOS 26.0) {
-            return identifiers.filter { $0 != .space }
-        }
-        return identifiers
+        DocumentToolbar.defaults
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        var identifiers: [NSToolbarItem.Identifier] = [
-            .sidebarMode,
-            .sidebarTrackingSeparator,
-            .navigation,
-            .flexibleSpace,
-            .space,
-            .openActions,
-            .openWith,
-            .editDocument,
-            .inspector
-        ] + PDFToolbar.actions + [
-            .search,
-            .searchForDocument,
-            .copyMarkdown,
-            .themesAndSettings,
-            .zoom,
-            .alwaysOnTop
-        ]
-        if hasLLMTargetsAvailable {
-            identifiers.insertAfterOpenActions(.openInLLM)
-        }
-        return identifiers
+        DocumentToolbar.allowed
     }
 
     /// Restore shared preferences into this window's independent toolbar.
     /// Keep a complete item order alongside AppKit's opaque configuration.
     func restoreToolbarItemOrder(_ toolbar: NSToolbar) {
         let saved = PDFToolbar.restoredOrder()?.map { NSToolbarItem.Identifier($0) } ?? toolbar.itemIdentifiers
-        let allowed = Set(toolbarAllowedItemIdentifiers(toolbar))
-        let order = SidebarToolbar.migrated(saved).filter { allowed.contains($0) }
+        let order = SidebarToolbar.migrated(saved).filter { DocumentToolbar.allowed.contains($0) }
         if order != toolbar.itemIdentifiers { toolbar.itemIdentifiers = order }
     }
 
@@ -159,15 +94,14 @@ extension DocumentWindowController {
     }
 
     func updatePreviewToolbar() {
-        refreshOpenActionsItem()
-        refreshOpenWithItem()
+        refreshOpenTargets()
         updateEditToolbarItem()
         documentWindow.toolbar?.items.forEach { configureDocumentControl($0) }
     }
 
     private func configureDocumentControl(_ item: NSToolbarItem) {
         switch item.itemIdentifier {
-        case .inspector, .themesAndSettings, .zoom, .search, .copyMarkdown, .openInLLM:
+        case .inspector, .themesAndSettings, .zoom, .search, .copyMarkdown:
             let enabled = !mainSplit.isPreviewing
             item.autovalidates = false
             item.isEnabled = enabled
@@ -219,11 +153,7 @@ extension DocumentWindowController {
         switch itemIdentifier {
         case .sidebarMode: return makeSidebarModeItem()
         case .navigation: return makeNavigationItem(willBeInsertedIntoToolbar: flag)
-        case .openActions: return makeOpenActionsItem()
-        case .openWith: return makeOpenWithItem()
-        case .openInLLM:
-            guard hasLLMTargetsAvailable else { return nil }
-            return makeOpenInLLMItem()
+        case .openActions: return makeOpenActionsItem(willBeInsertedIntoToolbar: flag)
         case .editDocument: return makeEditItem(willBeInsertedIntoToolbar: flag)
         case .inspector: return makeInspectorItem(willBeInsertedIntoToolbar: flag)
         case .alwaysOnTop: return makeAlwaysOnTopItem(willBeInsertedIntoToolbar: flag)

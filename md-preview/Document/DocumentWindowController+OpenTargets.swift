@@ -2,72 +2,24 @@
 //  DocumentWindowController+OpenTargets.swift
 //  md-preview
 //
-//  The Open, Open-in-LLM, and Open-With toolbar items and their menus.
+//  External application menu and document handoff.
 //
 
 import Cocoa
 
 extension DocumentWindowController {
-    // MARK: - Deferred toolbar menus
-
-    /// A menu whose items are built when it is about to open. The Open
-    /// items' menus carry an icon per installed app, which AppKit loads
-    /// from disk; none of that is visible until the menu drops down.
-    func deferredMenu(replacing previous: NSMenu?, _ build: @escaping () -> NSMenu) -> NSMenu {
-        if let previous {
-            deferredToolbarMenuBuilders[ObjectIdentifier(previous)] = nil
-        }
-        let menu = NSMenu()
-        menu.delegate = self
-        deferredToolbarMenuBuilders[ObjectIdentifier(menu)] = build
-        return menu
-    }
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        guard let build = deferredToolbarMenuBuilders[ObjectIdentifier(menu)] else { return }
-        let built = build()
-        let items = built.items
-        built.removeAllItems()
-        menu.items = items
-    }
-
-    // MARK: - Open
-
-    /// Re-resolves the default hand-off app after Settings changes it.
-    func refreshOpenTargets() {
-        refreshOpenWithItem()
-        refreshOpenInLLMItem()
-        refreshOpenActionsItem()
-    }
-
-    func makeOpenActionsItem() -> NSToolbarItem {
+    func makeOpenActionsItem(willBeInsertedIntoToolbar: Bool) -> NSToolbarItem {
         let item = NSMenuToolbarItem(itemIdentifier: .openActions)
         let open = NSLocalizedString("Open", comment: "Open toolbar item label")
         item.label = open
         item.paletteLabel = open
-        item.toolTip = NSLocalizedString("Open document in another app", comment: "Open toolbar item tooltip")
+        item.menu.delegate = self
         item.target = self
         item.action = #selector(openActionsPrimaryAction(_:))
         item.showsIndicator = true
-        openActionsItem = item
-        refreshOpenActionsItem()
+        if willBeInsertedIntoToolbar { openActionsItem = item }
+        configureOpenActions(item)
         return item
-    }
-
-    private func configurePreviewOpen(_ item: NSMenuToolbarItem?) -> Bool {
-        guard let url = mainSplit.filePreview?.fileURL else { return false }
-        guard let item else { return true }
-        let app = NSWorkspace.shared.urlForApplication(toOpen: url)
-        let title = app.map { localizedOpenIn(displayName(for: $0)) } ?? L("Open with Default Application")
-        item.image = openWithImage(for: app)
-        item.toolTip = title
-        item.menu = deferredMenu(replacing: item.menu) { [weak self] in
-            let menu = NSMenu()
-            let entry = menu.addItem(withTitle: title, action: #selector(DocumentWindowController.openPreviewFile(_:)), keyEquivalent: "")
-            entry.target = self
-            return menu
-        }
-        return true
     }
 
     @objc private func openPreviewFile(_ sender: Any?) {
@@ -76,41 +28,32 @@ extension DocumentWindowController {
         }
     }
 
-    func refreshOpenActionsItem() {
-        if configurePreviewOpen(openActionsItem) { return }
-        let editors = currentEditorCandidates()
-        let defaultEditor = resolveDefaultEditor(among: editors)
-        let llmApps = llmCandidates()
-        let defaultLLM = resolveDefaultLLM(among: llmApps)
-        let defaultAction = resolveDefaultOpenAction(editors: editors,
-                                                     defaultEditor: defaultEditor,
-                                                     llmApps: llmApps,
-                                                     defaultLLM: defaultLLM)
-
-        let primaryTitle = openActionsTitle(for: defaultAction)
-
-        openActionsItem?.label = NSLocalizedString("Open", comment: "Open toolbar item label")
-        openActionsItem?.image = openActionsImage(for: defaultAction)
-        openActionsItem?.toolTip = primaryTitle ?? NSLocalizedString(
-            "Open document in another app",
-            comment: "Open toolbar item tooltip"
-        )
-        openActionsItem?.menu = deferredMenu(replacing: openActionsItem?.menu) { [weak self] in
-            self?.buildOpenActionsMenu(editorCandidates: editors,
-                                       llmCandidates: llmApps,
-                                       defaultAction: defaultAction) ?? NSMenu()
-        }
+    func refreshOpenTargets() {
+        if let openActionsItem { configureOpenActions(openActionsItem) }
     }
 
-    private func openActionsTitle(for selection: OpenActionSelection?) -> String? {
-        switch selection {
-        case .editor(let editor):
-            return localizedOpenIn(displayName(for: editor.url))
-        case .llm(let candidate):
-            return localizedOpenIn(candidate.target.title)
-        case nil:
-            return nil
+    private func configureOpenActions(_ item: NSMenuToolbarItem) {
+        let app: URL?
+        let title: String
+        if let url = mainSplit.filePreview?.fileURL {
+            app = NSWorkspace.shared.urlForApplication(toOpen: url)
+            title = app.map { localizedOpenIn(displayName(for: $0)) } ?? L("Open with Default Application")
+        } else {
+            switch openTargets().selection {
+            case .editor(let editor):
+                app = editor.url
+                title = localizedOpenIn(displayName(for: editor.url))
+            case .llm(let candidate):
+                app = candidate.appURL
+                title = localizedOpenIn(candidate.target.title)
+            case nil:
+                app = nil
+                title = L("Open document in another app")
+            }
         }
+        item.toolTip = title
+        item.image = app.map { OpenTargetCatalog.icon(for: $0, size: 20) }
+            ?? NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: title)
     }
 
     func localizedOpenIn(_ applicationName: String) -> String {
@@ -120,40 +63,32 @@ extension DocumentWindowController {
         )
     }
 
-    private func openActionsImage(for selection: OpenActionSelection?) -> NSImage {
-        switch selection {
-        case .editor(let editor):
-            let editorURL = editor.url
-            return openWithImage(for: editorURL)
-        case .llm(let candidate):
-            return openInLLMImage(for: candidate)
-        case nil:
-            return openWithImage(for: nil)
+    private func openTargets() -> (editors: [EditorCandidate], apps: [LLMCandidate], selection: OpenActionSelection?) {
+        let editors = currentEditorCandidates()
+        let apps = llmCandidates()
+        let selection = OpenTargetCatalog.resolveDefaultOpenAction(
+            editors: editors, defaultEditor: resolveDefaultEditor(among: editors),
+            llmApps: apps, defaultLLM: OpenTargetCatalog.resolveDefaultLLM(among: apps)
+        )
+        return (editors, apps, selection)
+    }
+
+    // Load application icons only when the menu opens.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if mainSplit.isPreviewing {
+            let title = openActionsItem?.toolTip ?? L("Open with Default Application")
+            menu.addItem(withTitle: title, action: #selector(openPreviewFile(_:)), keyEquivalent: "").target = self
+            return
         }
-    }
-
-    private func resolveDefaultOpenAction(editors: [EditorCandidate],
-                                          defaultEditor: EditorCandidate?,
-                                          llmApps: [LLMCandidate],
-                                          defaultLLM: LLMCandidate?) -> OpenActionSelection? {
-        OpenTargetCatalog.resolveDefaultOpenAction(editors: editors,
-                                                   defaultEditor: defaultEditor,
-                                                   llmApps: llmApps,
-                                                   defaultLLM: defaultLLM)
-    }
-
-    private func buildOpenActionsMenu(editorCandidates: [EditorCandidate],
-                                      llmCandidates: [LLMCandidate],
-                                      defaultAction: OpenActionSelection?) -> NSMenu {
-        let menu = NSMenu()
-
         guard currentFileURL != nil || isPendingNewDocument else {
             menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
-            return menu
+            return
         }
+        let (editorCandidates, llmCandidates, defaultAction) = openTargets()
         if editorCandidates.isEmpty && llmCandidates.isEmpty {
             menu.addItem(disabledItem(NSLocalizedString("No apps available", comment: "Open menu empty state")))
-            return menu
+            return
         }
 
         if !llmCandidates.isEmpty {
@@ -165,7 +100,6 @@ extension DocumentWindowController {
             menu.addItem(disabledItem(NSLocalizedString("Editors", comment: "Open menu section header")))
             addEditorItems(editorCandidates, selection: defaultAction, to: menu)
         }
-        return menu
     }
 
     private func addLLMItems(_ candidates: [LLMCandidate], selection: OpenActionSelection?, to menu: NSMenu) {
@@ -208,14 +142,7 @@ extension DocumentWindowController {
 
     @objc private func openActionsPrimaryAction(_ sender: Any?) {
         if mainSplit.isPreviewing { return openPreviewFile(sender) }
-        let editors = currentEditorCandidates()
-        let defaultEditor = resolveDefaultEditor(among: editors)
-        let llmApps = llmCandidates()
-        let defaultLLM = resolveDefaultLLM(among: llmApps)
-        guard let defaultAction = resolveDefaultOpenAction(editors: editors,
-                                                           defaultEditor: defaultEditor,
-                                                           llmApps: llmApps,
-                                                           defaultLLM: defaultLLM) else {
+        guard let defaultAction = openTargets().selection else {
             NSSound.beep()
             return
         }
@@ -234,97 +161,10 @@ extension DocumentWindowController {
     private static let claudeColdLaunchDeepLinkDelay: TimeInterval = 1.25
     private static let chatGPTColdLaunchFileOpenDelay: TimeInterval = 1.25
 
-    var hasLLMTargetsAvailable: Bool {
-        !llmCandidates().isEmpty
-    }
-
-    func makeOpenInLLMItem() -> NSToolbarItem {
-        let item = NSMenuToolbarItem(itemIdentifier: .openInLLM)
-        let openInLLM = NSLocalizedString("Open in LLM", comment: "Open in LLM toolbar item label")
-        item.label = openInLLM
-        item.paletteLabel = openInLLM
-        item.toolTip = NSLocalizedString("Open document in an LLM app", comment: "Open in LLM toolbar item tooltip")
-        item.target = self
-        item.action = #selector(openInLLMPrimaryAction(_:))
-        item.showsIndicator = true
-        openInLLMItem = item
-        refreshOpenInLLMItem()
-        return item
-    }
-
-    func refreshOpenInLLMItem() {
-        let candidates = llmCandidates()
-        guard !candidates.isEmpty else {
-            removeOpenInLLMToolbarItem()
-            return
-        }
-        let resolvedDefault = resolveDefaultLLM(among: candidates)
-        let openInTitle = resolvedDefault.map { localizedOpenIn($0.target.title) }
-        openInLLMItem?.label = openInTitle ?? NSLocalizedString("Open in LLM", comment: "Open in LLM toolbar item label")
-        openInLLMItem?.image = openInLLMImage(for: resolvedDefault)
-        openInLLMItem?.toolTip = openInTitle ?? NSLocalizedString(
-            "Open document in an LLM app",
-            comment: "Open in LLM toolbar item tooltip"
-        )
-        openInLLMItem?.menu = deferredMenu(replacing: openInLLMItem?.menu) { [weak self] in
-            self?.buildOpenInLLMMenu(candidates: candidates,
-                                     defaultTarget: resolvedDefault) ?? NSMenu()
-        }
-    }
-
-    private func removeOpenInLLMToolbarItem() {
-        guard let toolbar = documentWindow.toolbar,
-              let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .openInLLM }) else {
-            return
-        }
-        toolbar.removeItem(at: index)
-    }
-
-    func openInLLMImage(for candidate: LLMCandidate?) -> NSImage {
-        if let appURL = candidate?.appURL {
-            return OpenTargetCatalog.icon(for: appURL, size: 20)
-        }
-        return NSImage(systemSymbolName: "bubble.left",
-                       accessibilityDescription: NSLocalizedString("Open in LLM", comment: "Open in LLM toolbar image")) ?? NSImage()
-    }
-
     func llmCandidates() -> [LLMCandidate] {
         OpenTargetCatalog.llmCandidates()
     }
 
-    func resolveDefaultLLM(among candidates: [LLMCandidate]) -> LLMCandidate? {
-        OpenTargetCatalog.resolveDefaultLLM(among: candidates)
-    }
-
-    private func buildOpenInLLMMenu(candidates: [LLMCandidate],
-                                    defaultTarget: LLMCandidate?) -> NSMenu {
-        let menu = NSMenu()
-
-        guard currentFileURL != nil || isPendingNewDocument else {
-            menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
-            return menu
-        }
-        guard !candidates.isEmpty else {
-            menu.addItem(disabledItem(NSLocalizedString("No LLM apps available", comment: "Open menu empty state")))
-            return menu
-        }
-
-        menu.addItem(disabledItem(NSLocalizedString("Open in LLM…", comment: "Open in LLM menu header")))
-        addLLMItems(candidates, selection: defaultTarget.map { .llm($0) }, to: menu)
-        return menu
-    }
-
-    @objc private func openInLLMPrimaryAction(_ sender: Any?) {
-        let candidates = llmCandidates()
-        guard let target = resolveDefaultLLM(among: candidates) else {
-            NSSound.beep()
-            return
-        }
-        openInLLM(target)
-    }
-
-    /// Opens the document in the chosen app for this one hand-off. The
-    /// default the toolbar's primary button uses is changed in Settings only.
     @objc private func pickLLMTarget(_ sender: NSMenuItem) {
         guard let targetID = sender.representedObject as? String,
               let candidate = llmCandidates().first(where: { $0.target.id == targetID }) else { return }
@@ -487,53 +327,6 @@ extension DocumentWindowController {
 
     // MARK: - Open With
 
-    func makeOpenWithItem() -> NSToolbarItem {
-        let item = NSMenuToolbarItem(itemIdentifier: .openWith)
-        let openWith = NSLocalizedString("Open With", comment: "Open With toolbar item label")
-        item.label = openWith
-        item.paletteLabel = openWith
-        item.toolTip = NSLocalizedString("Open in another editor", comment: "Open With toolbar item tooltip")
-        item.target = self
-        item.action = #selector(openWithPrimaryAction(_:))
-        item.showsIndicator = true
-        openWithItem = item
-        refreshOpenWithItem()
-        return item
-    }
-
-    func refreshOpenWithItem() {
-        if configurePreviewOpen(openWithItem) { return }
-        let candidates = currentEditorCandidates()
-        let resolvedDefault = resolveDefaultEditor(among: candidates)
-        let openInTitle = resolvedDefault.map { localizedOpenIn(displayName(for: $0.url)) }
-        openWithItem?.label = openInTitle ?? NSLocalizedString("Open With", comment: "Open With toolbar item label")
-        openWithItem?.image = openWithImage(for: resolvedDefault?.url)
-        openWithItem?.toolTip = openInTitle ?? NSLocalizedString(
-            "Open in another editor",
-            comment: "Open With toolbar item tooltip"
-        )
-        openWithItem?.menu = deferredMenu(replacing: openWithItem?.menu) { [weak self] in
-            self?.buildOpenWithMenu(candidates: candidates,
-                                    defaultEditor: resolvedDefault) ?? NSMenu()
-        }
-    }
-
-    func openWithImage(for url: URL?) -> NSImage {
-        if let url {
-            return OpenTargetCatalog.icon(for: url, size: 20)
-        }
-        return NSImage(systemSymbolName: "highlighter",
-                       accessibilityDescription: NSLocalizedString("Open With", comment: "Open With toolbar image")) ?? NSImage()
-    }
-
-    @objc private func openWithPrimaryAction(_ sender: Any?) {
-        if mainSplit.isPreviewing { return openPreviewFile(sender) }
-        let candidates = currentEditorCandidates()
-        if let editor = resolveDefaultEditor(among: candidates) {
-            launchCurrentDocument(with: editor.url)
-        }
-    }
-
     private func currentEditorCandidates() -> [EditorCandidate] {
         if let currentFileURL { return editorCandidates(for: currentFileURL) }
         return isPendingNewDocument ? OpenTargetCatalog.markdownEditorCandidates() : []
@@ -545,24 +338,6 @@ extension DocumentWindowController {
 
     func resolveDefaultEditor(among candidates: [EditorCandidate]) -> EditorCandidate? {
         OpenTargetCatalog.resolveDefaultEditor(among: candidates)
-    }
-
-    private func buildOpenWithMenu(candidates: [EditorCandidate],
-                                   defaultEditor: EditorCandidate?) -> NSMenu {
-        let menu = NSMenu()
-
-        guard currentFileURL != nil || isPendingNewDocument else {
-            menu.addItem(disabledItem(NSLocalizedString("No document open", comment: "Open menu empty state")))
-            return menu
-        }
-        guard !candidates.isEmpty else {
-            menu.addItem(disabledItem(NSLocalizedString("No editors available", comment: "Open menu empty state")))
-            return menu
-        }
-
-        menu.addItem(disabledItem(NSLocalizedString("Open with…", comment: "Open With menu header")))
-        addEditorItems(candidates, selection: defaultEditor.map { .editor($0) }, to: menu)
-        return menu
     }
 
     func displayName(for appURL: URL) -> String {
