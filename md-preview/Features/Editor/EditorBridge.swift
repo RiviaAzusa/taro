@@ -255,7 +255,7 @@ nonisolated struct EditorScrollUpdate: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case contextMenu, ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, checkLinks, fileReference, linkHover, navigateHistory, linkClicked, headingClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, foldedHeadingsChanged, copyCode, copyImage, contentError
+        case contextMenu, ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, checkLinks, fileReference, linkHover, navigateHistory, tagClicked, linkClicked, headingClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, foldedHeadingsChanged, copyCode, copyImage, contentError
     }
 
     struct DropTarget: Decodable {
@@ -282,6 +282,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let bookmark: Bookmark?
         let cellBookmark: Bookmark?
         let back: Bool?
+        let tag: String?
         let query: String?
         let label: String?
         let localMarkdown: Bool?

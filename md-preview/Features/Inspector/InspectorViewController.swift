@@ -10,6 +10,7 @@ final class InspectorViewController: NSViewController {
 
     private var host: NSHostingView<InspectorView>!
     private var metadata = DocumentMetadata()
+    var revealTag: (String) -> Void = { _ in }
     var locateProperty: (String?) -> Void = { _ in }
     var input: FileReferences.Input? { didSet { if input != oldValue { refreshView() } } }
     var openReference: (FileReferences.Entry) -> Void = { _ in }
@@ -41,7 +42,7 @@ final class InspectorViewController: NSViewController {
         host.rootView = InspectorView(
             metadata: values,
             showsSelectionCounts: selectedText.map { !$0.isEmpty } ?? false,
-            locateProperty: locateProperty, input: input, openReference: openReference
+            revealTag: revealTag, locateProperty: locateProperty, input: input, openReference: openReference
         )
     }
 

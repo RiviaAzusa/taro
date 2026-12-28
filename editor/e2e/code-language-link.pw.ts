@@ -292,3 +292,18 @@ test('horizontal navigation yields to a scrollable code block', async ({ page })
     return count()
   }, { intervals: [350] }).toBe(1)
 })
+
+test('inline tags preserve Markdown and report clicks only in prose', async ({ page }) => {
+  await openEditor(page)
+  const markdown = '# 标题 #heading\n\n需求评审 #产品/需求 #work/prd\n\n`#not-a-tag` · #1c1c1c · [#link](https://example.org) · [会议纪要](notes.md)\n\n~~~\n#code\n~~~\n'
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({
+    markdown, docVersion: 74, mode: 'readonly',
+  }), markdown)
+  const tags = page.locator('.tiptap [data-inline-tag]')
+  await expect(tags).toHaveText(['#产品/需求', '#work/prd'])
+  await tags.first().click()
+  expect(await page.evaluate(() => (window as unknown as EventWindow).__issue56Events
+    .filter(event => event.type === 'tagClicked').map(event => event.payload)))
+    .toEqual([{ docVersion: 74, tag: '产品/需求' }])
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown)
+})

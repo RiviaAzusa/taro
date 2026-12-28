@@ -139,6 +139,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
             self?.editorDidLoad()
             self?.recordSuccessfulRead()
         }
+        panes.inspectorViewController.revealTag = { [weak self] in self?.host.revealTag($0) }
         panes.sidebarViewController.onSearchResult = { [weak self] url, hit, newTab in
             let heading: Int?
             if case .heading(_, let index) = hit?.kind { heading = index } else { heading = nil }

@@ -1083,6 +1083,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             showReferences(bookmark, label: payload.label ?? "", query: payload.query, rect: payload.rect)
         case .linkHover:
             hover(payload)
+        case .tagClicked:
+            if let tag = payload.tag {
+                (view.window?.windowController as? DocumentWindowController)?.revealTag(tag)
+            }
         case .linkClicked:
             preview.dismiss()
             if let href = payload.href {

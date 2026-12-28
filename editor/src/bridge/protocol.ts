@@ -304,6 +304,7 @@ export interface NativeEventPayloads {
   navigateHistory: { docVersion: number; back: boolean }
   linkHover: { docVersion: number; href?: string; rect?: ViewportRect; bookmark?: SelectionBookmark }
   fileReference: { docVersion: number; bookmark?: SelectionBookmark; label?: string; query?: string; rect?: ViewportRect }
+  tagClicked: { docVersion: number; tag: string }
   linkClicked: { docVersion: number; href: string; resolvedHref: string; openInNewTab?: boolean }
   headingClicked: {
     docVersion: number

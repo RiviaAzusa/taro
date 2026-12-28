@@ -896,3 +896,19 @@ html.has-toolbar .workspace { --source-overlap: var(--workspace-top); }
 }
 :root[data-export="pdf"] .tiptap a[data-link-kind] { background: none; padding: 0; }
 :root[data-export="pdf"] .tiptap a[data-link-kind]::before { display: none; }
+
+@media screen {
+  :root:not([data-export="pdf"]) .tiptap [data-inline-tag] {
+    cursor: pointer;
+    color: color-mix(in srgb, var(--text) 83%, transparent);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: .38em;
+    padding: .06em .28em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  :root:not([data-export="pdf"]) .tiptap [data-inline-tag]:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 13%, transparent);
+  }
+}

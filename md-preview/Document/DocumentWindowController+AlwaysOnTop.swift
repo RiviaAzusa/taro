@@ -92,6 +92,7 @@ extension DocumentWindowController {
             switch menuItem.action {
             case #selector(selectOutlineMode(_:)): mode = .outline
             case #selector(selectFilesMode(_:)): mode = .files
+            case #selector(showTags(_:)): mode = .tags
             case #selector(searchProject(_:)): mode = .search
             default: return true
             }

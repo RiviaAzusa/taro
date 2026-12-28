@@ -174,6 +174,13 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         }
     }
 
+    func searchTag(_ tag: String) {
+        field.stringValue = tag.contains(where: \.isWhitespace) ? "tag:\"#\(tag)\"" : "tag:#\(tag)"
+        for button in toggles { button.state = .off }
+        changeOption(scopes[0])
+        focus()
+    }
+
     func focus() {
         field.selectText(nil)
     }
@@ -314,7 +321,7 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     }
 }
 
-private final class SearchRow: NSTableCellView {
+final class SearchRow: NSTableCellView {
     private let title = NSTextField(labelWithString: "")
     private let path = NSTextField(labelWithString: "")
     private let badge = NSTextField(labelWithString: "")
@@ -337,6 +344,16 @@ private final class SearchRow: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func configure(document path: String) {
+        let file = path as NSString
+        title.stringValue = file.lastPathComponent
+        title.font = .systemFont(ofSize: 12.5, weight: .medium)
+        self.path.stringValue = file.deletingLastPathComponent
+        badge.isHidden = true
+        toolTip = path
+        needsLayout = true
+    }
 
     func configure(_ file: ProjectSearchEngine.Group, hit: ProjectSearchEngine.Hit?) {
         icon.isHidden = hit != nil
@@ -370,7 +387,7 @@ private final class SearchRow: NSTableCellView {
         badge.frame = NSRect(x: icon.isHidden ? 0 : bounds.width - width - 3, y: y, width: width, height: 15)
         icon.frame = NSRect(x: 0, y: y, width: 16, height: 16)
         let left = icon.isHidden ? (badge.isHidden ? 0 : width + 4) : 20
-        let right = icon.isHidden ? bounds.width : badge.frame.minX - 3
+        let right = icon.isHidden || badge.isHidden ? bounds.width : badge.frame.minX - 3
         let twoLines = !path.stringValue.isEmpty
         title.frame = NSRect(x: left, y: y + (twoLines ? 7 : 0), width: max(0, right - left), height: 17)
         path.frame = NSRect(x: left, y: y - 8, width: max(0, right - left), height: 14)

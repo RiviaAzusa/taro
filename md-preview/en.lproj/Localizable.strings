@@ -627,3 +627,9 @@
 "No Results" = "No Results";
 "Invalid Regular Expression" = "Invalid Regular Expression";
 "%ld files · %ld matches" = "%ld files · %ld matches";
+"Filter tags" = "Filter tags";
+"By Document Count" = "By Document Count";
+"By Name" = "By Name";
+"Search in Project" = "Search in Project";
+"No tags" = "No tags";
+"No matching tags" = "No matching tags";

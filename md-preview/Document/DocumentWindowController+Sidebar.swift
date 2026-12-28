@@ -6,7 +6,8 @@ extension DocumentWindowController {
                                 toggle: #selector(toggleSidebarFromMenu(_:)),
                                 outline: #selector(selectOutlineMode(_:)),
                                 files: #selector(selectFilesMode(_:)),
-                                search: #selector(searchProject(_:)))
+                                search: #selector(searchProject(_:)),
+                                tags: #selector(showTags(_:)))
     }
 
     func syncSidebarToolbarState() {
@@ -36,6 +37,15 @@ extension DocumentWindowController {
 
     @objc func searchProject(_ sender: Any?) {
         selectSidebarMode(.search, sender: sender)
+    }
+
+    @objc func showTags(_ sender: Any?) {
+        selectSidebarMode(.tags, sender: sender)
+    }
+
+    func revealTag(_ name: String) {
+        showTags(nil)
+        mainSplit.navigator.tagsView.select(name)
     }
 
     private func selectSidebarMode(_ mode: SidebarViewController.Mode, sender: Any?) {

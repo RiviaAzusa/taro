@@ -197,6 +197,17 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertNil(unsized.payload.width)
     }
 
+    func testTagClickIsScopedToTheDocument() throws {
+        let event = try decode([
+            "type": "tagClicked",
+            "payload": ["docVersion": 7, "tag": "工作/需求"]
+        ])
+        XCTAssertEqual(event.type, .tagClicked)
+        XCTAssertEqual(event.payload.tag, "工作/需求")
+        XCTAssertTrue(event.applies(to: 7))
+        XCTAssertFalse(event.applies(to: 8))
+    }
+
     func testLinkAndCodeLanguageEventsDecodeInteractionPayloads() throws {
         let link = try decode([
             "type": "linkClicked",

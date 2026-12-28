@@ -56,6 +56,7 @@ extension DocumentMetadata {
 struct InspectorView: View {
     let metadata: DocumentMetadata
     let showsSelectionCounts: Bool
+    var revealTag: (String) -> Void = { _ in }
     var locateProperty: (String?) -> Void = { _ in }
     var input: FileReferences.Input?
     var openReference: (FileReferences.Entry) -> Void = { _ in }
@@ -284,7 +285,15 @@ struct InspectorView: View {
                             .buttonStyle(.borderless)
                             .help(NSLocalizedString("Locate in Source", comment: "Jump to property"))
                             .accessibilityLabel(NSLocalizedString("Locate in Source", comment: "Jump to property"))
-                            if let values = entry.values {
+                            if entry.key == "tags", entry.isEmpty != true {
+                                let tags = (entry.values ?? [entry.value ?? ""]).flatMap(MarkdownTagParser.names)
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    ForEach(tags.indices, id: \.self) { index in
+                                        Button("#\(tags[index])") { revealTag(tags[index]) }
+                                            .buttonStyle(.link)
+                                    }
+                                }
+                            } else if let values = entry.values {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     ForEach(values.indices, id: \.self) { index in
                                         Text(values[index])

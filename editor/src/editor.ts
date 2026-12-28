@@ -1,3 +1,4 @@
+import { InlineTags } from './inline-tags.ts'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { Editor, Extension, mergeAttributes, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
 import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
@@ -624,6 +625,7 @@ export function createEditor(
     enableInputRules: false,
     enablePasteRules: false,
     extensions: [
+      InlineTags,
       NativeMenuStarterKit.configure({
         code: false,
         codeBlock: false,

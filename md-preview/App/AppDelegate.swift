@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private weak var sidebarToggleMenuItem: NSMenuItem?
     private weak var outlineMenuItem: NSMenuItem?
+    private weak var tagsMenuItem: NSMenuItem?
     private weak var searchMenuItem: NSMenuItem?
     private weak var filesMenuItem: NSMenuItem?
     private var themePresetMenuItems: [(preset: ThemePreset, item: NSMenuItem)] = []
@@ -527,6 +528,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncSidebarViewMenuState()
     }
 
+    @objc private func showTags(_ sender: Any?) {
+        activeDocumentWindowController?.showTags(sender)
+        syncSidebarViewMenuState()
+    }
+
     @objc private func searchProject(_ sender: Any?) {
         activeDocumentWindowController?.searchProject(sender)
         syncSidebarViewMenuState()
@@ -566,6 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(toggleSidebarFromMenu(_:)),
              #selector(selectOutlineMode(_:)),
              #selector(selectFilesMode(_:)),
+             #selector(showTags(_:)),
              #selector(searchProject(_:)),
              #selector(performFindPanelAction(_:)),
              #selector(performTextFinderAction(_:)):
@@ -1151,6 +1158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         viewMenu.insertItem(search, at: insertIndex + 3)
         searchMenuItem = search
 
+        let tags = makeViewMenuItem(title: L("Tags"), symbol: "number", shortcut: "tags",
+                                    action: #selector(showTags(_:)))
+        viewMenu.insertItem(tags, at: insertIndex + 4)
+        tagsMenuItem = tags
+
         // No target: the item travels the responder chain like Always on Top,
         // so it disables itself when no document window can take it and the
         // document window titles it — see `DocumentWindowController`.
@@ -1159,9 +1171,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                          shortcut: "inspector",
                                          action: #selector(DocumentWindowController.toggleInspector(_:)))
         inspector.target = nil
-        viewMenu.insertItem(inspector, at: insertIndex + 4)
+        viewMenu.insertItem(inspector, at: insertIndex + 5)
 
-        viewMenu.insertItem(.separator(), at: insertIndex + 5)
+        viewMenu.insertItem(.separator(), at: insertIndex + 6)
     }
 
     private func installEditorModeMenu() {
@@ -1305,11 +1317,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             sidebarToggleMenuItem?.title = ViewMenuToggle.sidebar.title(isVisible: false)
             outlineMenuItem?.state = .off
             filesMenuItem?.state = .off
+            tagsMenuItem?.state = .off
             searchMenuItem?.state = .off
             return
         }
         sidebarToggleMenuItem?.title = ViewMenuToggle.sidebar.title(isVisible: state.sidebarVisible)
         outlineMenuItem?.state = (state.sidebarVisible && state.mode == .outline) ? .on : .off
+        tagsMenuItem?.state = (state.sidebarVisible && state.mode == .tags) ? .on : .off
         searchMenuItem?.state = (state.sidebarVisible && state.mode == .search) ? .on : .off
         filesMenuItem?.state = (state.sidebarVisible && state.mode == .files) ? .on : .off
     }

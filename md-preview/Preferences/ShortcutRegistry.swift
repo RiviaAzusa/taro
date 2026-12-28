@@ -155,6 +155,7 @@ enum ShortcutRegistry {
             command("outline", "Table of Contents", .view, .init("d", [.command, .shift]), keywords: "outline 大纲"),
             command("navigator", "Project Navigator", .view, .init("f", [.command, .shift]), keywords: "files 文件树"),
             command("searchProject", "Project Search", .view, .init("f", [.option, .command])),
+            command("tags", "Tags", .view, .init("l", [.shift, .command])),
             command("inspector", "Toggle Inspector", .view, .init("i", [.option, .command])),
             command("mode.wysiwyg", "Rich Text", .view, keywords: "editing mode wysiwyg 编辑模式"),
             command("mode.readonly", "Read Mode", .view, keywords: "editing mode 编辑模式 阅读模式"),

@@ -641,3 +641,9 @@
 "No Results" = "无结果";
 "Invalid Regular Expression" = "正则表达式无效";
 "%ld files · %ld matches" = "%ld 个文件 · %ld 处匹配";
+"Filter tags" = "筛选标签";
+"By Document Count" = "按文档数量";
+"By Name" = "按名称";
+"Search in Project" = "在搜索中查看";
+"No tags" = "暂无标签";
+"No matching tags" = "没有匹配的标签";

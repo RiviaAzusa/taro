@@ -58,6 +58,10 @@ nonisolated struct ProjectSearchEngine {
         let prefixes: [String: Scope] = ["file:": .files, "heading:": .headings, "tag:": .tags]
         var parts: [(Scope, String)] = []
         var free = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if free.hasPrefix("tag:\"#"), free.hasSuffix("\"") {
+            parts.append((.tags, String(free.dropFirst(5).dropLast())))
+            free = ""
+        }
         for match in free.matches(of: /(?:^|\s)(file:|heading:|tag:)(\S+)/).reversed() {
             if let scope = prefixes[String(match.1)] {
                 parts.append((scope, String(match.2)))
@@ -68,6 +72,9 @@ nonisolated struct ProjectSearchEngine {
         if !free.isEmpty { parts.append((options.scope, free)) }
         terms = try parts.map { scope, text in
             var pattern = options.regex ? text : NSRegularExpression.escapedPattern(for: text)
+            if scope == .tags, !options.regex, text.hasPrefix("#") {
+                pattern = "^" + NSRegularExpression.escapedPattern(for: String(text.dropFirst())) + "(?=/|$)"
+            }
             if options.wholeWord { pattern = "(?<!\\w)(?:\(pattern))(?!\\w)" }
             return Term(scope: scope, pattern: try NSRegularExpression(
                 pattern: pattern, options: options.caseSensitive ? [] : [.caseInsensitive]))

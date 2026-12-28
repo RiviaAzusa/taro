@@ -411,6 +411,11 @@ export class TaroEditorController implements TaroEditorBridge {
     }, { signal })
     canvas.addEventListener('click', event => {
       const target = event.target as Element | null
+      const tag = target?.closest<HTMLElement>('[data-inline-tag]')?.dataset.inlineTag
+      if (tag && event.button === 0 && !(event.detail && dragged)) {
+        this.sendEvent({ type: 'tagClicked', payload: { docVersion: this.docVersion, tag } })
+        return
+      }
       const anchor = target?.closest('a[href]')
       if (!anchor) return
       event.preventDefault()
