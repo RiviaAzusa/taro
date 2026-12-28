@@ -368,7 +368,7 @@ final class FileSearchPanelController: NSViewController {
         guard let projectRoot else { return }
         Task { [weak self, index] in
             let snapshot = await index.snapshot(for: projectRoot, scope: .documents)
-            guard let self, self.presentation != nil else { return }
+            guard let self, self.view.window != nil else { return }
             self.snapshot = snapshot
             if self.outline == nil { self.refreshResults() }
         }
@@ -422,7 +422,7 @@ final class FileSearchPanelController: NSViewController {
     private func apply(_ ranked: [FileSearchResults.Row], for query: String) {
         // Superseded while the pass was finishing: the field has moved on and
         // a newer ranking is already on its way.
-        guard presentation != nil, query == queryField.stringValue else { return }
+        guard view.window != nil, query == queryField.stringValue else { return }
         results = ranked
         rankedQuery = query
         rankTask = nil
@@ -517,7 +517,7 @@ final class FileSearchPanelController: NSViewController {
     /// forwarding; going through the window as well means navigation does not
     /// depend on that being true. Whichever runs first consumes the key, so
     /// the two cannot both act on one press.
-    private func handleNavigationKey(_ event: NSEvent) -> Bool {
+    fileprivate func handleNavigationKey(_ event: NSEvent) -> Bool {
         guard (queryField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard !modifiers.contains(.control) else { return false }
@@ -530,10 +530,9 @@ final class FileSearchPanelController: NSViewController {
         case Key.pageUp: moveSelection(by: -visibleRowCount)
         case Key.pageDown: moveSelection(by: visibleRowCount)
         case Key.escape: goBack()
-        case 48:
-            guard !modifiers.contains(.shift), !modifiers.contains(.command) else { return false }
-            guard outline == nil, rankedQuery == queryField.stringValue, let selectedURL else { return true }
-            showOutline(selectedURL)
+        case Key.tab:
+            guard modifiers.isDisjoint(with: [.command, .option]) else { return false }
+            return navigateOutline(backward: modifiers.contains(.shift))
         case Key.return, Key.keypadEnter:
             if modifiers.contains(.command) { return activateSelection(target: .newTab) }
             if modifiers.contains(.option) { return activateSelection(target: .newWindow) }
@@ -543,7 +542,18 @@ final class FileSearchPanelController: NSViewController {
         return true
     }
 
-    private enum Key {
+    private func navigateOutline(backward: Bool) -> Bool {
+        if backward {
+            guard outline != nil else { return false }
+            goBack()
+        } else if outline == nil, rankedQuery == queryField.stringValue, let selectedURL {
+            showOutline(selectedURL)
+        }
+        return true
+    }
+
+    fileprivate enum Key {
+        static let tab: UInt16 = 48
         static let `return`: UInt16 = 36
         static let keypadEnter: UInt16 = 76
         static let escape: UInt16 = 53
@@ -649,6 +659,10 @@ extension FileSearchPanelController: NSTextFieldDelegate {
                  doCommandBy commandSelector: Selector) -> Bool {
         guard !textView.hasMarkedText() else { return false }
         switch commandSelector {
+        case #selector(NSResponder.insertTab(_:)):
+            return navigateOutline(backward: false)
+        case #selector(NSResponder.insertBacktab(_:)):
+            return navigateOutline(backward: true)
         case #selector(NSResponder.moveUp(_:)):
             moveSelection(by: -1)
             return true
@@ -775,7 +789,7 @@ private final class EmphasizedRowView: NSTableRowView {
 }
 
 /// One result: the file's icon, its name, and where it sits in the project.
-private final class FileSearchRowView: NSTableCellView {
+final class FileSearchRowView: NSTableCellView {
 
     private let outlineButton = NSButton()
     var onOutline: (() -> Void)? {
@@ -819,28 +833,28 @@ private final class FileSearchRowView: NSTableCellView {
         outlineButton.title = NSLocalizedString("Tab for outline", comment: "Search result shortcut")
         outlineButton.font = .systemFont(ofSize: 11)
         outlineButton.isBordered = false
+        outlineButton.cell?.usesSingleLineMode = true
+        outlineButton.cell?.wraps = false
+        outlineButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        outlineButton.setContentHuggingPriority(.required, for: .horizontal)
         outlineButton.target = self
         outlineButton.action = #selector(openOutline)
         addSubview(outlineButton)
         NSLayoutConstraint.activate([
             outlineButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             outlineButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            name.trailingAnchor.constraint(lessThanOrEqualTo: outlineButton.leadingAnchor, constant: -4),
-            path.trailingAnchor.constraint(lessThanOrEqualTo: outlineButton.leadingAnchor, constant: -4)
-        ])
 
-        NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 22),
             icon.heightAnchor.constraint(equalToConstant: 22),
 
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
-            name.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: outlineButton.leadingAnchor, constant: -10),
             name.topAnchor.constraint(equalTo: topAnchor, constant: 4),
 
             path.leadingAnchor.constraint(equalTo: name.leadingAnchor),
-            path.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            path.trailingAnchor.constraint(lessThanOrEqualTo: outlineButton.leadingAnchor, constant: -10),
             path.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 1)
         ])
     }
@@ -1098,13 +1112,16 @@ private final class FileSearchPanelPresentation: NSObject, NSWindowDelegate {
     }
 }
 
-private final class FileSearchPanel: NSPanel {
+final class FileSearchPanel: NSPanel {
     weak var queryField: NSTextField?
     var isResizingForResults = false
 
     // The shared field editor fills the search field, including its empty
     // trailing space. Intercept that space before it consumes the mouse event.
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == FileSearchPanelController.Key.tab,
+           let controller = contentViewController as? FileSearchPanelController,
+           controller.handleNavigationKey(event) { return }
         if event.type == .leftMouseDown, event.clickCount == 1,
            !event.modifierFlags.contains(.shift),
            let field = queryField,
