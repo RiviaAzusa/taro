@@ -147,11 +147,16 @@ nonisolated struct EditorViewportRect: Decodable {
 
     static func linkAnchor(_ rect: Self?, in bounds: NSRect, isFlipped: Bool) -> NSRect {
         if let rect, rect.height > 0, rect.width >= 0 {
-            var anchor = rect.appKitRect(viewHeight: bounds.height, isFlipped: isFlipped)
+            var anchor = rect.appKitRect(in: bounds, isFlipped: isFlipped)
             anchor.size.width = max(1, anchor.width)
             if anchor.intersects(bounds) { return anchor.intersection(bounds) }
         }
         return NSRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1)
+    }
+
+    func appKitRect(in viewport: NSRect, isFlipped: Bool) -> NSRect {
+        appKitRect(viewHeight: viewport.height, isFlipped: isFlipped)
+            .offsetBy(dx: viewport.minX, dy: viewport.minY)
     }
 
     /// Web DOM rectangles use a top-left origin and already include CSS zoom.

@@ -161,7 +161,7 @@ final class SlashMenuPanelController: NSViewController {
         ])
     }
 
-    func update(_ payload: SlashMenuUpdateEvent.Payload, relativeTo anchorView: NSView) {
+    func update(_ payload: SlashMenuUpdateEvent.Payload, relativeTo anchorView: EditorWebView) {
         guard payload.active, let items = payload.items, !items.isEmpty,
               let rect = payload.rect, let parent = anchorView.window else {
             close()
@@ -177,7 +177,7 @@ final class SlashMenuPanelController: NSViewController {
             height + (row.isSection ? 22 : 32)
         }
         let size = NSSize(width: 320, height: min(340, max(44, contentHeight)))
-        let local = rect.appKitRect(viewHeight: anchorView.bounds.height, isFlipped: anchorView.isFlipped)
+        let local = rect.appKitRect(in: anchorView.viewportBounds, isFlipped: anchorView.isFlipped)
         let windowRect = anchorView.convert(local, to: nil)
         let anchor = parent.convertToScreen(windowRect)
         let visibleFrame = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame

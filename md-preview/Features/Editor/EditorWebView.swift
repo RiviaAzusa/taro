@@ -4,6 +4,19 @@ final class EditorWebView: WKWebView {
     var snapshot: EditorBridgeEvent.Payload?
     var buildMenu: ((NSMenu, EditorBridgeEvent.Payload) -> Void)?
 
+    @available(macOS 26.0, *)
+    func setToolbarInset(_ height: CGFloat) {
+        guard obscuredContentInsets.top != height else { return }
+        obscuredContentInsets = NSEdgeInsets(top: height, left: 0, bottom: 0, right: 0)
+    }
+
+    var viewportBounds: NSRect {
+        guard #available(macOS 26.0, *) else { return bounds }
+        let top = obscuredContentInsets.top
+        return NSRect(x: bounds.minX, y: bounds.minY + (isFlipped ? top : 0),
+                      width: bounds.width, height: max(0, bounds.height - top))
+    }
+
     enum FileDrop {
         case link(URL)
         case images([PasteboardImageImporter.Item])
@@ -39,7 +52,7 @@ final class EditorWebView: WKWebView {
 
     private func location(_ sender: NSDraggingInfo) -> CGPoint {
         let point = convert(sender.draggingLocation, from: nil)
-        return CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
+        return CGPoint(x: point.x, y: isFlipped ? point.y - viewportBounds.minY : viewportBounds.maxY - point.y)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -50,17 +63,16 @@ final class EditorWebView: WKWebView {
         locateDrop?(location(sender)) { [weak self] result in
             guard let self, self.dropSequence == sequence else { return }
             guard let result else { self.clearPreview(); return }
-            let (x, y, height) = (result.x, result.y, result.height)
+            let rect = EditorViewportRect(x: result.x, y: result.y, width: 2, height: result.height)
             self.caret.wantsLayer = true
             self.caret.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-            self.caret.frame = NSRect(x: x, y: self.isFlipped ? y : self.bounds.height - y - height,
-                                      width: 2, height: height)
+            self.caret.frame = rect.appKitRect(in: self.viewportBounds, isFlipped: self.isFlipped)
             if self.caret.superview == nil { self.addSubview(self.caret) }
             if case .images = fileDrop {
                 self.hint.drawsBackground = true
                 self.hint.backgroundColor = .windowBackgroundColor
                 self.hint.sizeToFit()
-                self.hint.setFrameOrigin(NSPoint(x: min(x + 8, self.bounds.width - self.hint.frame.width),
+                self.hint.setFrameOrigin(NSPoint(x: min(result.x + 8, self.bounds.width - self.hint.frame.width),
                                                  y: self.caret.frame.minY))
                 if self.hint.superview == nil { self.addSubview(self.hint) }
             }

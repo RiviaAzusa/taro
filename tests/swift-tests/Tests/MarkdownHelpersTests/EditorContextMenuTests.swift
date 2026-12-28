@@ -109,6 +109,20 @@ extension EditorContextMenuTests {
 
 @MainActor
 final class EditorWebViewMenuTests: XCTestCase {
+    func testToolbarInsetMovesViewportAndMenuAnchorTogether() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("Requires WebKit content insets") }
+        _ = NSApplication.shared
+        let view = EditorWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 500), configuration: .init())
+        let rect = EditorViewportRect(x: 10, y: 20, width: 40, height: 16)
+        for top: CGFloat in [52, 88, 0] {
+            view.setToolbarInset(top)
+            XCTAssertEqual(view.obscuredContentInsets.top, top)
+            XCTAssertEqual(view.viewportBounds.height, 500 - top)
+            let anchor = EditorViewportRect.linkAnchor(rect, in: view.viewportBounds, isFlipped: view.isFlipped)
+            XCTAssertEqual(view.isFlipped ? anchor.minY : view.bounds.height - anchor.maxY, top + 20)
+        }
+    }
+
     func testRebuildKeepsNativeTargetsAndConsumesSnapshotOnce() throws {
         _ = NSApplication.shared
         let view = EditorWebView(frame: .zero, configuration: .init())
