@@ -22,6 +22,7 @@ enum MainSplitViewController {
     static func documentsLeftForTrash(at url: URL) {}
 
     var currentFileURL: URL?
+    func searchForDocument(_ sender: Any?) {}
     var pendingDocumentID: UUID?
     var title = ""
     var hasPendingEditorChanges = false

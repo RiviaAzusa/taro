@@ -233,7 +233,6 @@ enum ShortcutRegistry {
         local("Preview File or Toggle Folder", .fileTree, [.init(" ", [])]),
         local("Open File in New Tab", .fileTree, [.init("Click")]),
         local("Move to Trash", .fileTree, [.init("\u{7f}")]),
-        local("Clear File Filter", .fileTree, [.init("\u{1b}", [])]),
         local("Confirm or Cancel Rename", .fileTree, [.init("\r", []), .init("\u{1b}", [])]),
         local("Navigate Search Results", .fileSearch, navigationKeys),
         local("Open Result in Current Tab", .fileSearch, [.init("\r", [])]),

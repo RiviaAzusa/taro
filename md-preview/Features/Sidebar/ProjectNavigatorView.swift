@@ -22,24 +22,14 @@ final class ProjectNavigatorView: NSView {
     private var springTimer: Timer?
     private var movedParents: Set<String> = []
     private var movingChildren: [FileNode: [FileNode]] = [:]
-    private let clearFilterButton = NSButton()
     var onRevealCurrentFile: (() -> Void)?
     let moreButton = NSButton()
     var rootURL: URL? { rootNode?.url }
-    let filterBar = ProjectNavigatorFilterBar()
     /// The root folder above the tree. Its menu switches to a favorite or
     /// a recent folder.
     private let folderPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
-    /// The glass capsule around the root pop-up and its more button,
-    /// matching the filter bar.
-    /// The bars above and below the tree: the folder capsule and the
-    /// filter bar. On macOS 26.1 they are accessories of the sidebar's
-    /// split view item, so the tree scrolls under them with the system's
-    /// soft edge. Before that they are plain subviews.
     private let topBar = NSView()
-    private let bottomBar = NSView()
     private var topAccessory: NSViewController?
-    private var bottomAccessory: NSViewController?
     /// False while the sidebar shows the headings, which have no bars.
     var accessoriesActive = false { didSet { updateBarVisibility() } }
     private lazy var favoritesTip = FavoriteFoldersTipPresenter(anchor: folderPopUp)
@@ -48,24 +38,7 @@ final class ProjectNavigatorView: NSView {
     private var rootNode: FileNode?
     /// The outline uses object identity across its data source and selection queries.
     private var mergedRootChildren: [FileNode]?
-    /// Paths of the files that match the filter bar, plus every folder
-    /// between them and the root, while a filter is active. The data source
-    /// hides all other rows of the same tree, so watching, selection and
-    /// creating files need no filter cases.
-    private var visiblePaths: Set<String>?
-    /// Each folder's filtered children. NSOutlineView asks for children one
-    /// index at a time, so filtering on every call would be quadratic.
-    private var visibleChildren: [ObjectIdentifier: [FileNode]] = [:]
-    private var filterTask: Task<Void, Never>?
-    /// Set when a folder changes while filtering. A flag rather than a task
-    /// argument, so a keystroke that replaces the pending task still drops
-    /// the stale walk.
-    private var indexIsStale = false
-    /// The folders that were open before the filter took over the tree, so
-    /// clearing the filter puts the tree back as the reader left it.
-    private var expandedBeforeFilter: Set<URL> = []
     private var expansion: OutlineExpansion { outlineView.expansion }
-    private var isFiltering: Bool { !filterBar.filterText.isEmpty || filterBar.showsRecentOnly }
     /// The active document is independent of the tree's browsing selection.
     private var currentFileURL: URL?
     private var currentPendingDocumentID: UUID?
@@ -94,19 +67,6 @@ final class ProjectNavigatorView: NSView {
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
         addSubview(scrollView)
-        clearFilterButton.translatesAutoresizingMaskIntoConstraints = false
-        clearFilterButton.isHidden = true
-        clearFilterButton.isBordered = false
-        clearFilterButton.target = self
-        clearFilterButton.action = #selector(resetFilter)
-        clearFilterButton.cell?.wraps = true
-        addSubview(clearFilterButton)
-        NSLayoutConstraint.activate([
-            clearFilterButton.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor, constant: 6),
-            clearFilterButton.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -6),
-            clearFilterButton.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor)
-        ])
-
         outlineView.style = .sourceList
         outlineView.headerView = nil
         outlineView.allowsMultipleSelection = true
@@ -149,6 +109,7 @@ final class ProjectNavigatorView: NSView {
         }
 
         let contextMenu = NSMenu()
+        outlineView.backgroundMenu = { [weak self] in self?.makeBackgroundMenu() }
         outlineView.contextMenuContent = { [weak self] row in self?.contextMenuContent(at: row) }
         contextMenu.delegate = outlineView
         // Keep the items the system appends to a context menu out of it.
@@ -162,11 +123,6 @@ final class ProjectNavigatorView: NSView {
         outlineView.outlineTableColumn = column
 
         scrollView.documentView = outlineView
-
-        filterBar.translatesAutoresizingMaskIntoConstraints = false
-        filterBar.makeAddMenu = { [weak self] in self?.makeAddMenu() ?? NSMenu() }
-        filterBar.onFilterChange = { [weak self] in self?.applyFilter() }
-        bottomBar.addSubview(filterBar)
 
         folderPopUp.isBordered = false
         folderPopUp.lineBreakMode = .byTruncatingMiddle
@@ -192,10 +148,8 @@ final class ProjectNavigatorView: NSView {
         popUpRow.alignment = .centerY
         popUpRow.spacing = 2
         popUpRow.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 2)
-        // The pop-up fills the capsule, so a click anywhere on its name opens
-        // the root menu; the more button keeps its own hit area.
         popUpRow.distribution = .fill
-        let folderCapsule = ProjectNavigatorFilterBar.capsule(around: popUpRow)
+        let folderCapsule = Self.capsule(around: popUpRow)
         topBar.addSubview(folderCapsule)
 
         NotificationCenter.default.addObserver(self,
@@ -235,17 +189,11 @@ final class ProjectNavigatorView: NSView {
             folderCapsule.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
             folderCapsule.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -6),
 
-            filterBar.topAnchor.constraint(equalTo: bottomBar.topAnchor),
-            filterBar.leadingAnchor.constraint(equalTo: bottomBar.leadingAnchor),
-            filterBar.trailingAnchor.constraint(equalTo: bottomBar.trailingAnchor),
-            filterBar.bottomAnchor.constraint(equalTo: bottomBar.bottomAnchor),
-
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
 
         if #available(macOS 26.1, *) {
-            // The bars become accessories in `installAccessories(on:)`.
             NSLayoutConstraint.activate([
                 scrollView.topAnchor.constraint(equalTo: topAnchor),
                 scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
@@ -253,37 +201,58 @@ final class ProjectNavigatorView: NSView {
             return
         }
 
-        for bar in [topBar, bottomBar] {
-            bar.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(bar)
-        }
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(topBar)
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: trailingAnchor),
 
             scrollView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
-
-            bottomBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            bottomBar.trailingAnchor.constraint(equalTo: trailingAnchor),
-            bottomBar.bottomAnchor.constraint(equalTo: bottomAnchor)
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
     }
 
-    /// Hands the two bars to the sidebar's split view item as top and
-    /// bottom accessories.
+    /// Wraps `content` in a fixed-height capsule: Liquid Glass on macOS 26,
+    /// a quiet filled pill before it.
+    private static func capsule(around content: NSView) -> NSView {
+        let height: CGFloat = 28
+        let surface: NSView
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.cornerRadius = height / 2
+            glass.contentView = content
+            surface = glass
+        } else {
+            let box = NSBox()
+            box.boxType = .custom
+            box.borderWidth = 0
+            box.cornerRadius = height / 2
+            box.fillColor = .quaternarySystemFill
+            box.contentViewMargins = .zero
+            box.contentView = content
+            surface = box
+        }
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            content.topAnchor.constraint(equalTo: surface.topAnchor),
+            content.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+            surface.heightAnchor.constraint(equalToConstant: height),
+        ])
+        return surface
+    }
+
     @available(macOS 26.1, *)
     func installAccessories(on item: NSSplitViewItem) {
         let top = topAccessory as? NSSplitViewItemAccessoryViewController
             ?? MainSplitViewController.makeSoftEdgeAccessory(for: topBar)
-        let bottom = bottomAccessory as? NSSplitViewItemAccessoryViewController
-            ?? MainSplitViewController.makeSoftEdgeAccessory(for: bottomBar)
         topAccessory = top
-        bottomAccessory = bottom
         updateBarVisibility()
         item.topAlignedAccessoryViewControllers = [top]
-        item.bottomAlignedAccessoryViewControllers = [bottom]
     }
 
     /// The tip follows the folder button: on screen, in the key window.
@@ -330,10 +299,7 @@ final class ProjectNavigatorView: NSView {
         topBar.isHidden = hidesFolderBar
         guard #available(macOS 26.1, *) else { return }
         (topAccessory as? NSSplitViewItemAccessoryViewController)?.isHidden = !accessoriesActive || hidesFolderBar
-        (bottomAccessory as? NSSplitViewItemAccessoryViewController)?.isHidden = !accessoriesActive
     }
-
-    @objc private func resetFilter() { filterBar.clearFilter() }
 
     @objc private func displaySettingsChanged(_ notification: Notification) {
         guard let settings = notification.object as? FileTreeSettings, settings != displaySettings else { return }
@@ -350,7 +316,6 @@ final class ProjectNavigatorView: NSView {
             restoreDocumentSelection()
         }
         scrollView.contentView.scroll(to: origin)
-        if isFiltering { applyFilter(reloadingIndex: true) }
     }
 
     func setRoot(_ url: URL?) {
@@ -360,14 +325,8 @@ final class ProjectNavigatorView: NSView {
         movingChildren.removeAll()
         movedParents.removeAll()
         springLoad(nil)
-        if rootNode?.url != url?.standardizedFileURL { filterBar.clearFilter() }
-        clearFilterButton.isHidden = true
         cancelAllWatchers()
-        filterTask?.cancel()
-        visiblePaths = nil
-        visibleChildren.removeAll()
         mergedRootChildren = nil
-        expandedBeforeFilter = []
         rootNode = url.map { FileNode(url: $0.standardizedFileURL, isDirectory: true, settings: displaySettings) }
         expansion.restore {
             outlineView.reloadData()
@@ -377,125 +336,16 @@ final class ProjectNavigatorView: NSView {
         if let url { RecentFolders.record(url) }
         showRootOnFolderButton()
         updateBarVisibility()
-        if isFiltering { applyFilter() }
-    }
-
-    // MARK: - Filtering
-
-    /// Narrows the tree to the filter bar's matches. The match runs over the
-    /// project file index rather than the outline's lazy nodes, so files in
-    /// folders the reader never opened are found too. `reloadingIndex` drops
-    /// the cached walk first, for changes on disk.
-    private func applyFilter(reloadingIndex: Bool = false) {
-        filterTask?.cancel()
-        if reloadingIndex { indexIsStale = true }
-        guard let rootNode, isFiltering else {
-            clearFilter()
-            return
-        }
-        let query = filterBar.filterText
-        let recentPaths: Set<String>? = filterBar.showsRecentOnly
-            ? Set(NSDocumentController.shared.recentDocumentURLs.map { urlInTree($0).path })
-            : nil
-        let root = rootNode.url
-        filterTask = Task { [weak self] in
-            // The field reports every key; wait for a pause in the typing.
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled, let self else { return }
-            if self.indexIsStale {
-                self.indexIsStale = false
-                await ProjectFileIndex.shared.invalidate(root: root)
-            }
-            let snapshot = await ProjectFileIndex.shared.snapshot(for: root, scope: .navigator(self.displaySettings))
-            let visible = await Self.visiblePaths(in: snapshot, query: query, recentPaths: recentPaths)
-            guard !Task.isCancelled else { return }
-            self.showFiltered(visible)
-        }
-    }
-
-    /// The matching files plus every folder between them and the root.
-    @concurrent
-    private nonisolated static func visiblePaths(in snapshot: ProjectFileIndex.Snapshot,
-                                                 query: String,
-                                                 recentPaths: Set<String>?) async -> Set<String> {
-        let rootPath = snapshot.root.standardizedFileURL.path
-        var visible: Set<String> = [rootPath]
-        for (index, candidate) in snapshot.candidates.enumerated() {
-            guard query.isEmpty || candidate.fileName.localizedCaseInsensitiveContains(query),
-                  var url = snapshot.url(at: index)?.standardizedFileURL,
-                  recentPaths?.contains(url.path) ?? true else { continue }
-            // Stops at the first folder already added; the root always is.
-            while visible.insert(url.path).inserted {
-                url = url.deletingLastPathComponent()
-            }
-        }
-        return visible
-    }
-
-    private func showFiltered(_ visible: Set<String>) {
-        let selectedURL = currentlySelectedURL()
-        if visiblePaths == nil {
-            expandedBeforeFilter = NavigatorOutlineRefresh.expandedURLs(in: outlineView)
-        }
-        visiblePaths = visible
-        visibleChildren.removeAll()
-        mergedRootChildren = nil
-        expansion.restore {
-            outlineView.reloadData()
-            outlineView.expandItem(nil, expandChildren: true)
-        }
-        syncWatchers()
-        restoreSelection(afterReload: selectedURL)
-        clearFilterButton.isHidden = outlineView.numberOfRows > 0
-        let format = filterBar.showsRecentOnly
-            ? NSLocalizedString("No recent matches for “%@” · Clear filters", comment: "Empty navigator")
-            : NSLocalizedString("No matches for “%@” · Clear filters", comment: "Empty navigator")
-        clearFilterButton.title = filterBar.filterText.isEmpty
-            ? NSLocalizedString("No recent files · Clear filters", comment: "Empty navigator")
-            : String(format: format, filterBar.filterText)
-    }
-
-    private func clearFilter() {
-        clearFilterButton.isHidden = true
-        guard visiblePaths != nil else { return }
-        let selectedURL = currentlySelectedURL()
-        expansion.restore {
-            outlineView.collapseItem(nil, collapseChildren: true)
-            visiblePaths = nil
-            visibleChildren.removeAll()
-            mergedRootChildren = nil
-            outlineView.reloadData()
-            if let rootNode {
-                NavigatorOutlineRefresh.reExpand(rootNode, in: outlineView, expanded: expandedBeforeFilter)
-            }
-        }
-        expandedBeforeFilter.removeAll()
-        syncWatchers()
-        restoreSelection(afterReload: selectedURL)
-    }
-
-    /// The children the outline shows: all of them, or the filter's matches.
-    private func filteredChildren(of node: FileNode) -> [FileNode] {
-        guard let visiblePaths else { return node.children() }
-        let key = ObjectIdentifier(node)
-        if let cached = visibleChildren[key] { return cached }
-        let shown = node.children().filter { visiblePaths.contains($0.url.standardizedFileURL.path) }
-        visibleChildren[key] = shown
-        return shown
     }
 
     private func childrenShown(of node: FileNode) -> [FileNode] {
         if let moving = movingChildren[node] { return moving }
-        guard node === rootNode else { return filteredChildren(of: node) }
+        guard node === rootNode else { return node.children() }
         if let mergedRootChildren { return mergedRootChildren }
-        let disk = filteredChildren(of: node)
+        let disk = node.children()
         let diskURLs = Set(disk.map { $0.url.standardizedFileURL })
         let placeholders = PendingDocumentStore.shared.placeholders(in: node.url)
             .filter { !diskURLs.contains($0.url.standardizedFileURL) }
-            .filter { placeholder in
-                visiblePaths == nil || (!filterBar.showsRecentOnly &&
-                    placeholder.name.localizedCaseInsensitiveContains(filterBar.filterText))
-            }
             .map { FileNode(url: $0.url, isDirectory: false, placeholderID: $0.id) }
         let merged = placeholders.isEmpty ? disk : (disk + placeholders).sorted(by: FileNode.orderedBefore)
         mergedRootChildren = merged
@@ -517,74 +367,21 @@ final class ProjectNavigatorView: NSView {
 
     // MARK: - Adding files
 
-    private func makeAddMenu() -> NSMenu {
-        let menu = NSMenu()
-        func add(_ title: String, _ action: Selector, enabled: Bool = true) {
-            let item = NSMenuItem(title: title, action: enabled ? action : nil, keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
-        }
-        let hasRoot = rootNode != nil
-        let folderName = newFileFolder()?.lastPathComponent ?? ""
-        add(String(format: NSLocalizedString("New File in “%@”", comment: "Project navigator add menu"), folderName),
-            #selector(newEmptyFile), enabled: hasRoot)
-        add(NSLocalizedString("New File from Clipboard", comment: "Project navigator add menu"),
-            #selector(newFileFromClipboard),
-            enabled: hasRoot && NSPasteboard.general.availableType(from: [.string]) != nil)
+    private func addCreationItems(to menu: NSMenu) {
+        addItem(to: menu, NSLocalizedString("New File", comment: ""),
+                #selector(newFileFromContextMenu(_:)), url: rootURL, enabled: rootURL != nil)
+        addItem(to: menu, NSLocalizedString("New Folder", comment: ""),
+                #selector(newFolderFromContextMenu(_:)), url: rootURL, enabled: rootURL != nil)
         menu.addItem(.separator())
-        add(NSLocalizedString("New Folder", comment: "Project navigator add menu"),
-            #selector(newFolder), enabled: hasRoot)
-        menu.addItem(.separator())
-        add(String(format: NSLocalizedString("Add Files to “%@”…", comment: "Project navigator add menu; folder name"), folderName),
-            #selector(addFiles), enabled: hasRoot)
-        // The root has no row to select, so it gets its own items when the
-        // items above go into a folder inside it.
-        if let root = rootNode?.url, newFileFolder()?.standardizedFileURL != root.standardizedFileURL {
-            let rootName = FileManager.default.displayName(atPath: root.path)
-            menu.addItem(.separator())
-            add(String(format: NSLocalizedString("New File in “%@”", comment: "Project navigator add menu; root folder name"), rootName),
-                #selector(newEmptyFileInRoot))
-            add(String(format: NSLocalizedString("New Folder in “%@”", comment: "Project navigator add menu; root folder name"), rootName),
-                #selector(newFolderInRoot))
-        }
-        return menu
     }
 
-    @objc private func newEmptyFileInRoot() {
-        createItem(contents: Data(), in: rootNode?.url)
-    }
-
-    @objc private func newFolderInRoot() {
-        createItem(contents: nil, in: rootNode?.url)
-    }
-
-    @objc private func newEmptyFile() {
-        createItem(contents: Data())
-    }
-
-    @objc private func newFileFromClipboard() {
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        createItem(contents: Data(text.utf8))
-    }
-
-    @objc private func newFolder() {
-        createItem(contents: nil)
-    }
-
-    /// Makes a file with `contents`, or a folder when it is nil, at once
-    /// under a default name, shows it in the tree, and puts its name into
-    /// editing, as Xcode does. A file opens once the reader confirms the name.
-    private func createItem(contents: Data?, in target: URL? = nil) {
-        guard let folder = target ?? newFileFolder() else { return }
-        let isFolder = contents == nil
-        // A new "Untitled" row may not match the filter; show the full tree.
-        filterBar.clearFilter()
+    private func createItem(isFolder: Bool, in folder: URL) {
         let base = isFolder
             ? NSLocalizedString("New Folder", comment: "Name of a new folder made from the project navigator")
             : MarkdownFileNaming.newFileBaseName
         let create = { () throws -> URL in
-            if let contents {
-                return try MarkdownFileNaming.createUniqueFile(in: folder, base: base, contents: contents,
+            if !isFolder {
+                return try MarkdownFileNaming.createUniqueFile(in: folder, base: base, contents: Data(),
                     excluding: Set(PendingDocumentStore.shared.placeholders(in: folder).map(\.name)))
             }
             let url = Self.uniqueURL(in: folder, base: base, extension: nil)
@@ -598,31 +395,6 @@ final class ProjectNavigatorView: NSView {
                 self.beginRenaming(url, row: row, openOnCommit: !isFolder)
             }
         })
-    }
-
-    /// Copies files the reader picks into the target folder.
-    @objc private func addFiles() {
-        guard let folder = newFileFolder(), let window else { return }
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = MarkdownFileTypes.extensions.compactMap { UTType(filenameExtension: $0) }
-        panel.prompt = NSLocalizedString("Add", comment: "Project navigator add files panel button")
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK else { return }
-            // The retry after an access prompt skips the files already copied.
-            var remaining = panel.urls
-            FolderWriteAccess.withAccess(to: folder, presenting: window, grantRoot: self.rootNode?.url, {
-                while let source = remaining.first {
-                    let name = source.deletingPathExtension().lastPathComponent
-                    let target = Self.uniqueURL(in: folder, base: name, extension: source.pathExtension)
-                    try FileManager.default.copyItem(at: source, to: target)
-                    remaining.removeFirst()
-                }
-            }, then: { [weak self] in
-                self?.handleFolderChange(changedDirectory: folder)
-            })
-        }
     }
 
     private func showError(_ error: Error) {
@@ -743,7 +515,7 @@ final class ProjectNavigatorView: NSView {
     }
 
     /// Expands the tree down to `url`, selects its row and returns it; nil
-    /// when the item is not in the tree or the filter hides it.
+    /// when the item is not in the tree.
     @discardableResult
     private func reveal(_ url: URL) -> Int? {
         guard let rootNode else { return nil }
@@ -766,18 +538,6 @@ final class ProjectNavigatorView: NSView {
         outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         outlineView.scrollRowToVisible(row)
         refreshRowTextColors()
-    }
-
-    /// The selected folder, else the open file's folder, else the root.
-    private func newFileFolder() -> URL? {
-        let row = outlineView.selectedRow
-        if row >= 0, let node = outlineView.item(atRow: row) as? FileNode, node.isDirectory {
-            return node.url
-        }
-        if let rootNode, let currentFileURL, currentFileURL.isDescendantOrSame(of: rootNode.url) {
-            return currentFileURL.deletingLastPathComponent()
-        }
-        return rootNode?.url
     }
 
     private static func uniqueURL(in folder: URL, base: String, extension ext: String?) -> URL {
@@ -852,11 +612,7 @@ final class ProjectNavigatorView: NSView {
         mergedRootChildren = nil
         if !movingChildren.isEmpty || !refreshChildren(of: changedDirectory) { refreshTree() }
         restoreSelection(afterReload: selectedURL)
-        // The file index is shared with Search for Document; drop its walk so
-        // both see the change.
-        if isFiltering {
-            applyFilter(reloadingIndex: true)
-        } else if let root = rootNode?.url {
+        if let root = rootURL {
             Task { await ProjectFileIndex.shared.invalidate(root: root) }
         }
     }
@@ -864,7 +620,7 @@ final class ProjectNavigatorView: NSView {
     /// Reloads just the children of `directory`, if the event can be placed
     /// in the tree. Returns false when it cannot, so the caller reloads all.
     private func refreshChildren(of directory: URL?) -> Bool {
-        guard let rootNode, !isFiltering else { return false }
+        guard let rootNode else { return false }
         let scope = FolderChangeScope.select(
             changedDirectory: directory,
             root: rootNode.url,
@@ -884,7 +640,6 @@ final class ProjectNavigatorView: NSView {
         movingChildren.removeAll()
         let expandedURLs = NavigatorOutlineRefresh.expandedURLs(in: outlineView)
         if let rootNode { invalidateCaches(rootNode) }
-        visibleChildren.removeAll()
         mergedRootChildren = nil
         expansion.restore {
             outlineView.reloadData()
@@ -928,22 +683,62 @@ final class ProjectNavigatorView: NSView {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: sender)
     }
 
-    /// Builds the root bar's more menu from the current file and root.
+    @discardableResult
+    private func addItem(to menu: NSMenu, _ title: String, _ action: Selector,
+                         url: URL? = nil, enabled: Bool = true) -> NSMenuItem {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.representedObject = url
+        item.isEnabled = enabled
+        return item
+    }
+
+    private func makeBackgroundMenu() -> NSMenu? {
+        guard rootURL != nil else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.allowsContextMenuPlugIns = false
+        addCreationItems(to: menu)
+        addNavigationItems(to: menu)
+        addPathItems(to: menu)
+        return menu
+    }
+
+    private func addNavigationItems(to menu: NSMenu) {
+        let search = addItem(to: menu, NSLocalizedString("Search Files…", comment: ""),
+                             #selector(searchFiles(_:)), enabled: rootURL != nil)
+        if let command = ShortcutRegistry.byID["searchDocument"],
+           let binding = ShortcutStore.shared.bindings(for: command).first {
+            search.keyEquivalent = binding.key
+            search.keyEquivalentModifierMask = binding.modifiers
+        }
+        let expanded = (0..<outlineView.numberOfRows).contains { row in
+            outlineView.isItemExpanded(outlineView.item(atRow: row))
+        }
+        addItem(to: menu, NSLocalizedString("Collapse All Folders", comment: ""),
+                #selector(collapseAllFolders), enabled: expanded)
+    }
+
+    @objc private func searchFiles(_ sender: NSMenuItem) {
+        documentSession?.searchForDocument(sender)
+    }
+
+    private func addPathItems(to menu: NSMenu) {
+        menu.addItem(.separator())
+        addItem(to: menu, NSLocalizedString("Show in Finder", comment: ""),
+                #selector(showInFinder(_:)), url: rootURL, enabled: rootURL != nil)
+        addItem(to: menu, NSLocalizedString("Copy Path", comment: ""),
+                #selector(copyPath(_:)), url: rootURL, enabled: rootURL != nil)
+    }
+
     func makeMoreMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        func add(_ title: String, _ action: Selector, url: URL?, enabled: Bool) {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = url
-            item.isEnabled = enabled
-            menu.addItem(item)
-        }
-        let root = rootNode?.url
-        add(NSLocalizedString("Locate Current File", comment: "Project navigator more menu"),
-            #selector(revealCurrentFile), url: nil, enabled: currentFileURL != nil)
-        add(NSLocalizedString("Collapse All Folders", comment: "Project navigator more menu"),
-            #selector(collapseAllFolders), url: nil, enabled: root != nil)
+        let root = rootURL
+        addCreationItems(to: menu)
+        addItem(to: menu, NSLocalizedString("Locate Current File", comment: ""),
+                #selector(revealCurrentFile), enabled: currentFileURL != nil)
+        addNavigationItems(to: menu)
         menu.addItem(.separator())
         let favoriteTitle: String
         if let root {
@@ -955,19 +750,14 @@ final class ProjectNavigatorView: NSView {
         } else {
             favoriteTitle = NSLocalizedString("Add to Favorites", comment: "Project navigator root menu")
         }
-        add(favoriteTitle, #selector(toggleFavorite(_:)), url: root, enabled: root != nil)
-        menu.addItem(.separator())
-        add(NSLocalizedString("Show in Finder", comment: "Project navigator root menu"),
-            #selector(showInFinder(_:)), url: root, enabled: root != nil)
-        add(NSLocalizedString("Copy Path", comment: "Project navigator root menu"),
-            #selector(copyPath(_:)), url: root, enabled: root != nil)
+        addItem(to: menu, favoriteTitle, #selector(toggleFavorite(_:)), url: root, enabled: root != nil)
+        addPathItems(to: menu)
         return menu
     }
 
     @objc private func collapseAllFolders() {
         guard let root = rootNode?.url else { return }
         ViewStateStore.shared.clearExpandedFolders(for: root)
-        expandedBeforeFilter = []
         expansion.restore {
             outlineView.collapseItem(nil, collapseChildren: true)
         }
@@ -977,10 +767,7 @@ final class ProjectNavigatorView: NSView {
         if changingRoot, rootURL.map({ !urlInTree(url).isDescendantOrSame(of: $0) }) ?? true {
             setRoot(FavoriteFolders.root(for: url, keeping: nil) ?? url.deletingLastPathComponent())
         }
-        if reveal(urlInTree(url)) == nil, isFiltering {
-            filterBar.clearFilter()
-            reveal(urlInTree(url))
-        }
+        reveal(urlInTree(url))
     }
 
     func focusPendingFileRow(_ id: UUID) {
@@ -1030,7 +817,7 @@ final class ProjectNavigatorView: NSView {
         if let url = currentFileURL, let rootNode, url.isDescendantOrSame(of: rootNode.url) {
             if reveal(url) != nil { return }
             // The file may have just changed on disk, before the watcher fires.
-            if refreshIfMissing, visiblePaths == nil {
+            if refreshIfMissing {
                 refreshTree()
                 if reveal(url) != nil { return }
             }
@@ -1205,14 +992,21 @@ final class ProjectNavigatorView: NSView {
         quickLookExternalFile(url)
     }
 
+    private func creationFolder(_ sender: NSMenuItem) -> URL? {
+        if let target = sender.representedObject as? ProjectNavigatorContextMenuTarget {
+            return target.creationFolderURL
+        }
+        return sender.representedObject as? URL
+    }
+
     @objc private func newFileFromContextMenu(_ sender: NSMenuItem) {
-        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget else { return }
-        createItem(contents: Data(), in: target.creationFolderURL)
+        guard let folder = creationFolder(sender) else { return }
+        createItem(isFolder: false, in: folder)
     }
 
     @objc private func newFolderFromContextMenu(_ sender: NSMenuItem) {
-        guard let target = sender.representedObject as? ProjectNavigatorContextMenuTarget else { return }
-        createItem(contents: nil, in: target.creationFolderURL)
+        guard let folder = creationFolder(sender) else { return }
+        createItem(isFolder: true, in: folder)
     }
 
     @objc private func renameFromContextMenu(_ sender: NSMenuItem) {
@@ -1489,10 +1283,7 @@ final class ProjectNavigatorView: NSView {
     private func didRestore(_ url: URL) {
         documentSession?.panes.setSidebarMode(.files)
         handleFolderChange(changedDirectory: url.deletingLastPathComponent())
-        if reveal(url) == nil, isFiltering {
-            filterBar.clearFilter()
-            reveal(url)
-        }
+        reveal(url)
     }
 
     func neighborsAfterRemoving(_ url: URL) -> [URL] {
@@ -1646,7 +1437,7 @@ extension ProjectNavigatorView: NSOutlineViewDataSource {
                 guard let folder = self.springFolder, let window = self.window else { self.springLoad(nil); return }
                 let outline = self.outlineView
                 let point = outline.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-                guard !self.isFiltering, outline.visibleRect.contains(point),
+                guard outline.visibleRect.contains(point),
                       outline.row(at: point) == outline.row(forItem: folder) else {
                     self.springLoad(nil)
                     return
@@ -1668,7 +1459,7 @@ extension ProjectNavigatorView: NSOutlineViewDataSource {
     }
 
     func movable(_ sources: [FileNode], into folder: FileNode) -> [FileNode] {
-        guard let rootNode, !isFiltering, renameSession == nil, folder.isDirectory,
+        guard let rootNode, renameSession == nil, folder.isDirectory,
               folder.placeholderID == nil, sources.allSatisfy({ $0.placeholderID == nil }) else { return [] }
         let root = rootNode.url.resolvingSymlinksInPath()
         let target = folder.url.resolvingSymlinksInPath()
@@ -1774,7 +1565,7 @@ extension ProjectNavigatorView: NSOutlineViewDataSource {
         let oldIndex = outlineView.childIndex(forItem: source)
         guard let rootNode, oldIndex >= 0,
               newParent == nil || outlineView.isItemExpanded(folder),
-              !outlineView.isItemExpanded(source), !isFiltering else {
+              !outlineView.isItemExpanded(source) else {
             refreshTree()
             reveal(destination)
             return
@@ -1887,7 +1678,7 @@ extension ProjectNavigatorView: NSOutlineViewDelegate {
 
     private func recordFolderExpansion(_ notification: Notification, expanded: Bool) -> FileNode? {
         guard let node = notification.userInfo?["NSObject"] as? FileNode,
-              expansion.shouldRecord(node, filtered: isFiltering || visiblePaths != nil),
+              expansion.shouldRecord(node),
               let root = rootNode?.url, let path = WorkspaceFolderPath.relative(node.url, to: root) else { return nil }
         ViewStateStore.shared.setFolder(path, expanded: expanded, for: root)
         return node

@@ -19,6 +19,7 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
         let overrides: [ContextMenuItemID: NSMenuItem]
     }
 
+    var backgroundMenu: (() -> NSMenu?)?
     var contextMenuContent: ((Int) -> MenuContent?)?
     private var contextRow = -1
     var isEditingRowLabel: (() -> Bool)?
@@ -61,9 +62,9 @@ final class NavigatorOutlineView: PersistentOutlineView, NSMenuDelegate {
     }
 
     /// Returning super's menu preserves AppKit's context-target focus ring.
-    /// Blank rows and pending placeholders never get an empty menu shell.
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
+        if row < 0 { return backgroundMenu?() }
         contextRow = canShowContextMenuAtRow?(row) == true ? row : -1
         guard contextRow >= 0 else { return nil }
         return super.menu(for: event)

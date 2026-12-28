@@ -248,17 +248,11 @@
 "Remove from Favorites" = "Remove from Favorites";
 "Add “%@” to Favorites" = "Add “%@” to Favorites";
 "Remove “%@” from Favorites" = "Remove “%@” from Favorites";
-"Filter" = "Filter";
-"Show Only Recent Files" = "Show Only Recent Files";
 "Collapse All Folders" = "Collapse All Folders";
 "More" = "More";
 "Add" = "Add";
-"New Empty File" = "New Empty File";
-"New File from Clipboard" = "New File from Clipboard";
 "New Folder" = "New Folder";
-"Add Files to “%@”…" = "Add Files to “%@”…";
-"New File in “%@”" = "New File in “%@”";
-"New Folder in “%@”" = "New Folder in “%@”";
+"Search Files…" = "Search Files…";
 "Allow Taro to make files in “%@”." = "Allow Taro to make files in “%@”.";
 "Allow" = "Allow";
 
@@ -461,7 +455,6 @@
 "Open Selected File or Toggle Folder" = "Open Selected File or Toggle Folder";
 "Preview File or Toggle Folder" = "Preview File or Toggle Folder";
 "Open File in New Tab" = "Open File in New Tab";
-"Clear File Filter" = "Clear File Filter";
 "Confirm or Cancel Rename" = "Confirm or Cancel Rename";
 "Navigate Search Results" = "Navigate Search Results";
 "Open Result in Current Tab" = "Open Result in Current Tab";
@@ -539,9 +532,6 @@
 "Enter a valid name" = "Enter a valid name";
 "Name taken. Try %@" = "Name taken. Try %@";
 "Narrow by folder, e.g. api/readme" = "Narrow by folder, e.g. api/readme";
-"No recent matches for “%@” · Clear filters" = "No recent matches for “%@” · Clear filters";
-"No matches for “%@” · Clear filters" = "No matches for “%@” · Clear filters";
-"No recent files · Clear filters" = "No recent files · Clear filters";
 "Current Document Outline" = "Current Document Outline";
 "Open File" = "Open File";
 "%@ › Heading" = "%@ › Heading";

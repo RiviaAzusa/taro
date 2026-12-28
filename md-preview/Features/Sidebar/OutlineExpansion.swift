@@ -5,8 +5,8 @@ final class OutlineExpansion {
     private(set) var isRestoring = false
     private var requestedItem: AnyObject?
 
-    func shouldRecord(_ item: AnyObject? = nil, filtered: Bool = false) -> Bool {
-        !isRestoring && !filtered && (requestedItem == nil || requestedItem === item)
+    func shouldRecord(_ item: AnyObject? = nil) -> Bool {
+        !isRestoring && (requestedItem == nil || requestedItem === item)
     }
 
     func changing(_ item: AnyObject?, _ update: () -> Void) {
