@@ -40,6 +40,24 @@ async function clickBelowLastBlock(page: Page, far = false) {
   await page.mouse.click(lastBlock.x + lastBlock.width / 2, y)
 }
 
+test('阅读和富文本模式下中文正文排满可用行宽再换行', async ({ page }) => {
+  await openMarkdown(page, '阅读笔记'.repeat(24))
+  await page.addStyleTag({ content: '.workspace { max-width: 680px; }' })
+
+  for (const mode of ['wysiwyg', 'readonly'] as const) {
+    await page.evaluate(mode => window.__taroEditor.setMode(mode), mode)
+    const gaps = await page.locator('.tiptap > p').first().evaluate(p => {
+      const range = document.createRange()
+      range.selectNodeContents(p)
+      const right = p.getBoundingClientRect().right
+      const em = parseFloat(getComputedStyle(p).fontSize)
+      return Array.from(range.getClientRects()).slice(0, -1).map(line => (right - line.right) / em)
+    })
+    expect(gaps.length).toBeGreaterThan(0)
+    for (const gap of gaps) expect(gap).toBeLessThan(1)
+  }
+})
+
 test('切换编辑模式保留选区与视口，原样保留 BOM、CRLF 和 Markdown 标记', async ({ page }) => {
   const paragraphs = Array.from({ length: 100 }, (_, index) =>
     `Paragraph ${index}: **unique phrase ${index}** and trailing text.`)
