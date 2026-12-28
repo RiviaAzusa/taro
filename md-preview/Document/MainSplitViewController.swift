@@ -174,10 +174,8 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         !(splitViewItems.first?.isCollapsed ?? true)
     }
 
-    /// Target of the system `.toggleSidebar` toolbar item. The themed layout
-    /// uses a plain split view item, which the stock implementation ignores,
-    /// so both layouts go through the app's own toggle and the toolbar's
-    /// pane picker is kept in step.
+    /// The themed layout uses a plain split item, so route responder-chain
+    /// requests through the same toggle as the View menu.
     override func toggleSidebar(_ sender: Any?) {
         toggleSidebar()
         (view.window?.windowController as? DocumentWindowController)?.syncSidebarToolbarState()
