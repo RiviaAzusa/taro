@@ -71,11 +71,6 @@ final class WindowFileNavigatorTests: XCTestCase {
         XCTFail("Condition was not met within five seconds")
     }
 
-    private func textField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField { return field }
-        return view.subviews.lazy.compactMap(textField).first
-    }
-
     private func menuItems(in tree: ProjectNavigatorView) -> [NSMenuItem] {
         tree.makeMoreMenu().items.filter { !$0.isSeparatorItem }
     }
@@ -195,25 +190,51 @@ final class WindowFileNavigatorTests: XCTestCase {
         XCTAssertTrue(actions.previews.isEmpty)
     }
 
-    func testNameFilterFindsExternalFilesAndTheirAncestors() async throws {
-        let image = try file("assets/pixel.png")
-        _ = try file("index.md")
+    func testBackgroundMenuTargetsRootWithSelectedChildFolder() throws {
+        _ = try file("Folder/child.md")
         let tree = ProjectNavigatorView()
         tree.setRoot(root)
-        let field = try XCTUnwrap(textField(in: tree.filterBar))
-        field.stringValue = "pixel"
-        tree.filterBar.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let outline = tree.outlineView
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        let folder = try XCTUnwrap(outline.item(atRow: 0) as? FileNode)
+        outline.expandItem(folder)
+        let menu = try XCTUnwrap(outline.backgroundMenu?())
+        XCTAssertFalse(menu.allowsContextMenuPlugIns)
+        let actions = menu.items.filter { !$0.isSeparatorItem }
+        XCTAssertEqual(actions.map(\.title), [
+            "New File", "New Folder",
+            "Search Files…", "Collapse All Folders", "Show in Finder", "Copy Path",
+        ])
+        for item in actions.prefix(2) + actions.suffix(2) {
+            XCTAssertEqual(item.representedObject as? URL, root)
+        }
+        XCTAssertTrue(actions[3].isEnabled)
+        let creation = menuItems(in: tree).prefix(2)
+        XCTAssertEqual(creation.map(\.title), ["New File", "New Folder"])
+        XCTAssertTrue(creation.allSatisfy { $0.representedObject as? URL == root })
+        XCTAssertTrue(perform(actions[1]))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "New Folder").path))
+    }
 
-        try await waitFor {
-            (0..<tree.outlineView.numberOfRows).contains {
-                (tree.outlineView.item(atRow: $0) as? FileNode)?.url.standardizedFileURL == image
-            }
-        }
-        let visible = (0..<tree.outlineView.numberOfRows).compactMap {
-            (tree.outlineView.item(atRow: $0) as? FileNode)?.displayName
-        }
-        XCTAssertEqual(visible, ["assets", "pixel.png"])
-        tree.filterBar.clearFilter()
+    func testEmptyTreeReceivesBackgroundMenuAndUsesFullHeight() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 440),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let tree = ProjectNavigatorView()
+        window.contentView = tree
+        let outline = tree.outlineView
+        XCTAssertNil(outline.backgroundMenu?())
+        tree.setRoot(root)
+        tree.layoutSubtreeIfNeeded()
+        let scroll = try XCTUnwrap(outline.enclosingScrollView)
+        XCTAssertEqual(scroll.frame.minY, tree.bounds.minY, accuracy: 1)
+        let point = outline.convert(NSPoint(x: 80, y: 300), to: nil)
+        XCTAssertTrue(tree.hitTest(point) === outline)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point,
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try XCTUnwrap(outline.menu(for: event))
+        XCTAssertEqual(menu.item(withTitle: "New File")?.isEnabled, true)
+        XCTAssertEqual(menu.item(withTitle: "Collapse All Folders")?.isEnabled, false)
     }
 
     func testExternalDirectoryChangesRefreshOnlyLoadedRowsAndPreserveExpansion() async throws {
@@ -353,7 +374,10 @@ final class WindowFileNavigatorTests: XCTestCase {
         XCTAssertTrue(tree.moreButton.isEnabled)
         let items = menuItems(in: tree)
         XCTAssertEqual(items.map(\.title), [
+            "New File",
+            "New Folder",
             "Locate Current File",
+            "Search Files…",
             "Collapse All Folders",
             "Add to Favorites",
             "Show in Finder",
@@ -372,18 +396,22 @@ final class WindowFileNavigatorTests: XCTestCase {
         let name = FileManager.default.displayName(atPath: root.path)
         let items = menuItems(in: tree)
         XCTAssertEqual(items.map(\.title), [
+            "New File",
+            "New Folder",
             "Locate Current File",
+            "Search Files…",
             "Collapse All Folders",
             "Add “\(name)” to Favorites",
             "Show in Finder",
             "Copy Path",
         ])
-        XCTAssertTrue(items.allSatisfy(\.isEnabled))
-        let locate = items[0]
-        let collapse = items[1]
-        let favorite = items[2]
-        let showInFinder = items[3]
-        let copyPath = items[4]
+        XCTAssertTrue(items.filter { $0.title != "Collapse All Folders" }.allSatisfy(\.isEnabled))
+        let locate = items[2]
+        let collapse = items[4]
+        XCTAssertFalse(collapse.isEnabled)
+        let favorite = items[5]
+        let showInFinder = items[6]
+        let copyPath = items[7]
         XCTAssertNil(locate.representedObject)
         XCTAssertNil(collapse.representedObject)
         XCTAssertEqual(favorite.representedObject as? URL, root.standardizedFileURL)

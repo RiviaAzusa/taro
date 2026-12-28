@@ -34,7 +34,6 @@ final class NavigatorOutlineRefreshTests: XCTestCase {
 
     @MainActor
     private final class ExpansionObserver: NSObject, NSOutlineViewDelegate {
-        var filtered = false
         private(set) var changes: [String] = []
 
         func outlineViewItemDidExpand(_ notification: Notification) {
@@ -48,17 +47,17 @@ final class NavigatorOutlineRefreshTests: XCTestCase {
         private func record(_ notification: Notification, expanded: Bool) {
             guard let outline = notification.object as? PersistentOutlineView,
                   let folder = notification.userInfo?["NSObject"] as? FileNode,
-                  outline.expansion.shouldRecord(folder, filtered: filtered) else { return }
+                  outline.expansion.shouldRecord(folder) else { return }
             changes.append("\(folder.displayName):\(expanded)")
         }
     }
 
-    func testRestoredAndFilteredFoldersDoNotProduceManualChanges() throws {
+    func testRestoredFoldersDoNotProduceManualChanges() throws {
         let root = try makeFolder()
         let docs = root.appending(path: "docs", directoryHint: .isDirectory)
-        let filtered = root.appending(path: "filtered", directoryHint: .isDirectory)
+        let other = root.appending(path: "other", directoryHint: .isDirectory)
         let nested = docs.appending(path: "guide", directoryHint: .isDirectory)
-        for folder in [nested, filtered] {
+        for folder in [nested, other] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             writeFile("page", in: folder)
         }
@@ -77,17 +76,17 @@ final class NavigatorOutlineRefreshTests: XCTestCase {
         XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), [docs, nested])
         XCTAssertEqual(observer.changes, [])
 
-        let beforeFiltering = NavigatorOutlineRefresh.expandedURLs(in: outline)
-        observer.filtered = true
-        outline.expandItem(nil, expandChildren: true)
-        XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), [docs, nested, filtered])
-        observer.filtered = false
+        let beforeReload = NavigatorOutlineRefresh.expandedURLs(in: outline)
+        outline.expansion.restore {
+            outline.expandItem(nil, expandChildren: true)
+            XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), [docs, nested, other])
+        }
         outline.expansion.restore {
             outline.collapseItem(nil, collapseChildren: true)
             outline.reloadData()
-            NavigatorOutlineRefresh.reExpand(rootNode, in: outline, expanded: beforeFiltering)
+            NavigatorOutlineRefresh.reExpand(rootNode, in: outline, expanded: beforeReload)
         }
-        XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), beforeFiltering)
+        XCTAssertEqual(NavigatorOutlineRefresh.expandedURLs(in: outline), beforeReload)
         XCTAssertEqual(observer.changes, [])
 
         let docsNode = try XCTUnwrap(rootNode.children().first { $0.displayName == "docs" })

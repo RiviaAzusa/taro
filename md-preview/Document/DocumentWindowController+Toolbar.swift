@@ -15,7 +15,6 @@ extension NSToolbarItem.Identifier {
     static let inspector = NSToolbarItem.Identifier("Inspector")
     static let search = NSToolbarItem.Identifier("Search")
     static let searchForDocument = NSToolbarItem.Identifier("SearchForDocument")
-    static let sidebarMode = NSToolbarItem.Identifier("SidebarMode")
     static let copyMarkdown = NSToolbarItem.Identifier("CopyMarkdown")
     static let zoom = NSToolbarItem.Identifier("Zoom")
     static let themesAndSettings = NSToolbarItem.Identifier("ThemesAndSettings")
@@ -36,16 +35,8 @@ private extension Array where Element == NSToolbarItem.Identifier {
 
 extension DocumentWindowController {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        // Inside the sidebar's titlebar area: the pane picker at the leading
-        // edge, the show/hide toggle at the trailing edge next to the
-        // separator. The tracking separator is available on every supported
-        // macOS version and keeps these controls above the sidebar.
-        // The toggle is the system item: AppKit lays it out correctly when
-        // the sidebar section collapses, and it reaches
-        // MainSplitViewController.toggleSidebar(_:) through the responder
-        // chain.
         let leading: [NSToolbarItem.Identifier] = [
-            .sidebarMode, .flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator
+            .flexibleSpace, .sidebarMode, .sidebarTrackingSeparator
         ]
         let identifiers: [NSToolbarItem.Identifier] = leading + [
             .navigation,
@@ -65,25 +56,8 @@ extension DocumentWindowController {
         return identifiers
     }
 
-    /// Repair the old pre-26 default without resetting customized toolbars.
-    func migrateLegacySidebarToolbarIfNeeded(in toolbar: NSToolbar) {
-        guard #unavailable(macOS 26.0) else { return }
-        let identifiers = toolbar.items.map(\.itemIdentifier)
-        guard !identifiers.contains(.sidebarTrackingSeparator),
-              Array(identifiers.prefix(2)) == [.toggleSidebar, .sidebarMode] else { return }
-        toolbar.removeItem(at: 1)
-        toolbar.removeItem(at: 0)
-        let leading: [NSToolbarItem.Identifier] = [
-            .sidebarMode, .flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator
-        ]
-        for (index, identifier) in leading.enumerated() {
-            toolbar.insertItem(withItemIdentifier: identifier, at: index)
-        }
-    }
-
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         var identifiers: [NSToolbarItem.Identifier] = [
-            .toggleSidebar,
             .sidebarMode,
             .sidebarTrackingSeparator,
             .navigation,
@@ -110,10 +84,10 @@ extension DocumentWindowController {
     /// Restore shared preferences into this window's independent toolbar.
     /// Keep a complete item order alongside AppKit's opaque configuration.
     func restoreToolbarItemOrder(_ toolbar: NSToolbar) {
-        if let saved = PDFToolbar.restoredOrder() {
-            let allowed = Set(toolbarAllowedItemIdentifiers(toolbar))
-            toolbar.itemIdentifiers = saved.map { NSToolbarItem.Identifier($0) }.filter { allowed.contains($0) }
-        }
+        let saved = PDFToolbar.restoredOrder()?.map { NSToolbarItem.Identifier($0) } ?? toolbar.itemIdentifiers
+        let allowed = Set(toolbarAllowedItemIdentifiers(toolbar))
+        let order = SidebarToolbar.migrated(saved).filter { allowed.contains($0) }
+        if order != toolbar.itemIdentifiers { toolbar.itemIdentifiers = order }
     }
 
     /// Save migrations immediately, before another window can restore them.
@@ -162,10 +136,8 @@ extension DocumentWindowController {
             }
         }
         switch item.itemIdentifier {
-        case .toggleSidebar:
-            set(sidebarMenuState.sidebarVisible ? L("Hide Sidebar") : L("Show Sidebar"), "sidebar")
         case .sidebarMode:
-            segments([(L("Table of Contents"), "outline"), (L("Project Navigator"), "navigator")])
+            if let item = item as? NSMenuToolbarItem { SidebarToolbar.updateShortcuts(item) }
         case .navigation:
             segments([(L("Back"), "back"), (L("Forward"), "forward")])
         case .zoom:
@@ -221,7 +193,7 @@ extension DocumentWindowController {
     }
 
     private func persistCustomizedToolbarItemOrder() {
-        guard toolbarItemOrderPersistenceReady, !sidebarToolbarSyncInProgress else { return }
+        guard toolbarItemOrderPersistenceReady else { return }
         // willAdd is delivered before insertion. Save after AppKit finishes
         // the operation, including reorder and default-set replacement.
         DispatchQueue.main.async { [weak self] in
@@ -232,11 +204,7 @@ extension DocumentWindowController {
     }
 
     private func saveToolbarItemOrder(_ toolbar: NSToolbar) {
-        let complete = SidebarToolbarItemOrder.complete(
-            toolbar.items.map { $0.itemIdentifier.rawValue },
-            removedPlacement: collapsedSidebarModePlacement
-        )
-        UserDefaults.standard.set(complete, forKey: "MainToolbar.expandedItemIdentifiers")
+        UserDefaults.standard.set(toolbar.itemIdentifiers.map(\.rawValue), forKey: "MainToolbar.expandedItemIdentifiers")
     }
 
     /// The canonical item order is saved only on item edits or initialization.
@@ -249,7 +217,7 @@ extension DocumentWindowController {
                  itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier {
-        case .sidebarMode: return makeSidebarModeItem(willBeInsertedIntoToolbar: flag)
+        case .sidebarMode: return makeSidebarModeItem()
         case .navigation: return makeNavigationItem(willBeInsertedIntoToolbar: flag)
         case .openActions: return makeOpenActionsItem()
         case .openWith: return makeOpenWithItem()
@@ -261,7 +229,7 @@ extension DocumentWindowController {
         case .alwaysOnTop: return makeAlwaysOnTopItem(willBeInsertedIntoToolbar: flag)
         case .exportPDF: return makeExportPDFItem()
         case .share: return makeShareItem()
-        case .search: return makeSearchItem()
+        case .search: return makeSearchItem(willBeInsertedIntoToolbar: flag)
         case .searchForDocument: return makeSearchForDocumentItem()
         case .copyMarkdown: return makeCopyItem()
         case .zoom: return makeZoomItem()

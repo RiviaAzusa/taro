@@ -48,14 +48,6 @@ final class NavigatorDragTests: XCTestCase {
         let child = try row("sub")
         XCTAssertFalse(view.moveNodes([folder], into: child))
         XCTAssertEqual(view.movable([folder, child], into: to), [folder])
-        func field(_ view: NSView) -> NSTextField? {
-            if let text = view as? NSTextField, text.isEditable { return text }
-            return view.subviews.lazy.compactMap(field).first
-        }
-        let filter = try XCTUnwrap(field(view.filterBar))
-        filter.stringValue = "A"
-        XCTAssertFalse(view.moveNodes([source], into: to))
-        filter.stringValue = ""
         let destination = target.appending(path: "A.md")
         try Data("existing".utf8).write(to: destination)
         XCTAssertFalse(view.moveNodes([source], into: to))

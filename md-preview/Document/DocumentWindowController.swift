@@ -75,15 +75,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// Armed only while the themes popover is open.
     let themesPopoverEscapeMonitor = EscapeKeyMonitor()
     weak var searchField: NSSearchField?
-    /// The Table of Contents / Project Navigator picker in the toolbar.
-    var sidebarModeItem: NSToolbarItemGroup?
-    /// The original position and spacer while sidebar-only items are removed.
-    var collapsedSidebarModePlacement: SidebarToolbarItemOrder.Placement?
-    var sidebarToolbarSyncInProgress = false
     var toolbarItemOrderPersistenceReady = false
     var toolbarPreferenceObservations: [NSKeyValueObservation] = []
-    /// Timestamp of the last click handled by the sidebar mode picker.
-    var sidebarToolbarHandledEventTimestamp: TimeInterval?
     /// Toolbar menus are filled when they open (`menuNeedsUpdate`), keyed
     /// by menu identity, so building them — app icons included — never
     /// shares the launch turn with the first frame.
@@ -179,10 +172,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             documentWindow.toolbarStyle = .automatic
             restoreToolbarItemOrder(toolbar)
             replaceZoomToolbarItemIfNeeded(in: toolbar)
-            migrateLegacySidebarToolbarIfNeeded(in: toolbar)
             observeAndPersistToolbarPreferences(toolbar)
-            // A sidebar hidden before the toolbar existed (untitled
-            // documents) has not collapsed its toolbar items yet.
             syncSidebarToolbarState()
         }
     }

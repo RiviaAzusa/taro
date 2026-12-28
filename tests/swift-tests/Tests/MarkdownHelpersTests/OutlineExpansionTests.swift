@@ -41,8 +41,8 @@ final class OutlineExpansionTests: XCTestCase {
     func testRefreshAndActiveHeadingExpansionCannotChangeManualState() {
         let expansion = OutlineExpansion()
         var collapsed: Set<String> = []
-        func notify(_ key: String, expanded: Bool, filtered: Bool = false) {
-            guard expansion.shouldRecord(filtered: filtered) else { return }
+        func notify(_ key: String, expanded: Bool) {
+            guard expansion.shouldRecord() else { return }
             if expanded { collapsed.remove(key) }
             else { collapsed.insert(key) }
         }
@@ -55,7 +55,6 @@ final class OutlineExpansionTests: XCTestCase {
             expansion.restore { notify("L1:Parent#0", expanded: true) }
             notify("L1:Other#0", expanded: false)
         }
-        notify("L1:Parent#0", expanded: true, filtered: true)
         XCTAssertEqual(collapsed, ["L1:Parent#0"])
         notify("L1:Parent#0", expanded: true)
         XCTAssertTrue(collapsed.isEmpty)

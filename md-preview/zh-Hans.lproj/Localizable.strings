@@ -257,17 +257,11 @@
 "Remove from Favorites" = "移出个人收藏";
 "Add “%@” to Favorites" = "将“%@”添加到个人收藏";
 "Remove “%@” from Favorites" = "将“%@”从个人收藏中移除";
-"Filter" = "过滤";
-"Show Only Recent Files" = "仅显示最近使用的文件";
 "Collapse All Folders" = "折叠所有文件夹";
 "More" = "更多";
 "Add" = "添加";
-"New Empty File" = "新建空白文件";
-"New File from Clipboard" = "从剪贴板新建文件";
 "New Folder" = "新建文件夹";
-"Add Files to “%@”…" = "将文件添加到“%@”…";
-"New File in “%@”" = "在“%@”中新建文件";
-"New Folder in “%@”" = "在“%@”中新建文件夹";
+"Search Files…" = "搜索文件…";
 "Allow Taro to make files in “%@”." = "允许 Taro 在“%@”中创建文件。";
 "Allow" = "允许";
 
@@ -470,7 +464,6 @@
 "Open Selected File or Toggle Folder" = "打开所选文件或展开/折叠文件夹";
 "Preview File or Toggle Folder" = "预览文件或展开/折叠文件夹";
 "Open File in New Tab" = "在新标签页中打开文件";
-"Clear File Filter" = "清除文件筛选";
 "Confirm or Cancel Rename" = "确认或取消重命名";
 "Navigate Search Results" = "浏览搜索结果";
 "Open Result in Current Tab" = "在当前标签页打开结果";
@@ -548,9 +541,6 @@
 "Enter a valid name" = "请输入有效名称";
 "Name taken. Try %@" = "已有同名文件，试试 %@";
 "Narrow by folder, e.g. api/readme" = "加目录名缩小范围，如 api/readme";
-"No recent matches for “%@” · Clear filters" = "最近打开的文件中没有“%@” · 清除筛选";
-"No matches for “%@” · Clear filters" = "没有匹配“%@”的文件 · 清除筛选";
-"No recent files · Clear filters" = "没有最近打开的文件 · 清除筛选";
 "Current Document Outline" = "本文大纲";
 "Open File" = "打开文件";
 "%@ › Heading" = "%@ › 标题";
