@@ -398,6 +398,69 @@ describe('段内换行后的块级输入', () => {
   })
 })
 
+describe('在已有段落行首补录列表和引用', () => {
+  it.each([
+    ['1. ', 'orderedList'], ['2. ', 'orderedList'], ['2) ', 'orderedList'],
+    ['- ', 'bulletList'], ['+ ', 'bulletList'], ['* ', 'bulletList'],
+    ['> ', 'blockquote'], ['[ ] ', 'taskList'], ['[x] ', 'taskList'],
+    ['- [ ] ', 'taskList'], ['+ [X] ', 'taskList'],
+  ])('补录 %s 保留正文、行内格式和光标位置', (marker, name) => {
+    for (const text of ['正文', '正文 **详情**', '**正文** 详情']) {
+      const { controller } = controllerFixture(text)
+      const { editor } = controller
+      const content = editor.state.doc.firstChild!.content
+      editor.commands.setTextSelection(1)
+      type(editor, marker)
+      const block = editor.state.doc.firstChild!
+      expect(block.type.name).toBe(name)
+      if (name === 'orderedList') {
+        expect(block.attrs.start).toBe(Number(marker[0]))
+        expect(block.attrs.delimiter ?? '.').toBe(marker[1])
+      }
+      if (name === 'taskList') expect(block.firstChild?.attrs.checked).toBe(/x/i.test(marker))
+      expect(editor.state.selection.$head.parent.content.eq(content)).toBe(true)
+      expect(editor.state.selection.$head.parentOffset).toBe(0)
+    }
+  })
+
+  it('只消费光标前的标记，保留正文开头的方括号', () => {
+    const { controller } = controllerFixture('[x] 正文')
+    const { editor } = controller
+    editor.commands.setTextSelection(1)
+    type(editor, '- ')
+    expect(editor.state.doc.firstChild!.type.name).toBe('bulletList')
+    expect(editor.state.doc.textContent).toBe('[x] 正文')
+  })
+
+  it('行内代码中的列表标记保留为文本', () => {
+    const { controller } = controllerFixture('`正文`')
+    const { editor } = controller
+    editor.commands.setTextSelection(1)
+    type(editor, '1. ')
+    expect(controller.getMarkdown()).toBe('`1. 正文`')
+  })
+
+  it.each(['1. ', '- ', '> ', '[ ] '])('补录 %s 后退格或撤销还原字面输入', marker => {
+    for (const action of ['undo', 'Backspace']) {
+      const { controller } = controllerFixture('正文 **详情**')
+      const { editor } = controller
+      editor.commands.setTextSelection(1)
+      type(editor, marker)
+      expect(action === 'undo' ? editor.commands.undo() : pressKey(editor, action)).toBe(true)
+      expect(editor.state.doc.firstChild!.type.name).toBe('paragraph')
+      expect(editor.state.doc.textContent).toBe(marker + '正文 详情')
+      expect(editor.state.selection.head).toBe(1 + marker.length)
+    }
+  })
+
+  it.each(['1. ', '- ', '> ', '[ ] '])('在正文中间输入 %s 保留原文', marker => {
+    const { controller } = controllerFixture('正文')
+    controller.editor.commands.setTextSelection(2)
+    type(controller.editor, marker)
+    expect(controller.getMarkdown()).toBe('正' + marker + '文')
+  })
+})
+
 describe('在已有段落行首输入标题标记', () => {
   it.each(['标题', '标题 **详情**'])('保留 %s 的内容、格式和光标位置', text => {
     const { controller } = controllerFixture(text)
