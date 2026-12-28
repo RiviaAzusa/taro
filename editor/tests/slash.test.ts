@@ -82,7 +82,7 @@ describe('slash catalog, formatting and filtering', () => {
     }, fixed)
     expect(items.map(item => item.id)).toEqual([
       'date', 'time', 'snippet:sig',
-      'table', 'code', 'math', 'mermaid', 'hr', 'quote', 'task', 'bullet', 'number',
+      'table', 'code', 'math', 'mermaid', 'hr', 'quote', 'task', 'bullet', 'number', 'file',
       'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
     ])
     expect(items.find(item => item.id === 'snippet:sig')).toMatchObject({

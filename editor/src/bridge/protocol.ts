@@ -257,6 +257,7 @@ export interface TaroEditorBridge {
   getActiveHeading(): number
   locateProperty(key: string | null, docVersion: number, contentRevision: number): boolean
   restoreReadingPosition(position: ReadingPosition | null, fallback: number, bookmark: SelectionBookmark | null): number
+  scrollToBodyLine(version: number, line: number): void
   scrollToHeading(index: number, behavior?: ScrollBehavior): boolean
   moveHeading(backwards: boolean): boolean
   find(query: string, options?: FindOptions, queryId?: number): FindResult
@@ -269,6 +270,8 @@ export interface TaroEditorBridge {
   pastePlainText(text: string, docVersion: number): boolean
   captureLinkSelection(bookmark?: SelectionBookmark): { bookmark: SelectionBookmark; text: string; href?: string; rect?: ViewportRect } | null
   captureSelectionBookmark(): SelectionBookmark
+  dismissFileReference(version: number): void
+  setMissingLinks(version: number, missing: string[]): void
   applyAtBookmark(bookmark: SelectionBookmark, action: BookmarkAction): boolean
 }
 
@@ -297,6 +300,10 @@ export interface NativeEventPayloads {
   outlineChanged: Outline
   activeHeadingChanged: { docVersion: number; index: number }
   modeChanged: { docVersion: number; mode: EditorMode; details?: DocumentDetails }
+  checkLinks: { docVersion: number; keys: string[] }
+  navigateHistory: { docVersion: number; back: boolean }
+  linkHover: { docVersion: number; href?: string; rect?: ViewportRect; bookmark?: SelectionBookmark }
+  fileReference: { docVersion: number; bookmark?: SelectionBookmark; label?: string; query?: string; rect?: ViewportRect }
   linkClicked: { docVersion: number; href: string; resolvedHref: string; openInNewTab?: boolean }
   headingClicked: {
     docVersion: number

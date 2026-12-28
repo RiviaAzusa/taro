@@ -3,6 +3,7 @@ import AppKit
 enum NavigationScrollTarget {
     case anchor(String)
     case heading(Int)
+    case line(Int)
     case position(CGFloat)
     case history(DocumentSession.HistoryEntry)
 }
@@ -29,6 +30,7 @@ final class DocumentPanes {
 
     init(navigator: ProjectNavigatorView) {
         sidebarViewController = SidebarViewController(navigator: navigator)
+        editorViewController.projectRoot = { [weak self] in self?.projectRootURL }
         let sidebarVC = sidebarViewController
         sidebarVC.onReturnToDocument = { [weak self] in self?.returnFromSidebar() }
         sidebarVC.headingAtIndex = { [weak self] index in
@@ -87,6 +89,11 @@ final class DocumentPanes {
             guard let revision else { return }
             editor?.locateProperty(key, version: version, revision: revision)
         }
+        inspectorViewController.input = metadata.fileURL.flatMap { file in
+            editor.documentSnapshot.map {
+                FileReferences.Input(file: file, root: projectRootURL ?? file.deletingLastPathComponent(), markdown: $0.markdown)
+            }
+        }
         inspectorViewController.display(metadata: metadata)
     }
 
@@ -137,6 +144,7 @@ final class DocumentPanes {
     /// shows the empty page, and the inspector reports nothing.
     func showEmptyDocumentState(onNewDocument: @escaping () -> Void, onOpenDocument: @escaping () -> Void) {
         editorViewController.showEmptyStatePage(onNewDocument: onNewDocument, onOpenDocument: onOpenDocument)
+        inspectorViewController.input = nil
         if isInspectorVisible { inspectorViewController.display(metadata: DocumentMetadata()) }
     }
 
@@ -147,6 +155,11 @@ final class DocumentPanes {
 
     func prepareToScrollAfterNavigation(to target: NavigationScrollTarget?) {
         pendingScroll = target
+    }
+
+    func scrollToLineWhenReady(_ line: Int) {
+        if editorViewController.hasLoadedDocument { editorViewController.restoreNavigationScroll(to: .line(line)) }
+        else { pendingScroll = .line(line) }
     }
 
     func scrollToHeadingWhenReady(_ index: Int) {

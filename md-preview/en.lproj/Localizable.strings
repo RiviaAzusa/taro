@@ -301,7 +301,6 @@
 "Later" = "Later";
 
 /* Settings — appearance */
-"Open Markdown links in new windows" = "Open Markdown links in new windows";
 "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover.";
 "This theme uses a fixed appearance. Choose Original to change it." = "This theme uses a fixed appearance. Choose Original to change it.";
 "%@:" = "%@:";
@@ -604,3 +603,11 @@
 "Automatically check for updates" = "Automatically check for updates";
 "Download updates and install on quit" = "Download updates and install on quit";
 "Last checked" = "Last checked";
+"File Reference" = "File Reference";
+"Backlinks" = "Backlinks";
+"Outgoing Links" = "Outgoing Links";
+"Open in Current Tab" = "Open in Current Tab";
+"File link hover preview" = "File link hover preview";
+"Direct hover" = "Direct hover";
+"Hold ⌘ + hover" = "Hold ⌘ + hover";
+"Off" = "Off";

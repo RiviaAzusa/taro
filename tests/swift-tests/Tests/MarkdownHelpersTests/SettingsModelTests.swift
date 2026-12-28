@@ -100,7 +100,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(model.textSize, .medium)
         XCTAssertFalse(model.isAlwaysOnTop)
         XCTAssertFalse(model.opensDocumentsInTabs)
-        XCTAssertFalse(model.opensMarkdownLinksInNewWindows)
+        XCTAssertEqual(model.fileLinkHover, .direct)
         XCTAssertFalse(model.themeColors.isCustomized)
         XCTAssertEqual(model.appliedPreset, .defaultPreset)
         XCTAssertTrue(harness.observer.changes.isEmpty)
@@ -333,12 +333,8 @@ final class SettingsModelTests: XCTestCase {
         harness.model.setOpensDocumentsInTabs(false)
         XCTAssertNil(harness.defaults.object(forKey: TabOpeningPolicy.defaultsKey))
 
-        // This one has always stored `false` rather than clearing the key.
-        harness.model.setOpensMarkdownLinksInNewWindows(true)
-        XCTAssertEqual(harness.defaults.bool(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey), true)
-        harness.model.setOpensMarkdownLinksInNewWindows(false)
-        XCTAssertEqual(harness.defaults.object(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey) as? Bool,
-                       false)
+        harness.model.fileLinkHover = .off
+        XCTAssertEqual(FileLinkHover.read(from: harness.defaults), .off)
     }
 
     @MainActor

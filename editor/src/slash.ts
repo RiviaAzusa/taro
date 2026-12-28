@@ -33,6 +33,7 @@ export type SlashAction =
   | { type: 'block'; block: SourceBlockKind }
 
 type RichSlashAction =
+  | { type: 'reference' }
   | { type: 'text'; text: string }
   | { type: 'date'; format: string }
   | { type: 'time'; format: string }
@@ -204,6 +205,7 @@ const catalog: CatalogEntry[] = [
   { id: 'task', section: 'blocks', command: 'task', keywords: ['task', 'todo', 'checklist', 'task list', '任务', '任务列表', '待办', 'renwu'], action: wrap('taskList') },
   { id: 'bullet', section: 'blocks', command: 'bullet', keywords: ['bullet', 'ul', 'bullet list', 'bulleted list', '无序列表', '项目符号列表', 'wuxu'], action: wrap('bulletList') },
   { id: 'number', section: 'blocks', command: 'number', keywords: ['number', 'ol', 'ordered list', 'numbered list', '有序列表', '编号列表', 'youxu'], action: wrap('orderedList') },
+  { id: 'file', section: 'blocks', command: 'file', keywords: ['file', 'link', 'ref', '引用', '文件'], action: { type: 'reference' } },
   ...([1, 2, 3, 4, 5, 6] as const).map(level => ({
     id: `h${level}`,
     section: 'headings' as const,
@@ -531,6 +533,7 @@ export function executeSlashItem(editor: Editor, request: SlashExecutionRequest)
   const found = session.resolved.find(({ item }) => item.id === request.itemId && item.format === request.format)
   if (!found) return false
   const { action } = found
+  if (action.type === 'reference') return false
   if (action.type === 'date' || action.type === 'time') {
     return insertRichText(view, session.from, session.to, formatSlashDate(new Date(), action.format))
   }

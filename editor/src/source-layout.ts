@@ -56,6 +56,23 @@ export class SourceLayout {
     return top
   }
 
+  caretRect(offset: number) {
+    this.topAt(offset)
+    const text = this.mirror?.firstChild
+    if (!text) return
+    const range = document.createRange()
+    range.setStart(text, offset)
+    range.setEnd(text, offset + 1)
+    const rect = range.getBoundingClientRect()
+    const bounds = this.source.getBoundingClientRect()
+    const style = getComputedStyle(this.source)
+    return {
+      x: bounds.left + (parseFloat(style.paddingLeft) - this.source.scrollLeft) * this.scale + rect.left,
+      y: bounds.top + (parseFloat(style.paddingTop) - this.source.scrollTop) * this.scale + rect.top,
+      width: 1, height: rect.height,
+    }
+  }
+
   caretAt(x: number, y: number) {
     const source = this.source
     const bounds = source.getBoundingClientRect()

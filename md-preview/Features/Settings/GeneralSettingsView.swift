@@ -46,7 +46,6 @@ struct GeneralSettingsView: View {
                             }
                         }
                         Toggle(L("Open documents in tabs"), isOn: $model.opensDocumentsInTabs)
-                        Toggle(L("Open Markdown links in new windows"), isOn: $model.opensMarkdownLinksInNewWindows)
                     }
                 }
                 .settingsGroupGap()

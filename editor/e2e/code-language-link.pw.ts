@@ -117,7 +117,7 @@ test('文档链接普通点击与 Command 点击分别上报当前标签页和�
   const anchor = page.locator('.tiptap a')
   await anchor.click()
   expect(await page.evaluate(() => (window as unknown as EventWindow).__issue56Events
-    .filter(event => event.type === 'linkClicked'))).toHaveLength(0)
+    .filter(event => event.type === 'linkClicked'))).toHaveLength(1)
   await page.evaluate(() => window.__taroEditor.setMode('readonly'))
   await anchor.click()
   expect(await page.evaluate(() => {
@@ -210,4 +210,85 @@ test('链接书签返回可见选区和光标的视口位置', async ({ page }) 
   }))
   expect(link?.href).toBe('note.md')
   expect(link!.rect!.y).toBeGreaterThan(selection!.rect!.y)
+})
+
+for (const mode of ['wysiwyg', 'readonly'] as const) {
+  test(`file link gestures in ${mode}`, async ({ page }) => {
+    await openEditor(page)
+    await page.evaluate(mode => window.__taroEditor.loadDocument({
+      markdown: '[Reference guide](guide.md)', docVersion: 1, mode,
+    }), mode)
+    const link = page.locator('.tiptap a')
+    await expect(link).toHaveAttribute('data-link-kind', 'local-doc')
+    await link.click()
+    await link.click({ modifiers: ['Meta'] })
+    const box = (await link.boundingBox())!
+    await page.mouse.move(box.x + 24, box.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 8, box.y + 8, { steps: 8 })
+    await page.mouse.up()
+    expect(await page.evaluate(() => (window as unknown as EventWindow).__issue56Events
+      .filter(event => event.type === 'linkClicked').map(event => event.payload.openInNewTab))).toEqual([false, true])
+  })
+}
+
+for (const mode of ['wysiwyg', 'source'] as const) {
+  test(`file reference completion in ${mode}`, async ({ page }) => {
+    await openEditor(page)
+    await page.evaluate(mode => window.__taroEditor.loadDocument({ markdown: '', docVersion: 1, mode }), mode)
+    await page.locator(mode === 'source' ? 'textarea:visible' : '.tiptap').click()
+    await page.keyboard.type('[Notes](')
+    await expect.poll(() => page.evaluate(() => (window as unknown as EventWindow).__issue56Events
+      .some(event => event.type === 'fileReference' && event.payload.label === 'Notes'))).toBe(true)
+    expect(await page.evaluate(() => {
+      const event = (window as unknown as EventWindow).__issue56Events.filter(e => e.type === 'fileReference').at(-1)
+      return event?.payload.bookmark && window.__taroEditor.applyAtBookmark(event.payload.bookmark,
+        { type: 'insertLink', text: 'Notes', href: 'notes.md#intro' })
+    })).toBe(true)
+    expect((await page.evaluate(() => window.__taroEditor.getMarkdown())).trim()).toBe('[Notes](notes.md#intro)')
+  })
+}
+
+test('empty labels, missing references and URL dismissal', async ({ page }) => {
+  await openEditor(page)
+  await page.evaluate(() => window.__taroEditor.loadDocument({
+    markdown: '[Broken](gone.md) [Section](guide.md#part) [PDF](map.pdf) [Site](https://example.org)',
+    docVersion: 42, mode: 'readonly',
+  }))
+  await page.evaluate(() => window.__taroEditor.setMissingLinks(42, ['gone.md']))
+  expect(await page.locator('.tiptap a').evaluateAll(links => links.map(link => link.getAttribute('data-link-kind'))))
+    .toEqual(['missing', 'local-anchor', 'local-file', 'external'])
+  await page.evaluate(() => window.__taroEditor.loadDocument({ markdown: '', mode: 'source', docVersion: 43 }))
+  await page.locator('textarea:visible').click()
+  await page.keyboard.type('[]()')
+  const bookmark = await page.evaluate(() => (window as unknown as EventWindow).__issue56Events
+    .filter(e => e.type === 'fileReference').at(-1)?.payload.bookmark)
+  expect(bookmark).toMatchObject({ from: 0, to: 4 })
+  await page.evaluate(bookmark => window.__taroEditor.applyAtBookmark(bookmark!,
+    { type: 'insertLink', text: 'Guide', href: 'guide.md' }), bookmark)
+  await page.keyboard.type(' [Web](')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('https://example.org)')
+  expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe('[Guide](guide.md) [Web](https://example.org)')
+})
+
+test('horizontal navigation yields to a scrollable code block', async ({ page }) => {
+  await openEditor(page)
+  await page.evaluate(() => window.__taroEditor.loadDocument({
+    markdown: '```\n' + 'wide '.repeat(120) + '\n```', mode: 'readonly', docVersion: 1,
+  }))
+  const pre = page.locator('.tiptap pre')
+  await pre.evaluate(element => {
+    element.style.overflowX = 'auto'
+    element.style.width = '60px'
+    element.firstElementChild!.setAttribute('style', 'display:block;width:900px')
+  })
+  await pre.dispatchEvent('wheel', { deltaX: 140 })
+  const count = () => page.evaluate(() => (window as unknown as EventWindow).__issue56Events
+    .filter(event => event.type === 'navigateHistory').length)
+  expect(await count()).toBe(0)
+  await expect.poll(async () => {
+    await page.locator('body').dispatchEvent('wheel', { deltaX: -140 })
+    return count()
+  }, { intervals: [350] }).toBe(1)
 })

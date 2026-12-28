@@ -156,6 +156,7 @@ extension DocumentWindowController {
     }
 
     private func neighbor(of controller: DocumentSession) -> DocumentSession? {
+        if let source = controller.linkSource, sessions.contains(where: { $0 === source }) { return source }
         let order = tabs
         guard let index = order.firstIndex(of: controller.tabID) else { return nil }
         let candidates = sessions.filter { $0 !== controller }

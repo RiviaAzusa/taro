@@ -34,7 +34,7 @@ enum SettingsChange: Equatable {
     case alwaysOnTop
     case openingMode
     case opensDocumentsInTabs
-    case opensMarkdownLinksInNewWindows
+    case fileLinkHover
     case themeColors
     case themeSurface
     /// Theme colors, surface material, reading face, layout, and appearance in one transaction.
@@ -84,7 +84,7 @@ struct SettingsState: Equatable {
     var defaultOpeningMode: EditorMode
     var favoriteFolderOpeningModes: [String: EditorMode]
     var opensDocumentsInTabs: Bool
-    var opensMarkdownLinksInNewWindows: Bool
+    var fileLinkHover: FileLinkHover
     var themeColors: ThemeColorsSetting
     var themeSurface: ThemeSurfaceSetting
     var appliedPreset: ThemePreset
@@ -106,7 +106,7 @@ struct SettingsState: Equatable {
              defaultOpeningMode: OpeningModeSetting.read(from: defaults),
              favoriteFolderOpeningModes: OpeningModeSetting.readFavoriteModes(from: defaults),
              opensDocumentsInTabs: TabOpeningPolicy.read(from: defaults),
-             opensMarkdownLinksInNewWindows: defaults.bool(forKey: SettingsModel.opensMarkdownLinksInNewWindowsKey),
+             fileLinkHover: FileLinkHover.read(from: defaults),
              themeColors: ThemeColorsSetting.read(from: defaults),
              themeSurface: ThemeSurfaceSetting.read(from: defaults),
              appliedPreset: ThemePreset.applied(in: defaults))
@@ -119,10 +119,6 @@ struct SettingsState: Equatable {
 @MainActor
 final class SettingsModel {
     static let shared = SettingsModel()
-
-    /// Written with `set` even when off, unlike the settings that clear their
-    /// key at the default value. Kept as-is so existing installs read the same.
-    nonisolated static let opensMarkdownLinksInNewWindowsKey = "MarkdownPreview.opensMarkdownLinksInNewWindows"
 
     private let defaults: UserDefaults
     private let languageDomain: String?
@@ -184,15 +180,9 @@ final class SettingsModel {
         commit(isEnabled, to: \.opensDocumentsInTabs, change: .opensDocumentsInTabs, persist: TabOpeningPolicy.write)
     }
 
-    var opensMarkdownLinksInNewWindows: Bool {
-        get { state.opensMarkdownLinksInNewWindows }
-        set { setOpensMarkdownLinksInNewWindows(newValue) }
-    }
-
-    func setOpensMarkdownLinksInNewWindows(_ isEnabled: Bool) {
-        commit(.opensMarkdownLinksInNewWindows,
-               persist: { self.defaults.set(isEnabled, forKey: Self.opensMarkdownLinksInNewWindowsKey) },
-               mutate: { $0.opensMarkdownLinksInNewWindows = isEnabled })
+    var fileLinkHover: FileLinkHover {
+        get { state.fileLinkHover }
+        set { commit(newValue, to: \.fileLinkHover, change: .fileLinkHover, persist: FileLinkHover.write) }
     }
 
     var isAlwaysOnTop: Bool {

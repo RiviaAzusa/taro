@@ -27,6 +27,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     private var codeLanguagePopover: CodeLanguagePopoverController?
     private var imageSizePopover: ImageSizePopoverController?
     private var mermaidEditorSheet: MermaidEditorSheetController?
+    var projectRoot: () -> URL? = { nil }
+    private let picker = ReferencePanel()
+    private let choices = ReferenceChoices()
+    private let preview = ReferencePreview()
     private let slashMenu = SlashMenuPanelController()
     private var slashMenuSession: SlashMenuUpdateEvent.Payload?
     private weak var findOverlay: NSView?
@@ -209,7 +213,15 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         return lastIssuedDocVersion
     }
 
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        picker.dismiss()
+        preview.dismiss()
+    }
+
     private func invalidateDocument() {
+        picker.dismiss()
+        preview.dismiss()
         closeSlashMenu()
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
@@ -381,6 +393,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     }
 
     private func applyMode(_ mode: EditorMode) {
+        if self.mode != mode {
+            picker.dismiss()
+            preview.dismiss()
+        }
         if mode == .source && self.mode != .source { sourceEntryMode = self.mode }
         self.mode = mode
         if mode != .wysiwyg {
@@ -687,7 +703,8 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
               let address = MarkdownLinkTarget.url(forHref: url, assetBase: nil) else { return false }
         switch address.scheme?.lowercased() {
         case "http", "https": return address.host?.isEmpty == false
-        case MarkdownAssetResolution.scheme: return address.host?.isEmpty != false
+        case "mailto": return !address.path.isEmpty
+        case MarkdownAssetResolution.scheme: return !url.hasPrefix("/") && URL(string: url)?.scheme == nil && address.host?.isEmpty != false
         default: return false
         }
     }
@@ -890,7 +907,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         var targetMode = mode
         var anchor = ""
         switch target {
+        case .line(let line):
+            isRestoringScroll = false
+            call("window.__taroEditor.scrollToBodyLine(version, line)", ["version": docVersion, "line": line])
+            return
         case .heading(let index):
+            isRestoringScroll = false
             scrollToHeading(index)
             return
         case .anchor(let fragment):
@@ -1024,7 +1046,11 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             guard let isComposing = payload.isComposing else { return }
             compositionRevision += 1
             self.isComposing = isComposing
-            if isComposing { closeSlashMenu() }
+            if isComposing {
+                closeSlashMenu()
+                picker.dismiss()
+                preview.dismiss()
+            }
             onCompositionChange?(isComposing)
         case .selectionChanged:
             navigationBookmark = payload.bookmark
@@ -1042,7 +1068,23 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                 onDocumentDetailsChange?()
             }
             if let mode = payload.mode { applyMode(mode) }
+        case .navigateHistory:
+            guard let host = view.window?.windowController as? DocumentWindowController else { return }
+            if payload.back == true { host.navigateBack(nil) } else { host.navigateForward(nil) }
+        case .checkLinks:
+            guard let base = assetBase, let keys = payload.keys else { return }
+            Task { [weak self, docVersion] in
+                let missing = await FileReferences.missing(keys, base: base)
+                guard let self, self.docVersion == docVersion, self.assetBase == base, !missing.isEmpty else { return }
+                call("window.__taroEditor.setMissingLinks(version, missing)", ["version": docVersion, "missing": missing])
+            }
+        case .fileReference:
+            guard let bookmark = payload.bookmark else { picker.dismiss(); return }
+            showReferences(bookmark, label: payload.label ?? "", query: payload.query, rect: payload.rect)
+        case .linkHover:
+            hover(payload)
         case .linkClicked:
+            preview.dismiss()
             if let href = payload.href {
                 openLink(href, resolvedHref: payload.resolvedHref, openInNewTab: payload.openInNewTab ?? false)
             }
@@ -1132,6 +1174,14 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
               session.contentRevision == documentContent.details?.contentRevision,
               let from = session.from, let to = session.to,
               session.items?.contains(where: { $0.id == item.id && $0.format == item.format }) == true else { return }
+        if item.id == "file" {
+            closeSlashMenu()
+            call("window.__taroEditor.dismissSlashMenu(version)", ["version": docVersion])
+            let bookmark = EditorBridgeEvent.Bookmark(docVersion: docVersion, contentRevision: session.contentRevision,
+                                                       mode: mode, from: from, to: to)
+            showReferences(bookmark, label: "", query: nil, rect: session.rect)
+            return
+        }
         var request: [String: Any] = [
             "docVersion": session.docVersion,
             "contentRevision": session.contentRevision,
@@ -1229,7 +1279,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         case .fragment(let fragment): scrollToAnchor(fragment)
         case .markdownFile(let url): onOpenMarkdownLink?(url, openInNewTab)
         case .external(let url): NSWorkspace.shared.open(url)
-        case .file: break
+        case .file(let url): (view.window?.windowController as? DocumentWindowController)?.previewFile(url)
         }
     }
 
@@ -1389,5 +1439,64 @@ extension EditorViewController {
         guard let target, target.docVersion == docVersion else { return }
         call("return window.__taroEditor.performNodeAction(target, action)",
              ["target": target.arguments, "action": action])
+    }
+}
+
+extension EditorViewController {
+    private func screenRect(_ rect: EditorViewportRect?, in window: NSWindow) -> CGRect {
+        let local = EditorViewportRect.linkAnchor(rect, in: webView.viewportBounds, isFlipped: webView.isFlipped)
+        return window.convertToScreen(webView.convert(local, to: nil))
+    }
+
+    private func showReferences(_ bookmark: EditorBridgeEvent.Bookmark, label: String, query: String?,
+                                rect: EditorViewportRect?) {
+        guard let file = sourceURL, let parent = view.window, !isComposing,
+              pendingReloadVersion == nil, bookmark.docVersion == docVersion, bookmark.mode == mode,
+              bookmark.contentRevision == documentContent.details?.contentRevision else { return }
+        preview.dismiss()
+        let root = projectRoot() ?? file.deletingLastPathComponent()
+        let search: (String) -> Void = { [weak self] value in
+            self?.choices.search(value, from: file, root: root) { [weak self] url in
+                await self?.linkHeadings(in: url) ?? []
+            }
+        }
+        choices.choose = { [weak self] item in
+            guard let self, self.sourceURL == file, self.pendingReloadVersion == nil, !self.isComposing,
+                  self.docVersion == bookmark.docVersion, self.mode == bookmark.mode,
+                  self.documentContent.details?.contentRevision == bookmark.contentRevision else { return }
+            self.picker.dismiss()
+            let title = label.isEmpty ? item.file.deletingPathExtension().lastPathComponent : label
+            let action = ["type": "insertLink", "href": item.path + item.anchor, "text": title]
+            self.call("return window.__taroEditor.applyAtBookmark(bookmark, action)",
+                      ["bookmark": bookmark.arguments, "action": action])
+        }
+        search(query ?? "")
+        if picker.isVisible && query != nil { return }
+        picker.present(ReferencePicker(model: choices, search: query == nil ? search : nil),
+                       size: CGSize(width: 340, height: 278), at: screenRect(rect, in: parent),
+                       parent: parent, focus: query == nil) { [weak self] event in
+            guard let self, !self.isComposing else { return false }
+            if self.choices.handle(event) { return true }
+            if [123, 124, 36, 48].contains(event.keyCode) { self.picker.dismiss() }
+            return false
+        }
+        picker.onDismiss = { [weak self] in
+            self?.choices.clear()
+            self?.call("window.__taroEditor.dismissFileReference(version)", ["version": bookmark.docVersion])
+        }
+    }
+
+    private func hover(_ payload: EditorBridgeEvent.Payload) {
+        guard let href = payload.href, let base = assetBase, let file = FileReferences.local(href, base: base),
+              let window = view.window, let host = window.windowController as? DocumentWindowController,
+              let bookmark = payload.bookmark, !picker.isVisible else { preview.leave(); return }
+        let edit: (() -> Void)? = mode == .wysiwyg ? { [weak host] in
+            host?.selected?.showLinkEditor(at: bookmark.arguments)
+        } : nil
+        preview.begin(file: file, path: href, anchor: screenRect(payload.rect, in: window), parent: window,
+                      headings: { [weak self] in await self?.linkHeadings(in: file) ?? [] },
+                      open: { [weak self] newTab in
+            self?.openLink(href, resolvedHref: nil, openInNewTab: newTab)
+        }, edit: edit)
     }
 }

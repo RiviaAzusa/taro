@@ -11,6 +11,8 @@ final class InspectorViewController: NSViewController {
     private var host: NSHostingView<InspectorView>!
     private var metadata = DocumentMetadata()
     var locateProperty: (String?) -> Void = { _ in }
+    var input: FileReferences.Input? { didSet { if input != oldValue { refreshView() } } }
+    var openReference: (FileReferences.Entry) -> Void = { _ in }
     private var selectedText: String?
 
     override func loadView() {
@@ -39,7 +41,7 @@ final class InspectorViewController: NSViewController {
         host.rootView = InspectorView(
             metadata: values,
             showsSelectionCounts: selectedText.map { !$0.isEmpty } ?? false,
-            locateProperty: locateProperty
+            locateProperty: locateProperty, input: input, openReference: openReference
         )
     }
 

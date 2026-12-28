@@ -310,7 +310,6 @@
 "Later" = "稍后";
 
 /* Settings — appearance */
-"Open Markdown links in new windows" = "在新窗口中打开 Markdown 链接";
 "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口可更改文本大小。字体和阅读布局可在工具栏的“主题与设置”（aA）浮窗中调整。";
 "This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
 "%@:" = "%@：";
@@ -618,3 +617,11 @@
 "Restart and Update" = "重启并更新";
 "View Release Notes" = "查看更新说明";
 "Last checked" = "上次检查";
+"File Reference" = "引用文件";
+"Backlinks" = "反向链接";
+"Outgoing Links" = "出链";
+"Open in Current Tab" = "在当前标签页中打开";
+"File link hover preview" = "文件引用悬停预览";
+"Direct hover" = "直接悬停";
+"Hold ⌘ + hover" = "按住 ⌘ 悬停";
+"Off" = "关闭";

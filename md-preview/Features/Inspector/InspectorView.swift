@@ -57,12 +57,16 @@ struct InspectorView: View {
     let metadata: DocumentMetadata
     let showsSelectionCounts: Bool
     var locateProperty: (String?) -> Void = { _ in }
-    @State private var tab: Tab = .document
+    var input: FileReferences.Input?
+    var openReference: (FileReferences.Entry) -> Void = { _ in }
+    @State var tab: Tab = .document
+    @State var report = FileReferences.Report()
     @State private var pathExpanded = false
 
     enum Tab: String, CaseIterable, Identifiable {
         case document = "Document"
         case properties = "Properties"
+        case links = "Links"
         var id: String { rawValue }
 
         var localizedTitle: String {
@@ -73,6 +77,7 @@ struct InspectorView: View {
             switch self {
             case .document: return "doc"
             case .properties: return "info"
+            case .links: return "link"
             }
         }
     }
@@ -88,6 +93,17 @@ struct InspectorView: View {
             switch tab {
             case .document: documentTab
             case .properties: propertiesTab
+            case .links:
+                InspectorLinks(report: report, open: openReference)
+                    .task(id: input) {
+                        guard let input else { report = .init(); return }
+                        do {
+                            try await Task.sleep(for: .milliseconds(250))
+                            let result = try await FileReferences.scan(input)
+                            try Task.checkCancellation()
+                            report = result
+                        } catch {}
+                    }
             }
         }
     }
@@ -346,5 +362,52 @@ private struct InspectorMenu: NSViewRepresentable {
 
     func updateNSView(_ view: MenuView, context: Context) {
         view.makeMenu = makeMenu
+    }
+}
+
+struct InspectorLinks: View {
+    let report: FileReferences.Report
+    let open: (FileReferences.Entry) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                group("Backlinks", report.backlinks, backlinks: true)
+                Divider()
+                group("Outgoing Links", report.outgoing, backlinks: false)
+            }
+            .padding(16)
+        }
+    }
+
+    private func group(_ name: LocalizedStringKey, _ entries: [FileReferences.Entry], backlinks: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(name).fontWeight(.semibold)
+                Spacer()
+                Text("\(entries.count)").monospacedDigit().foregroundStyle(.secondary)
+            }
+            ForEach(entries.indices, id: \.self) { index in
+                let entry = entries[index]
+                Button { open(entry) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Image(systemName: entry.missing ? "exclamationmark.triangle" : backlinks ? "arrow.turn.down.right" : "link")
+                            .foregroundStyle(entry.missing ? Color.orange : Color.secondary)
+                            .frame(width: 15)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: entry.title).fontWeight(.medium)
+                            Text(verbatim: backlinks ? entry.context : entry.url.lastPathComponent)
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(entry.missing)
+                .help(entry.url.path)
+            }
+        }
     }
 }

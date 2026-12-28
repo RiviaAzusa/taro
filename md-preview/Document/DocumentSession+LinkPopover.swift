@@ -52,9 +52,8 @@ private struct LinkFormatPopover: View {
     let file: URL?
     let root: URL?
     let headings: (URL) async -> [EditorOutline.Heading]
-    @State private var matches: [URL] = []
-    @State private var chosen: URL?
-    @State private var sections: [EditorOutline.Heading] = []
+    @State private var choices = ReferenceChoices()
+    @State private var accepted: String?
     private enum Field { case text, address }
     @FocusState private var focused: Field?
     let cancel: () -> Void
@@ -80,26 +79,26 @@ private struct LinkFormatPopover: View {
                 }
             }
             .textFieldStyle(.plain)
-            if let file {
-                ForEach(matches, id: \.self) { target in
-                    if let path = MarkdownAssetResolution.markdownPath(for: target, from: file) {
-                        Button {
-                            chosen = target
-                            url = path
-                            if text.isEmpty { text = target.deletingPathExtension().lastPathComponent }
-                        } label: {
-                            Text(verbatim: path.removingPercentEncoding ?? path)
-                                .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                if let chosen, !sections.isEmpty, let path = MarkdownAssetResolution.markdownPath(for: chosen, from: file) {
-                    Menu(NSLocalizedString("Choose Heading", comment: "Local link target")) {
-                        ForEach(sections, id: \.index) { heading in
-                            Button { url = path + heading.anchorLink } label: { Text(verbatim: heading.text) }
+            if !choices.items.isEmpty {
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(choices.items.indices, id: \.self) { index in
+                                let item = choices.items[index]
+                                Button { choices.choose(item) } label: {
+                                    Text(verbatim: item.anchor.isEmpty ? (item.path.removingPercentEncoding ?? item.path) : item.title)
+                                        .lineLimit(1).truncationMode(.middle)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(5)
+                                        .background(.tint.opacity(index == choices.selected ? 0.18 : 0),
+                                                    in: RoundedRectangle(cornerRadius: 5))
+                                }
+                                .buttonStyle(.plain).id(index)
+                            }
                         }
                     }
+                    .frame(height: CGFloat(min(choices.items.count, 5)) * 28)
+                    .onChange(of: choices.selected) { _, index in reader.scrollTo(index) }
                 }
             }
             if !destination.isEmpty && !canSave {
@@ -119,53 +118,42 @@ private struct LinkFormatPopover: View {
         .frame(width: 320)
         .disabled(keepEditorFocus && !ready)
         .onAppear {
-            guard keepEditorFocus else {
+            if keepEditorFocus {
+                DispatchQueue.main.async { ready = true }
+            } else {
                 focused = text.isEmpty ? .text : .address
-                return
             }
-            // AppKit picks the first enabled field while presenting the popover.
-            DispatchQueue.main.async { ready = true }
+            choices.choose = { item in
+                accepted = item.path + item.anchor
+                url = item.path + item.anchor
+                if text.isEmpty { text = item.file.deletingPathExtension().lastPathComponent }
+                choices.items = []
+                focused = .address
+            }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                let dismissed = MainActor.assumeIsolated {
-                    guard focused == nil else { return false }
-                    cancel()
-                    return true
+                let handled = MainActor.assumeIsolated {
+                    if focused == .address { return choices.handle(event) }
+                    if keepEditorFocus && focused == nil {
+                        cancel()
+                        return event.keyCode == 53
+                    }
+                    return false
                 }
-                return dismissed && event.keyCode == 53 ? nil : event
+                return handled ? nil : event
             }
         }
         .onDisappear {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            choices.choose = { _ in }
             keyMonitor = nil
         }
-        .task(id: chosen) {
-            sections = []
-            guard let chosen else { return }
-            matches = []
-            let result = await headings(chosen)
-            if !Task.isCancelled { sections = result }
-        }
         .task(id: destination) {
-            matches = []
-            guard let file else { return }
-            if let chosen, let path = MarkdownAssetResolution.markdownPath(for: chosen, from: file),
-               destination == path || destination.hasPrefix(path + "#") { return }
-            chosen = nil
-            guard !destination.isEmpty, !destination.contains(":"), !destination.contains("#") else { return }
-            let query = destination.removingPercentEncoding ?? destination
-            let snapshot = await ProjectFileIndex.shared.snapshot(
-                for: root ?? file.deletingLastPathComponent(), scope: .documents
-            )
-            let search = Task { @concurrent in
-                Array(snapshot.candidates.indices.lazy.compactMap { index -> URL? in
-                    guard let target = snapshot.url(at: index),
-                          let path = MarkdownAssetResolution.relativePath(from: file, to: target),
-                          path.localizedCaseInsensitiveContains(query) else { return nil }
-                    return target
-                }.prefix(5))
+            guard let file, destination != accepted, !destination.isEmpty, !destination.contains(":") else {
+                choices.clear()
+                return
             }
-            let result = await search.value
-            if !Task.isCancelled { matches = result }
+            choices.search(destination.removingPercentEncoding ?? destination, from: file,
+                           root: root ?? file.deletingLastPathComponent(), headings: headings)
         }
     }
 }

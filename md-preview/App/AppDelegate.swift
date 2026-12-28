@@ -427,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case .autoSaveInterval:
             DocumentSession.all.forEach { $0.applyAutoSaveIntervalSetting() }
             syncAutoSaveMenuState()
-        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows, .openingMode:
+        case .fileLinkHover, .opensDocumentsInTabs, .openingMode:
             break
         case .externalReload(let change):
             syncAppearanceMenuState()

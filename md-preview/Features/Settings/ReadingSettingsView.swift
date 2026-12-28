@@ -33,6 +33,12 @@ struct ReadingSettingsView: View {
                 }
             }
             .fixedSize()
+            Picker(columnLabel("File link hover preview"), selection: $model.fileLinkHover) {
+                ForEach(FileLinkHover.allCases, id: \.self) { setting in
+                    Text(setting.title).tag(setting)
+                }
+            }
+            .fixedSize()
             Toggle(columnLabel("Show Line Numbers in Source Mode"), isOn: $model.showSourceLineNumbers)
             Toggle(columnLabel("Wrap Code Blocks by Default"), isOn: $model.wrapsCodeBlocksByDefault)
             SettingsCaption(L("Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover."))

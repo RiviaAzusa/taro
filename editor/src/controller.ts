@@ -1,3 +1,4 @@
+import { navigationGestures, observeLinks, referenceAtCaret } from './file-links.ts'
 import { preparePDF } from './pdf.ts'
 import { getMarkRange, type Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
@@ -249,7 +250,13 @@ export class TaroEditorController implements TaroEditorBridge {
     const signal = this.abortController.signal
     this.elements.editor.style.setProperty('--heading-marker-width', HEADING_MARKER_WIDTH + 'px')
     for (const surface of [this.elements.editor, this.elements.source]) {
-      surface.addEventListener('pointerdown', () => this.keepManualPosition(), { signal })
+      surface.addEventListener('keydown', event => {
+        if (event.key === 'Escape' || event.key.startsWith('Arrow')) this.completingReference = false
+      }, { signal })
+      surface.addEventListener('pointerdown', () => {
+        this.completingReference = false
+        this.keepManualPosition()
+      }, { signal })
       for (const event of ['beforeinput', 'compositionstart', 'keydown']) {
         surface.addEventListener(event, e => {
           if (!this.search?.restore || this.mode === 'readonly') return
@@ -372,12 +379,42 @@ export class TaroEditorController implements TaroEditorBridge {
         window.dispatchEvent(new CustomEvent('mermaidEditClicked', { detail: payload }))
       }
     }, { signal })
-    this.elements.editor.addEventListener('click', event => {
+    const canvas = this.elements.editor
+    observeLinks(canvas, signal, keys => this.sendEvent({ type: 'checkLinks', payload: { docVersion: this.docVersion, keys } }))
+    navigationGestures(document.body, signal, back => this.sendEvent({
+      type: 'navigateHistory', payload: { docVersion: this.docVersion, back },
+    }))
+    let down: PointerEvent | undefined
+    let dragged = false
+    canvas.addEventListener('pointerdown', event => {
+      down = event
+      dragged = false
+    }, { signal })
+    canvas.addEventListener('pointermove', event => {
+      if (down && event.buttons === 1 && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 4)
+        dragged = true
+    }, { signal })
+    canvas.addEventListener('mouseover', event => {
+      const link = (event.target as Element).closest('a[href]')
+      if (!link || link.contains(event.relatedTarget as Node | null)) return
+      const href = link.getAttribute('href')!
+      if (link.getAttribute('data-link-kind') === 'external') return
+      const { x, y, width, height } = link.getBoundingClientRect()
+      const bookmark = this.captureSelectionBookmark()
+      bookmark.from = bookmark.to = this.currentEditor.view.posAtDOM(link, 0)
+      this.sendEvent({ type: 'linkHover', payload: { docVersion: this.docVersion, href, rect: { x, y, width, height }, bookmark } })
+    }, { signal })
+    canvas.addEventListener('mouseout', event => {
+      const link = (event.target as Element).closest('a[href]')
+      if (link && !link.contains(event.relatedTarget as Node | null))
+        this.sendEvent({ type: 'linkHover', payload: { docVersion: this.docVersion } })
+    }, { signal })
+    canvas.addEventListener('click', event => {
       const target = event.target as Element | null
       const anchor = target?.closest('a[href]')
       if (!anchor) return
       event.preventDefault()
-      if (this.mode === 'wysiwyg' && !event.metaKey) return
+      if (event.button !== 0 || (event.detail && dragged)) return
       const href = anchor.getAttribute('href') ?? ''
       let resolvedHref = href
       try {
@@ -473,6 +510,13 @@ export class TaroEditorController implements TaroEditorBridge {
       if (this.sourceFind) this.findInSource()
       recoverCompositionEnd(event)
     }, { signal })
+    for (const surface of [this.elements.editor, this.elements.source]) {
+      surface.addEventListener('input', event => {
+        if (!(event instanceof InputEvent) || event.isComposing) return
+        const start = event.data?.endsWith('(') || event.data?.endsWith(')')
+        if (start || this.completingReference) queueMicrotask(() => this.updateReference())
+      }, { signal })
+    }
     window.addEventListener('scroll', () => {
       this.closeSlashMenu()
       this.scheduleActiveHeading()
@@ -917,6 +961,7 @@ export class TaroEditorController implements TaroEditorBridge {
   }
 
   loadDocument(request: LoadDocumentRequest): EditorStateSnapshot {
+    this.completingReference = false
     this.closeSlashMenu()
     this.findDepartureRecorded = false
     const markdown = request.draftMarkdown ?? request.markdown
@@ -1630,6 +1675,23 @@ export class TaroEditorController implements TaroEditorBridge {
     return low - 1
   }
 
+  scrollToBodyLine(version: number, line: number) {
+    if (version !== this.docVersion || this.composing) return
+    const body = this.envelope.body
+    const offset = body.split('\n', line - 1).reduce((sum, row) => sum + row.length + 1, 0)
+    if (offset > body.length) return
+    if (this.mode === 'source') {
+      const position = this.elements.source.value.length - body.length + offset
+      this.revealSourceRange(position, position, 'start')
+      return
+    }
+    const { state, view } = this.currentEditor
+    const visible = new VisibleText(state.doc)
+    const pos = visible.positionAt(correspondingRange(body, offset, offset, visible.text)[0])
+    revealPosition(view, pos)
+    window.scrollBy(0, view.coordsAtPos(pos).top - this.toolbarInset - 32)
+  }
+
   scrollToHeading(index: number, behavior: ScrollBehavior = 'smooth'): boolean {
     if (this.mode === 'source') {
       const entry = this.sourceHeadings()[index]
@@ -2004,6 +2066,43 @@ export class TaroEditorController implements TaroEditorBridge {
     const rect = view.coordsAtPos(point.pos)
     bookmark.from = bookmark.to = point.pos
     return { bookmark, x: rect.left, y: rect.top, height: rect.bottom - rect.top }
+  }
+
+  private completingReference = false
+
+  dismissFileReference(version: number) {
+    if (this.docVersion === version) this.completingReference = false
+  }
+
+  private updateReference() {
+    const bookmark = this.captureSelectionBookmark()
+    const { source } = this.elements
+    const { $from } = this.currentEditor.state.selection
+    const raw = this.mode === 'source'
+    const before = raw ? source.value.slice(Math.max(0, bookmark.from - 2048), bookmark.from)
+      : $from.parent.textBetween(0, $from.parentOffset, '\n', '\ufffc')
+    const after = raw ? source.value.slice(bookmark.from, bookmark.from + 1) : $from.nodeAfter?.text ?? ''
+    const match = referenceAtCaret(before, after)
+    const docVersion = this.docVersion
+    if (!match || this.composing || this.mode === 'readonly' || bookmark.from !== bookmark.to ||
+        (!raw && ($from.parent.type.spec.code || this.editor.isActive('code')))) {
+      if (this.completingReference) this.sendEvent({ type: 'fileReference', payload: { docVersion } })
+      this.completingReference = false
+      return
+    }
+    const rect = raw ? this.sourceLayout.caretRect(bookmark.from) : this.linkRect(bookmark)
+    bookmark.from -= match.length
+    bookmark.to += match.extra
+    this.completingReference = true
+    this.sendEvent({ type: 'fileReference', payload: { docVersion, bookmark, rect, label: match.label, query: match.query } })
+  }
+
+  setMissingLinks(version: number, missing: string[]) {
+    if (version !== this.docVersion || !missing.length) return
+    const paths = new Set(missing)
+    for (const link of this.elements.editor.querySelectorAll('a[href]')) {
+      if (paths.has(link.getAttribute('href')!)) link.setAttribute('data-link-kind', 'missing')
+    }
   }
 
   private linkRect({ from, to }: SelectionBookmark) {
