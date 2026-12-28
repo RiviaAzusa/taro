@@ -61,6 +61,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let version = UserDefaults.standard.string(forKey: "TaroPreviewUpdateBadge") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                SoftwareUpdateCoordinator.shared.ready(version: version,
+                    releaseNotesURL: URL(string: "https://github.com/RiviaAzusa/taro/releases")) {}
+                let content = NSApp.orderedWindows.compactMap { $0.contentViewController as? DocumentContentController }.first
+                if UserDefaults.standard.bool(forKey: "TaroPreviewUpdatePopover") {
+                    content?.view.layoutSubtreeIfNeeded()
+                    content?.updateBadge.showPopover()
+                } else {
+                    content?.updateBadge.showToast()
+                }
+            }
+        }
+        #endif
         NotificationCenter.default.addObserver(self, selector: #selector(favoriteFoldersDidChange),
                                                name: FavoriteFolders.didChangeNotification, object: nil)
         // Read this synchronously: currentAppleEvent is only meaningful while

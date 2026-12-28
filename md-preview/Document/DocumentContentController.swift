@@ -2,6 +2,7 @@ import AppKit
 
 final class DocumentContentController: NSViewController {
     let split: NSSplitViewController
+    let updateBadge = SoftwareUpdateBadge()
     let backdrop = DocumentBackdropView()
 
     init(split: NSSplitViewController) {
@@ -20,10 +21,12 @@ final class DocumentContentController: NSViewController {
         split.view.frame = view.bounds
         split.view.autoresizingMask = [.width, .height]
         view.addSubview(split.view)
+        updateBadge.attach(to: view)
     }
 
     func applyBackdrop(surface: ThemeSurfaceSetting, colors: ThemeColorsSetting, isFullScreen: Bool) {
         loadViewIfNeeded()
+        updateBadge.colors = colors
         backdrop.apply(surface: surface, colors: colors, isFullScreen: isFullScreen)
     }
 }

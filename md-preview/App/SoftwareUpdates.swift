@@ -2,25 +2,57 @@ import Sparkle
 import SwiftUI
 
 @MainActor
-enum SoftwareUpdates {
+final class SoftwareUpdates: NSObject, SPUUpdaterDelegate, NSMenuItemValidation {
+    static let delegate = SoftwareUpdates()
+    private let coordinator = SoftwareUpdateCoordinator.shared
+
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock install: @escaping () -> Void) -> Bool {
+        coordinator.ready(version: item.displayVersionString, releaseNotesURL: item.releaseNotesURL,
+                          installNow: { install() })
+        return true
+    }
+
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        coordinator.reset()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if coordinator.isReady { return true }
+        return Self.controller?.updater.canCheckForUpdates == true
+    }
+
+    @objc func checkForUpdates() {
+        if case let .readyToInstall(update) = coordinator.state {
+            if let content = NSApp.keyWindow?.contentViewController as? DocumentContentController {
+                content.updateBadge.showPopover()
+            } else {
+                update.installNow()
+            }
+        } else {
+            Self.controller?.checkForUpdates(nil)
+        }
+    }
+
     static let controller: SPUStandardUpdaterController? = {
         guard Bundle.main.bundleIdentifier == "dev.azusa.taro" else { return nil }
-        return SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil,
+        return SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: delegate,
                                             userDriverDelegate: nil)
     }()
 
     static func installMenuItem(in menu: NSMenu, at index: Int) {
-        guard let controller else { return }
+        guard controller != nil else { return }
         let item = NSMenuItem(title: L("Check for Updates…"),
-                              action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                              action: #selector(checkForUpdates),
                               keyEquivalent: "")
-        item.target = controller
+        item.target = delegate
         menu.insertItem(item, at: index)
     }
 }
 
 struct SoftwareUpdateSettings: View {
     let controller: SPUStandardUpdaterController
+    @ObservedObject private var coordinator = SoftwareUpdateCoordinator.shared
     @State private var checks = false
     @State private var downloads = false
     @State private var canCheck = false
@@ -36,12 +68,14 @@ struct SoftwareUpdateSettings: View {
             Toggle(L("Automatically check for updates"), isOn: Binding(
                 get: { checks }, set: { updater.automaticallyChecksForUpdates = $0 }
             ))
-            Toggle(L("Download updates and install on quit"), isOn: Binding(
+            Toggle(L("Automatically download updates in the background"), isOn: Binding(
                 get: { downloads }, set: { updater.automaticallyDownloadsUpdates = $0 }
             ))
             .disabled(!checks)
-            Button(L("Check for Updates…")) { controller.checkForUpdates(nil) }
-                .disabled(!canCheck)
+            Button(L(coordinator.isReady ? "Restart and Update" : "Check for Updates…")) {
+                SoftwareUpdates.delegate.checkForUpdates()
+            }
+                .disabled(!canCheck && !coordinator.isReady)
             if let lastCheck {
                 Text(L("Last checked") + " " + lastCheck.formatted())
                     .font(.caption).foregroundStyle(.secondary)

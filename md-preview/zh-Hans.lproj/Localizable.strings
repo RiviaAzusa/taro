@@ -611,5 +611,10 @@
 "Software Update" = "软件更新";
 "Check for Updates…" = "检查更新…";
 "Automatically check for updates" = "自动检查更新";
-"Download updates and install on quit" = "后台下载更新，退出时安装";
+"Automatically download updates in the background" = "后台自动下载更新";
+"Taro %@ ready to install" = "Taro %@ 已就绪";
+"Taro %@ Ready" = "Taro %@ 已就绪";
+"Restart" = "重启更新";
+"Restart and Update" = "重启并更新";
+"View Release Notes" = "查看更新说明";
 "Last checked" = "上次检查";

@@ -235,6 +235,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        (window?.contentViewController as? DocumentContentController)?.updateBadge.offerToast()
         applyChromeTheme()
     }
 
