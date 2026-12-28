@@ -254,17 +254,53 @@ final class DocumentTabLayoutTests: XCTestCase {
         XCTAssertFalse(store.contains(urls[0]))
     }
 
-    func testToolbarBlurIsClippedAndRespectsReducedTransparency() {
+    func testToolbarBlurFadesTowardDocumentAfterResize() throws {
+        let canvas = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        let backdrop = EditorToolbarBackdrop(frame: NSRect(x: 0, y: 548, width: 800, height: 52))
+        canvas.addSubview(backdrop)
+        backdrop.apply(background: .white, reduceTransparency: false)
+        backdrop.frame = NSRect(x: 250, y: 400, width: 550, height: 88)
+        backdrop.updateBlur()
+
+        let blur = try XCTUnwrap(backdrop.backgroundFilters.first)
+        let mask = try XCTUnwrap(blur.value(forKey: "inputMask") as? CIImage)
+        XCTAssertEqual(mask.extent, CGRect(x: 0, y: 400, width: 800, height: 88))
+        let gradient = try XCTUnwrap(backdrop.layer as? CAGradientLayer)
+        XCTAssertEqual(gradient.endPoint.y * backdrop.bounds.height, 18, accuracy: 0.01)
+        let context = CIContext()
+        func intensity(_ y: CGFloat, x: CGFloat = 0) -> UInt8 {
+            var pixel: UInt32 = 0
+            let sample = CGRect(x: x, y: mask.extent.minY + y, width: 1, height: 1)
+            context.render(mask, toBitmap: &pixel, rowBytes: 4, bounds: sample, format: .RGBA8, colorSpace: nil)
+            return UInt8(truncatingIfNeeded: pixel)
+        }
+        XCTAssertLessThan(intensity(0), intensity(9))
+        XCTAssertLessThan(intensity(9), intensity(18))
+        XCTAssertEqual(intensity(18), 255)
+        XCTAssertEqual(intensity(18), intensity(87, x: 799))
+        XCTAssertEqual(intensity(9), intensity(9, x: 549))
+    }
+
+    func testToolbarBlurIsClippedAndRespectsReducedTransparency() throws {
         let backdrop = EditorToolbarBackdrop(frame: NSRect(x: 0, y: 0, width: 800, height: 52))
         backdrop.apply(background: .white, reduceTransparency: false)
-        XCTAssertEqual(backdrop.backgroundFilters.first?.name, "CIGaussianBlur")
+        let blur = try XCTUnwrap(backdrop.backgroundFilters.first)
+        XCTAssertEqual(blur.name, "CIMaskedVariableBlur")
+        let gradient = try XCTUnwrap(backdrop.layer as? CAGradientLayer)
         XCTAssertEqual(backdrop.layer?.masksToBounds, true)
-        XCTAssertNil(backdrop.layer?.backgroundColor)
+        XCTAssertNil(gradient.colors)
         backdrop.scrolled = true
-        XCTAssertEqual(backdrop.layer?.backgroundColor?.alpha ?? 0, 0.22, accuracy: 0.01)
+        let colors = try XCTUnwrap(gradient.colors as? [CGColor])
+        XCTAssertEqual(colors.first?.alpha, 0)
+        XCTAssertEqual(colors.last?.alpha ?? 0, 0.58, accuracy: 0.01)
+        XCTAssertLessThan(gradient.startPoint.y, gradient.endPoint.y)
         backdrop.apply(background: .white, reduceTransparency: true)
         XCTAssertTrue(backdrop.backgroundFilters.isEmpty)
+        XCTAssertNil(gradient.colors)
         XCTAssertEqual(backdrop.layer?.backgroundColor?.alpha, 1)
+        backdrop.apply(background: .white, reduceTransparency: false)
+        XCTAssertEqual(backdrop.backgroundFilters.count, 1)
+        XCTAssertNil(gradient.backgroundColor)
     }
 
     private final class DragWindow: NSWindow {

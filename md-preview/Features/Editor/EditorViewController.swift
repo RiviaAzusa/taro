@@ -5,7 +5,7 @@ import WebKit
 final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenuItemValidation {
     private let assetScheme = MarkdownAssetScheme()
     private let logger = Logger(subsystem: "dev.azusa.taro", category: "editor")
-    private var webView: WKWebView!
+    private var webView: EditorWebView!
     private var entryURL: URL?
     private var bundleNavigation: WKNavigation?
     private var pageGeneration = 0
@@ -131,8 +131,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         canvasView.buildMenu = { [weak self] menu, snapshot in
             self?.buildContextMenu(menu, snapshot: snapshot)
         }
-        // The page owns the scrollable top padding, including the source textarea.
-        if #available(macOS 26.0, *) { canvasView.obscuredContentInsets = NSEdgeInsets() }
         webView = canvasView
         container.editorView = webView
         webView.navigationDelegate = self
@@ -141,14 +139,19 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         toolbarBackdrop?.scrolled = scrollPosition > 0
     }
 
-    private var toolbarInset: CGFloat = 0
+    private var pageToolbarInset: CGFloat = 0
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        guard view.safeAreaInsets.top != toolbarInset else { return }
-        toolbarInset = view.safeAreaInsets.top
+        toolbarBackdrop?.updateBlur()
+        if #available(macOS 26.0, *) {
+            webView.setToolbarInset(view.safeAreaInsets.top)
+            return
+        }
+        guard view.safeAreaInsets.top != pageToolbarInset else { return }
+        pageToolbarInset = view.safeAreaInsets.top
         if bridgeReady {
-            call("window.__taroEditor.setToolbarInset(inset)", ["inset": toolbarInset])
+            call("window.__taroEditor.setToolbarInset(inset)", ["inset": pageToolbarInset])
         }
     }
 
@@ -594,7 +597,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         window.__taroEditor.setLanguage(language);
         window.__taroEditor.setSourceLineNumbers(showSourceLineNumbers);
         """, ["themeCSS": themeCSS, "layoutCSS": layout, "scheme": scheme.rawValue,
-              "inset": toolbarInset, "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage(),
+              "inset": pageToolbarInset, "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage(),
               "showSourceLineNumbers": SourceLineNumberSetting.current])
     }
 
@@ -658,7 +661,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     }
 
     func showLinkPopover(_ popover: NSPopover, at rect: EditorViewportRect?) {
-        let anchor = EditorViewportRect.linkAnchor(rect, in: webView.bounds, isFlipped: webView.isFlipped)
+        let anchor = EditorViewportRect.linkAnchor(rect, in: webView.viewportBounds, isFlipped: webView.isFlipped)
         popover.show(relativeTo: anchor, of: webView, preferredEdge: .maxY)
     }
 
@@ -1001,7 +1004,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         let payload = event.payload
         switch event.type {
         case .contextMenu:
-            (webView as? EditorWebView)?.snapshot = payload
+            webView.snapshot = payload
         case .ready:
             guard !bridgeReady, !processRestartBudget.isExhausted else { return }
             bridgeReady = true
@@ -1053,7 +1056,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                       let level = ContextMenuItemID.headings.firstIndex(of: id) else { return }
                 self.apply(at: target, values: ["level": level])
             }
-            let anchor = rect.appKitRect(viewHeight: webView.bounds.height, isFlipped: webView.isFlipped)
+            let anchor = rect.appKitRect(in: webView.viewportBounds, isFlipped: webView.isFlipped)
             menu.popUp(positioning: nil, at: NSPoint(x: anchor.maxX, y: anchor.midY), in: webView)
             focusEditor()
         case .codeLanguageClicked:
@@ -1160,7 +1163,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
         let picker = CodeLanguagePopoverController()
-        let anchor = viewportRect.appKitRect(viewHeight: webView.bounds.height, isFlipped: webView.isFlipped)
+        let anchor = viewportRect.appKitRect(in: webView.viewportBounds, isFlipped: webView.isFlipped)
         picker.onSelect = { [weak self] language in
             self?.apply(at: target, values: ["language": language])
         }
@@ -1190,7 +1193,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         codeLanguagePopover?.close()
         imageSizePopover?.close()
         let picker = ImageSizePopoverController(width: width, naturalWidth: naturalWidth)
-        let anchor = viewportRect.appKitRect(viewHeight: webView.bounds.height, isFlipped: webView.isFlipped)
+        let anchor = viewportRect.appKitRect(in: webView.viewportBounds, isFlipped: webView.isFlipped)
         picker.onApply = { [weak self] width in
             self?.apply(at: target, values: ["width": width.map { $0 as Any } ?? NSNull()])
         }
