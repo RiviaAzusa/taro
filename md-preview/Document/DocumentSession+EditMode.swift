@@ -42,85 +42,26 @@ extension DocumentSession {
 
     func toggleEditorSourceMode() {
         let editor = panes.editorViewController
-        setEditorMode(EditorModeCycle.togglingSource(from: editorMode, returningTo: editor.sourceEntryMode))
+        setEditorMode(editorMode.togglingSource(returningTo: editor.sourceEntryMode))
     }
 }
 
 extension DocumentWindowController {
-    private var editingModeLabel: String {
-        NSLocalizedString("Editing Mode", comment: "Document mode toolbar item")
-    }
-
-    private func modeImage(_ mode: EditorMode) -> NSImage? {
-        NSImage(systemSymbolName: mode.symbol, accessibilityDescription: mode.title)
-    }
-
-    /// Names the mode the button shows now and the one a click reaches, so the
-    /// cycling is discoverable without opening the menu.
-    private func modeToolTip(_ mode: EditorMode) -> String {
-        String(
-            format: NSLocalizedString("Editing mode: %1$@. Click for %2$@.",
-                                      comment: "Mode toolbar tooltip: current mode, then the mode a click switches to"),
-            mode.title,
-            EditorModeCycle.next(after: mode).title
-        )
-    }
-
     func makeEditItem(willBeInsertedIntoToolbar: Bool) -> NSToolbarItem {
-        let button = EditorModeButton(image: modeImage(editorMode) ?? NSImage(),
-                                      target: self,
-                                      action: #selector(cycleEditorMode(_:)))
-        button.setButtonType(.momentaryPushIn)
-        button.isBordered = true
-        button.menuProvider = { [weak self] in
-            guard let self else { return NSMenu() }
-            return EditorModeMenu.make(current: editorMode,
-                                       isEnabled: canChangeEditorMode,
-                                       target: self,
-                                       action: #selector(selectEditorMode(_:)),
-                                       restoreAction: #selector(restoreDefaultMode(_:)))
-        }
-        let item = EditorModeToolbarItem.make(identifier: .editDocument,
-                                              label: editingModeLabel,
-                                              button: button)
-        if willBeInsertedIntoToolbar {
-            editorModeItem = item
-            editorModeButton = button
-        }
-        refreshModeControl(item: item, button: button)
+        let item = EditorModeToolbarItem.make()
+        if willBeInsertedIntoToolbar { editorModeItem = item }
+        refreshModeControl(item)
         return item
     }
 
     func updateEditToolbarItem() {
         updateExportPDFItem()
-        refreshModeControl(item: editorModeItem, button: editorModeButton)
+        if let editorModeItem { refreshModeControl(editorModeItem) }
     }
 
-    private func refreshModeControl(item: NSToolbarItem?, button: EditorModeButton?) {
-        let mode = editorMode
-        let isEnabled = canChangeEditorMode
-        let next = EditorModeCycle.next(after: mode)
-        let tip = ShortcutStore.shared.toolTip(modeToolTip(mode), for: "mode.\(next.rawValue)")
-
-        button?.image = modeImage(mode)
-        button?.isEnabled = isEnabled
-        button?.toolTip = tip
-        button?.setAccessibilityLabel(editingModeLabel)
-        button?.setAccessibilityValue(mode.title)
-
-        guard let item else { return }
-        item.isEnabled = isEnabled
-        item.toolTip = tip
-        // Overflowed into the toolbar's chevron menu there is no button left to
-        // click, so the item needs a menu of its own to stay usable.
-        let formItem = NSMenuItem(title: editingModeLabel, action: nil, keyEquivalent: "")
-        formItem.image = modeImage(mode)
-        formItem.submenu = EditorModeMenu.make(current: mode,
-                                               isEnabled: isEnabled,
-                                               target: self,
-                                               action: #selector(selectEditorMode(_:)),
-                                               restoreAction: #selector(restoreDefaultMode(_:)))
-        item.menuFormRepresentation = formItem
+    private func refreshModeControl(_ item: NSMenuToolbarItem) {
+        EditorModeToolbarItem.update(item, mode: editorMode, enabled: canChangeEditorMode,
+                                     target: self, action: #selector(selectEditorMode(_:)))
     }
 
     @objc func restoreDefaultMode(_ sender: NSMenuItem) {
@@ -128,13 +69,8 @@ extension DocumentWindowController {
         selected?.setEditorMode(nil)
     }
 
-    @objc func cycleEditorMode(_ sender: Any?) {
-        guard canChangeEditorMode else { return }
-        selected?.setEditorMode(EditorModeCycle.next(after: editorMode))
-    }
-
     @objc func selectEditorMode(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let mode = EditorMode(rawValue: raw) else { return }
+        guard canChangeEditorMode, let raw = sender.representedObject as? String, let mode = EditorMode(rawValue: raw) else { return }
         selected?.setEditorMode(mode)
     }
 

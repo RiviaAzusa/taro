@@ -48,7 +48,7 @@
 /* Editor modes */
 "Restore Default Mode" = "恢复默认模式";
 "Editing Mode" = "编辑模式";
-"Editing mode: %1$@. Click for %2$@." = "编辑模式：%1$@。点击切换到%2$@。";
+"Editing mode: %@" = "编辑模式：%@";
 "Rich Text" = "所见即所得";
 "Read Mode" = "纯阅读";
 "Markdown Source" = "Markdown 源码";
@@ -132,11 +132,7 @@
 "Copied" = "已拷贝";
 "Open" = "打开";
 "Open document in another app" = "在其他 App 中打开文稿";
-"Open With" = "打开方式";
-"Open in another editor" = "在其他编辑器中打开";
 "Open in %@" = "在 %@ 中打开";
-"Open in LLM" = "在 LLM 中打开";
-"Open document in an LLM app" = "在 LLM App 中打开文稿";
 "Zoom" = "缩放";
 "Zoom Out" = "缩小";
 "Zoom In" = "放大";
@@ -159,9 +155,6 @@
 "No apps available" = "没有可用的 App";
 "Editors" = "编辑器";
 "AI Apps" = "AI 应用";
-"No LLM apps available" = "没有可用的 LLM App";
-"Open in LLM…" = "在 LLM 中打开…";
-"Open with…" = "打开方式…";
 
 /* Inspector */
 "Inspector tab" = "检查器标签页";

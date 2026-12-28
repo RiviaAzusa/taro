@@ -48,7 +48,7 @@
 /* Editor modes */
 "Restore Default Mode" = "Restore Default Mode";
 "Editing Mode" = "Editing Mode";
-"Editing mode: %1$@. Click for %2$@." = "Editing mode: %1$@. Click for %2$@.";
+"Editing mode: %@" = "Editing mode: %@";
 "Rich Text" = "Rich Text";
 "Read Mode" = "Read Mode";
 "Markdown Source" = "Markdown Source";
@@ -123,11 +123,7 @@
 "Copied" = "Copied";
 "Open" = "Open";
 "Open document in another app" = "Open document in another app";
-"Open With" = "Open With";
-"Open in another editor" = "Open in another editor";
 "Open in %@" = "Open in %@";
-"Open in LLM" = "Open in LLM";
-"Open document in an LLM app" = "Open document in an LLM app";
 "Zoom" = "Zoom";
 "Zoom Out" = "Zoom Out";
 "Zoom In" = "Zoom In";
@@ -150,9 +146,6 @@
 "No apps available" = "No apps available";
 "Editors" = "Editors";
 "AI Apps" = "AI Apps";
-"No LLM apps available" = "No LLM apps available";
-"Open in LLM…" = "Open in LLM…";
-"Open with…" = "Open with…";
 
 /* Inspector */
 "Inspector tab" = "Inspector tab";

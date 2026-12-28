@@ -61,6 +61,10 @@ nonisolated struct EditorDocumentContent {
 nonisolated enum EditorMode: String, CaseIterable, Decodable {
     case wysiwyg, readonly, source
 
+    func togglingSource(returningTo entry: EditorMode) -> EditorMode {
+        self == .source ? entry : .source
+    }
+
     var title: String {
         switch self {
         case .wysiwyg: NSLocalizedString("Rich Text", comment: "Markdown editing mode")

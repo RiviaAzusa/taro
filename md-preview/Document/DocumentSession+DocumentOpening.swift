@@ -179,7 +179,6 @@ extension DocumentSession {
         // abandoned — including when Search for Document supplied the text.
         cancelFileLoadIndicator()
         reloadSession.diskMarkdown = text
-        activeHost?.refreshOpenInLLMItem()
         activeHost?.updateEditToolbarItem()
         markdownDocument?.replaceContents(markdown: text, fileURL: fileURL)
         renderCurrentDocument(text: text, fileURL: fileURL, newlyCreated: newlyCreated)

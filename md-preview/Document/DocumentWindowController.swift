@@ -59,12 +59,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     private var accessibilityDisplayObserver: NSObjectProtocol?
     var isInspectorToggleSelected = false
     weak var openActionsItem: NSMenuToolbarItem?
-    weak var openWithItem: NSMenuToolbarItem?
-    weak var openInLLMItem: NSMenuToolbarItem?
     weak var inspectorButton: NSButton?
     weak var alwaysOnTopButton: NSButton?
-    weak var editorModeItem: NSToolbarItem?
-    weak var editorModeButton: EditorModeButton?
+    weak var editorModeItem: NSMenuToolbarItem?
     weak var copyItem: NSToolbarItem?
     var copyFeedbackWork: DispatchWorkItem?
     /// The Themes & Settings popover while it is on screen.
@@ -77,10 +74,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     weak var searchField: NSSearchField?
     var toolbarItemOrderPersistenceReady = false
     var toolbarPreferenceObservations: [NSKeyValueObservation] = []
-    /// Toolbar menus are filled when they open (`menuNeedsUpdate`), keyed
-    /// by menu identity, so building them — app icons included — never
-    /// shares the launch turn with the first frame.
-    var deferredToolbarMenuBuilders: [ObjectIdentifier: () -> NSMenu] = [:]
     private(set) var isToolbarAttached = false
     var documentWindow: NSWindow {
         guard let window else {
