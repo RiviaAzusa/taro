@@ -41,7 +41,7 @@ final class DocumentTitlebarThemeTests: XCTestCase {
         window.appearance = NSAppearance(named: .darkAqua)
         DocumentTitlebarTheme.apply(to: window, colors: colors)
         XCTAssertFalse(window.titlebarAppearsTransparent)
-        XCTAssertEqual(window.titlebarSeparatorStyle, .automatic)
+        XCTAssertEqual(window.titlebarSeparatorStyle, .none)
 
         colors.setHex("#202530", .windowBackground, .dark)
         DocumentTitlebarTheme.apply(to: window, colors: colors)
@@ -50,6 +50,6 @@ final class DocumentTitlebarThemeTests: XCTestCase {
 
         DocumentTitlebarTheme.apply(to: window, colors: ThemeColorsSetting())
         XCTAssertFalse(window.titlebarAppearsTransparent)
-        XCTAssertEqual(window.titlebarSeparatorStyle, .automatic)
+        XCTAssertEqual(window.titlebarSeparatorStyle, .none)
     }
 }

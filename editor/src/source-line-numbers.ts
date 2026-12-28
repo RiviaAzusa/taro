@@ -52,8 +52,9 @@ export class SourceLineNumbers {
   private render(): void {
     this.updateStarts()
     this.geometryDirty = false
-    const { scrollTop, clientHeight } = this.source
-    const bottom = scrollTop + clientHeight
+    const padding = parseFloat(getComputedStyle(this.source).paddingTop) || 0
+    const scrollTop = this.source.scrollTop - padding
+    const bottom = scrollTop + this.source.clientHeight
     const numbers = document.createDocumentFragment()
 
     // Locate the first visible logical line without walking the entire document on scroll.

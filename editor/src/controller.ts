@@ -224,6 +224,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private jumpGuardUntil = 0
   private jumpGuardTimer: ReturnType<typeof setTimeout> | null = null
   private zoomFactor = 1
+  private toolbarInset = 0
   private pointerDownInCanvas = false
   private readonly abortController = new AbortController()
 
@@ -682,6 +683,7 @@ export class TaroEditorController implements TaroEditorBridge {
     }
     const previous = this.currentEditor
     this.currentEditor = next
+    this.updateScrollInsets()
     previous.destroy()
     this.elements.editor.replaceChildren(...Array.from(staging.childNodes))
     this.markdownSource = markdownSource
@@ -713,8 +715,8 @@ export class TaroEditorController implements TaroEditorBridge {
       this.readingCache = { key, index: new ReadingIndex(blocks, headings) }
     }
     const top = (offset: number) => raw ? this.sourceLayout.topAt(offset)
-      : ((this.currentEditor.view.nodeDOM(offset) as HTMLElement | null)?.getBoundingClientRect().top ?? 0) + window.scrollY
-    return { index: this.readingCache.index, top, height: raw ? source.clientHeight : window.innerHeight,
+      : ((this.currentEditor.view.nodeDOM(offset) as HTMLElement | null)?.getBoundingClientRect().top ?? 0) + window.scrollY - this.toolbarInset
+    return { index: this.readingCache.index, top, height: raw ? source.clientHeight - this.sourcePadding : window.innerHeight - this.toolbarInset,
       range: raw ? source.scrollHeight - source.clientHeight : documentScrollRange() }
   }
 
@@ -1207,13 +1209,13 @@ export class TaroEditorController implements TaroEditorBridge {
       const backwards = source.selectionDirection === 'backward'
       const head = backwards ? source.selectionStart : source.selectionEnd
       const { top, bottom } = source.getBoundingClientRect()
-      const caret = top + (this.sourceCaretCenter(head) - source.scrollTop) * this.zoomFactor
+      const caret = top + (this.sourcePadding + this.sourceCaretCenter(head) - source.scrollTop) * this.zoomFactor
       const position: ModePosition = {
         from: source.selectionStart,
         to: source.selectionEnd,
         backwards,
         progress: source.scrollTop / Math.max(1, source.scrollHeight - source.clientHeight),
-        caretFraction: caret >= top && caret < bottom ? viewportPosition(caret, window.innerHeight) : null,
+        caretFraction: caret >= Math.max(top, this.toolbarInset) && caret < bottom ? viewportPosition(caret, window.innerHeight) : null,
       }
       const snapshot = this.snapshot()
       const nextMarkdown = snapshot.markdown
@@ -1287,7 +1289,7 @@ export class TaroEditorController implements TaroEditorBridge {
     source.setSelectionRange(position.from, Math.max(position.from, position.to),
       position.backwards ? 'backward' : 'forward')
     const head = position.backwards ? source.selectionStart : source.selectionEnd
-    const top = source.getBoundingClientRect().top
+    const top = source.getBoundingClientRect().top + this.sourcePadding * this.zoomFactor
     source.scrollTop = position.caretFraction === null
       ? position.progress * (source.scrollHeight - source.clientHeight)
       : this.sourceCaretCenter(head) - (position.caretFraction * window.innerHeight - top) / this.zoomFactor
@@ -1361,6 +1363,31 @@ export class TaroEditorController implements TaroEditorBridge {
     document.documentElement.dataset.mdpColorScheme = theme
     delete document.documentElement.dataset.theme
     document.documentElement.style.colorScheme = theme
+  }
+
+  setToolbarInset(inset: number): void {
+    if (this.toolbarInset === inset) return
+    this.toolbarInset = inset
+    const root = document.documentElement
+    root.style.setProperty('--toolbar-inset', inset + 'px')
+    root.classList.toggle('has-toolbar', inset > 0)
+    this.updateScrollInsets()
+    this.sourceLineNumbers.schedule()
+    this.scheduleActiveHeading()
+  }
+
+  private updateScrollInsets(): void {
+    const editor = this.currentEditor
+    const top = this.toolbarInset
+    editor.setOptions({ editorProps: {
+      ...editor.options.editorProps,
+      scrollThreshold: { top, right: 0, bottom: 0, left: 0 },
+      scrollMargin: { top: top + 5, right: 5, bottom: 5, left: 5 },
+    } })
+  }
+
+  private get sourcePadding(): number {
+    return this.toolbarInset ? parseFloat(getComputedStyle(this.elements.source).paddingTop) || 0 : 0
   }
 
   setZoom(factor: number): void {
@@ -1546,7 +1573,7 @@ export class TaroEditorController implements TaroEditorBridge {
     if (!rows.length) return -1
     if (isScrolledToBottom(window.scrollY, documentScrollRange())) return rows[rows.length - 1]!.index
 
-    const anchor = ACTIVE_HEADING_TOP * this.zoomFactor
+    const anchor = this.toolbarInset + ACTIVE_HEADING_TOP * this.zoomFactor
     const tops = rows.map(row => row.element.getBoundingClientRect().top)
     for (let index = 1; index < tops.length; index += 1) {
       if (tops[index]! < tops[index - 1]!) {
@@ -1643,7 +1670,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const step = backwards ? -1 : 1
     for (let index = start; index >= 0 && index < rows.length; index += step) {
       const row = rows[index]!
-      const top = row.element.getBoundingClientRect().top
+      const top = row.element.getBoundingClientRect().top - this.toolbarInset
       if (backwards ? top < 27 : top > 37) return this.scrollToHeading(row.index)
     }
     return false
@@ -1784,7 +1811,7 @@ export class TaroEditorController implements TaroEditorBridge {
   private revealSourceRange(from: number, to: number, block: 'start' | 'center' = 'center'): void {
     const source = this.elements.source
     source.setSelectionRange(from, to)
-    const offset = block === 'start' ? 0 : source.clientHeight / 2
+    const offset = block === 'start' ? 0 : (source.clientHeight - this.sourcePadding) / 2
     source.scrollTop = Math.max(0, this.sourceLayout.topAt(from) - offset)
   }
 

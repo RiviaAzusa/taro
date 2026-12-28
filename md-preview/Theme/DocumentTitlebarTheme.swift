@@ -26,7 +26,7 @@ enum DocumentTitlebarTheme {
             .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         let themed = usesWindowBackground(colors: colors, scheme: scheme,
                                          isFullScreen: isFullScreen, surface: surface)
-        let separator: NSTitlebarSeparatorStyle = themed ? .none : .automatic
+        let separator: NSTitlebarSeparatorStyle = isFullScreen ? .automatic : .none
         if window.titlebarAppearsTransparent != themed {
             window.titlebarAppearsTransparent = themed
         }

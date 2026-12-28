@@ -1,6 +1,13 @@
 import Cocoa
 
 private final class DocumentWindow: NSWindow {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, EditorToolbarBackdrop.beginDrag(in: self, with: event) {
+            return
+        }
+        super.sendEvent(event)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let host = windowController as? DocumentWindowController, attachedSheet == nil {
             let key = ShortcutBinding(event: event)
