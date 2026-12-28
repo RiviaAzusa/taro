@@ -22,18 +22,20 @@ final class SidebarToolbarTests: XCTestCase {
 
     @objc private func toggle(_ sender: Any?) {}
     @objc private func outline(_ sender: Any?) {}
+    @objc private func search(_ sender: Any?) {}
     @objc private func files(_ sender: Any?) {}
 
     func testWholeButtonOpensMenuAndUsesSidebarBindings() throws {
         _ = NSApplication.shared
         let item = SidebarToolbar.makeItem(target: self, toggle: #selector(toggle(_:)),
-                                           outline: #selector(outline(_:)), files: #selector(files(_:)))
+                                           outline: #selector(outline(_:)), files: #selector(files(_:)),
+                                           search: #selector(search(_:)))
         XCTAssertTrue(item.showsIndicator)
         XCTAssertNotNil(item.image)
         XCTAssertNil(item.action)
         XCTAssertTrue(item.isEnabled)
         let entries = item.menu.items.filter { !$0.isSeparatorItem }
-        XCTAssertEqual(entries.map(\.action), [#selector(toggle(_:)), #selector(outline(_:)), #selector(files(_:))])
+        XCTAssertEqual(entries.map(\.action), [#selector(toggle(_:)), #selector(outline(_:)), #selector(files(_:)), #selector(search(_:))])
         XCTAssertTrue(entries.allSatisfy { $0.target === self })
         let command = try XCTUnwrap(ShortcutRegistry.byID["sidebar"])
         let binding = try XCTUnwrap(ShortcutStore.shared.bindings(for: command).first)

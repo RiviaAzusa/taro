@@ -24,6 +24,7 @@ final class ProjectNavigatorView: NSView {
     private var movingChildren: [FileNode: [FileNode]] = [:]
     var onRevealCurrentFile: (() -> Void)?
     let moreButton = NSButton()
+    let searchView = ProjectSearchView()
     var rootURL: URL? { rootNode?.url }
     /// The root folder above the tree. Its menu switches to a favorite or
     /// a recent folder.
@@ -328,6 +329,7 @@ final class ProjectNavigatorView: NSView {
         cancelAllWatchers()
         mergedRootChildren = nil
         rootNode = url.map { FileNode(url: $0.standardizedFileURL, isDirectory: true, settings: displaySettings) }
+        searchView.root = rootURL
         expansion.restore {
             outlineView.reloadData()
             if let rootNode { restoreSavedFolders(below: rootNode) }

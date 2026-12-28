@@ -17,7 +17,7 @@ enum SidebarToolbar {
         return saved.filter { $0 != .sidebarMode }.map { $0 == .toggleSidebar ? .sidebarMode : $0 }
     }
 
-    static func makeItem(target: AnyObject, toggle: Selector, outline: Selector, files: Selector) -> NSMenuToolbarItem {
+    static func makeItem(target: AnyObject, toggle: Selector, outline: Selector, files: Selector, search: Selector) -> NSMenuToolbarItem {
         let item = NSMenuToolbarItem(itemIdentifier: .sidebarMode)
         item.label = NSLocalizedString("Sidebar Mode", comment: "Sidebar toolbar menu")
         item.paletteLabel = item.label
@@ -36,6 +36,7 @@ enum SidebarToolbar {
         menu.addItem(.separator())
         add(NSLocalizedString("Table of Contents", comment: ""), outline, "outline")
         add(NSLocalizedString("Project Navigator", comment: ""), files, "navigator")
+        add(NSLocalizedString("Search", comment: ""), search, "searchProject")
         item.menu = menu
         updateShortcuts(item)
         return item

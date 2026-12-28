@@ -611,3 +611,19 @@
 "Direct hover" = "Direct hover";
 "Hold ⌘ + hover" = "Hold ⌘ + hover";
 "Off" = "Off";
+
+"Project Search" = "Project Search";
+"Files" = "Files";
+"Tags" = "Tags";
+"Case Sensitive" = "Case Sensitive";
+"Whole Word" = "Whole Word";
+"Regular Expression" = "Regular Expression";
+"Sort" = "Sort";
+"Collapse All" = "Collapse All";
+"Expand All" = "Expand All";
+"Relevance" = "Relevance";
+"Recently Modified" = "Recently Modified";
+"Searching…" = "Searching…";
+"No Results" = "No Results";
+"Invalid Regular Expression" = "Invalid Regular Expression";
+"%ld files · %ld matches" = "%ld files · %ld matches";

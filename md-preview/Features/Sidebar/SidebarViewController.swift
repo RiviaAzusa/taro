@@ -15,11 +15,13 @@ final class SidebarViewController: NSViewController {
     enum Mode: Int {
         case outline = 0
         case files = 1
+        case search = 2
     }
 
     var headingAtIndex: ((Int) -> HeadingMenuTarget?)?
     var onReturnToDocument: (() -> Void)?
     var onSelectHeading: ((Int, Int) -> Void)?
+    var onSearchResult: ((URL, ProjectSearchEngine.Hit?, Bool) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
 
@@ -60,10 +62,19 @@ final class SidebarViewController: NSViewController {
     func attachNavigator(_ navigator: ProjectNavigatorView) {
         loadViewIfNeeded()
         projectNavigator = navigator
+        let search = navigator.searchView
+        search.removeFromSuperview()
+        contentContainer.addSubview(search)
+        search.translatesAutoresizingMaskIntoConstraints = false
+        search.onOpen = { [weak self] in self?.onSearchResult?($0, $1, $2) }
         navigator.removeFromSuperview()
         contentContainer.addSubview(navigator)
         navigator.translatesAutoresizingMaskIntoConstraints = false
         navigatorConstraints = [
+            search.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            search.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            search.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            search.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
             navigator.topAnchor.constraint(equalTo: contentContainer.topAnchor),
             navigator.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             navigator.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
@@ -163,6 +174,10 @@ final class SidebarViewController: NSViewController {
     }
 
     func focusRows(returnToDocument: @escaping () -> Void) {
+        if currentMode == .search {
+            projectNavigator.searchView.focus()
+            return
+        }
         func navigator(in root: NSView) -> NavigatorOutlineView? {
             if let tree = root as? NavigatorOutlineView { return tree }
             for child in root.subviews {
@@ -199,8 +214,9 @@ final class SidebarViewController: NSViewController {
     }
 
     private func applyMode() {
-        scrollView.isHidden = currentMode == .files
+        scrollView.isHidden = currentMode != .outline
         guard ownsNavigator else { return }
+        projectNavigator.searchView.isHidden = currentMode != .search
         projectNavigator.isHidden = currentMode != .files
         projectNavigator.accessoriesActive = currentMode == .files
     }

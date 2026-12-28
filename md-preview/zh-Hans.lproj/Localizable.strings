@@ -625,3 +625,19 @@
 "Direct hover" = "直接悬停";
 "Hold ⌘ + hover" = "按住 ⌘ 悬停";
 "Off" = "关闭";
+
+"Project Search" = "搜索";
+"Files" = "文件";
+"Tags" = "标签";
+"Case Sensitive" = "区分大小写";
+"Whole Word" = "全字匹配";
+"Regular Expression" = "正则表达式";
+"Sort" = "排序";
+"Collapse All" = "全部折叠";
+"Expand All" = "全部展开";
+"Relevance" = "相关度";
+"Recently Modified" = "最近修改";
+"Searching…" = "正在搜索…";
+"No Results" = "无结果";
+"Invalid Regular Expression" = "正则表达式无效";
+"%ld files · %ld matches" = "%ld 个文件 · %ld 处匹配";

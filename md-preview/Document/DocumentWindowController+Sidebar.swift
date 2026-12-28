@@ -5,7 +5,8 @@ extension DocumentWindowController {
         SidebarToolbar.makeItem(target: self,
                                 toggle: #selector(toggleSidebarFromMenu(_:)),
                                 outline: #selector(selectOutlineMode(_:)),
-                                files: #selector(selectFilesMode(_:)))
+                                files: #selector(selectFilesMode(_:)),
+                                search: #selector(searchProject(_:)))
     }
 
     func syncSidebarToolbarState() {
@@ -33,6 +34,10 @@ extension DocumentWindowController {
         selectSidebarMode(.files, sender: sender)
     }
 
+    @objc func searchProject(_ sender: Any?) {
+        selectSidebarMode(.search, sender: sender)
+    }
+
     private func selectSidebarMode(_ mode: SidebarViewController.Mode, sender: Any?) {
         guard let panes = selected?.panes else { return }
         let keyboard = sender is NSMenuItem && NSApp.currentEvent?.type == .keyDown
@@ -42,11 +47,11 @@ extension DocumentWindowController {
             rows.returnToDocument?()
             return
         }
-        if mode == .outline { previewFile(nil) }
+        if mode != .files { previewFile(nil) }
         panes.setSidebarMode(mode)
         SidebarVisibility.write(false)
         panes.showSidebar()
-        if keyboard { panes.focusSidebarRows() }
+        if keyboard || mode == .search { panes.focusSidebarRows() }
     }
 
     /// Shows the file tree with the open file's row expanded to and in view.

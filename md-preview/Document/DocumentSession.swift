@@ -139,6 +139,16 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
             self?.editorDidLoad()
             self?.recordSuccessfulRead()
         }
+        panes.sidebarViewController.onSearchResult = { [weak self] url, hit, newTab in
+            let heading: Int?
+            if case .heading(_, let index) = hit?.kind { heading = index } else { heading = nil }
+            let line = heading == nil ? hit?.bodyLine : nil
+            if newTab {
+                self?.openDocumentWindow(for: url, placement: .newTab, heading: heading, line: line)
+            } else {
+                self?.present(url: url, intent: .normal, heading: heading, line: line)
+            }
+        }
         panes.onSelectFile = { [weak self] url in
             self?.present(url: url, intent: .normal, focusEditor: false)
         }
