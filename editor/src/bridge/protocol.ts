@@ -239,6 +239,7 @@ export interface TaroEditorBridge {
   setMode(mode: EditorMode): EditorStateSnapshot
   setTheme(theme: EditorTheme): void
   setLanguage(language: string): void
+  setToolbarInset(inset: number): void
   setZoom(factor: number): void
   setSourceLineNumbers(visible: boolean): void
   preparePDF(): Promise<{ width: number; height: number; headings: { level: number; text: string; top: number }[] }>

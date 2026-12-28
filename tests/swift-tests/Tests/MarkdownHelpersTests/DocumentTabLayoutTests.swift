@@ -254,9 +254,27 @@ final class DocumentTabLayoutTests: XCTestCase {
         XCTAssertFalse(store.contains(urls[0]))
     }
 
+    func testToolbarBlurIsClippedAndRespectsReducedTransparency() {
+        let backdrop = EditorToolbarBackdrop(frame: NSRect(x: 0, y: 0, width: 800, height: 52))
+        backdrop.apply(background: .white, reduceTransparency: false)
+        XCTAssertEqual(backdrop.backgroundFilters.first?.name, "CIGaussianBlur")
+        XCTAssertEqual(backdrop.layer?.masksToBounds, true)
+        XCTAssertNil(backdrop.layer?.backgroundColor)
+        backdrop.scrolled = true
+        XCTAssertEqual(backdrop.layer?.backgroundColor?.alpha ?? 0, 0.22, accuracy: 0.01)
+        backdrop.apply(background: .white, reduceTransparency: true)
+        XCTAssertTrue(backdrop.backgroundFilters.isEmpty)
+        XCTAssertEqual(backdrop.layer?.backgroundColor?.alpha, 1)
+    }
+
+    private final class DragWindow: NSWindow {
+        var dragEvent: NSEvent?
+        override func performDrag(with event: NSEvent) { dragEvent = event }
+    }
+
     func testTabVisibilityAndSwitchingLeaveChromeClickable() throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
+        let window = DragWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
                               styleMask: [.titled, .resizable, .closable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.tabbingMode = .disallowed
@@ -272,7 +290,7 @@ final class DocumentTabLayoutTests: XCTestCase {
         let editor = NSViewController()
         editor.view = NSView()
         let canvas = NSView()
-        EditorOverlayLayout.installCanvas(canvas, in: editor.view)
+        let backdrop = EditorOverlayLayout.installCanvas(canvas, in: editor.view)
         let find = NSView()
         EditorOverlayLayout.pinFindOverlay(find, in: editor.view, above: canvas, topAnchorView: canvas)
         find.heightAnchor.constraint(equalToConstant: 36).isActive = true
@@ -288,6 +306,11 @@ final class DocumentTabLayoutTests: XCTestCase {
         let frame = try XCTUnwrap(window.contentView?.superview)
         frame.layoutSubtreeIfNeeded()
         let initialTop = window.contentLayoutRect.maxY
+        func down(_ point: NSPoint, clicks: Int = 1) -> NSEvent {
+            NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: clicks, pressure: 1)!
+        }
         func check(_ items: [DocumentTabBar.Item], always: Bool = false, visible: Bool = true,
                    line: UInt = #line) {
             bar.show(items, selected: items[0].id, alwaysVisible: always)
@@ -301,9 +324,25 @@ final class DocumentTabLayoutTests: XCTestCase {
                 XCTAssertEqual(bar.convert(bar.bounds, to: nil).minY, expectedTop, accuracy: 0.5, line: line)
                 XCTAssertEqual(bar.frame.height, 36, line: line)
             }
-            for view in [canvas, find] {
-                XCTAssertEqual(view.convert(view.bounds, to: nil).maxY,
-                               expectedTop, accuracy: 0.5, line: line)
+            XCTAssertEqual(canvas.convert(canvas.bounds, to: nil).maxY, window.frame.height, accuracy: 0.5, line: line)
+            XCTAssertEqual(find.convert(find.bounds, to: nil).maxY, expectedTop, accuracy: 0.5, line: line)
+            let glass = backdrop.convert(backdrop.bounds, to: nil)
+            XCTAssertEqual(glass.minY, expectedTop, accuracy: 0.5, line: line)
+            XCTAssertEqual(glass.maxY, window.frame.height, accuracy: 0.5, line: line)
+            let gap = NSPoint(x: glass.midX, y: (initialTop + glass.maxY) / 2)
+            let dragView = window.contentView?.hitTest(gap)
+            XCTAssertTrue(dragView === backdrop, line: line)
+            let event = down(gap)
+            window.dragEvent = nil
+            XCTAssertTrue(EditorToolbarBackdrop.beginDrag(in: window, with: event), line: line)
+            XCTAssertTrue(window.dragEvent === event, line: line)
+            XCTAssertFalse(EditorToolbarBackdrop.beginDrag(in: window, with: down(gap, clicks: 2)), line: line)
+            let body = NSPoint(x: glass.midX, y: expectedTop - 80)
+            XCTAssertTrue(window.contentView?.hitTest(body) === canvas, line: line)
+            XCTAssertFalse(EditorToolbarBackdrop.beginDrag(in: window, with: down(body)), line: line)
+            if visible {
+                let tab = bar.convert(NSPoint(x: 60, y: 18), to: nil)
+                XCTAssertFalse(EditorToolbarBackdrop.beginDrag(in: window, with: down(tab)), line: line)
             }
             let point = find.convert(NSPoint(x: find.bounds.maxX - 25, y: 14), to: nil)
             XCTAssertTrue(window.contentView?.hitTest(point)?.isDescendant(of: find) == true, line: line)

@@ -57,7 +57,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     private(set) var headings: [EditorOutline.Heading] = []
     private(set) var activeHeadingIndex = -1
     private(set) var pageZoom = TextSizeSetting.currentZoom
-    private(set) var scrollPosition: CGFloat = 0
+    private weak var toolbarBackdrop: EditorToolbarBackdrop?
+    private(set) var scrollPosition: CGFloat = 0 {
+        didSet { toolbarBackdrop?.scrolled = scrollPosition > 0 }
+    }
     private(set) var readingPosition: ReadingPosition?
     private(set) var navigationBookmark: EditorBridgeEvent.Bookmark?
     var onDeparture: (() -> Void)?
@@ -128,11 +131,25 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         canvasView.buildMenu = { [weak self] menu, snapshot in
             self?.buildContextMenu(menu, snapshot: snapshot)
         }
+        // The page owns the scrollable top padding, including the source textarea.
+        if #available(macOS 26.0, *) { canvasView.obscuredContentInsets = NSEdgeInsets() }
         webView = canvasView
         container.editorView = webView
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
-        EditorOverlayLayout.installCanvas(webView, in: container)
+        toolbarBackdrop = EditorOverlayLayout.installCanvas(webView, in: container)
+        toolbarBackdrop?.scrolled = scrollPosition > 0
+    }
+
+    private var toolbarInset: CGFloat = 0
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        guard view.safeAreaInsets.top != toolbarInset else { return }
+        toolbarInset = view.safeAreaInsets.top
+        if bridgeReady {
+            call("window.__taroEditor.setToolbarInset(inset)", ["inset": toolbarInset])
+        }
     }
 
     override func viewWillAppear() {
@@ -289,7 +306,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                 view.addSubview(page, positioned: .above, relativeTo: webView)
             }
             NSLayoutConstraint.activate([
-                page.topAnchor.constraint(equalTo: webView.topAnchor),
+                page.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
                 page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 page.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                 page.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -560,10 +577,10 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         let isFullScreen = view.window?.styleMask.contains(.fullScreen) == true
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || isFullScreen
         let activeGlass = surface.usesGlassBackdrop && !reduceTransparency
-        webView?.underPageBackgroundColor = activeGlass
-            ? .clear
-            : (colors.color(.windowBackground, scheme)
-                ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme))
+        let background = colors.color(.windowBackground, scheme)
+            ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
+        webView?.underPageBackgroundColor = activeGlass ? .clear : background
+        toolbarBackdrop?.apply(background: background, reduceTransparency: reduceTransparency)
         emptyStatePage?.applyTheme()
         guard bridgeReady else { return }
         let layout = ReaderLayoutSetting.current.editorCSS(font: .current, alignment: .current, fullWidth: ContentWidthSetting.current == .fullWidth)
@@ -572,11 +589,12 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         document.getElementById('mdp-theme-overrides').textContent = themeCSS;
         document.getElementById('mdp-reader-layout').textContent = layoutCSS;
         window.__taroEditor.setTheme(scheme);
+        window.__taroEditor.setToolbarInset(inset);
         window.__taroEditor.setZoom(zoom);
         window.__taroEditor.setLanguage(language);
         window.__taroEditor.setSourceLineNumbers(showSourceLineNumbers);
         """, ["themeCSS": themeCSS, "layoutCSS": layout, "scheme": scheme.rawValue,
-              "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage(),
+              "inset": toolbarInset, "zoom": Double(pageZoom), "language": AppLanguageSetting.loadedLanguage(),
               "showSourceLineNumbers": SourceLineNumberSetting.current])
     }
 
