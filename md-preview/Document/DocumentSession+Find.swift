@@ -8,7 +8,7 @@
 import Cocoa
 
 extension DocumentWindowController {
-    func makeSearchItem() -> NSToolbarItem {
+    func makeSearchItem(willBeInsertedIntoToolbar: Bool) -> NSToolbarItem {
         let item = NSSearchToolbarItem(itemIdentifier: .search)
         let searchInDocument = NSLocalizedString(
             "Search in Document",
@@ -18,8 +18,14 @@ extension DocumentWindowController {
         item.preferredWidthForSearchField = 320
         item.searchField.placeholderString = searchInDocument
         item.searchField.sendsSearchStringImmediately = true
-        searchField = item.searchField
-        bindSearchField()
+        // Prefer the native magnifier until AppKit expands the field for editing.
+        let compact = item.searchField.widthAnchor.constraint(equalTo: item.searchField.heightAnchor)
+        compact.priority = .defaultHigh
+        compact.isActive = true
+        if willBeInsertedIntoToolbar {
+            searchField = item.searchField
+            bindSearchField()
+        }
         return item
     }
 
@@ -230,12 +236,15 @@ extension DocumentSession {
     }
 
     private func focusToolbarSearch() {
-        let fallback = searchField?.window !== documentWindow || searchField?.isHiddenOrHasHiddenAncestor == true
-        if fallback {
+        if let toolbar = documentWindow.toolbar, toolbar.isVisible,
+           let item = toolbar.visibleItems?.first(where: { $0.itemIdentifier == .search }) as? NSSearchToolbarItem {
+            findBar?.searchField.isHidden = true
+            item.beginSearchInteraction()
+        } else {
             installFindBar()
             setFindBarVisible(true)
+            findBar?.searchField.isHidden = false
         }
-        findBar?.searchField.isHidden = !fallback
         guard let searchField = activeSearchField else { return }
         if !lastFindQuery.isEmpty { searchField.stringValue = lastFindQuery }
         documentWindow.makeFirstResponder(searchField)

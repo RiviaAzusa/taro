@@ -261,7 +261,7 @@ extension DocumentWindowController {
         case .alwaysOnTop: return makeAlwaysOnTopItem(willBeInsertedIntoToolbar: flag)
         case .exportPDF: return makeExportPDFItem()
         case .share: return makeShareItem()
-        case .search: return makeSearchItem()
+        case .search: return makeSearchItem(willBeInsertedIntoToolbar: flag)
         case .searchForDocument: return makeSearchForDocumentItem()
         case .copyMarkdown: return makeCopyItem()
         case .zoom: return makeZoomItem()
