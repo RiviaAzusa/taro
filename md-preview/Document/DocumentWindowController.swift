@@ -1,5 +1,25 @@
 import Cocoa
 
+private final class DocumentWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let host = windowController as? DocumentWindowController, attachedSheet == nil {
+            let key = ShortcutBinding(event: event)
+            if key == ShortcutBinding("z") || key == ShortcutBinding("z", [.command, .shift]) {
+                let redo = key.modifiers.contains(.shift)
+                if host.handlesTabHistory(redo: redo) {
+                    host.performTabHistory(redo: redo)
+                    return true
+                }
+            } else if let command = ShortcutRegistry.byID["reopenClosedTab"],
+                      ShortcutStore.shared.bindings(for: command).contains(key), host.canReopenTab {
+                host.reopenTab()
+                return true
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// One AppKit window and toolbar for the lifetime of a tab group.
 /// NSDocumentController retains the documents, whose sessions retain this host.
 final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSSharingServicePickerToolbarItemDelegate, NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation, NSPopoverDelegate {
@@ -10,6 +30,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var members: [Member] = []
     weak var selected: DocumentSession?
     let closer = TabCloseSequence()
+    var closedTabs = ClosedTabHistory<DocumentSession.HistoryEntry?>()
+    var openingClosedTab = false
+    var installingClosedTab = false
     let accessory = DocumentTabAccessory()
     let store = PinnedTabsStore.shared
     var alwaysVisible = false { didSet { refresh() } }
@@ -68,7 +91,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     init() {
         let signpost = LaunchSignposts.begin("makeWindow")
-        let window = NSWindow(
+        let window = DocumentWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 360),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,

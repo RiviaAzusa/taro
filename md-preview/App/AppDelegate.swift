@@ -266,8 +266,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if item.action == #selector(NSWindow.performClose(_:)) {
                 item.target = self
                 item.action = #selector(closeFromMenu(_:))
+                if let menu = item.menu {
+                    let reopen = NSMenuItem(title: L("Reopen Closed Tab"), action: #selector(reopenClosedTab(_:)),
+                                            keyEquivalent: "")
+                    reopen.target = self
+                    shortcutMenuBindings.attach(reopen, to: "reopenClosedTab")
+                    menu.insertItem(reopen, at: menu.index(of: item) + 1)
+                }
             }
         }
+    }
+
+    private var tabWindow: DocumentWindowController? {
+        NSApp.keyWindow?.windowController as? DocumentWindowController
+    }
+
+    @objc private func reopenClosedTab(_ sender: NSMenuItem) {
+        tabWindow?.reopenTab()
     }
 
     @objc private func closeFromMenu(_ sender: NSMenuItem) {
@@ -549,6 +564,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return activeDocumentWindowController?.canChangeEditorMode == true
         case #selector(editHistoryFromMenu(_:)):
             let redo = menuItem.representedObject as? String == "redo"
+            if tabWindow?.handlesTabHistory(redo: redo) == true {
+                menuItem.title = L(redo ? "Redo Close Tab" : "Undo Close Tab")
+                return true
+            }
             let navigator = trashHistoryNavigator
             if navigator?.canPerformTrashHistory(redo ? .redo : .undo) == true {
                 menuItem.title = redo
@@ -571,6 +590,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return activeDocumentWindowController?.selected?.canFormatMarkdown ?? false
         case #selector(selectTabFromMenu(_:)):
             return tabForShortcut(menuItem.tag) != nil
+        case #selector(reopenClosedTab(_:)):
+            return tabWindow?.canReopenTab == true
         case #selector(closeFromMenu(_:)):
             return NSApp.keyWindow?.styleMask.contains(.closable) == true
         case #selector(revealFile(_:)), #selector(showInFinder(_:)):
@@ -1206,8 +1227,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc private func editHistoryFromMenu(_ sender: NSMenuItem) {
-        if let navigator = trashHistoryNavigator {
-            navigator.performTrashHistory(sender.representedObject as? String == "redo" ? .redo : .undo)
+        let redo = sender.representedObject as? String == "redo"
+        if let window = tabWindow, window.handlesTabHistory(redo: redo) {
+            window.performTabHistory(redo: redo)
+        } else if let navigator = trashHistoryNavigator {
+            navigator.performTrashHistory(redo ? .redo : .undo)
         } else if let editor = editorForHistory, let command = sender.representedObject as? String {
             editor.exec(command)
         } else {

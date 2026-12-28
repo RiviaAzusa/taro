@@ -17,6 +17,7 @@ final class ShortcutTests: XCTestCase {
                    "width.fullWidth", "horizontalRule", "insertTable"] {
             XCTAssertEqual(ShortcutRegistry.byID[id]?.defaults, [], id)
         }
+        XCTAssertEqual(ShortcutRegistry.byID["reopenClosedTab"]?.defaults, [.init("t", [.command, .shift])])
         XCTAssertEqual(ShortcutRegistry.byID["exportPDF"]?.defaults, [.init("e", [.command, .option])])
         XCTAssertEqual(ShortcutRegistry.byID["codeBlock"]?.defaults, [.init("c", [.command, .option])])
     }
@@ -69,7 +70,7 @@ final class ShortcutTests: XCTestCase {
         let results = ShortcutSearch.results(for: "", filter: .all, store: store)
         let grouped = Dictionary(grouping: results.filter { $0.category == .customizable }, by: \.group).mapValues { $0.map(\.id) }
         XCTAssertEqual(grouped, [
-            .file: ["exportPDF", "pinTab", "settings", "searchDocument"] + (1...9).map { "tab.\($0)" },
+            .file: ["exportPDF", "reopenClosedTab", "pinTab", "settings", "searchDocument"] + (1...9).map { "tab.\($0)" },
             .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "inspector",
                     "mode.wysiwyg", "mode.readonly", "mode.source", "toggleSource",
                     "appearance.automatic", "appearance.light", "appearance.dark", "width.normal", "width.fullWidth"],
