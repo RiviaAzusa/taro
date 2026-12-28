@@ -9,11 +9,11 @@ extension DocumentSession {
         let popover = NSPopover()
         popover.behavior = .transient
         linkPopover = popover
-        editor.fetchLinkSelection(at: location) { [weak self, weak editor] selection in
-            guard let self, let editor, let selection, editor.view.window != nil,
-                  self.canFormatMarkdown, self.linkPopover === popover else { return }
+        func present(_ selection: EditorViewController.LinkSelection, keepFocus: Bool) {
+            guard editor.view.window != nil, canFormatMarkdown, linkPopover === popover else { return }
+            popover.animates = !keepFocus
             let host = NSHostingController(rootView: LinkFormatPopover(text: selection.text, url: selection.href ?? "",
-                file: self.currentFileURL, root: self.projectRootURL, headings: { [weak editor] target in
+                keepEditorFocus: keepFocus, file: self.currentFileURL, root: self.projectRootURL, headings: { [weak editor] target in
                     await editor?.linkHeadings(in: target) ?? []
                 }, cancel: { [weak self, weak editor] in
                     self?.linkPopover?.close()
@@ -28,12 +28,27 @@ extension DocumentSession {
             popover.contentViewController = host
             editor.showLinkPopover(popover, at: selection.rect)
         }
+
+        editor.fetchLinkSelection(at: location) { [weak self, weak editor] selection in
+            guard let self, let editor, let selection, self.canFormatMarkdown, self.linkPopover === popover else { return }
+            if location == nil, selection.href == nil,
+               let url = MarkdownLinkTarget.webAddress(forSelection: selection.text) {
+                editor.insertLink(text: selection.text, url: url, at: selection) { updated in
+                    present(updated, keepFocus: true)
+                }
+            } else {
+                present(selection, keepFocus: false)
+            }
+        }
     }
 }
 
 private struct LinkFormatPopover: View {
     @State var text: String
     @State var url: String
+    let keepEditorFocus: Bool
+    @State private var ready = false
+    @State private var keyMonitor: Any?
     let file: URL?
     let root: URL?
     let headings: (URL) async -> [EditorOutline.Heading]
@@ -102,7 +117,27 @@ private struct LinkFormatPopover: View {
         .font(.system(size: 13))
         .padding(16)
         .frame(width: 320)
-        .onAppear { focused = text.isEmpty ? .text : .address }
+        .disabled(keepEditorFocus && !ready)
+        .onAppear {
+            guard keepEditorFocus else {
+                focused = text.isEmpty ? .text : .address
+                return
+            }
+            // AppKit picks the first enabled field while presenting the popover.
+            DispatchQueue.main.async { ready = true }
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                let dismissed = MainActor.assumeIsolated {
+                    guard focused == nil else { return false }
+                    cancel()
+                    return true
+                }
+                return dismissed && event.keyCode == 53 ? nil : event
+            }
+        }
+        .onDisappear {
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            keyMonitor = nil
+        }
         .task(id: chosen) {
             sections = []
             guard let chosen else { return }

@@ -898,6 +898,19 @@ describe('查找结果同步', () => {
   })
 })
 
+it('选中网址建链后可立即调整目标，继续输入落在链接外', () => {
+  const { controller } = controllerFixture('tarotaro.cv')
+  controller.editor.commands.setTextSelection({ from: 1, to: 12 })
+  const selection = controller.captureLinkSelection()!
+  const href = 'https://tarotaro.cv'
+  expect(controller.applyAtBookmark(selection.bookmark, { type: 'insertLink', href, moveCaretAfter: true })).toBe(true)
+  expect(controller.captureSelectionBookmark()).toMatchObject({ from: 12, to: 12 })
+  const linked = controller.captureLinkSelection()!
+  expect(linked).toMatchObject({ href, text: 'tarotaro.cv', bookmark: { from: 1, to: 12 } })
+  controller.editor.commands.insertContent('继续')
+  expect(controller.getMarkdown()).toBe('[tarotaro.cv](https://tarotaro.cv)继续')
+})
+
 it('光标在链接内部时原位修改整条链接，捕获不改变选区', () => {
   const { controller } = controllerFixture('[详情](note.md)')
   controller.editor.commands.setTextSelection(2)

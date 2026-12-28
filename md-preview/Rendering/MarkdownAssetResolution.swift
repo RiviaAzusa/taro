@@ -207,6 +207,21 @@ nonisolated enum MarkdownLinkTarget: Equatable {
     /// An address that is no file of the document's folder.
     case external(URL)
 
+    static func webAddress(forSelection text: String) -> String? {
+        guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
+        if let url = URL(string: text), let scheme = url.scheme?.lowercased(),
+           scheme == "http" || scheme == "https", url.host?.isEmpty == false {
+            return text
+        }
+
+        let address = "https://" + text
+        guard let url = URL(string: address), url.user == nil, let host = url.host,
+              let domain = host.wholeMatch(of: /(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,})/),
+              !MarkdownFileTypes.openPanelExtensions.contains(domain.1.lowercased())
+        else { return nil }
+        return address
+    }
+
     /// The address of a link as the page resolves it: against the folder
     /// of the document, which is the `<base>` of the web page. `nil` for
     /// text that is no address.
