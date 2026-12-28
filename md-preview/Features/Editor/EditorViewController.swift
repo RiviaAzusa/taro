@@ -671,15 +671,25 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         }
     }
 
-    func insertLink(text: String, url: String, at selection: LinkSelection) {
+    func insertLink(text: String, url: String, at selection: LinkSelection,
+                    editAfterInsertion: ((LinkSelection) -> Void)? = nil) {
         guard mode == .wysiwyg, revision == selection.revision, Self.validLink(url) else {
             NSSound.beep()
             return
         }
-        var action = ["type": "insertLink", "href": url]
+        var action: [String: Any] = ["type": "insertLink", "href": url]
         if !text.isEmpty && text != selection.text { action["text"] = text }
-        call("return window.__taroEditor.applyAtBookmark(bookmark, action)", ["bookmark": selection.bookmark, "action": action]) { value in
-            if value as? Bool != true { NSSound.beep() }
+        if editAfterInsertion != nil { action["moveCaretAfter"] = true }
+        let version = docVersion
+        call("return window.__taroEditor.applyAtBookmark(bookmark, action)",
+             ["bookmark": selection.bookmark, "action": action]) { [weak self] value in
+            guard value as? Bool == true else { NSSound.beep(); return }
+            guard let self, self.docVersion == version, let editAfterInsertion else { return }
+            self.fetchLinkSelection(at: nil) { updated in
+                guard let updated, updated.href == url, updated.text == selection.text,
+                      updated.bookmark["from"] as? Int == selection.bookmark["from"] as? Int else { return }
+                editAfterInsertion(updated)
+            }
         }
     }
 

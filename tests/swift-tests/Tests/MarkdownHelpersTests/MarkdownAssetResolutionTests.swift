@@ -4,6 +4,19 @@ import XCTest
 
 final class MarkdownAssetResolutionTests: XCTestCase {
 
+    func testSelectedWebAddressPreservesExplicitSchemeAndPath() {
+        for text in ["https://ola.cv", "http://localhost:3000/a?q=1#b", "tarotaro.cv", "example.org/path"] {
+            let expected = text.hasPrefix("http") ? text : "https://" + text
+            XCTAssertEqual(MarkdownLinkTarget.webAddress(forSelection: text), expected)
+        }
+    }
+
+    func testLinkEditorFallbackForEmptyOrNonWebSelection() {
+        for text in ["", "域名站", "访问 ola.cv", "ola.cv\n", "note.md", "./note.md", "a@ola.cv", "file:///tmp/a"] {
+            XCTAssertNil(MarkdownLinkTarget.webAddress(forSelection: text), text)
+        }
+    }
+
     // MARK: baseHref(forFolder:)
 
     func testBaseHrefMirrorsFolderPathWithTrailingSlash() {

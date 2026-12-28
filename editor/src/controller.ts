@@ -2112,7 +2112,9 @@ export class TaroEditorController implements TaroEditorBridge {
         marks: [{ type: 'link', attrs: { href: action.href } }],
       }).run()
     }
-    return chain.extendMarkRange('link').setLink({ href: action.href }).run()
+    chain.extendMarkRange('link').setLink({ href: action.href })
+    if (action.moveCaretAfter) chain.setTextSelection(to).unsetMark('link')
+    return chain.run()
   }
 
   destroy(): void {

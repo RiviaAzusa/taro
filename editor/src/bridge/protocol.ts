@@ -225,7 +225,7 @@ export type BookmarkAction =
   | { type: 'cut' }
   | { type: 'selectAll' }
   | { type: 'insertText'; text: string }
-  | { type: 'insertLink'; href: string; text?: string }
+  | { type: 'insertLink'; href: string; text?: string; moveCaretAfter?: boolean }
   | { type: 'insertImage'; src: string; alt?: string; title?: string; additionalSources?: string[] }
 
 export interface TaroEditorBridge {
