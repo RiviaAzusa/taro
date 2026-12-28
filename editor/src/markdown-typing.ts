@@ -151,6 +151,7 @@ function convertInline(tr: Transaction, range: Range, lex: LexInline): string | 
 
 const headingMarker = /^ {0,3}(#{1,6}) /
 const taskMarker = /^\[([ xX])\] /
+const quoteMarker = /^ {0,3}> /
 const listMarker = /^ {0,3}(?:([-+*])|(\d{1,9})([.)])) /
 const lineBreaks = new Set(['hardBreak', 'softBreak'])
 
@@ -235,22 +236,20 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
 
   if (block.type.name !== 'paragraph') return 0
   const { node, index, offset } = block.childBefore($head.parentOffset)
-  if (!node?.isText || node.marks.length) return 0
+  if (!node?.isText) return 0
   if (!index) {
-    if (!enter && headingMarker.test(node.text!)) {
-      if (block.children.some(child => lineBreaks.has(child.type.name))) return 0
-    } else {
-      if (block.childCount !== 1) return 0
-      const listPrefix = listMarker.exec(node.text!)
-      const leadingTask = !enter && (
-        ($head.node(-1).type.name === 'listItem' && taskMarker.test(node.text!)) ||
-        (Boolean(listPrefix && !listPrefix[2]) && taskMarker.test(node.text!.slice(listPrefix![0].length)))
-      )
-      if ($head.parentOffset !== block.content.size && !leadingTask) return 0
+    const prefix = node.text!.slice(0, $head.parentOffset)
+    const leading = !enter && (headingMarker.test(prefix) || quoteMarker.test(prefix) ||
+      listMarker.test(prefix) || taskMarker.test(prefix))
+    if (leading) {
+      if (!plain(node) || escapedText(node) || block.children.some(child => lineBreaks.has(child.type.name))) return 0
+    } else if (node.marks.length || block.childCount !== 1 || $head.parentOffset !== block.content.size) {
+      return 0
     }
-    return convertParagraph(tr, range, enter)
+    return convertParagraph(tr, range, enter, prefix)
   }
 
+  if (node.marks.length) return 0
   const next = block.maybeChild(index + 1)
   if (!lineBreaks.has(block.child(index - 1).type.name) || (next && !lineBreaks.has(next.type.name)) ||
       range.from < start + offset || (enter && $head.parentOffset !== offset + node.nodeSize)) return 0
@@ -261,7 +260,7 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
   if (next && !splitAtBreak(draft, start + offset + node.nodeSize)) return 0
   if (!splitAtBreak(draft, start + offset - 1)) return 0
   draft.setSelection(TextSelection.create(draft.doc, selection.head + 1))
-  const length = convertParagraph(draft, { from: range.from + 1, to: range.to + 1 }, enter)
+  const length = convertParagraph(draft, { from: range.from + 1, to: range.to + 1 }, enter, node.text!)
   if (length) {
     for (const step of draft.steps) tr.step(step)
     tr.setSelection(draft.selection.getBookmark().resolve(tr.doc))
@@ -269,11 +268,9 @@ function convertBlock(tr: Transaction, range: Range, enter: boolean): number {
   return length
 }
 
-function convertParagraph(tr: Transaction, range: Range, enter: boolean): number {
+function convertParagraph(tr: Transaction, range: Range, enter: boolean, text: string): number {
   const { $head } = tr.selection
-  const block = $head.parent
   const caret = $head.pos
-  const text = block.textContent
   const start = $head.start()
   const end = $head.end()
   const touched = (length: number) => enter || start + length > range.from
@@ -312,7 +309,7 @@ function convertParagraph(tr: Transaction, range: Range, enter: boolean): number
     return heading[0].length
   }
 
-  const quote = /^ {0,3}> /.exec(text)
+  const quote = quoteMarker.exec(text)
   const list = listMarker.exec(text)
   const task = !list?.[2] && taskMarker.exec(text.slice(list?.[0].length ?? 0))
   if (task && !list && parent.type.name === 'listItem') {
@@ -547,7 +544,7 @@ export const MarkdownTyping = Extension.create({
             if (!event.cancelable || event.isComposing || event.inputType !== 'insertText' ||
                 event.data !== ' ') return false
             const { selection } = view.state
-            if (!(selection instanceof TextSelection) || !selection.empty || selection.$head.nodeAfter ||
+            if (!(selection instanceof TextSelection) || !selection.empty ||
                 !handleTextInput(view, selection.head, selection.head, event.data)) return false
             event.preventDefault()
             return true

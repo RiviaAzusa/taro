@@ -47,6 +47,41 @@ class MarkdownTyping(unittest.TestCase):
                        "--ime", "yi", "一", *ENTER, "--ime", "er", "二")
         self.assertEqual(result["markdown"], "1. 一\n2. 二")
 
+    def test_prefix_before_existing_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prefix.md"
+            path.write_text("已有文字", encoding="utf-8")
+            for keys, prefix, parent in [
+                (["--key", "18", "1", "--key", "47", ".", *SPACE], "1. ", "LI"),
+                (BULLET, "- ", "LI"),
+                (["--key", "47", ">", *SPACE], "> ", "BLOCKQUOTE"),
+                (["--key", "33", "[", *SPACE, "--key", "30", "]", *SPACE], "- [ ] ", "DIV"),
+            ]:
+                with self.subTest(prefix=prefix):
+                    result = probe("--markdown", path, *keys)
+                    self.assertEqual(result["evalResult"][0][:3], [parent, "P", "已有文字"])
+                    self.assertEqual(result["markdown"], prefix + "已有文字")
+
+    def test_number_existing_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "lines.md"
+            path.write_text("第一行\n第二行", encoding="utf-8")
+            result = probe("--markdown", path, "--key", "18", "1", "--key", "47", ".", *SPACE,
+                           "--eval", 'getSelection().collapse(document.querySelector(".tiptap > p").firstChild, 0)',
+                           "--key", "19", "2", "--key", "47", ".", *SPACE)
+            self.assertEqual(result["markdown"], "1. 第一行\n2. 第二行")
+            self.assertEqual([row[0] for row in result["evalResult"]], ["LI", "LI"])
+
+    def test_list_continuation_after_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "list.md"
+            path.write_text("第一项", encoding="utf-8")
+            result = probe("--markdown", path, "--key", "18", "1", "--key", "47", ".", *SPACE,
+                           "--eval", "getSelection().modify('move', 'forward', 'lineboundary')",
+                           *ENTER, "--ime", "er", "二")
+            self.assertEqual(result["markdown"], "1. 第一项\n2. 二")
+            self.assertEqual([row[0] for row in result["evalResult"]], ["LI", "LI"])
+
     def test_literal_nonbreaking_space(self):
         result = probe("--key", "27", "-", "--key", "49", "\u00a0")
         self.assertEqual(result["markdown"], "-\u00a0")
