@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 final class ProjectNavigatorView: NSView {
 
+    var onTrashHistoryChange: (() -> Void)?
     var onPreviewFile: ((URL?) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
@@ -1404,6 +1405,7 @@ final class ProjectNavigatorView: NSView {
             }
         }, then: { [weak self] in
             history.didRestore(operation)
+            self?.onTrashHistoryChange?()
             self?.didRestore(item.originalURL)
         }, cancel: { history.cancel(operation) })
     }
@@ -1478,6 +1480,7 @@ final class ProjectNavigatorView: NSView {
                 }
             case .trashed(let item):
                 history.didTrash(item, for: operation)
+                self?.onTrashHistoryChange?()
                 self?.didTrash(url, neighbors: neighbors, focusTree: keepsTreeFocus)
             }
         }, cancel: { history.cancel(operation) })

@@ -585,6 +585,9 @@
 "Source Lines" = "源码行数";
 "Pin Tab" = "固定标签页";
 "Unpin Tab" = "取消固定标签页";
+"Reopen Closed Tab" = "重新打开关闭的标签页";
+"Undo Close Tab" = "撤销关闭标签页";
+"Redo Close Tab" = "重做关闭标签页";
 "Close Tab" = "关闭标签页";
 "Close Other Tabs" = "关闭其他标签页";
 "Close Tabs to the Right" = "关闭右侧标签页";

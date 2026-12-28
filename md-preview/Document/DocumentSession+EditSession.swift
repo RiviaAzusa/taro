@@ -15,7 +15,8 @@ extension DocumentSession {
             else { self.recheckExternalChanges() }
         }
         editor.onCompositionChange = { [weak self] isComposing in
-            if !isComposing {
+            if isComposing { self?.activeHost?.closedTabs.interrupt() }
+            else {
                 self?.resumeAutoSaveAfterComposition()
                 self?.materializeAfterFirstEdit()
                 self?.recheckExternalChanges()
@@ -23,6 +24,7 @@ extension DocumentSession {
         }
         editor.onContentChange = { [weak self] dirty in
             guard let self else { return }
+            self.activeHost?.closedTabs.interrupt()
             self.editorChangeRevision += 1
             self.hasUnsavedEditorChanges = dirty
             if dirty {

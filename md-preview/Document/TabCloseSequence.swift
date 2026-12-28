@@ -15,7 +15,7 @@ final class TabCloseSequence {
         case tabs([DocumentTab])
     }
 
-    private var running = false
+    private(set) var running = false
 
     func start<Session: TabCloseSession>(
         _ request: Request,

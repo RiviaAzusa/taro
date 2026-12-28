@@ -298,6 +298,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
     private func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
                                      loadedMarkdown: String, focusEditor: Bool, newlyCreated: Bool, heading: Int?) {
         let split = panes
+        host.closedTabs.navigated(to: url)
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
 
         removePendingPlaceholder()
@@ -330,12 +331,15 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         startWatching(url)
     }
 
+    func historyEntry(for url: URL) -> HistoryEntry {
+        let editor = panes.editorViewController
+        return HistoryEntry(url: url.standardizedFileURL, scrollPosition: editor.scrollPosition,
+                            position: editor.readingPosition, bookmark: editor.navigationBookmark, mode: editor.mode)
+    }
+
     private func commitNavigation(to url: URL, intent: NavigationIntent) -> HistoryEntry? {
         guard let currentFileURL else { return nil }
-        let editor = panes.editorViewController
-        let departed = HistoryEntry(url: currentFileURL.standardizedFileURL, scrollPosition: editor.scrollPosition,
-                                    position: editor.readingPosition, bookmark: editor.navigationBookmark,
-                                    mode: editor.mode)
+        let departed = historyEntry(for: currentFileURL)
         defer { activeHost?.updateNavigationItem() }
         switch intent {
         case .normal:

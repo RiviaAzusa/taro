@@ -8,6 +8,7 @@ extension DocumentWindowController {
     var tabs: [DocumentTab] { store.paths.map(DocumentTab.pinned) + sessions.map(\.tabID).filter { !$0.isPinned } }
 
     func configureTabs() {
+        mainSplit.navigator.onTrashHistoryChange = { [weak self] in self?.closedTabs.interrupt() }
         bar.create = { [weak self] in self?.selected?.newDocumentTab(nil) }
         bar.select = { [weak self] in self?.select($0) }
         bar.commitDrag = { [weak self] in self?.move($0, to: $1) }
@@ -23,12 +24,13 @@ extension DocumentWindowController {
         activate(session)
     }
 
-    func activate(_ session: DocumentSession) {
+    func activate(_ session: DocumentSession, automatic: Bool = false) {
         guard sessions.contains(where: { $0 === session }) else { return }
         previewFile(nil)
         guard selected !== session else { refresh(); return }
         guard documentWindow.attachedSheet == nil else { return }
 
+        if !automatic && !installingClosedTab { closedTabs.navigated(to: session.currentFileURL) }
         let browsingFiles = documentWindow.firstResponder is NavigatorOutlineView
         if let previous = selected {
             previous.lastTabResponder = documentWindow.firstResponder as? NSView
@@ -164,7 +166,7 @@ extension DocumentWindowController {
     }
 
     func remove(_ session: DocumentSession) {
-        if selected === session, let next = neighbor(of: session) { activate(next) }
+        if selected === session, let next = neighbor(of: session) { activate(next, automatic: true) }
         members.removeAll { $0.session == nil || $0.session === session }
         if members.isEmpty {
             selected = nil
@@ -179,7 +181,7 @@ extension DocumentWindowController {
         switch selected.tabID.closeAction(in: tabs) {
         case .select(let id): select(id)
         case .closeWindow: closeWindow()
-        case .closeTab: close(.tabs([selected.tabID]))
+        case .closeTab: close(.tabs([selected.tabID]), single: true)
         }
     }
 
@@ -189,7 +191,7 @@ extension DocumentWindowController {
         close(.window(ordered.map(\.sessionID)))
     }
 
-    private func close(_ request: TabCloseSequence.Request) {
+    private func close(_ request: TabCloseSequence.Request, single: Bool = false, redo: Bool = false) {
         closer.start(request, members: { [weak self] in self?.sessions ?? [] },
                      confirm: { [weak self] owner, completion in
             owner.focusTab()
@@ -204,9 +206,85 @@ extension DocumentWindowController {
             }
         }, close: { [weak self] owner, unpin in
             guard let self, owner.host === self else { return }
+            if single, let url = owner.currentFileURL, let index = self.tabs.firstIndex(of: owner.tabID) {
+                let slot = unpin ? index : index - self.store.paths.count
+                self.closedTabs.closed(.init(url: url.standardizedFileURL, index: slot, pinned: unpin,
+                                             state: owner.historyEntry(for: url)),
+                                       redoing: redo ? owner.sessionID : nil)
+            } else {
+                self.closedTabs.interrupt()
+            }
             if unpin, let file = owner.currentFileURL { self.store.remove(file) }
             owner.markdownDocument?.close()
         })
+    }
+
+    var canReopenTab: Bool {
+        closedTabs.latest != nil && !openingClosedTab && !closer.running && documentWindow.attachedSheet == nil
+            && selected?.panes.editorViewController.isComposing == false
+    }
+
+    func handlesTabHistory(redo: Bool) -> Bool {
+        guard documentWindow.attachedSheet == nil, !mainSplit.isPreviewing,
+              !(documentWindow.firstResponder is NSTextView),
+              selected?.panes.editorViewController.isComposing == false else { return false }
+        if redo { return closedTabs.redoSession != nil && closedTabs.redoSession == selected?.sessionID }
+        return closedTabs.canUndo
+    }
+
+    func performTabHistory(redo: Bool) {
+        guard handlesTabHistory(redo: redo), !openingClosedTab, !closer.running else { return }
+        if redo, let selected {
+            close(.tabs([selected.tabID]), single: true, redo: true)
+        } else {
+            reopenTab(undo: true)
+        }
+    }
+
+    func reopenTab(undo: Bool = false) {
+        guard canReopenTab, let documents = NSDocumentController.shared as? MarkdownDocumentController else { return }
+        while let entry = closedTabs.latest, !undo || closedTabs.canUndo {
+            let url = entry.url
+            guard PinnedTabsStore.canPin(url), DocumentSession.openController(for: url) == nil else {
+                closedTabs.discardLatest()
+                continue
+            }
+            openingClosedTab = true
+            let revision = closedTabs.revision
+            documents.openDocument(withContentsOf: url, display: false) { [weak self] document, alreadyOpen, error in
+                defer { self?.openingClosedTab = false }
+                guard let self, self.closedTabs.revision == revision, self.window?.isVisible == true,
+                      self.documentWindow.attachedSheet == nil, !self.closer.running else {
+                    if !alreadyOpen, let file = document as? MarkdownDocument, file.session == nil { file.close() }
+                    return
+                }
+                if let error {
+                    self.closedTabs.discardLatest()
+                    NSAlert(error: error).beginSheetModal(for: self.documentWindow)
+                    return
+                }
+                guard !alreadyOpen, let file = document as? MarkdownDocument, file.session == nil else {
+                    self.closedTabs.discardLatest()
+                    return
+                }
+                let placements = documents.openPlacements
+                let request = placements.enqueue(url: url, strategy: .newTab, host: self.documentWindow)
+                defer { placements.finish(request) }
+                self.installingClosedTab = true
+                defer { self.installingClosedTab = false }
+                file.showWindows()
+                guard let session = file.session, session.host === self else { return }
+                self.closedTabs.reopened(session: session.sessionID, undo: undo)
+                if entry.pinned { self.store.pin(url, at: entry.index) }
+                else { self.placeRegular(session, at: entry.index) }
+                if let state = entry.state {
+                    session.panes.prepareToScrollAfterNavigation(to: .history(state))
+                }
+                self.refresh()
+            }
+            return
+        }
+        NSSound.beep()
     }
 
     private func perform(_ action: DocumentTabBar.Action, on id: DocumentTab) {
@@ -227,9 +305,12 @@ extension DocumentWindowController {
         case .close:
             if case .pinned(let path) = id {
                 let url = URL(fileURLWithPath: path)
-                if let owner = DocumentSession.openController(for: url) { owner.host.close(.tabs([id])) }
-                else { store.remove(url) }
-            } else { close(.tabs([id])) }
+                if let owner = DocumentSession.openController(for: url) { owner.host.close(.tabs([id]), single: true) }
+                else if let index = store.paths.firstIndex(of: path) {
+                    closedTabs.closed(.init(url: url, index: index, pinned: true, state: nil))
+                    store.remove(url)
+                }
+            } else { close(.tabs([id]), single: true) }
         case .others, .right:
             let ids = id.others(in: tabs, rightOnly: action == .right)
             close(.tabs(ids))

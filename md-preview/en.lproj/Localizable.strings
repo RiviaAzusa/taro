@@ -576,6 +576,9 @@
 "Source Lines" = "Source Lines";
 "Pin Tab" = "Pin Tab";
 "Unpin Tab" = "Unpin Tab";
+"Reopen Closed Tab" = "Reopen Closed Tab";
+"Undo Close Tab" = "Undo Close Tab";
+"Redo Close Tab" = "Redo Close Tab";
 "Close Tab" = "Close Tab";
 "Close Other Tabs" = "Close Other Tabs";
 "Close Tabs to the Right" = "Close Tabs to the Right";
