@@ -120,6 +120,7 @@ actor ProjectFileIndex {
         var isTruncated = false
 
         for case let url as URL in enumerator {
+            if Task.isCancelled { break }
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isRegularFileKey])
             let isPackage = values?.isPackage == true
 

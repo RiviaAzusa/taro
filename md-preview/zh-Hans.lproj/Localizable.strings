@@ -627,6 +627,7 @@
 "Off" = "关闭";
 
 "Project Search" = "搜索";
+"Clear Search" = "清除搜索";
 "Files" = "文件";
 "Tags" = "标签";
 "Case Sensitive" = "区分大小写";

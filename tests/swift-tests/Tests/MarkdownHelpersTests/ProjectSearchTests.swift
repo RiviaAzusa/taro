@@ -89,6 +89,11 @@ final class ProjectSearchTests: XCTestCase {
         let hit = try XCTUnwrap(search("routing", text: text)?.hits.first)
         let range = try XCTUnwrap(hit.ranges.first)
         XCTAssertEqual((hit.text as NSString).substring(with: range), "Routing")
+        for (query, source) in [("e", "e\u{301}"), ("💻", "👩‍💻")] {
+            let part = try XCTUnwrap(search(query, .init(scope: .body), text: "> - " + source)?.hits.first)
+            let range = try XCTUnwrap(part.ranges.first)
+            XCTAssertEqual((part.text as NSString).substring(with: range), query)
+        }
         XCTAssertLessThan(hit.text.count, 50)
         XCTAssertLessThan(range.location, 12)
         XCTAssertEqual(try search("routing", text: "   Routing")?.hits.first?.text, "Routing")
@@ -127,6 +132,45 @@ final class ProjectSearchTests: XCTestCase {
         XCTAssertEqual(outline.numberOfRows, 2)
         toggle.performClick(nil)
         XCTAssertEqual(outline.numberOfRows, 30)
+
+        view.field.stringValue = "Agent 27"
+        view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.field))
+        XCTAssertEqual(outline.numberOfRows, 30)
+        var opened: URL?
+        view.onOpen = { file, _, _ in opened = file }
+        XCTAssertTrue(view.control(view.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        XCTAssertNil(opened)
+        for _ in 0..<100 where opened == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(opened?.lastPathComponent, "A.md")
+        XCTAssertEqual(outline.numberOfRows, 1)
+        let clear = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
+            $0.action == NSSelectorFromString("clearSearch")
+        })
+        clear.performClick(nil)
+        XCTAssertEqual(view.field.stringValue, "")
+        XCTAssertEqual(outline.numberOfRows, 0)
+        XCTAssertTrue(clear.isHidden)
+    }
+
+    @MainActor
+    func testHitRowsShareAnInsetAndUseTextEmphasis() throws {
+        _ = NSApplication.shared
+        let file = try XCTUnwrap(search("work", text: "## work\n#work\n- work"))
+        let row = SearchRow(frame: NSRect(x: 0, y: 0, width: 190, height: 27))
+        var origins = Set<CGFloat>()
+        XCTAssertEqual(file.hits.count, 3)
+        for hit in file.hits {
+            row.configure(file, hit: hit)
+            row.layoutSubtreeIfNeeded()
+            let title = try XCTUnwrap(row.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "work" })
+            origins.insert(title.frame.minX)
+            XCTAssertNil(title.attributedStringValue.attribute(.backgroundColor, at: 0, effectiveRange: nil))
+            row.backgroundStyle = .emphasized
+            XCTAssertEqual(title.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor,
+                           .alternateSelectedControlTextColor)
+            row.backgroundStyle = .normal
+        }
+        XCTAssertEqual(origins.count, 1)
     }
 
     @MainActor

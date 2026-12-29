@@ -2,7 +2,7 @@ import Foundation
 import Markdown
 
 nonisolated enum MarkdownTagParser {
-    struct Tag: Equatable, Sendable {
+    struct Tag: Equatable, Sendable, Codable {
         let name: String
         let line: Int
         var utf8Offset: Int?
@@ -32,7 +32,7 @@ nonisolated enum MarkdownTagParser {
         }
     }
 
-    private static func yamlTags(_ raw: String) -> [Tag] {
+    static func yamlTags(_ raw: String) -> [Tag] {
         var tags: [Tag] = []
         var inList = false
         for (index, line) in raw.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
