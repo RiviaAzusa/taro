@@ -3,6 +3,28 @@ import Markdown
 import SwiftUI
 import UniformTypeIdentifiers
 
+nonisolated struct PreviewTheme: Sendable {
+    let page: Color
+    let text: Color
+    let link: Color
+    let code: Color
+    let face: DocumentFontSetting
+
+    init(colors: ThemeColorsSetting = .init(), scheme: ThemeColorScheme = .light,
+         face: DocumentFontSetting = .system, surface: ThemeSurfaceSetting = .init()) {
+        func color(_ slot: ThemeColorSlot) -> NSColor {
+            colors.color(slot, scheme) ?? ThemeColorsSetting.defaultColor(slot, scheme)
+        }
+        let base = color(.windowBackground).withAlphaComponent(1)
+        let lift = surface.usesGlassBackdrop ? 0.03 : 0.04
+        page = Color(nsColor: base.blended(withFraction: lift, of: scheme == .dark ? .white : .black) ?? base)
+        text = Color(nsColor: color(.textColor))
+        link = Color(nsColor: color(.linkColor))
+        code = Color(nsColor: color(.codeBlockBackground))
+        self.face = face
+    }
+}
+
 nonisolated struct PreviewBlock: Sendable {
     let text: AttributedString
     let level: Int
@@ -16,7 +38,7 @@ nonisolated struct PreviewBlock: Sendable {
         content(source, start: start).blocks
     }
 
-    static func content(_ source: String, start: Int? = nil) -> (blocks: [Self], tags: [String]) {
+    static func content(_ source: String, start: Int? = nil, theme: PreviewTheme = .init()) -> (blocks: [Self], tags: [String]) {
         let split = MarkdownFrontmatter.split(source)
         let tags = split.format == .yaml ? MarkdownTagParser.yamlTags(split.raw ?? "").map(\.name) : []
         let document = Document(parsing: split.body)
@@ -25,16 +47,16 @@ nonisolated struct PreviewBlock: Sendable {
         for block in document.children {
             if block is Heading { heading += 1 }
             if let start, heading < start { continue }
-            append(block, to: &result)
+            append(block, to: &result, theme: theme)
         }
         return (result, Array(tags.prefix(4)))
     }
 
-    private static func append(_ block: any Markup, to result: inout [Self],
+    private static func append(_ block: any Markup, to result: inout [Self], theme: PreviewTheme,
                                marker: String? = nil, depth: Int = 0, quote: Bool = false) {
         if block is BlockQuote {
             for (index, child) in block.children.enumerated() {
-                append(child, to: &result, marker: index == 0 ? marker : nil, depth: depth, quote: true)
+                append(child, to: &result, theme: theme, marker: index == 0 ? marker : nil, depth: depth, quote: true)
             }
             return
         }
@@ -48,7 +70,7 @@ nonisolated struct PreviewBlock: Sendable {
                 case nil: bullet = first.map { "\($0 + UInt(index))." } ?? "•"
                 }
                 for (offset, child) in item.children.enumerated() {
-                    append(child, to: &result, marker: offset == 0 ? bullet : nil, depth: depth + 1, quote: quote)
+                    append(child, to: &result, theme: theme, marker: offset == 0 ? bullet : nil, depth: depth + 1, quote: quote)
                 }
             }
             return
@@ -68,14 +90,14 @@ nonisolated struct PreviewBlock: Sendable {
             let plain = String(text.characters)
             for match in plain.matches(of: /(?i)https?:\/\/[^\s<>]+/) {
                 if let range = Range(match.range, in: text) {
-                    text[range].foregroundColor = Color.accentColor
+                    text[range].foregroundColor = theme.link
                 }
             }
             for run in Array(text.runs) {
-                if run.link != nil { text[run.range].foregroundColor = Color.accentColor }
+                if run.link != nil { text[run.range].foregroundColor = theme.link }
                 if run.inlinePresentationIntent?.contains(.code) == true {
                     text[run.range].font = Font.system(size: 11.5, design: .monospaced)
-                    text[run.range].backgroundColor = Color.primary.opacity(0.065)
+                    text[run.range].backgroundColor = theme.code
                 }
             }
             text.link = nil
@@ -84,9 +106,9 @@ nonisolated struct PreviewBlock: Sendable {
                            isQuote: quote, isDivider: block is ThematicBreak))
     }
 
-    @concurrent static func read(_ file: URL, start: Int?) async -> (blocks: [Self], tags: [String]) {
+    @concurrent static func read(_ file: URL, start: Int?, theme: PreviewTheme) async -> (blocks: [Self], tags: [String]) {
         guard let source = try? String(contentsOf: file, encoding: .utf8) else { return ([], []) }
-        return content(source, start: start)
+        return content(source, start: start, theme: theme)
     }
 }
 
@@ -115,26 +137,20 @@ struct ReferenceCard: View {
     let file: URL
     let path: String
     let blocks: [PreviewBlock]
+    var theme: PreviewTheme = .init()
     var tags: [String] = []
     var section: String?
     var image: NSImage?
     let open: (Bool) -> Void
     var edit: (() -> Void)?
     @State private var moreBelow = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var surface: Color {
-        let scheme: ThemeColorScheme = colorScheme == .dark ? .dark : .light
-        let base = NSColor.windowBackgroundColor
-        let tint = ThemeColorsSetting.current.color(.windowBackground, scheme) ?? base
-        return Color(nsColor: base.blended(withFraction: 0.28, of: tint) ?? base)
-    }
+    private var hairline: some View { theme.text.opacity(0.12).frame(height: 0.5) }
 
     var size: CGSize {
         let width: CGFloat = 396
         let measured = NSHostingView(rootView: VStack(spacing: 0) {
             header
-            Divider()
+            hairline
             if let image {
                 Color.clear.frame(height: min(270, 24 + image.size.height * min(1, 372 / max(1, image.size.width))))
             } else if blocks.isEmpty {
@@ -153,7 +169,7 @@ struct ReferenceCard: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            hairline
             if let image {
                 Image(nsImage: image).resizable().scaledToFit().padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -165,6 +181,8 @@ struct ReferenceCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                 }
+                .textSelection(.enabled)
+                .scrollIndicators(.hidden)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.visibleRect.maxY + 1 < geometry.contentSize.height
                 } action: { _, value in moreBelow = value }
@@ -182,17 +200,18 @@ struct ReferenceCard: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(surface.opacity(0.82))
+        .foregroundStyle(theme.text)
+        .background(theme.page)
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.22), lineWidth: 0.5) }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14).strokeBorder(theme.text.opacity(0.12), lineWidth: 0.5)
+                .allowsHitTesting(false)
+        }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: section == nil ? "doc.text" : "number")
-                    .foregroundStyle(.tint).frame(width: 28, height: 28)
-                    .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: file.deletingPathExtension().lastPathComponent)
                         .font(.system(size: 13, weight: .semibold))
@@ -209,14 +228,14 @@ struct ReferenceCard: View {
             }
             if section != nil || !tags.isEmpty {
                 HStack(spacing: 5) {
-                    if let section { pill("# " + section, color: .accentColor) }
-                    ForEach(tags.indices, id: \.self) { pill(tags[$0], color: .secondary) }
+                    if let section { pill("# " + section, color: theme.link) }
+                    ForEach(tags.indices, id: \.self) { pill(tags[$0], color: theme.text.opacity(0.65)) }
                 }
             }
         }
         .lineLimit(1)
         .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(.primary.opacity(0.028))
+        .background(theme.text.opacity(0.025))
     }
 
     private var breadcrumb: String {
@@ -243,12 +262,12 @@ struct ReferenceCard: View {
                 }
                 Text(block.text)
                     .font(previewFont(block))
-                    .foregroundStyle(block.isQuote ? Color.secondary : Color.primary.opacity(0.88))
+                    .foregroundStyle(theme.text.opacity(block.isQuote ? 0.7 : 1))
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(block.isCode ? 9 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.primary.opacity(block.isCode ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 7))
+                    .background(block.isCode ? theme.code : Color.clear, in: RoundedRectangle(cornerRadius: 7))
             }
             .padding(.leading, block.isQuote ? 10 : 0)
             .overlay(alignment: .leading) {
@@ -262,46 +281,102 @@ struct ReferenceCard: View {
     private func previewFont(_ block: PreviewBlock) -> Font {
         if block.isCode { return .system(size: 11.5, design: .monospaced) }
         switch block.level {
-        case 0: return .system(size: 12)
-        case 1: return .system(size: 18, weight: .semibold)
-        case 2: return .system(size: 15.5, weight: .semibold)
-        default: return .system(size: 13.5, weight: .semibold)
+        case 0: return theme.face.font(size: 12.5)
+        case 1: return theme.face.font(size: 18).weight(.semibold)
+        case 2: return theme.face.font(size: 15.5).weight(.semibold)
+        default: return theme.face.font(size: 13.5).weight(.semibold)
         }
+    }
+}
+
+struct PreviewHover {
+    let anchor: CGRect
+    let panel: CGRect
+
+    func contains(_ point: CGPoint) -> Bool {
+        if panel.contains(point) || anchor.insetBy(dx: -5, dy: -4).contains(point) { return true }
+        let edge = panel.midY < anchor.midY ? panel.maxY : panel.minY
+        let distance = edge - anchor.midY
+        guard distance != 0 else { return false }
+        let t = (point.y - anchor.midY) / distance
+        guard (0...1).contains(t) else { return false }
+        let left = anchor.minX + t * (panel.minX - anchor.minX)
+        let right = anchor.maxX + t * (panel.maxX - anchor.maxX)
+        return point.x >= left - 10 && point.x <= right + 10
+    }
+
+    func canSwitch(to target: CGRect, at point: CGPoint) -> Bool {
+        target != anchor && target.contains(point) && !panel.contains(point)
     }
 }
 
 @MainActor
 final class ReferencePreview {
-    private let panel = ReferencePanel()
-    private var task: Task<Void, Never>?
-    private var overLink = false
+    private let panel = ReferencePanel(style: .page)
+    private var pending: Task<Void, Never>?
+    private var tracking: Task<Void, Never>?
+    private var current: CGRect?
+    private var candidate: CGRect?
 
     func dismiss() {
-        task?.cancel()
-        task = nil
+        leave()
+        tracking?.cancel()
+        tracking = nil
+        current = nil
         panel.dismiss()
     }
 
     func leave() {
-        overLink = false
-        if !panel.isVisible { dismiss() }
+        pending?.cancel()
+        pending = nil
+        candidate = nil
+    }
+
+    private func track(anchor: CGRect, parent: NSWindow) {
+        current = anchor
+        tracking?.cancel()
+        tracking = Task { [weak self, weak parent] in
+            var outside: ContinuousClock.Instant?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(40))
+                guard !Task.isCancelled, let self, let parent else { return }
+                guard panel.isVisible, parent.isKeyWindow || panel.isKeyWindow else { dismiss(); return }
+                let hover = PreviewHover(anchor: anchor, panel: panel.frame)
+                let point = NSEvent.mouseLocation
+                if panel.frame.contains(point) { leave() }
+                if hover.contains(point) || candidate?.contains(point) == true ||
+                    (panel.isKeyWindow && NSEvent.pressedMouseButtons != 0) {
+                    outside = nil
+                } else if let outside {
+                    if outside.duration(to: .now) >= .milliseconds(300) { dismiss(); return }
+                } else {
+                    outside = .now
+                }
+            }
+        }
     }
 
     func begin(file: URL, path: String, anchor: CGRect, parent: NSWindow,
                headings: @escaping () async -> [EditorOutline.Heading],
                open: @escaping (Bool) -> Void, edit: (() -> Void)?) {
-        dismiss()
-        guard SettingsModel.shared.fileLinkHover != .off else { return }
-        overLink = true
-        task = Task { [weak self, weak parent] in
+        leave()
+        guard current != anchor, SettingsModel.shared.fileLinkHover != .off else { return }
+        let switching = panel.isVisible
+        candidate = anchor
+        pending = Task { [weak self, weak parent] in
             let allowed = { SettingsModel.shared.fileLinkHover.allows(command: NSEvent.modifierFlags.contains(.command)) }
+            defer { if !Task.isCancelled { self?.candidate = nil } }
             while !allowed() {
-                guard !Task.isCancelled, self?.overLink == true else { return }
+                guard !Task.isCancelled, self != nil else { return }
                 try? await Task.sleep(for: .milliseconds(60))
             }
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled, allowed(), let parent, parent.isKeyWindow,
+            try? await Task.sleep(for: .milliseconds(switching ? 280 : 350))
+            guard !Task.isCancelled, allowed(), let parent, parent.isKeyWindow || self?.panel.isKeyWindow == true,
                   anchor.contains(NSEvent.mouseLocation), NSEvent.pressedMouseButtons == 0 else { return }
+            let settings = SettingsModel.shared
+            let dark = parent.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let theme = PreviewTheme(colors: settings.themeColors, scheme: dark ? .dark : .light,
+                                     face: settings.documentFont, surface: settings.themeSurface)
             var blocks: [PreviewBlock] = []
             var tags: [String] = []
             var section: String?
@@ -313,25 +388,22 @@ final class ReferencePreview {
                     start = heading?.index
                     section = heading?.text ?? fragment
                 }
-                (blocks, tags) = await PreviewBlock.read(file, start: start)
+                (blocks, tags) = await PreviewBlock.read(file, start: start, theme: theme)
             } else if UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true {
                 image = NSImage(contentsOf: file)
             }
-            guard !Task.isCancelled, let self, self.overLink, allowed() else { return }
-            let card = ReferenceCard(file: file, path: path, blocks: blocks, tags: tags, section: section, image: image,
+            guard !Task.isCancelled, let self, allowed(), parent.isKeyWindow || panel.isKeyWindow,
+                  anchor.contains(NSEvent.mouseLocation), NSEvent.pressedMouseButtons == 0 else { return }
+            if let current, !PreviewHover(anchor: current, panel: panel.frame)
+                .canSwitch(to: anchor, at: NSEvent.mouseLocation) { return }
+            let card = ReferenceCard(file: file, path: path, blocks: blocks, theme: theme, tags: tags, section: section, image: image,
                                      open: { [weak self] newTab in
                 self?.dismiss()
                 open(newTab)
             }, edit: edit.map { action in { [weak self] in self?.dismiss(); action() } })
             panel.present(card, size: card.size, at: anchor, parent: parent, animated: true) { _ in false }
-            var outside = 0
-            while !Task.isCancelled && panel.isVisible {
-                try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled else { return }
-                let point = NSEvent.mouseLocation
-                outside = panel.frame.contains(point) || (overLink && anchor.contains(point) && allowed()) ? 0 : outside + 1
-                if outside >= 4 || !parent.isKeyWindow { dismiss(); return }
-            }
+            panel.onDismiss = { [weak self] in self?.dismiss() }
+            track(anchor: anchor, parent: parent)
         }
     }
 }

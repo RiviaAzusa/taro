@@ -3,13 +3,16 @@ import SwiftUI
 
 @MainActor
 final class ReferencePanel: NSPanel {
+    enum Style { case glass, page }
+    private let style: Style
     var onDismiss: (() -> Void)?
     private var monitor: Any?
     private var acceptsKeys = false
     override var canBecomeKey: Bool { acceptsKeys }
     override var canBecomeMain: Bool { false }
 
-    init() {
+    init(style: Style = .glass) {
+        self.style = style
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isReleasedWhenClosed = false
         isOpaque = false
@@ -20,13 +23,16 @@ final class ReferencePanel: NSPanel {
 
     func present<Content: View>(_ content: Content, size: CGSize, at anchor: CGRect, parent: NSWindow,
                                 focus: Bool = false, animated: Bool = false, key: @escaping (NSEvent) -> Bool) {
-        dismiss()
-        acceptsKeys = focus
+        let replacing = style == .page && isVisible && self.parent === parent
+        if !replacing { dismiss() }
+        acceptsKeys = focus || style == .page
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
-        if #available(macOS 26, *) {
+        if style == .page {
+            contentView = host
+        } else if #available(macOS 26, *) {
             let glass = NSGlassEffectView(frame: host.bounds)
             glass.cornerRadius = 14
             glass.contentView = host
@@ -43,6 +49,7 @@ final class ReferencePanel: NSPanel {
         }
         let screen = parent.screen?.visibleFrame ?? parent.frame
         setFrame(SlashMenuPlacement.frame(anchor: anchor, size: size, visibleFrame: screen), display: true)
+        if replacing { invalidateShadow(); return }
         let animate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         alphaValue = animate ? 0 : 1
         parent.addChildWindow(self, ordered: .above)
@@ -64,6 +71,10 @@ final class ReferencePanel: NSPanel {
             [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self else { return false }
+                if self.style == .page {
+                    if event.type == .scrollWheel { return false }
+                    if event.type == .leftMouseDown && event.window === self { self.makeKey() }
+                }
                 guard event.window === self || event.window === self.parent else {
                     self.dismiss()
                     return false

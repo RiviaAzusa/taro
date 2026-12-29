@@ -123,6 +123,13 @@ final class FileReferenceTests: XCTestCase {
 
 extension FileReferenceTests {
     func testPreviewStylesAndInertLinks() throws {
+        var colors = ThemeColorsSetting()
+        colors.setHex("#CA7842", .linkColor, .dark)
+        colors.setHex("#282020", .codeBlockBackground, .dark)
+        colors.setHex("#F1E2D3", .textColor, .dark)
+        let theme = PreviewTheme(colors: colors, scheme: .dark, face: .charter)
+        XCTAssertEqual(theme.face, .charter)
+        XCTAssertEqual(theme.text, Color(nsColor: try XCTUnwrap(colors.color(.textColor, .dark))))
         let preview = PreviewBlock.content("""
         ---
         tags: [work, notes, reading, design, extra]
@@ -136,7 +143,7 @@ extension FileReferenceTests {
         ~~~
         let value = 1
         ~~~
-        """)
+        """, theme: theme)
         XCTAssertEqual(preview.tags, ["work", "notes", "reading", "design"])
         XCTAssertEqual(preview.blocks.count, 4)
         XCTAssertTrue(preview.blocks[0].isQuote)
@@ -147,11 +154,52 @@ extension FileReferenceTests {
         XCTAssertTrue(text.runs.allSatisfy { $0.link == nil })
         for label in ["Go", "https://example.org/page"] {
             let range = try XCTUnwrap(text.range(of: label))
-            XCTAssertEqual(text[range].swiftUI.foregroundColor, Color.accentColor)
+            XCTAssertEqual(text[range].swiftUI.foregroundColor, Color(nsColor: try XCTUnwrap(colors.color(.linkColor, .dark))))
         }
         let code = try XCTUnwrap(text.range(of: "code"))
-        XCTAssertNotNil(text[code].swiftUI.backgroundColor)
+        XCTAssertEqual(text[code].swiftUI.backgroundColor, theme.code)
         XCTAssertNotNil(text[code].swiftUI.font)
+    }
+
+    func testPreviewCorridorAndAdjacentLinks() {
+        let anchor = CGRect(x: 80, y: 200, width: 45, height: 20)
+        let panel = CGRect(x: 60, y: 44, width: 396, height: 150)
+        let hover = PreviewHover(anchor: anchor, panel: panel)
+        let adjacent = CGRect(x: 80, y: 180, width: 45, height: 20)
+        XCTAssertTrue(hover.contains(CGPoint(x: 270, y: 197)))
+        XCTAssertFalse(hover.contains(CGPoint(x: 440, y: 207)))
+        XCTAssertTrue(hover.canSwitch(to: adjacent, at: CGPoint(x: 90, y: 196)))
+        XCTAssertFalse(hover.canSwitch(to: adjacent, at: CGPoint(x: 90, y: 190)))
+        XCTAssertFalse(hover.canSwitch(to: adjacent, at: CGPoint(x: 90, y: 210)))
+        let above = PreviewHover(anchor: anchor, panel: panel.offsetBy(dx: -200, dy: 182))
+        XCTAssertTrue(above.contains(CGPoint(x: 0, y: 223)))
+        XCTAssertFalse(above.contains(CGPoint(x: 0, y: 210)))
+    }
+
+    func testPagePanelAllowsSelectionWithoutTakingFocusOnHover() {
+        _ = NSApplication.shared
+        let parent = NSWindow(contentRect: NSRect(x: -2000, y: 0, width: 600, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let page = ReferencePanel(style: .page)
+        defer { page.dismiss() }
+        let card = ReferenceCard(file: URL(filePath: "/work/book.md"), path: "work/book.md",
+                                 blocks: PreviewBlock.parse("Select this line"), open: { _ in })
+        page.present(card, size: card.size, at: parent.frame, parent: parent) { _ in false }
+        XCTAssertTrue(page.canBecomeKey)
+        XCTAssertFalse(page.isKeyWindow)
+        XCTAssertTrue(page.contentView is NSHostingView<ReferenceCard>)
+        XCTAssertTrue(page.hasShadow)
+        page.contentView?.layoutSubtreeIfNeeded()
+        func supportsCopy(_ view: NSView) -> Bool {
+            if view.acceptsFirstResponder && view.responds(to: #selector(NSText.copy(_:))) &&
+                view.responds(to: #selector(NSText.selectAll(_:))) { return true }
+            return view.subviews.contains { supportsCopy($0) }
+        }
+        XCTAssertTrue(page.contentView.map(supportsCopy) == true)
+        var dismissed = false
+        page.onDismiss = { dismissed = true }
+        page.present(card, size: card.size, at: parent.frame, parent: parent) { _ in false }
+        XCTAssertFalse(dismissed)
     }
 
     func testPreviewFitsShortAndLongDocuments() {
