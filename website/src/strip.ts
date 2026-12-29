@@ -16,9 +16,8 @@ export function themeStrip(root: HTMLElement, note: HTMLElement, pick: (key: str
     bands.forEach((band, index) => {
       const { width, start } = band.dataset
       const size = open < 0 ? Number(width) : index === open ? 100 - NARROW * last : NARROW
-      // A closed band slides its picture so the text column starts at the cut.
-      const shift = index === open || !start ? 0 : edge + SLANT - Number(start)
-      band.style.setProperty('--shift', `${shift}%`)
+      // Align each text column with the slanted left edge of its band.
+      band.style.setProperty('--column', start + '%')
       // The outer bands reach past the frame so their slanted edges never show.
       band.style.setProperty('--from', `${index === 0 ? -SLANT : edge}%`)
       edge += size

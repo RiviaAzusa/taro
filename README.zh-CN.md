@@ -4,22 +4,24 @@
 
 [English](README.md) · 简体中文
 
-**适用于 macOS 15 及以上版本的 Markdown 阅读器与编辑器。** 打开一份文稿或整个文件夹，在阅读、富文本编辑和 Markdown 源码之间切换。文件保存在原来的位置，可以继续用 Git 管理，也能交给其他编辑器或编程助手处理。
+**在 Mac 上阅读和编辑 Markdown。** 在访达里按空格预览，打开后就能读，想改两笔时直接在排好的页面上写。Taro 免费开源，支持 macOS 15 及以上版本。
 
-[使用指南（英文）](docs/user-guide.md) · [发布版本](https://github.com/RiviaAzusa/taro/releases) · [反馈问题](https://github.com/RiviaAzusa/taro/issues)
+[官网](https://tarotaro.cv/?lang=zh) · [下载](https://github.com/RiviaAzusa/taro/releases) · [使用指南（英文）](docs/user-guide.md) · [反馈问题](https://github.com/RiviaAzusa/taro/issues)
 
-![文件树与阅读模式下的海岛手记，含 Mermaid 路线图、表格和任务列表](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/657322bd-zh.png?raw=true)
+![纸张主题下的海岛手记，包含文件树、路线图和观察记录](website/public/shots/paper.webp)
 
 ## 从阅读到写作
 
-- **打开即读。** 已有文件默认以阅读模式打开。通过大纲跳转到章节，调整正文宽度或切换主题。收藏的文件夹可以单独设置打开模式。Taro 会记住你为每篇文档手动选择的模式。选择「编辑模式 → 恢复默认模式」即可重新跟随文件夹或全局设置。
-- **随时编辑。** 在富文本模式下编辑标题、列表和表格，或切到源码模式精确调整 Markdown。按 **⌘N** 新建富文本文稿。
-- **浏览项目。** 按 **⌘P**，输入文件名或相对路径查找文稿。点击相对链接即可在文稿之间跳转，正文也能显示本地图片。
-- **预览文件。** 单击边栏中的图片、PDF 等文件，在原窗口快速查看。按 **Esc** 返回正在写的文稿。
-- **查看图表。** Taro 在本地渲染 Mermaid 图表。可以在富文本模式下编辑图表，也可以复制为 PNG。
-- **与其他工具协作。** 用其他编辑器打开当前文稿，或交给支持的 AI 应用处理。传递文件或文件路径之前，Taro 会先保存改动。
+- **按自己的习惯读。** 已有文稿默认打开为阅读模式。用大纲跳转章节，调整字号、行宽和主题。可以为收藏夹设置打开模式，Taro 也会记住单篇文稿的选择。
+- **所见即所得。** 直接在表格里填写内容，拖动图片一角就能调整大小。按 **⌘N** 新建富文本文稿。
+- **画好图，发出去。** Taro 在本地渲染 Mermaid 流程图。可以把图复制为 PNG，也可以将整篇文稿导出为带目录的 PDF。[查看海岛手记 PDF](https://tarotaro.cv/island.pdf)
 
-![深色模式下的文件树与海岛手记的 Markdown 源码](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/fef4a06f-zh-source.png?raw=true)
+<img src="website/public/shots/edit.webp" width="582" alt="沿途观察表格下方，选中的海岛地图四角显示缩放手柄">
+
+## 在文件夹里工作
+
+- 按 **⌘P** 用文件名或相对路径查找文稿，沿着文内链接跳转。单击边栏中的图片或 PDF 即可预览，按 **Esc** 返回正文。
+- 文件保存在原来的位置，可以用 Git 管理。用其他编辑器打开文稿或把文件路径交给 AI 应用前，Taro 会先保存改动。
 
 ## 在访达中快速查看
 

@@ -194,7 +194,8 @@ section:not(#stage) { max-width: 1240px; margin: 0 auto; padding: clamp(88px, 13
 .strip {
   position: relative;
   margin-top: clamp(32px, 4vw, 56px);
-  aspect-ratio: 2640 / 1720;
+  --zoom: 1.5;
+  aspect-ratio: 1.6;
   overflow: hidden;
   border-radius: 2% / 3.07%;
   box-shadow: 0 0 0 1px var(--line), 0 26px 60px -14px rgb(67 34 79 / .4);
@@ -205,7 +206,12 @@ section:not(#stage) { max-width: 1240px; margin: 0 auto; padding: clamp(88px, 13
   clip-path: polygon(calc(var(--from) + 5%) 0, calc(var(--to) + 5%) 0, calc(var(--to) - 5%) 100%, calc(var(--from) - 5%) 100%);
   transition: --from .6s var(--settle), --to .6s var(--settle);
 }
-.strip img { width: 100%; height: 100%; translate: var(--shift) 0; transition: translate .6s var(--settle); }
+.strip img {
+  position: absolute;
+  width: calc(100% * var(--zoom));
+  top: -9%;
+  left: calc(max(0%, var(--from)) + 5% - var(--column) * var(--zoom));
+}
 .strip-note { margin-top: 26px; text-align: center; font-weight: 500; }
 
 /* The front of the envelope */
@@ -282,8 +288,8 @@ footer nav { display: flex; gap: 24px; }
   animation: deliver 1s .95s var(--settle) backwards;
 }
 @keyframes deliver { from { transform: translateY(155px); } }
-.window img, .edit-shot img, #preview img, .proof img { width: 100%; }
-.window img, .edit-shot img, #preview img {
+.window img, .edit-shot, #preview img, .proof img { width: 100%; }
+.window img, .edit-shot, #preview img {
   border-radius: 2% / 3%;
   box-shadow: 0 0 0 1px var(--line), 0 32px 80px -18px #43224f65;
 }
@@ -329,9 +335,9 @@ small {
   border-radius: 22px; margin-top: 36px; box-shadow: 0 20px 60px -25px #4a295640;
 }
 .chart img { width: 92%; }
-.chart img, .edit-shot img { animation: focus-in .42s var(--settle); }
+.chart img { animation: focus-in .42s var(--settle); }
 @keyframes focus-in { from { opacity: .3; scale: .98; } }
-.edit-shot { aspect-ratio: 2640 / 1720; }
+.edit-shot { height: auto; min-width: 0; }
 .export { grid-template-columns: 50fr 38fr; gap: 12%; }
 .export .heading { grid-area: 1/2; }
 .export .primary { margin-top: 32px; }
@@ -358,6 +364,7 @@ small {
   #stage { height: max(132svh, 950px); }
   .reading .heading, .spread { grid-template-columns: 1fr; gap: 32px; }
   .reading .heading { gap: 0; }
+  .strip { --zoom: 1.65; aspect-ratio: 1.12; }
   .spread .heading { max-width: none; }
   .heading br { display: none; }
   .export .heading { grid-area: auto; margin-bottom: 16px; }

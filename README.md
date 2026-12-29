@@ -4,22 +4,24 @@
 
 English · [简体中文](README.zh-CN.md)
 
-**A Markdown reader and editor for macOS 15 and later.** Open a single file or a whole folder. Read a document, edit it visually, or work directly in Markdown. Your files stay where they are, ready for Git, a text editor, or a coding agent.
+**Read and edit Markdown on your Mac.** Press Space in Finder for a preview, open a file to read it, and make edits right on the page. Taro is free and open source for macOS 15 and later.
 
-[User guide](docs/user-guide.md) · [Releases](https://github.com/RiviaAzusa/taro/releases) · [Report an issue](https://github.com/RiviaAzusa/taro/issues)
+[Website](https://tarotaro.cv/en.html) · [Download](https://github.com/RiviaAzusa/taro/releases) · [User guide](docs/user-guide.md) · [Report an issue](https://github.com/RiviaAzusa/taro/issues)
 
-![Island Survey sidebar and field notes with a Mermaid route, a table, and a checklist in Read Mode](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/395b65b8-reading.png?raw=true)
+![Island notes in the Paper theme with a file tree, route diagram and field observations](website/public/shots/paper.webp)
 
 ## From reading to writing
 
-- **Read first.** Existing files open in Read Mode by default. Jump between headings in the outline, adjust the reading width, or choose a theme. Set a different opening mode for a favorite folder. Taro remembers manual mode changes per file. Choose **Editing Mode → Restore Default Mode** to follow folder or app settings again.
-- **Edit in place.** Switch to Rich Text to format headings, lists, and tables, or to Markdown Source for precise edits. Press **⌘N** to start a new document in Rich Text.
-- **Navigate a project.** Press **⌘P** to find a document by name or relative path. Follow links between files and view images alongside the text.
-- **Preview files.** Click an image, PDF, or other file in the sidebar to preview it with Quick Look. Press **Esc** to return to your document.
-- **Work with diagrams.** Taro renders Mermaid locally. Edit a diagram in Rich Text or copy it as a PNG.
-- **Move between tools.** Open the current file in another editor or send it to a supported AI app. Taro saves pending changes before handing off a file or its path.
+- **Read your way.** Existing files open in Read Mode by default. Jump between headings in the outline, adjust text size and line width, or pick a theme. Set an opening mode for a favorite folder or let Taro remember your choice for each file.
+- **Edit in place.** Edit tables directly and drag a corner to resize an image. Press **⌘N** to start a new document in Rich Text.
+- **Share a diagram or the whole document.** Taro renders Mermaid diagrams locally. Copy one as a PNG or export the document as a PDF with bookmarks for each heading. [View the island notes PDF](https://tarotaro.cv/island.pdf)
 
-![The file tree and field notes in Markdown Source with dark appearance](https://github.com/RiviaAzusa/taro/blob/pr-assets/assets/2026-12/e9a1a6f9-source.png?raw=true)
+<img src="website/public/shots/edit.webp" width="582" alt="An island map with resize handles below a table of field observations">
+
+## Work with a folder
+
+- Press **⌘P** to find a document by name or relative path. Follow links between files. Click an image or PDF in the sidebar to preview it and press **Esc** to return.
+- Keep files where they are and track them with Git. Taro saves pending changes before opening a file in another editor or sending its path to a supported AI app.
 
 ## Quick Look in Finder
 

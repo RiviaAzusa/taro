@@ -57,9 +57,9 @@ document.addEventListener('keydown', event => {
   if (!event.repeat) togglePreview()
 })
 
-function switchImages(selector: string, container: string) {
-  const buttons = document.querySelectorAll<HTMLButtonElement>(selector)
-  const images = document.querySelectorAll<HTMLImageElement>(container + ' img')
+function setupDiagramComparison() {
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-drawing]')
+  const images = document.querySelectorAll<HTMLImageElement>('.chart img')
   buttons.forEach((button, index) => {
     button.onclick = () => {
       buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)))
@@ -67,8 +67,7 @@ function switchImages(selector: string, container: string) {
     }
   })
 }
-switchImages('[data-drawing]', '.chart')
-switchImages('[data-mode]', '.edit-shot')
+setupDiagramComparison()
 
 themeStrip(find('#strip'), find('#strip-note'), key => {
   const theme = themes.find(item => item.id + '-' + item.scheme === key)
