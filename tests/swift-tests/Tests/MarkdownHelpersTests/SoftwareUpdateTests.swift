@@ -22,7 +22,9 @@ final class SoftwareUpdateTests: XCTestCase {
         var installs = 0
         coordinator.ready(version: "1.9.0", releaseNotesURL: nil) {}
         XCTAssertFalse(other.isHidden)
-        XCTAssertNotNil(badge.toast)
+        host.layoutSubtreeIfNeeded()
+        let title = try XCTUnwrap(toastLabel(in: badge))
+        XCTAssertGreaterThanOrEqual(title.frame.width, title.intrinsicContentSize.width - 1)
         badge.dismissToast()
         badge.offerToast()
         XCTAssertNil(badge.toast)
@@ -44,6 +46,40 @@ final class SoftwareUpdateTests: XCTestCase {
         XCTAssertEqual(installs, 1)
         XCTAssertNil(badge.toast)
         XCTAssertFalse(badge.isHidden)
+    }
+
+    func testToastTracksSidebarWidth() throws {
+        _ = NSApplication.shared
+        let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+        let host = try XCTUnwrap(window.contentView)
+        let split = NSSplitView(frame: host.bounds)
+        split.isVertical = true
+        host.addSubview(split)
+        split.addArrangedSubview(NSView())
+        split.addArrangedSubview(NSView())
+        let coordinator = SoftwareUpdateCoordinator()
+        let badge = SoftwareUpdateBadge(coordinator: coordinator)
+        badge.attach(to: host, split: split)
+        coordinator.ready(version: "1.9.0", releaseNotesURL: nil) {}
+        for width: CGFloat in [230, 400, 250] {
+            split.setPosition(width, ofDividerAt: 0)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(badge.frame.maxX, width - 12, accuracy: 1)
+            let toast = try XCTUnwrap(badge.toast)
+            let label = try XCTUnwrap(toastLabel(in: toast))
+            XCTAssertGreaterThanOrEqual(label.frame.width, label.intrinsicContentSize.width - 1)
+            XCTAssertEqual(toast.frame.maxX, badge.bounds.maxX, accuracy: 1)
+            XCTAssertFalse(try XCTUnwrap(restartButton(in: toast)).isHiddenOrHasHiddenAncestor)
+        }
+        badge.dismissToast()
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(badge.frame.width, 28)
+    }
+
+    private func toastLabel(in view: NSView) -> NSTextField? {
+        if let label = view as? NSTextField { return label }
+        return view.subviews.lazy.compactMap { self.toastLabel(in: $0) }.first
     }
 
     private func restartButton(in view: NSView) -> NSButton? {

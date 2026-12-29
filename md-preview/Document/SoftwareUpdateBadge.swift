@@ -7,6 +7,11 @@ final class SoftwareUpdateBadge: NSStackView {
     private let dot = NSView()
     private let popover = NSPopover()
     private var observation: AnyCancellable?
+    private var resizeObservation: AnyCancellable?
+    private var toastWidth: NSLayoutConstraint?
+    private var toastTitle: NSTextField?
+    private var fullToastWidth: CGFloat = 0
+    private weak var split: NSSplitView?
     private var update: SoftwareUpdateCoordinator.Update?
     private var dismissal: Task<Void, Never>?
     private(set) var toast: NSView?
@@ -18,6 +23,7 @@ final class SoftwareUpdateBadge: NSStackView {
         self.coordinator = coordinator
         super.init(frame: .zero)
         orientation = .horizontal
+        distribution = .fill
         alignment = .centerY
         spacing = 8
         button.isBordered = false
@@ -43,7 +49,12 @@ final class SoftwareUpdateBadge: NSStackView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func attach(to view: NSView) {
+    func attach(to view: NSView, split: NSSplitView? = nil) {
+        self.split = split
+        if let split {
+            resizeObservation = NotificationCenter.default.publisher(for: NSSplitView.didResizeSubviewsNotification, object: split)
+                .sink { [weak self] _ in self?.fitToast() }
+        }
         translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(self)
         NSLayoutConstraint.activate([
@@ -104,19 +115,46 @@ final class SoftwareUpdateBadge: NSStackView {
         close.isBordered = false
         close.contentTintColor = .secondaryLabelColor
         close.setAccessibilityLabel(NSLocalizedString("Later", comment: ""))
-        let row = NSStackView(views: [title(update), restart, close])
+        let label = title(update)
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [label, restart, close])
+        row.spacing = 4
+        row.distribution = .fill
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
-        row.edgeInsets = NSEdgeInsets(top: 5, left: 12, bottom: 5, right: 10)
+        row.edgeInsets = NSEdgeInsets(top: 5, left: 9, bottom: 5, right: 7)
         let bubble = surface(row, radius: 15)
         addArrangedSubview(bubble)
         toast = bubble
+        toastTitle = label
+        fullToastWidth = fittingSize.width
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        toastWidth = widthAnchor.constraint(equalToConstant: 0)
+        fitToast()
         dismissal = Task { [weak self] in
             try? await Task.sleep(for: .seconds(9))
             if !Task.isCancelled { self?.dismissToast() }
         }
     }
 
+    private func fitToast() {
+        guard let toastWidth,
+              let label = toastTitle, let update else { return }
+        if let split, let sidebar = split.arrangedSubviews.first,
+           sidebar.frame.width > 0, !split.isSubviewCollapsed(sidebar) {
+            toastWidth.constant = sidebar.frame.width - 24
+        } else {
+            toastWidth.constant = fullToastWidth
+        }
+        toastWidth.isActive = true
+        label.stringValue = toastWidth.constant < fullToastWidth ? update.version :
+            String(format: NSLocalizedString("Taro %@ Ready", comment: ""), update.version)
+    }
+
     @objc func dismissToast() {
+        toastWidth?.isActive = false
+        toastWidth = nil
+        toastTitle = nil
         dismissal?.cancel()
         toast?.removeFromSuperview()
         toast = nil

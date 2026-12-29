@@ -21,7 +21,7 @@ final class DocumentContentController: NSViewController {
         split.view.frame = view.bounds
         split.view.autoresizingMask = [.width, .height]
         view.addSubview(split.view)
-        updateBadge.attach(to: view)
+        updateBadge.attach(to: view, split: split.splitView)
     }
 
     func applyBackdrop(surface: ThemeSurfaceSetting, colors: ThemeColorsSetting, isFullScreen: Bool) {
