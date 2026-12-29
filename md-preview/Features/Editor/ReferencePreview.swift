@@ -6,21 +6,52 @@ import UniformTypeIdentifiers
 nonisolated struct PreviewBlock: Sendable {
     let text: AttributedString
     let level: Int
+    let marker: String?
+    let depth: Int
+    let isCode: Bool
 
     static func parse(_ source: String, start: Int? = nil) -> [Self] {
         let document = Document(parsing: MarkdownFrontmatter.split(source).body)
         var heading = -1
-        return document.children.compactMap { block in
-            let level = (block as? Heading)?.level ?? 0
-            if level > 0 { heading += 1 }
-            if let start, heading < start { return nil }
+        var result: [Self] = []
+        for block in document.children {
+            if block is Heading { heading += 1 }
+            if let start, heading < start { continue }
+            append(block, to: &result)
+        }
+        return result
+    }
+
+    private static func append(_ block: any Markup, to result: inout [Self],
+                               marker: String? = nil, depth: Int = 0) {
+        if let list = block as? any ListItemContainer {
+            let first = (list as? OrderedList)?.startIndex
+            for (index, item) in list.listItems.enumerated() {
+                let bullet: String
+                switch item.checkbox {
+                case .checked: bullet = "☑"
+                case .unchecked: bullet = "☐"
+                case nil: bullet = first.map { "\($0 + UInt(index))." } ?? "•"
+                }
+                for (offset, child) in item.children.enumerated() {
+                    append(child, to: &result, marker: offset == 0 ? bullet : nil, depth: depth + 1)
+                }
+            }
+            return
+        }
+
+        let level = (block as? Heading)?.level ?? 0
+        var text: AttributedString
+        if let code = block as? CodeBlock {
+            text = AttributedString(code.code.trimmingCharacters(in: .newlines))
+        } else {
             let raw = block.format().trimmingCharacters(in: .whitespacesAndNewlines)
             let body = level > 0 ? String(raw.drop(while: { $0 == "#" || $0 == " " })) : raw
-            var text = (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            text = (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnly)))
                 ?? AttributedString(body)
             text.link = nil
-            return Self(text: text, level: level)
         }
+        result.append(Self(text: text, level: level, marker: marker, depth: depth, isCode: block is CodeBlock))
     }
 
     @concurrent static func read(_ file: URL, start: Int?) async -> [Self] {
@@ -59,16 +90,26 @@ struct ReferenceCard: View {
                 Image(nsImage: image).resizable().scaledToFit().padding(12)
             } else if !blocks.isEmpty {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(blocks.indices, id: \.self) { index in
                             let block = blocks[index]
-                            Text(block.text)
-                                .font(block.level == 0 ? .system(size: 14) : .system(size: block.level == 1 ? 21 : 17, weight: .semibold))
-                                .lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                if block.depth > 0 {
+                                    Text(verbatim: block.marker ?? "")
+                                        .foregroundStyle(.secondary)
+                                        .frame(minWidth: 14, alignment: .trailing)
+                                }
+                                Text(block.text)
+                                    .font(previewFont(block))
+                                    .lineSpacing(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.leading, CGFloat(min(max(block.depth - 1, 0), 6)) * 16)
+                            .padding(.top, index > 0 && block.level > 0 ? 6 : 0)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(18)
+                    .padding(14)
                 }
             } else {
                 VStack(spacing: 8) {
@@ -76,6 +117,16 @@ struct ReferenceCard: View {
                     Text(verbatim: file.lastPathComponent).lineLimit(1)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+    }
+
+    private func previewFont(_ block: PreviewBlock) -> Font {
+        if block.isCode { return .system(size: 12, design: .monospaced) }
+        switch block.level {
+        case 0: return .system(size: 13, weight: .regular)
+        case 1: return .system(size: 18, weight: .semibold)
+        case 2: return .system(size: 15, weight: .semibold)
+        default: return .system(size: 13, weight: .semibold)
         }
     }
 

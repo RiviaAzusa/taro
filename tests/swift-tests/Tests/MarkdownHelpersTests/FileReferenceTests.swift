@@ -91,6 +91,29 @@ final class FileReferenceTests: XCTestCase {
         XCTAssertEqual(missing, ["missing.md#intro"])
     }
 
+    func testPreviewListRowsAndCode() {
+        let rows = PreviewBlock.parse("""
+        # Learning Log
+
+        - 整理 **2** 篇专题：[并发](go.md)
+          - [x] 已完成
+        - 路线图
+
+        3. 复习
+        4. 实践
+
+        ```swift
+          let x = "**literal**"
+        ```
+        """)
+        XCTAssertEqual(rows.map(\.marker), [nil, "•", "☑", "•", "3.", "4.", nil])
+        XCTAssertEqual(rows.map(\.depth), [0, 1, 2, 1, 1, 1, 0])
+        XCTAssertEqual(String(rows[1].text.characters), "整理 2 篇专题：并发")
+        XCTAssertNil(rows[1].text.link)
+        XCTAssertTrue(rows.last?.isCode == true)
+        XCTAssertEqual(String(rows.last!.text.characters), #"  let x = "**literal**""#)
+    }
+
     func testPreviewStartsAtHeading() {
         let preview = PreviewBlock.parse("# Title\n\nFirst\n\n## Notes\n\n**Hello**", start: 1)
         XCTAssertEqual(preview.map { String($0.text.characters) }, ["Notes", "Hello"])
