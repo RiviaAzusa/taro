@@ -627,6 +627,7 @@
 "Off" = "关闭";
 
 "Project Search" = "搜索";
+"Clear Search" = "清除搜索";
 "Files" = "文件";
 "Tags" = "标签";
 "Case Sensitive" = "区分大小写";
@@ -640,7 +641,13 @@
 "Searching…" = "正在搜索…";
 "No Results" = "无结果";
 "Invalid Regular Expression" = "正则表达式无效";
-"%ld files · %ld matches" = "%ld 个文件 · %ld 处匹配";
+"Search Filters" = "搜索筛选";
+"Search Scope" = "搜索范围";
+"Match Options" = "匹配选项";
+"Remove %@" = "移除%@";
+"%ld files" = "%ld 个文件";
+"Show All %ld Matches" = "显示全部 %ld 处匹配";
+"Show Fewer Matches" = "收起匹配";
 "Filter tags" = "筛选标签";
 "By Document Count" = "按文档数量";
 "By Name" = "按名称";

@@ -22,7 +22,7 @@ nonisolated enum MarkdownTOC {
     }
 
     /// A heading in the order of the document, before the tree.
-    struct RawHeading: Equatable {
+    struct RawHeading: Equatable, Codable, Sendable {
         let level: Int
         let title: String
         let sourceLine: Int

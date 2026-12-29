@@ -3,13 +3,18 @@ import SwiftUI
 
 @MainActor
 final class ReferencePanel: NSPanel {
+    enum Style { case glass, page }
+    private let style: Style
     var onDismiss: (() -> Void)?
     private var monitor: Any?
     private var acceptsKeys = false
+    static let pageRadius: CGFloat = 20
+    private var radius: CGFloat { style == .page ? Self.pageRadius : 14 }
     override var canBecomeKey: Bool { acceptsKeys }
     override var canBecomeMain: Bool { false }
 
-    init() {
+    init(style: Style = .glass) {
+        self.style = style
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isReleasedWhenClosed = false
         isOpaque = false
@@ -19,16 +24,19 @@ final class ReferencePanel: NSPanel {
     }
 
     func present<Content: View>(_ content: Content, size: CGSize, at anchor: CGRect, parent: NSWindow,
-                                focus: Bool = false, key: @escaping (NSEvent) -> Bool) {
-        dismiss()
-        acceptsKeys = focus
+                                focus: Bool = false, animated: Bool = false, key: @escaping (NSEvent) -> Bool) {
+        let replacing = style == .page && isVisible && self.parent === parent
+        if !replacing { dismiss() }
+        acceptsKeys = focus || style == .page
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
+        appearance = parent.effectiveAppearance
         if #available(macOS 26, *) {
-            let glass = NSGlassEffectView(frame: host.bounds)
-            glass.cornerRadius = 14
+            let glass = contentView as? NSGlassEffectView ?? NSGlassEffectView()
+            glass.frame = host.bounds
+            glass.cornerRadius = radius
             glass.contentView = host
             contentView = glass
         } else {
@@ -36,19 +44,39 @@ final class ReferencePanel: NSPanel {
             effect.material = .popover
             effect.state = .active
             effect.wantsLayer = true
-            effect.layer?.cornerRadius = 14
+            effect.layer?.cornerRadius = radius
             effect.layer?.masksToBounds = true
             effect.addSubview(host)
             contentView = effect
         }
         let screen = parent.screen?.visibleFrame ?? parent.frame
         setFrame(SlashMenuPlacement.frame(anchor: anchor, size: size, visibleFrame: screen), display: true)
+        if replacing { invalidateShadow(); return }
+        let animate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        alphaValue = animate ? 0 : 1
         parent.addChildWindow(self, ordered: .above)
         if focus { makeKeyAndOrderFront(nil) } else { orderFront(nil) }
+        if animate {
+            let shift = CABasicAnimation(keyPath: "transform.translation.y")
+            shift.fromValue = frame.midY > anchor.midY ? -3 : 3
+            shift.toValue = 0
+            shift.duration = 0.12
+            shift.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            contentView?.layer?.add(shift, forKey: "entrance")
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().alphaValue = 1
+            }
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel]) {
             [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self else { return false }
+                if self.style == .page {
+                    if event.type == .scrollWheel { return false }
+                    if event.type == .leftMouseDown && event.window === self { self.makeKey() }
+                }
                 guard event.window === self || event.window === self.parent else {
                     self.dismiss()
                     return false

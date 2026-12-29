@@ -613,6 +613,7 @@
 "Off" = "Off";
 
 "Project Search" = "Project Search";
+"Clear Search" = "Clear Search";
 "Files" = "Files";
 "Tags" = "Tags";
 "Case Sensitive" = "Case Sensitive";
@@ -626,7 +627,13 @@
 "Searching…" = "Searching…";
 "No Results" = "No Results";
 "Invalid Regular Expression" = "Invalid Regular Expression";
-"%ld files · %ld matches" = "%ld files · %ld matches";
+"Search Filters" = "Search Filters";
+"Search Scope" = "Search Scope";
+"Match Options" = "Match Options";
+"Remove %@" = "Remove %@";
+"%ld files" = "%ld files";
+"Show All %ld Matches" = "Show All %ld Matches";
+"Show Fewer Matches" = "Show Fewer Matches";
 "Filter tags" = "Filter tags";
 "By Document Count" = "By Document Count";
 "By Name" = "By Name";

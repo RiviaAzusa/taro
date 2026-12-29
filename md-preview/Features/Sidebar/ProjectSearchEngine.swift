@@ -1,7 +1,6 @@
 import Foundation
-import Markdown
 
-nonisolated struct ProjectSearchEngine {
+nonisolated struct ProjectSearchEngine: Sendable {
     enum Scope: Int, CaseIterable { case all, files, headings, tags, body }
     enum Order: Int, CaseIterable { case relevance, recent, name }
 
@@ -47,9 +46,23 @@ nonisolated struct ProjectSearchEngine {
         }
     }
 
-    private struct Term {
+    private struct Term: Sendable {
         let scope: Scope
         let pattern: NSRegularExpression
+        let literal: String?
+        let multiline: NSRegularExpression?
+
+        func mayMatchBody(_ body: String) -> Bool {
+            if let literal { return body.range(of: literal, options: [.literal, .caseInsensitive]) != nil }
+            guard let multiline else { return true }
+            var found = false
+            multiline.enumerateMatches(in: body, options: .reportProgress, range: NSRange(body.startIndex..., in: body)) {
+                match, _, stop in
+                if match != nil { found = true }
+                if found || Task.isCancelled { stop.pointee = true }
+            }
+            return found
+        }
     }
 
     private let terms: [Term]
@@ -76,28 +89,41 @@ nonisolated struct ProjectSearchEngine {
                 pattern = "^" + NSRegularExpression.escapedPattern(for: String(text.dropFirst())) + "(?=/|$)"
             }
             if options.wholeWord { pattern = "(?<!\\w)(?:\(pattern))(?!\\w)" }
-            return Term(scope: scope, pattern: try NSRegularExpression(
-                pattern: pattern, options: options.caseSensitive ? [] : [.caseInsensitive]))
+            let flags: NSRegularExpression.Options = options.caseSensitive ? [] : [.caseInsensitive]
+            let exact = try NSRegularExpression(pattern: pattern, options: flags)
+            // Absolute anchors and lookarounds can match a line only in isolation.
+            let lineSensitive = ["\\A", "\\z", "\\Z", "\\G", "(?"].contains { text.contains($0) }
+            let probe = options.regex && !lineSensitive
+                ? try NSRegularExpression(pattern: pattern, options: flags.union(.anchorsMatchLines)) : nil
+            let literal = scope == .tags && text.hasPrefix("#") ? String(text.dropFirst()) : text
+            return Term(scope: scope, pattern: exact, literal: options.regex ? nil : literal, multiline: probe)
         }
     }
 
     @concurrent
     static func search(root: URL, query: String, options: Options) async throws -> [Group] {
         let engine = try ProjectSearchEngine(query: query, options: options)
-        let snapshot = await ProjectFileIndex.shared.snapshot(for: root, scope: .documents)
-        var groups: [Group] = []
-        for candidate in snapshot.candidates {
-            try Task.checkCancellation()
-            let path = candidate.relativePath
-            let url = snapshot.root.appending(path: path)
-            if let group = engine.match(url: url, path: path, read: { try? String(contentsOf: url, encoding: .utf8) }) {
-                groups.append(group)
+        guard !engine.terms.isEmpty else { return [] }
+        if engine.terms.allSatisfy({ $0.scope == .files }) {
+            let paths = try await WorkspaceContentIndex.shared.paths(for: root)
+            return try await WorkspaceContentIndex.parallel(paths) { path in
+                engine.match(url: root.appending(path: path), path: path) { nil }
             }
         }
-        return groups
+        let entries = try await WorkspaceContentIndex.shared.snapshot(for: root)
+        return try await WorkspaceContentIndex.parallel(entries) { entry in
+            engine.match(url: root.appending(path: entry.path), path: entry.path, modified: entry.modified) { entry }
+        }
     }
 
     func match(url: URL, path: String, read: () -> String?) -> Group? {
+        match(url: url, path: path, modified: nil) {
+            guard let source = read() else { return nil }
+            return WorkspaceContentIndex.Entry(path: path, modified: .distantPast, size: source.utf8.count, source: source)
+        }
+    }
+
+    private func match(url: URL, path: String, modified: Date?, entry: () -> WorkspaceContentIndex.Entry?) -> Group? {
         guard !terms.isEmpty else { return nil }
         var found = Set<Int>()
         var hits: [Hit] = []
@@ -111,6 +137,9 @@ nonisolated struct ProjectSearchEngine {
         func ranges(_ text: String, _ scope: Scope) -> [NSRange] {
             var ranges = Set<NSRange>()
             for (index, term) in terms.enumerated() where term.scope == .all || term.scope == scope {
+                if Task.isCancelled { break }
+                if scope != .body, let literal = term.literal, !literal.isEmpty,
+                   text.range(of: literal, options: [.literal, .caseInsensitive]) == nil { continue }
                 term.pattern.enumerateMatches(in: text, options: .reportProgress,
                                               range: NSRange(text.startIndex..., in: text)) { result, _, stop in
                     if Task.isCancelled { stop.pointee = true; return }
@@ -133,42 +162,42 @@ nonisolated struct ProjectSearchEngine {
         }
         if !pathRanges.isEmpty { score = filename.isEmpty ? 15 : 100 }
 
-        if terms.contains(where: { $0.scope != .files }), let markdown = read() {
-            let split = MarkdownFrontmatter.split(markdown)
-            let document = Document(parsing: split.body)
+        if terms.contains(where: { $0.scope != .files }), let entry = entry() {
+            let scanBody = terms.contains { ($0.scope == .all || $0.scope == .body) && $0.mayMatchBody(entry.body) }
+            if !scanBody && terms.contains(where: { $0.scope == .body }) { return nil }
             if Task.isCancelled { return nil }
             var headingLines = Set<Int>()
             var inlineTags: [Int: [(Int, [NSRange])]] = [:]
-            if includes(.headings) || includes(.body) {
-                let headings = MarkdownTOC.extractHeadings(in: document, body: split.body, offset: split.bodyLineOffset)
-                for (index, heading) in headings.enumerated() {
+            if includes(.headings) || scanBody {
+                for (index, heading) in entry.headings.enumerated() {
                     if Task.isCancelled { return nil }
                     headingLines.insert(heading.sourceLine)
                     let matches = ranges(heading.title, .headings)
                     if matches.isEmpty { continue }
                     hits.append(Hit(kind: .heading(level: heading.level, index: index), line: heading.sourceLine,
-                                    bodyLine: heading.sourceLine - split.bodyLineOffset, text: heading.title, ranges: matches))
+                                    bodyLine: heading.sourceLine - entry.offset, text: heading.title, ranges: matches))
                     score += 20
                 }
             }
             if includes(.tags) {
-                let tags = MarkdownTagParser.parse(in: document, yaml: split.format == .yaml ? split.raw : nil,
-                                                   offset: split.bodyLineOffset)
-                for tag in tags {
+                for tag in entry.tags {
                     if Task.isCancelled { return nil }
                     let matches = ranges(tag.name, .tags)
                     if matches.isEmpty { continue }
                     if let column = tag.utf8Offset {
                         inlineTags[tag.line, default: []].append((column, matches))
                     }
-                    hits.append(Hit(kind: .tag, line: tag.line, bodyLine: max(1, tag.line - split.bodyLineOffset),
+                    hits.append(Hit(kind: .tag, line: tag.line, bodyLine: max(1, tag.line - entry.offset),
                                     text: tag.name, ranges: matches))
                     score += 10
                 }
             }
-            if includes(.body) {
-                var line = split.bodyLineOffset
-                split.body.enumerateLines { text, stop in
+            for index in terms.indices where terms[index].scope == .headings || terms[index].scope == .tags {
+                if !found.contains(index) { return nil }
+            }
+            if scanBody {
+                var line = entry.offset
+                entry.body.enumerateLines { text, stop in
                     if Task.isCancelled { stop = true; return }
                     line += 1
                     guard !headingLines.contains(line) else { return }
@@ -189,24 +218,37 @@ nonisolated struct ProjectSearchEngine {
                         }
                     }
                     if !matches.isEmpty {
-                        hits.append(Self.snippet(text, line: line, offset: split.bodyLineOffset, matches: matches))
+                        hits.append(Self.snippet(text, line: line, offset: entry.offset, matches: matches))
                         score += 1
                     }
                 }
             }
         }
         guard found.count == terms.count else { return nil }
-        let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let modified = modified ?? (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
         return Group(url: url, parent: (path as NSString).deletingLastPathComponent, filenameRanges: filename,
                      modified: modified ?? .distantPast, score: score, hits: hits.sorted { $0.line < $1.line }, count: count)
     }
 
     private static func snippet(_ text: String, line: Int, offset: Int, matches: [NSRange]) -> Hit {
         let first = String.Index(utf16Offset: matches[0].location, in: text)
-        let prefix = text[..<first].drop(while: \.isWhitespace)
+        var prefix = text[..<first].drop(while: \.isWhitespace)
+        while let marker = prefix.prefixMatch(of: /(?:[-+*>]|[0-9]+[.)])\s+/) {
+            prefix = prefix[marker.range.upperBound...]
+        }
+        var limit = text.endIndex
+        // A table row reads as its matching cell.
+        if text.first(where: { !$0.isWhitespace }) == "|" {
+            if let bar = prefix.lastIndex(of: "|") {
+                prefix = prefix[prefix.index(after: bar)...].drop(while: \.isWhitespace)
+            }
+            let matchEnd = String.Index(utf16Offset: matches[0].upperBound, in: text)
+            limit = text[matchEnd...].firstIndex(of: "|") ?? limit
+            while limit > matchEnd, text[text.index(before: limit)].isWhitespace { limit = text.index(before: limit) }
+        }
         let context = prefix.suffix(6)
         let start = context.startIndex
-        let end = text[first...].prefix(36).endIndex
+        let end = text[first..<limit].prefix(36).endIndex
         let ellipsis = prefix.startIndex == start ? "" : "…"
         let visible = NSRange(start..<end, in: text)
         let ranges = matches.compactMap { match -> NSRange? in
@@ -214,7 +256,7 @@ nonisolated struct ProjectSearchEngine {
             return NSRange(location: range.location - visible.location + ellipsis.utf16.count, length: range.length)
         }
         return Hit(kind: .body, line: line, bodyLine: line - offset,
-                   text: ellipsis + text[start..<end] + (end == text.endIndex ? "" : "…"),
+                   text: ellipsis + text[start..<end] + (end == limit ? "" : "…"),
                    ranges: ranges)
     }
 }
