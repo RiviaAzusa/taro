@@ -3,7 +3,6 @@ import Foundation
 nonisolated struct PersistedViewState: Codable, Equatable, Sendable {
     var version = 1
     var documents: [String: DocumentViewState] = [:]
-    // Explicit choices outlive the recent-document cache.
     var openingModes: [String: String]?
     var workspaces: [String: WorkspaceViewState] = [:]
 }
@@ -37,23 +36,38 @@ nonisolated struct WorkspaceViewState: Codable, Equatable, Sendable {
 
 @MainActor
 final class ViewStateStore {
-    static let shared = ViewStateStore(fileURL: FileManager.default.urls(for: .applicationSupportDirectory,
-                                                                      in: .userDomainMask)[0]
-        .appending(path: "Taro/view-state.json"))
+    #if SWIFT_PACKAGE
+    static let shared = ViewStateStore(fileURL: FileManager.default.temporaryDirectory
+        .appending(path: UUID().uuidString).appending(path: "view-state.json"))
+    #else
+    static let shared = ViewStateStore(fileURL: URL.applicationSupportDirectory.appending(path: "Taro/view-state.json"))
+    #endif
 
-    private struct Header: Decodable {
-        let version: Int
-    }
-
-    private let fileURL: URL
-    private var state = PersistedViewState()
-    private var isReadOnly = false
+    private typealias Key = ViewStateDatabase.Key
+    private typealias Value = ViewStateDatabase.Value
+    private let databaseURL: URL
+    private let reader: ViewStateDatabase?
+    private let writer = DispatchQueue(label: "Taro.view-state", qos: .utility)
+    private var changes: [Key: Value] = [:]
     private var pendingWrite: DispatchWorkItem?
-    private var needsWrite = false
+    private var generation = 0
 
     init(fileURL: URL) {
-        self.fileURL = fileURL
-        read()
+        databaseURL = fileURL.deletingLastPathComponent().appending(path: "state.sqlite")
+        do {
+            let database = try ViewStateDatabase(url: databaseURL)
+            try database.prepare(legacyURL: fileURL)
+            reader = database
+        } catch {
+            reader = nil
+            NSLog("Taro: could not open view state (%@)", String(describing: error))
+        }
+    }
+
+    private func value(_ key: Key) -> Value? {
+        if let change = changes[key] { return change }
+        guard let reader else { return .deleted }
+        return try? reader.read(key)
     }
 
     func resolveOpeningMode(for url: URL?, newlyCreated: Bool, fallback: () -> EditorMode) -> EditorMode {
@@ -67,38 +81,36 @@ final class ViewStateStore {
     }
 
     func openingMode(for url: URL) -> EditorMode? {
-        state.openingModes?[url.persistedPath].flatMap(EditorMode.init(rawValue:))
+        guard case .mode(let mode) = value(Key(.mode, url.persistedPath)) else { return nil }
+        return EditorMode(rawValue: mode)
     }
 
     func setOpeningMode(_ mode: EditorMode?, for url: URL) {
-        let key = url.persistedPath
-        guard state.openingModes?[key] != mode?.rawValue else { return }
-        if state.openingModes == nil { state.openingModes = [:] }
-        state.openingModes?[key] = mode?.rawValue
-        if state.openingModes?.isEmpty == true { state.openingModes = nil }
+        let key = Key(.mode, url.persistedPath)
+        let next = mode.map { Value.mode($0.rawValue) } ?? .deleted
+        guard let previous = value(key), previous != next else { return }
+        changes[key] = next
         scheduleWrite()
     }
 
     func document(for url: URL) -> DocumentViewState? {
-        let key = url.persistedPath
-        guard state.documents[key] != nil else { return nil }
-        state.documents[key]?.lastAccessedAt = Date.timeIntervalSinceReferenceDate
-        return state.documents[key]
+        guard case .document(let document) = value(Key(.document, url.persistedPath)) else { return nil }
+        return document
     }
 
     func updateDocument(for url: URL, _ update: (inout DocumentViewState) -> Void) {
-        let key = url.persistedPath
-        let previous = state.documents[key]
-        var document = previous ?? DocumentViewState()
+        let key = Key(.document, url.persistedPath)
+        guard let previous = value(key) else { return }
+        var document = DocumentViewState()
+        if case .document(let saved) = previous { document = saved }
         update(&document)
         if document.compact() {
-            guard previous != nil else { return }
-            state.documents.removeValue(forKey: key)
+            guard previous != .deleted else { return }
+            changes[key] = .deleted
         } else {
-            guard document != previous else { return }
+            guard previous != .document(document) else { return }
             document.lastAccessedAt = Date.timeIntervalSinceReferenceDate
-            state.documents[key] = document
-            Self.trim(&state.documents, to: 500, by: \.lastAccessedAt)
+            changes[key] = .document(document)
         }
         scheduleWrite()
     }
@@ -107,12 +119,14 @@ final class ViewStateStore {
         let oldKey = oldURL.persistedPath
         let newKey = newURL.persistedPath
         guard oldKey != newKey else { return }
-        if let mode = state.openingModes?.removeValue(forKey: oldKey) {
-            state.openingModes?[newKey] = mode
+        if case .mode(let mode) = value(Key(.mode, oldKey)) {
+            changes[Key(.mode, oldKey)] = .deleted
+            changes[Key(.mode, newKey)] = .mode(mode)
             scheduleWrite()
         }
-        guard var document = state.documents.removeValue(forKey: oldKey) else { return }
-        if let destination = state.documents[newKey] {
+        guard case .document(var document) = value(Key(.document, oldKey)),
+              let target = value(Key(.document, newKey)) else { return }
+        if case .document(let destination) = target {
             if document.scrollY == nil {
                 document.scrollY = destination.scrollY
                 document.position = destination.position
@@ -122,95 +136,70 @@ final class ViewStateStore {
             document.collapsedHeadings = document.collapsedHeadings ?? destination.collapsedHeadings
         }
         document.lastAccessedAt = Date.timeIntervalSinceReferenceDate
-        state.documents[newKey] = document
+        changes[Key(.document, oldKey)] = .deleted
+        changes[Key(.document, newKey)] = .document(document)
         scheduleWrite()
     }
 
     func expandedFolders(for root: URL) -> [String] {
-        let key = root.persistedPath
-        state.workspaces[key]?.lastAccessedAt = Date.timeIntervalSinceReferenceDate
-        return state.workspaces[key]?.expandedFolders ?? []
+        guard case .workspace(let workspace) = value(Key(.workspace, root.persistedPath)) else { return [] }
+        return workspace.expandedFolders
     }
 
     func clearExpandedFolders(for root: URL) {
-        let key = root.persistedPath
-        guard state.workspaces.removeValue(forKey: key) != nil else { return }
+        let key = Key(.workspace, root.persistedPath)
+        guard case .workspace = value(key) else { return }
+        changes[key] = .deleted
         scheduleWrite()
     }
 
     func setFolder(_ relativePath: String, expanded: Bool, for root: URL) {
-        let key = root.persistedPath
-        var folders = Set(state.workspaces[key]?.expandedFolders ?? [])
+        let key = Key(.workspace, root.persistedPath)
+        guard let previous = value(key) else { return }
+        var folders = Set<String>()
+        if case .workspace(let workspace) = previous { folders = Set(workspace.expandedFolders) }
         let changed = expanded ? folders.insert(relativePath).inserted : folders.remove(relativePath) != nil
         guard changed else { return }
-        if folders.isEmpty {
-            state.workspaces.removeValue(forKey: key)
-        } else {
-            state.workspaces[key] = WorkspaceViewState(lastAccessedAt: Date.timeIntervalSinceReferenceDate,
-                                                      expandedFolders: folders.sorted())
-            Self.trim(&state.workspaces, to: 100, by: \.lastAccessedAt)
-        }
+        changes[key] = folders.isEmpty ? .deleted : .workspace(WorkspaceViewState(
+            lastAccessedAt: Date.timeIntervalSinceReferenceDate, expandedFolders: folders.sorted()))
         scheduleWrite()
     }
 
-    func flushSync() {
-        pendingWrite?.cancel()
-        pendingWrite = nil
-        write()
-    }
-
-    private func read() {
-        let decoder = JSONDecoder()
-        guard let data = try? Data(contentsOf: fileURL),
-              let header = try? decoder.decode(Header.self, from: data) else { return }
-        guard header.version == 1 else {
-            isReadOnly = true
-            return
-        }
-        guard var saved = try? decoder.decode(PersistedViewState.self, from: data) else { return }
-        saved.documents = saved.documents.compactMapValues { original in
-            var document = original
-            return document.compact() ? nil : document
-        }
-        saved.workspaces = saved.workspaces.filter { !$0.value.expandedFolders.isEmpty }
-        Self.trim(&saved.documents, to: 500, by: \.lastAccessedAt)
-        Self.trim(&saved.workspaces, to: 100, by: \.lastAccessedAt)
-        state = saved
-    }
-
-    private static func trim<Value>(_ entries: inout [String: Value], to limit: Int,
-                                    by access: KeyPath<Value, TimeInterval>) {
-        guard entries.count > limit else { return }
-        let oldest = entries.sorted {
-            let (left, right) = ($0.value[keyPath: access], $1.value[keyPath: access])
-            return left == right ? $0.key < $1.key : left < right
-        }
-        for entry in oldest.prefix(entries.count - limit) {
-            entries.removeValue(forKey: entry.key)
-        }
-    }
-
     private func scheduleWrite() {
-        needsWrite = true
+        generation += 1
         pendingWrite?.cancel()
-        let write = DispatchWorkItem { [weak self] in
-            self?.pendingWrite = nil
-            self?.write()
-        }
+        let write = DispatchWorkItem { [weak self] in self?.write() }
         pendingWrite = write
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300), execute: write)
     }
 
     private func write() {
-        guard needsWrite, !isReadOnly else { return }
+        pendingWrite = nil
+        guard reader != nil, !changes.isEmpty else { return }
+        writer.async { [weak self, databaseURL, changes, generation] in
+            do {
+                try ViewStateDatabase(url: databaseURL).save(changes)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.changes.removeAll()
+                }
+            } catch {
+                NSLog("Taro: could not save view state (%@)", String(describing: error))
+            }
+        }
+    }
+
+    func flushSync() {
+        pendingWrite?.cancel()
+        pendingWrite = nil
+        guard reader != nil, !changes.isEmpty else { return }
         do {
-            let data = try JSONEncoder().encode(state)
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try data.write(to: fileURL, options: .atomic)
-            needsWrite = false
+            try writer.sync { [databaseURL, changes] in
+                try ViewStateDatabase(url: databaseURL).save(changes)
+            }
+            changes.removeAll()
         } catch {
-            // Keep the in-memory state available for the next write or flush.
+            NSLog("Taro: could not flush view state (%@)", String(describing: error))
         }
     }
 }

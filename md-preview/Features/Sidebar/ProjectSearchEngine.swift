@@ -22,8 +22,16 @@ nonisolated struct ProjectSearchEngine: Sendable {
         let line: Int
         // The editor numbers lines within the body. Frontmatter lives above its first line.
         let bodyLine: Int
-        let text: String
-        let ranges: [NSRange]
+        let source: String
+        let matches: [NSRange]
+
+        var presentation: (text: String, ranges: [NSRange]) {
+            if case .body = kind { return ProjectSearchEngine.snippet(source, matches: matches) }
+            return (source, matches)
+        }
+
+        var text: String { presentation.text }
+        var ranges: [NSRange] { presentation.ranges }
     }
 
     struct Group: Sendable {
@@ -101,19 +109,33 @@ nonisolated struct ProjectSearchEngine: Sendable {
     }
 
     @concurrent
-    static func search(root: URL, query: String, options: Options) async throws -> [Group] {
+    static func search(root: URL, query: String, options: Options, order: Order? = nil,
+                       index: WorkspaceContentIndex = .shared,
+                       preview: (@MainActor @Sendable ([Group]) -> Void)? = nil) async throws -> [Group] {
         let engine = try ProjectSearchEngine(query: query, options: options)
         guard !engine.terms.isEmpty else { return [] }
+        let groups: [Group]
         if engine.terms.allSatisfy({ $0.scope == .files }) {
-            let paths = try await WorkspaceContentIndex.shared.paths(for: root)
-            return try await WorkspaceContentIndex.parallel(paths) { path in
+            let paths = try await index.paths(for: root)
+            groups = try await WorkspaceContentIndex.parallel(paths) { path in
                 engine.match(url: root.appending(path: path), path: path) { nil }
             }
+        } else {
+            let entries = try await index.snapshot(for: root, literals: engine.terms.compactMap(\.literal))
+            let match: @Sendable (WorkspaceContentIndex.Entry) -> Group? = { entry in
+                engine.match(url: root.appending(path: entry.path), path: entry.path, modified: entry.modified) { entry }
+            }
+            if let preview, entries.count > 256 {
+                let first = try await WorkspaceContentIndex.parallel(Array(entries.prefix(64)), transform: match)
+                if !first.isEmpty {
+                    await preview(Group.sorted(first, by: order ?? .relevance))
+                }
+                groups = try await first + WorkspaceContentIndex.parallel(Array(entries.dropFirst(64)), transform: match)
+            } else {
+                groups = try await WorkspaceContentIndex.parallel(entries, transform: match)
+            }
         }
-        let entries = try await WorkspaceContentIndex.shared.snapshot(for: root)
-        return try await WorkspaceContentIndex.parallel(entries) { entry in
-            engine.match(url: root.appending(path: entry.path), path: entry.path, modified: entry.modified) { entry }
-        }
+        return order.map { Group.sorted(groups, by: $0) } ?? groups
     }
 
     func match(url: URL, path: String, read: () -> String?) -> Group? {
@@ -175,7 +197,7 @@ nonisolated struct ProjectSearchEngine: Sendable {
                     let matches = ranges(heading.title, .headings)
                     if matches.isEmpty { continue }
                     hits.append(Hit(kind: .heading(level: heading.level, index: index), line: heading.sourceLine,
-                                    bodyLine: heading.sourceLine - entry.offset, text: heading.title, ranges: matches))
+                                    bodyLine: heading.sourceLine - entry.offset, source: heading.title, matches: matches))
                     score += 20
                 }
             }
@@ -188,7 +210,7 @@ nonisolated struct ProjectSearchEngine: Sendable {
                         inlineTags[tag.line, default: []].append((column, matches))
                     }
                     hits.append(Hit(kind: .tag, line: tag.line, bodyLine: max(1, tag.line - entry.offset),
-                                    text: tag.name, ranges: matches))
+                                    source: tag.name, matches: matches))
                     score += 10
                 }
             }
@@ -218,7 +240,7 @@ nonisolated struct ProjectSearchEngine: Sendable {
                         }
                     }
                     if !matches.isEmpty {
-                        hits.append(Self.snippet(text, line: line, offset: entry.offset, matches: matches))
+                        hits.append(Hit(kind: .body, line: line, bodyLine: line - entry.offset, source: text, matches: matches))
                         score += 1
                     }
                 }
@@ -230,7 +252,7 @@ nonisolated struct ProjectSearchEngine: Sendable {
                      modified: modified ?? .distantPast, score: score, hits: hits.sorted { $0.line < $1.line }, count: count)
     }
 
-    private static func snippet(_ text: String, line: Int, offset: Int, matches: [NSRange]) -> Hit {
+    private static func snippet(_ text: String, matches: [NSRange]) -> (String, [NSRange]) {
         let first = String.Index(utf16Offset: matches[0].location, in: text)
         var prefix = text[..<first].drop(while: \.isWhitespace)
         while let marker = prefix.prefixMatch(of: /(?:[-+*>]|[0-9]+[.)])\s+/) {
@@ -255,8 +277,6 @@ nonisolated struct ProjectSearchEngine: Sendable {
             guard let range = match.intersection(visible) else { return nil }
             return NSRange(location: range.location - visible.location + ellipsis.utf16.count, length: range.length)
         }
-        return Hit(kind: .body, line: line, bodyLine: line - offset,
-                   text: ellipsis + text[start..<end] + (end == limit ? "" : "…"),
-                   ranges: ranges)
+        return (ellipsis + text[start..<end] + (end == limit ? "" : "…"), ranges)
     }
 }

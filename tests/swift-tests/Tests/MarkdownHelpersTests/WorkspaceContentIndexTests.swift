@@ -22,6 +22,49 @@ final class WorkspaceContentIndexTests: XCTestCase {
                                               ofItemAtPath: file.path)
     }
 
+    func testTrigramsNarrowCandidatesAcrossFieldsAndSurviveRestart() async throws {
+        try write("book.md", "---\ntags: [work/notes]\n---\n# A **bold** title\n数据库配置 a\"b")
+        try write("other.md", "数据库管理")
+        try write("third.md", "unrelated")
+        let index = WorkspaceContentIndex(directory: cache)
+        _ = try await index.snapshot(for: root)
+        await index.flush()
+        for store in [index, WorkspaceContentIndex(directory: cache)] {
+            for literal in ["数据库配置", "A BOLD TITLE", "work/notes", "BOOK.md", "a\"b"] {
+                let entries = try await store.snapshot(for: root, literals: [literal])
+                XCTAssertEqual(entries.map(\.path), ["book.md"], literal)
+            }
+            let pair = try await store.snapshot(for: root, literals: ["数据"])
+            XCTAssertEqual(pair.map(\.path).sorted(), ["book.md", "other.md"])
+            let single = try await store.snapshot(for: root, literals: ["数"])
+            XCTAssertEqual(single.count, 3)
+        }
+    }
+
+    func testIndexUpdatesRemoveOldTermsAndDeletedDocuments() async throws {
+        let index = WorkspaceContentIndex(directory: cache)
+        try write("one.md", "before")
+        try write("two.md", "deleted")
+        _ = try await index.snapshot(for: root)
+        await index.flush()
+        try write("one.md", "after", time: 300)
+        try FileManager.default.removeItem(at: root.appending(path: "two.md"))
+        try await expect(index, ["one.md": "after"])
+        await index.flush()
+        for word in ["before", "deleted", "after"] {
+            let entries = try await index.snapshot(for: root, literals: [word])
+            XCTAssertEqual(entries.map(\.path), word == "after" ? ["one.md"] : [])
+        }
+    }
+
+    func testUnavailableCacheStillSearchesInMemory() async throws {
+        try write("book.md", "测试")
+        try Data().write(to: cache)
+        let index = WorkspaceContentIndex(directory: cache)
+        let entries = try await index.snapshot(for: root, literals: ["测试"])
+        XCTAssertEqual(entries.first?.body, "测试")
+    }
+
     func testColdCacheReusesUnchangedEntriesAndReconcilesMetadata() async throws {
         try write("a.md", "# Old\n#work")
         try write("b.md", "old")

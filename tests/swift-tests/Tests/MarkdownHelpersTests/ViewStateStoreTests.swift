@@ -47,7 +47,7 @@ final class ViewStateStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testManualModeSurvivesCacheEvictionAndRenameUntilReset() throws {
+    func testManualModeSurvivesRenameUntilReset() throws {
         let directory = try makeDirectory()
         let file = directory.appending(path: "Input.md")
         let moved = directory.appending(path: "renamed.md")
@@ -104,13 +104,13 @@ final class ViewStateStoreTests: XCTestCase {
         store.setFolder("folder", expanded: true, for: directory)
         store.setFolder("folder", expanded: false, for: directory)
         store.flushSync()
-        let persisted = try JSONDecoder().decode(PersistedViewState.self, from: Data(contentsOf: stateURL))
-        XCTAssertTrue(persisted.documents.isEmpty)
-        XCTAssertTrue(persisted.workspaces.isEmpty)
+        let reopened = ViewStateStore(fileURL: stateURL)
+        XCTAssertNil(reopened.document(for: file))
+        XCTAssertTrue(reopened.expandedFolders(for: directory).isEmpty)
     }
 
     @MainActor
-    func testReadsRefreshLRUAtBothCapacityLimits() throws {
+    func testRetainsAllDocumentsAndWorkspaces() throws {
         let directory = try makeDirectory()
         let stateURL = directory.appending(path: "view-state.json")
         let store = ViewStateStore(fileURL: stateURL)
@@ -125,13 +125,13 @@ final class ViewStateStoreTests: XCTestCase {
         store.updateDocument(for: directory.appending(path: "doc-500.md")) { $0.scrollY = 100 }
         store.setFolder("folder", expanded: true, for: directory.appending(path: "workspace-100"))
         store.flushSync()
-        let persisted = try JSONDecoder().decode(PersistedViewState.self, from: Data(contentsOf: stateURL))
-        XCTAssertEqual(persisted.documents.count, 500)
-        XCTAssertEqual(persisted.workspaces.count, 100)
-        XCTAssertNotNil(persisted.documents[directory.appending(path: "doc-0.md").persistedPath])
-        XCTAssertNil(persisted.documents[directory.appending(path: "doc-1.md").persistedPath])
-        XCTAssertNotNil(persisted.workspaces[directory.appending(path: "workspace-0").persistedPath])
-        XCTAssertNil(persisted.workspaces[directory.appending(path: "workspace-1").persistedPath])
+        let reopened = ViewStateStore(fileURL: stateURL)
+        for index in 0...500 {
+            XCTAssertEqual(reopened.document(for: directory.appending(path: "doc-\(index).md"))?.scrollY, 100)
+        }
+        for index in 0...100 {
+            XCTAssertEqual(reopened.expandedFolders(for: directory.appending(path: "workspace-\(index)")), ["folder"])
+        }
     }
 
     @MainActor
@@ -147,12 +147,14 @@ final class ViewStateStoreTests: XCTestCase {
         store.updateDocument(for: file) { $0.scrollY = 60 }
         XCTAssertEqual(try Data(contentsOf: stateURL), invalid)
 
+        let observer = ViewStateStore(fileURL: stateURL)
+        XCTAssertNil(observer.document(for: file))
         let deadline = Date().addingTimeInterval(3)
-        while try Data(contentsOf: stateURL) == invalid, Date() < deadline {
+        while observer.document(for: file) == nil, Date() < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let persisted = try JSONDecoder().decode(PersistedViewState.self, from: Data(contentsOf: stateURL))
-        XCTAssertEqual(persisted.documents.values.first?.scrollY, 60)
+        XCTAssertEqual(observer.document(for: file)?.scrollY, 60)
+        XCTAssertEqual(try Data(contentsOf: stateURL), invalid)
     }
 
     @MainActor
@@ -167,8 +169,7 @@ final class ViewStateStoreTests: XCTestCase {
         store.clearExpandedFolders(for: directory)
         XCTAssertTrue(store.expandedFolders(for: directory).isEmpty)
         store.flushSync()
-        let persisted = try JSONDecoder().decode(PersistedViewState.self, from: Data(contentsOf: stateURL))
-        XCTAssertTrue(persisted.workspaces.isEmpty)
+        XCTAssertTrue(ViewStateStore(fileURL: stateURL).expandedFolders(for: directory).isEmpty)
     }
 
     @MainActor
@@ -180,18 +181,66 @@ final class ViewStateStoreTests: XCTestCase {
         store.updateDocument(for: file) { $0.scrollY = 40 }
         store.setFolder("folder", expanded: true, for: directory)
         store.flushSync()
-        let baseline = try Data(contentsOf: stateURL)
+        let database = directory.appending(path: "state.sqlite")
+        let baseline = try Data(contentsOf: database)
         XCTAssertEqual(store.document(for: file)?.scrollY, 40)
         XCTAssertEqual(store.expandedFolders(for: directory), ["folder"])
         store.flushSync()
-        XCTAssertEqual(try Data(contentsOf: stateURL), baseline)
+        XCTAssertEqual(try Data(contentsOf: database), baseline)
 
+        let futureURL = directory.appending(path: "future/view-state.json")
+        try FileManager.default.createDirectory(at: futureURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let newer = Data(#"{"version":2,"newSchema":true}"#.utf8)
-        try newer.write(to: stateURL)
-        let reopened = ViewStateStore(fileURL: stateURL)
+        try newer.write(to: futureURL)
+        let reopened = ViewStateStore(fileURL: futureURL)
         reopened.updateDocument(for: file) { $0.scrollY = 80 }
         reopened.flushSync()
-        XCTAssertEqual(try Data(contentsOf: stateURL), newer)
+        XCTAssertEqual(try Data(contentsOf: futureURL), newer)
     }
 
+    @MainActor
+    func testDeletesVerifiedImportAndNeverReimports() throws {
+        let directory = try makeDirectory()
+        let stateURL = directory.appending(path: "view-state.json")
+        let file = directory.appending(path: "笔记.md")
+        let position = ReadingPosition(path: "intro", paragraph: 4, fraction: 0.25, progress: 0.6)
+        let document = DocumentViewState(scrollY: 350, position: position, codeWrapOverrides: ["block": true],
+                                         foldedHeadings: ["intro"], collapsedHeadings: ["summary"])
+        let workspace = WorkspaceViewState(lastAccessedAt: 123, expandedFolders: ["notes"])
+        let legacy = PersistedViewState(documents: [file.persistedPath: document],
+                                        openingModes: [file.persistedPath: EditorMode.source.rawValue],
+                                        workspaces: [directory.persistedPath: workspace])
+        let data = try JSONEncoder().encode(legacy)
+        try data.write(to: stateURL)
+        let store = ViewStateStore(fileURL: stateURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stateURL.path))
+        XCTAssertEqual(store.document(for: file), document)
+        XCTAssertEqual(store.openingMode(for: file), .source)
+        XCTAssertEqual(store.expandedFolders(for: directory), ["notes"])
+        store.updateDocument(for: file) { $0 = DocumentViewState() }
+        store.setOpeningMode(nil, for: file)
+        store.clearExpandedFolders(for: directory)
+        store.flushSync()
+        try data.write(to: stateURL)
+        let reopened = ViewStateStore(fileURL: stateURL)
+        XCTAssertNil(reopened.document(for: file))
+        XCTAssertNil(reopened.openingMode(for: file))
+        XCTAssertTrue(reopened.expandedFolders(for: directory).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: stateURL), data)
+    }
+
+    @MainActor
+    func testSeparateWritersOnlyChangeTheirOwnRecords() throws {
+        let directory = try makeDirectory()
+        let stateURL = directory.appending(path: "view-state.json")
+        let a = ViewStateStore(fileURL: stateURL)
+        let b = ViewStateStore(fileURL: stateURL)
+        let file = directory.appending(path: "notes.md")
+        a.updateDocument(for: file) { $0.scrollY = 100 }
+        b.setOpeningMode(.source, for: file)
+        a.flushSync()
+        b.flushSync()
+        XCTAssertEqual(b.document(for: file)?.scrollY, 100)
+        XCTAssertEqual(a.openingMode(for: file), .source)
+    }
 }

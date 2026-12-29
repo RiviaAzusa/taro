@@ -66,6 +66,6 @@ The Open panel, sidebar, and project search recognize `.md`, `.markdown`, `.mdow
 
 ## Local storage
 
-Taro saves the document as plain Markdown and pasted images in an `assets/` folder beside it. Each build stores preferences under its application identifier. In Application Support, `Taro/view-state.json` records per-document scroll position, code wrapping, and outline folding, plus expanded folders per workspace.
+Taro saves the document as plain Markdown and pasted images in an `assets/` folder beside it. Each build stores preferences under its application identifier. In Application Support, `Taro/state.sqlite` stores each document’s reading position, opening mode, code wrapping and folded headings, plus expanded folders for each workspace. Taro deletes the old `view-state.json` file after it verifies and commits the import.
 
 Reading and writing work offline. Remote images in a document load from their source URLs. Sharing and opening in external apps are user-initiated actions.

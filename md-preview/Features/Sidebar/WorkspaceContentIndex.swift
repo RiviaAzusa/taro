@@ -34,6 +34,10 @@ actor WorkspaceContentIndex {
         var paths: [String]?
         var generation = 0
         var loaded = false
+        var database: WorkspaceSearchDatabase?
+        var writeID = 0
+        var write: Task<Void, Never>?
+        var build: Task<Void, Error>?
         var dirty = true
         var changed = Set<String>()
         var lastUsed = Date()
@@ -41,16 +45,12 @@ actor WorkspaceContentIndex {
 
     private var roots: [URL: Workspace] = [:]
     private let directory: URL
-    private let writer = DispatchQueue(label: "Taro.search-index", qos: .utility)
-
     init(directory: URL = URL.cachesDirectory.appending(path: "Taro/search-index")) {
         self.directory = directory
     }
 
     func flush() async {
-        await withCheckedContinuation { continuation in
-            writer.async { continuation.resume() }
-        }
+        for workspace in roots.values { await workspace.write?.value }
     }
 
     private func invalidate(_ root: URL, paths: [String]?) {
@@ -88,20 +88,38 @@ actor WorkspaceContentIndex {
         return paths
     }
 
-    func snapshot(for url: URL) async throws -> [Entry] {
+    func snapshot(for url: URL, literals: [String] = []) async throws -> [Entry] {
         try Task.checkCancellation()
         let root = url.standardizedFileURL.resolvingSymlinksInPath()
         let workspace = workspace(for: root)
-        if !workspace.dirty, workspace.changed.isEmpty, workspace.watcher != nil {
-            return Array(workspace.entries.values)
+        while workspace.dirty || !workspace.changed.isEmpty || workspace.watcher == nil {
+            if workspace.build == nil {
+                workspace.build = Task {
+                    defer { workspace.build = nil }
+                    try await self.refresh(root, workspace)
+                }
+            }
+            try await workspace.build?.value
+            try Task.checkCancellation()
+            if workspace.watcher == nil || roots[root] !== workspace { break }
         }
+        let generation = workspace.generation
+        if !literals.isEmpty, workspace.write == nil,
+           let paths = try? await workspace.database?.candidates(for: literals),
+           workspace.generation == generation {
+            return paths.compactMap { workspace.entries[$0] }
+        }
+        return Array(workspace.entries.values)
+    }
 
-        let hash = SHA256.hash(data: Data(root.path.utf8)).map { String(format: "%02x", $0) }.joined()
-        let cache = directory.appending(path: hash + ".plist")
+    private func refresh(_ root: URL, _ workspace: Workspace) async throws {
         if !workspace.loaded {
             workspace.loaded = true
-            if let data = try? Data(contentsOf: cache),
-               let saved = try? PropertyListDecoder().decode([String: Entry].self, from: data) {
+            let hash = SHA256.hash(data: Data(root.path.utf8)).map { String(format: "%02x", $0) }.joined()
+            let cache = directory.appending(path: hash + "-v1.sqlite")
+            if let database = try? WorkspaceSearchDatabase(url: cache),
+               let saved = try? await database.load() {
+                workspace.database = database
                 workspace.entries = saved
             }
         }
@@ -126,22 +144,38 @@ actor WorkspaceContentIndex {
         var result = full ? [:] : previous
         if !full { for path in paths { result[path] = nil } }
         for entry in entries { result[entry.path] = entry }
-        if roots[root] === workspace, workspace.generation == generation {
-            workspace.dirty = false
-            workspace.changed.removeAll()
-            workspace.entries = result
-            workspace.paths = Array(result.keys)
-            if previous.count != result.count || !changed.isEmpty || entries.contains(where: {
-                previous[$0.path]?.modified != $0.modified || previous[$0.path]?.size != $0.size
-            }) {
-                writer.async { [directory, result] in
-                    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    guard let data = try? PropertyListEncoder().encode(result) else { return }
-                    try? data.write(to: cache, options: .atomic)
+        guard workspace.generation == generation else { return }
+        workspace.dirty = false
+        workspace.changed.removeAll()
+        workspace.entries = result
+        workspace.paths = Array(result.keys)
+        var updates = changed
+        if full {
+            updates.formUnion(previous.keys.filter { result[$0] == nil })
+            for entry in entries {
+                let old = previous[entry.path]
+                if old?.modified != entry.modified || old?.size != entry.size {
+                    updates.insert(entry.path)
                 }
             }
         }
-        return Array(result.values)
+        guard let database = workspace.database, !updates.isEmpty else { return }
+        workspace.writeID += 1
+        let writeID = workspace.writeID
+        let previousWrite = workspace.write
+        let changes = Dictionary(uniqueKeysWithValues: updates.compactMap { path in
+            result[path].map { (path, $0) }
+        })
+        workspace.write = Task(priority: .utility) { [self] in
+            guard self.roots[root] === workspace else { return }
+            await previousWrite?.value
+            do {
+                try await database.update(paths: updates, entries: changes)
+            } catch {
+                workspace.database = nil
+            }
+            if workspace.writeID == writeID { workspace.write = nil }
+        }
     }
 
     nonisolated static func parallel<Input: Sendable, Output: Sendable>(
