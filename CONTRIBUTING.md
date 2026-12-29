@@ -5,11 +5,11 @@
 ## 分支模型
 
 - `main` 是唯一受保护主干，禁止直接向 `main` 推送。
-- 所有改动从最新 `origin/main` 切出短生命周期分支，人工与 Agent 保持一致：
+- 所有改动从最新 `origin/main` 切出短生命周期分支：
   - 关联 GitHub Issue：`feat/issue-{id}` 或 `fix/issue-{id}`
   - 无关联 Issue 的小改动：`feat/{slug}` 或 `fix/{slug}`
 - 并行多任务或子智能体开发时，使用独立 `git worktree` 隔离环境。
-- 任务分支通过 Pull Request 合入 `main`，由人评审后合并并删除远端源分支。
+- 任务分支通过 Pull Request 合入 `main`，合并后删除远端源分支。
 - 已发布版本需要紧急修复时，优先合入 `main`，再按需 `cherry-pick` 到从对应 Tag 切出的 `release/*` 分支并打补丁 Tag。
 
 ## Issue 判定
@@ -25,7 +25,6 @@
 
 - 允许推送非受保护的任务短分支，并创建 **Draft PR**。
 - 关联 Issue 时在 PR 描述中写 `Closes #<编号>`，并在对应 Issue 评论附上 PR 链接与验证摘要。
-- 禁止直接推送 `main`；Agent 不得自行合并 PR。
 
 ## 提交信息
 
@@ -44,7 +43,7 @@
 
 ## 发版流程
 
-1. 更新 `Version.xcconfig` 中的版本号和构建号，评审后合入 `main`。
+1. 更新 `Version.xcconfig` 中的版本号和构建号，合入 `main`。
 2. 在 `main` 为发布提交创建语义化版本 Tag（如 `v0.1.0`），并在 GitHub Releases 发布面向用户的更新说明。
 
 逐项核对[发布检查表](docs/releasing.md)，包括签名、公证、安装验证和发布后回验。
