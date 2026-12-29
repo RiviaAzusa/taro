@@ -8,7 +8,7 @@ trap 'rm -rf "$out"' EXIT
 
 swiftc -swift-version 5 -o "$out/export-themes" \
   website/scripts/export-themes/main.swift \
-  md-preview/Theme/Theme{Preset,ColorsSetting,SurfaceSetting,Typography}.swift \
+  md-preview/Theme/{ThemePreset,ThemeColorsSetting,ThemeSurfaceSetting,ThemeTypography,TaroThemeStyle}.swift \
   md-preview/Rendering/{ReaderLayoutSetting,DocumentFontSetting,TextAlignmentSetting,AppearanceMode}.swift
 "$out/export-themes" > "$out/themes.json"
 mv "$out/themes.json" website/src/themes.json

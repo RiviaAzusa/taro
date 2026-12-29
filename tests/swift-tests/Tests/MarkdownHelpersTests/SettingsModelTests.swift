@@ -55,6 +55,35 @@ final class SettingsModelTests: XCTestCase {
     }
 
     @MainActor
+    func testTaroGalleryTogglePersistsAndRestoresOriginalOnlyWhenNeeded() throws {
+        let harness = makeHarness()
+        defer { harness.cleanup() }
+        let model = harness.model
+        XCTAssertEqual(model.visiblePresets.map(\.design),
+                       [.original, .paper, .editorial, .graphite, .frost, .smoke])
+        let paper = try XCTUnwrap(model.visiblePresets.first { $0.design == .paper })
+        model.applyThemePreset(paper)
+        model.toggleTaroTheme()
+        XCTAssertEqual(model.appliedPreset, paper)
+        let reopened = harness.reopenedModel()
+        XCTAssertEqual(reopened.visiblePresets.count, 7)
+        let taro = try XCTUnwrap(reopened.visiblePresets.last)
+        XCTAssertEqual(taro.design, .taro)
+        reopened.toggleTaroTheme()
+        XCTAssertEqual(reopened.appliedPreset, paper)
+        reopened.toggleTaroTheme()
+        reopened.applyThemePreset(taro)
+        reopened.documentFont = .georgia
+        reopened.toggleTaroTheme()
+        XCTAssertTrue(model.refreshFromExternalChanges())
+        XCTAssertEqual(model.visiblePresets.count, 6)
+        XCTAssertEqual(model.appliedPreset, .defaultPreset)
+        model.toggleTaroTheme()
+        model.applyThemePreset(taro)
+        XCTAssertEqual(model.documentFont, .georgia)
+    }
+
+    @MainActor
     func testQuickLookUsesSavedReadingPreferences() {
         let harness = makeHarness()
         defer { harness.cleanup() }

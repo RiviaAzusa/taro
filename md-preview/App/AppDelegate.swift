@@ -401,6 +401,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             offerRelaunchForLanguageChange()
         case .appearance:
             applyAppearanceMode(model.appearance, refreshEditorAppearance: true)
+        case .themeGallery:
+            syncThemesMenuState()
         case .readingLook:
             // A theme is one reading look: repaint chrome and canvas from the
             // values already in the model, once for the whole change.
@@ -545,7 +547,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc private func selectThemePresetFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String,
-              let preset = ThemePreset.builtIn.first(where: { $0.id == id }) else { return }
+              let preset = SettingsModel.shared.visiblePresets.first(where: { $0.id == id }) else { return }
         // The same path as the toolbar's theme gallery, so the highlighted
         // card there and the check mark here always name one theme.
         SettingsModel.shared.applyThemePreset(preset)
@@ -1108,8 +1110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func syncThemesMenuState() {
-        let applied = ThemePreset.applied()
+        let model = SettingsModel.shared
+        let applied = model.appliedPreset
         for entry in themePresetMenuItems {
+            entry.item.isHidden = entry.preset.design == .taro && !model.state.showsTaroTheme
             entry.item.state = entry.preset == applied ? .on : .off
         }
     }

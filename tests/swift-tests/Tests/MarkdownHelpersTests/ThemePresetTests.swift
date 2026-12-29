@@ -17,14 +17,14 @@ final class ThemePresetTests: XCTestCase {
         XCTAssertFalse(ThemePreset.defaultPreset.setting.isCustomized)
     }
 
-    func testEveryFixedPresetLocksItsAppearanceAndOriginalRemainsAdjustable() {
+    func testFixedPresetsLockTheirAppearanceAndSystemPresetsRemainAdjustable() {
         let light = Set(["Paper", "Editorial", "Frost"])
         let dark = Set(["Graphite", "Smoke"])
         for preset in ThemePreset.builtIn {
             let required = preset.requiredAppearance
             if light.contains(preset.name) { XCTAssertEqual(required, .light, preset.name) }
             else if dark.contains(preset.name) { XCTAssertEqual(required, .dark, preset.name) }
-            else { XCTAssertEqual(preset.name, "Original"); XCTAssertNil(required) }
+            else { XCTAssertTrue(["Original", "Taro"].contains(preset.name)); XCTAssertNil(required) }
         }
     }
 
@@ -132,7 +132,7 @@ final class ThemePresetTests: XCTestCase {
 
     func testGalleryDesignsAndPrintedStyles() {
         XCTAssertEqual(ThemePreset.builtIn.map(\.design),
-                       [.original, .paper, .editorial, .graphite, .frost, .smoke])
+                       [.original, .paper, .editorial, .graphite, .frost, .smoke, .taro])
         for preset in ThemePreset.builtIn {
             let css = preset.editorCSS(colors: preset.setting, surface: preset.surface,
                                        font: preset.font, reduceTransparency: true)
@@ -148,6 +148,26 @@ final class ThemePresetTests: XCTestCase {
                                               font: .system, reduceTransparency: false)
                 XCTAssertFalse(custom.contains("Songti SC"))
             }
+        }
+    }
+
+    func testTaroFollowsTheSystemAndKeepsItsDrawingsWithACustomFont() throws {
+        let suite = "dev.azusa.taro.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let taro = try XCTUnwrap(ThemePreset.builtIn.first { $0.design == .taro })
+        let look = taro.restoredLook(in: defaults)
+        XCTAssertEqual(look.appearance, .automatic)
+        XCTAssertNotEqual(look.colors.hexValue(.windowBackground, .light),
+                          look.colors.hexValue(.windowBackground, .dark))
+
+        for font in [taro.font, .georgia] {
+            let css = taro.editorCSS(colors: look.colors, surface: look.surface,
+                                     font: font, reduceTransparency: false)
+            XCTAssertEqual(css.contains("'Taro Round'"), font == taro.font)
+            XCTAssertEqual(css.components(separatedBy: "--taro-ribbon: url(\"data:image/svg+xml,%3Csvg").count, 3)
+            XCTAssertEqual(css.components(separatedBy: "--taro-dessert: url(\"data:image/svg+xml,%3Csvg").count, 3)
+            XCTAssertFalse(css.contains("<svg"))
         }
     }
 
