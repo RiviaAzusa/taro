@@ -56,6 +56,8 @@ extension ThemePreset {
             Rhythm(width: 720, title: 1.9, section: 1.4, weight: 500, before: 2, after: 0.8, blank: 1.3, radius: 12)
         case .smoke:
             Rhythm(width: 640, title: 1.75, section: 1.35, weight: 500, before: 2.15, after: 0.9, blank: 1.2, radius: 8)
+        case .taro:
+            Rhythm(width: 620, title: 1.95, section: 1.4, weight: 700, before: 2.1, after: 0.8, blank: 1.2, radius: 12)
         }
     }
 
@@ -125,6 +127,8 @@ extension ThemePreset {
             .tiptap :is(th,td):not(:last-child) { border-inline-end: 0; }
             .tiptap :is(th,td) { border-color: color-mix(in srgb, var(--text) 14%, transparent); }
             """
+        case .taro:
+            return TaroThemeStyle.css(usesThemeFont: font == self.font)
         }
     }
 }

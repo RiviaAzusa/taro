@@ -28,7 +28,7 @@ func export(_ preset: ThemePreset, _ scheme: ThemeColorScheme) -> Theme {
     )
 }
 
-let themes = ThemePreset.builtIn.flatMap { preset -> [Theme] in
+let themes = ThemePreset.standardPresets.flatMap { preset -> [Theme] in
     switch preset.flavor {
     case .light: [export(preset, .light)]
     case .dark: [export(preset, .dark)]

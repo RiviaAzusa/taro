@@ -5,9 +5,9 @@
 //  Named built-in theme presets. Each theme remembers its customized look.
 //  First selection uses the built-in defaults; Reset restores those defaults.
 //  Applying a fixed preset also locks the app's appearance to the preset's
-//  flavor so the native chrome (sidebar, toolbar) matches. Original remembers
-//  its adjustable appearance and carries a separate dark palette, so both
-//  schemes stay readable while the app keeps tracking the system look.
+//  flavor so the native chrome (sidebar, toolbar) matches. Original and Taro
+//  remember their adjustable appearance and carry a separate dark palette, so
+//  both schemes stay readable while the app keeps tracking the system look.
 //
 
 import Foundation
@@ -21,6 +21,7 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
         case graphite = "Graphite"
         case frost = "Frost"
         case smoke = "Smoke"
+        case taro = "Taro"
     }
 
     /// One scheme's colors ("#RRGGBB" each).
@@ -101,8 +102,8 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
         return localized == key ? name : localized
     }
 
-    /// Fixed palettes must keep matching native chrome. Original follows the
-    /// user's appearance choice. Editing colors never changes theme identity.
+    /// Fixed palettes must keep matching native chrome. `.system` presets follow
+    /// the user's appearance choice. Editing colors never changes theme identity.
     var requiredAppearance: AppearanceMode? {
         switch flavor {
         case .light: .light
@@ -204,7 +205,7 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
         let oldLayout: ReaderLayoutSetting
         let oldFont: DocumentFontSetting
         switch design {
-        case .original: return
+        case .original, .taro: return
         case .paper:
             palettes = [.init(pageBackground: "#EEEDED", codeBackground: "#E3E1E1", text: "#262626", accent: "#DE4A4F")]
             oldLayout = .init(isCustomized: true, lineSpacing: 1.85, characterSpacingPercent: 2, marginsPercent: 44)
@@ -294,10 +295,11 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
         case .graphite: .init(isCustomized: true, lineSpacing: 1.55)
         case .frost: .init(isCustomized: true, lineSpacing: 1.75, characterSpacingPercent: 1)
         case .smoke: .init(isCustomized: true, lineSpacing: 1.85, characterSpacingPercent: 1.5)
+        case .taro: .init(isCustomized: true, lineSpacing: 1.8, characterSpacingPercent: 1)
         }
     }
 
-    static let builtIn: [ThemePreset] = [
+    static let standardPresets: [ThemePreset] = [
         ThemePreset(.original, flavor: .system,
                     palette: Palette(pageBackground: "#FFFFFF", codeBackground: "#F9F9F9",
                                      text: "#000000", accent: "#0068DA"),
@@ -323,5 +325,14 @@ nonisolated struct ThemePreset: Identifiable, Equatable, Sendable {
                                      text: "#ECEAE7", accent: "#B4CEE5"),
                     font: .iowan,
                     surface: ThemeSurfaceSetting(style: .glass, glassOpacity: 0.50)),
+    ]
+
+    static let builtIn = standardPresets + [
+        ThemePreset(.taro, flavor: .system,
+                    palette: Palette(pageBackground: "#FDF9F8", codeBackground: "#F6EFF7",
+                                     text: "#3D2A47", accent: "#7B4FA0"),
+                    darkPalette: Palette(pageBackground: "#231C29", codeBackground: "#2E2536",
+                                         text: "#EDE4EC", accent: "#CDA9E2"),
+                    font: .rounded),
     ]
 }

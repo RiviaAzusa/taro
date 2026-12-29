@@ -36,6 +36,7 @@ enum SettingsChange: Equatable {
     case opensDocumentsInTabs
     case fileLinkHover
     case themeColors
+    case themeGallery
     case themeSurface
     /// Theme colors, surface material, reading face, layout, and appearance in one transaction.
     case readingLook
@@ -88,6 +89,7 @@ struct SettingsState: Equatable {
     var themeColors: ThemeColorsSetting
     var themeSurface: ThemeSurfaceSetting
     var appliedPreset: ThemePreset
+    var showsTaroTheme: Bool
 
     static func load(from defaults: UserDefaults, languageDomain: String?) -> Self {
         Self(appLanguage: AppLanguageSetting.selection(defaults: defaults, domain: languageDomain),
@@ -109,7 +111,8 @@ struct SettingsState: Equatable {
              fileLinkHover: FileLinkHover.read(from: defaults),
              themeColors: ThemeColorsSetting.read(from: defaults),
              themeSurface: ThemeSurfaceSetting.read(from: defaults),
-             appliedPreset: ThemePreset.applied(in: defaults))
+             appliedPreset: ThemePreset.applied(in: defaults),
+             showsTaroTheme: defaults.bool(forKey: "showsTaroTheme"))
     }
 }
 
@@ -414,6 +417,19 @@ final class SettingsModel {
     /// reader onto the default one.
     var appliedPreset: ThemePreset {
         state.appliedPreset
+    }
+
+    var visiblePresets: [ThemePreset] {
+        state.showsTaroTheme ? ThemePreset.builtIn : ThemePreset.standardPresets
+    }
+
+    func toggleTaroTheme() {
+        if state.showsTaroTheme && appliedPreset.design == .taro {
+            applyThemePreset(.defaultPreset)
+        }
+        commit(!state.showsTaroTheme, to: \.showsTaroTheme, change: .themeGallery) {
+            $1.set($0, forKey: "showsTaroTheme")
+        }
     }
 
     /// Gallery selection. Customizing a theme retains its identity, even if

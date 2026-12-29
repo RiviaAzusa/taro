@@ -11,7 +11,7 @@ Taro 是 `RiviaAzusa/taro` 中的 macOS 原生 Markdown 写作与阅读应用（
   - `Features/Editor/`：Swift ↔ JS 桥接（`EditorBridge.swift`、`EditorViewController.swift`）；`Features/ContextMenu/` 管理右键菜单，`Features/Settings/` 包含共享偏好模型 `SettingsModel.swift`；
   - `Preferences/`：字号（`TextSizeSetting.swift`）、打开模式和自动保存等偏好；
   - `Rendering/`：相对资源协议与路径工具（`MarkdownAssetResolution.swift`）、Frontmatter 与版式设置；
-  - `Theme/`：9 套内置主题与自定义色板覆盖注入。
+  - `Theme/`：7 套内置主题与自定义色板覆盖注入。
 - `editor/`：独立前端工程（Vite + TypeScript + TipTap 3），产出离线 classic IIFE 主包（由 `dist/index.html` 加载 `assets/` 中的脚本）以及与入口 HTML 同目录、按需加载的 `mermaid.js`。`scripts/embed-editor.sh` 在构建时将产物拷入 `Taro.app/Contents/Resources/EditorBundle/`（产物不入库）。关键入口包括 `src/bridge/protocol.ts`、`src/controller.ts`、`src/editor.ts`、`src/frontmatter.ts`、`src/raw-nodes.ts`、`src/mermaid/` 和 `src/styles/base.css`。
 - `tests/swift-tests/`：SwiftPM 单元测试包。覆盖纯 Swift 逻辑、真实 AppKit 控件和菜单。应用源码通过相对软链引入（`Sources/MarkdownHelpers/<File>.swift -> ../../../../md-preview/...`），新增单测目标文件时按同模式建软链即可。
 - `scripts/`：`build.sh`（本地构建）、`check.sh`（全量门禁）、`embed-editor.sh`（同步前端产物）、`pr-image`（上传 PR 截图至 `pr-assets`）。

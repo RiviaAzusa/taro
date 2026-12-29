@@ -47,6 +47,7 @@ struct ThemesPopoverView: View {
             Text(L("Themes & Settings"))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
+                .onTapGesture(count: 5) { model.toggleTaroTheme() }
 
             Divider()
                 .padding(.top, 12)
