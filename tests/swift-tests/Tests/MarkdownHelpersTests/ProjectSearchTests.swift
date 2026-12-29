@@ -95,6 +95,41 @@ final class ProjectSearchTests: XCTestCase {
     }
 
     @MainActor
+    func testSearchStartsWithOneRowPerFile() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (name, count) in [("A.md", 27), ("B.md", 1)] {
+            let text = (1...count).map { "## Agent \($0)" }.joined(separator: "\n")
+            try text.write(to: root.appending(path: name), atomically: true, encoding: .utf8)
+        }
+
+        let view = ProjectSearchView(frame: NSRect(x: 0, y: 0, width: 300, height: 600))
+        let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
+        let outline = try XCTUnwrap(scroll.documentView as? NSOutlineView)
+        view.field.stringValue = "agent"
+        view.scopes[Engine.Scope.headings.rawValue].performClick(nil)
+        view.root = root
+        for _ in 0..<100 where outline.numberOfRows == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        XCTAssertEqual(outline.numberOfRows, 2)
+        let first = try XCTUnwrap(outline.item(atRow: 0))
+        XCTAssertFalse(outline.isItemExpanded(first))
+        outline.expandItem(first)
+        XCTAssertEqual(outline.numberOfRows, 29)
+        let toggle = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
+            $0.toolTip == NSLocalizedString("Collapse All", comment: "")
+        })
+        toggle.performClick(nil)
+        XCTAssertEqual(outline.numberOfRows, 2)
+        toggle.performClick(nil)
+        XCTAssertEqual(outline.numberOfRows, 30)
+    }
+
+    @MainActor
     func testSidebarSearchAtNarrowWidth() throws {
         _ = NSApplication.shared
         let navigator = ProjectNavigatorView()

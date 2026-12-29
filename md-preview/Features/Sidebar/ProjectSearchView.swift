@@ -239,7 +239,7 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         status.stringValue = String(format: localized("%ld files · %ld matches"), results.count, results.reduce(0) { $0 + $1.count })
         for view in [status, expand, sort, scroll] { view.isHidden = results.isEmpty }
         outline.reloadData()
-        setExpanded(true)
+        updateExpansion()
     }
 
     private func updateExpansion() {
