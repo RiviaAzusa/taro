@@ -73,8 +73,9 @@ final class SidebarViewController: NSViewController {
             pane.removeFromSuperview()
             contentContainer.addSubview(pane)
             pane.translatesAutoresizingMaskIntoConstraints = false
+            let top = pane === navigator.searchView ? contentContainer.safeAreaLayoutGuide.topAnchor : contentContainer.topAnchor
             return [
-                pane.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+                pane.topAnchor.constraint(equalTo: top),
                 pane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
                 pane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
                 pane.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)

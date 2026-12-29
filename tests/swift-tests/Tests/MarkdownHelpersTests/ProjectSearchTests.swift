@@ -109,6 +109,13 @@ final class ProjectSearchTests: XCTestCase {
         controller.setMode(.search)
         controller.view.layoutSubtreeIfNeeded()
         let search = navigator.searchView
+        for inset: CGFloat in [48, 64, 0] {
+            controller.view.additionalSafeAreaInsets.top = inset
+            controller.view.layoutSubtreeIfNeeded()
+            let pane = search.convert(search.bounds, to: controller.view)
+            XCTAssertEqual(controller.view.bounds.maxY - pane.maxY, inset, accuracy: 1)
+            XCTAssertEqual(pane.minY, 0, accuracy: 1)
+        }
         XCTAssertEqual(search.bounds.width, 250)
         XCTAssertFalse(search.isHidden)
         XCTAssertTrue(navigator.isHidden)
