@@ -627,7 +627,12 @@
 "Searching…" = "Searching…";
 "No Results" = "No Results";
 "Invalid Regular Expression" = "Invalid Regular Expression";
-"%ld files · %ld matches" = "%ld files · %ld matches";
+"Search Filters" = "Search Filters";
+"Search Scope" = "Search Scope";
+"Match Options" = "Match Options";
+"Remove %@" = "Remove %@";
+"%ld files" = "%ld files";
+"%ld more matches" = "%ld more matches";
 "Filter tags" = "Filter tags";
 "By Document Count" = "By Document Count";
 "By Name" = "By Name";

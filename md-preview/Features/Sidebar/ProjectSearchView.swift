@@ -27,11 +27,40 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     private final class Node {
         let file: Engine.Group
         let hit: Engine.Hit?
-        lazy var children = file.hits.map { Node(file, hit: $0) }
+        let preview: [Int]
+        var remaining: Int { preview.isEmpty ? 0 : file.hits.count - preview.count }
+        lazy var children = file.hits.indices.compactMap { index in
+            preview.contains(index) ? nil : Node(file, hit: file.hits[index])
+        }
 
-        init(_ file: Engine.Group, hit: Engine.Hit? = nil) {
+        init(_ file: Engine.Group, hit: Engine.Hit? = nil, preview: [Int] = []) {
             self.file = file
             self.hit = hit
+            self.preview = preview
+        }
+
+        static func rows(_ file: Engine.Group) -> [Node] {
+            // Pick the first two by relevance. Defer the rest until expansion.
+            var preview: [Int] = []
+            for priority in [2, 1, 0] {
+                for index in file.hits.indices where rank(file.hits[index]) == priority {
+                    preview.append(index)
+                    if preview.count == 2 { break }
+                }
+                if preview.count == 2 { break }
+            }
+            var rows = [Node(file)]
+            rows += preview.map { Node(file, hit: file.hits[$0]) }
+            if file.hits.count > 2 { rows.append(Node(file, preview: preview)) }
+            return rows
+        }
+
+        private static func rank(_ hit: Engine.Hit) -> Int {
+            switch hit.kind {
+            case .heading: 2
+            case .tag: 1
+            case .body: 0
+            }
         }
     }
 
@@ -45,20 +74,24 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     }
     private var task: Task<Void, Never>?
     private var openFirstWhenReady = false
-    private var groups: [Node] = []
+    private var groups: [Engine.Group] = []
+    private var rows: [Node] = []
     private var expandingAll = false
     private var order = Engine.Order.relevance
     private let box = NSBox()
     private let clear = NSButton()
-    private let track = NSBox()
-    private let divider = HairlineSeparator()
+    let filter = NSButton()
+    let menuOptions = NSMenu()
+    private(set) var chips: [NSButton] = []
+    private var sorts: [NSMenuItem] = []
+    private let symbols = ["Aa", "ab", ".*"]
+    private var conditions: [NSMenuItem] { Array(scopes.dropFirst()) + toggles + Array(sorts.dropFirst()) }
     private let icon = NSImageView()
     let field = NSTextField()
-    private(set) var toggles: [NSButton] = []
-    private(set) var scopes: [NSButton] = []
+    private(set) var toggles: [NSMenuItem] = []
+    private(set) var scopes: [NSMenuItem] = []
     private let status = NSTextField(labelWithString: "")
     private let expand = NSButton()
-    private let sort = NSButton()
     private let message = NSTextField(labelWithString: "")
     private let scroll = NSScrollView()
     private let outline = SearchOutline()
@@ -74,10 +107,6 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
                 ? .white.withAlphaComponent(0.06) : .white.withAlphaComponent(0.72)
         }
         box.borderWidth = 0.75
-        track.boxType = .custom
-        track.borderWidth = 0
-        track.cornerRadius = 10
-        track.fillColor = .labelColor.withAlphaComponent(0.055)
         clear.isBordered = false
         clear.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: localized("Clear Search"))
         clear.contentTintColor = .tertiaryLabelColor
@@ -94,30 +123,30 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         field.setAccessibilityLabel(localized("Project Search"))
         field.delegate = self
         field.font = .systemFont(ofSize: 13)
-        for view in [box, icon, field, clear, track, divider, status, expand, sort, scroll, message] { addSubview(view) }
-        for (title, tip) in zip(["Aa", "ab", ".*"], ["Case Sensitive", "Whole Word", "Regular Expression"]) {
-            let button = makeButton(title)
-            button.toolTip = localized(tip)
-            button.setAccessibilityLabel(button.toolTip)
-            toggles.append(button)
+        for view in [box, icon, field, clear, filter, status, expand, scroll, message] { addSubview(view) }
+        menuOptions.autoenablesItems = false
+        scopes = section("Search Scope", ["All", "Files", "Headings", "Tags", "Body"])
+        toggles = section("Match Options", ["Case Sensitive", "Whole Word", "Regular Expression"])
+        for (item, symbol) in zip(toggles, symbols) {
+            item.title = symbol + "   " + item.title
         }
-        scopes = ["All", "Files", "Headings", "Tags", "Body"].map { makeButton(localized($0)) }
-        for button in scopes { button.layer?.cornerRadius = 8 }
+        sorts = section("Sort", ["Relevance", "Recently Modified", "File Name"])
         scopes[0].state = .on
+        sorts[0].state = .on
         for label in [status, message] {
             label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingTail
         }
         status.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         message.alignment = .center
-        for button in [expand, sort] {
+        for button in [expand, filter] {
             button.isBordered = false
             button.contentTintColor = .secondaryLabelColor
             button.target = self
         }
-        sort.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: localized("Sort"))
-        sort.toolTip = localized("Sort")
-        sort.action = #selector(showSort)
+        filter.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: localized("Search Filters"))
+        filter.toolTip = localized("Search Filters")
+        filter.action = #selector(showFilters)
         expand.action = #selector(toggleExpansion)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -125,7 +154,7 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         outline.style = .sourceList
         outline.backgroundColor = .clear
         outline.headerView = nil
-        outline.indentationPerLevel = 13
+        outline.indentationPerLevel = 0
         outline.intercellSpacing = .zero
         outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         let column = NSTableColumn(identifier: .init("result"))
@@ -146,15 +175,44 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
 
     deinit { task?.cancel() }
 
-    private func makeButton(_ title: String) -> NSButton {
-        let button = NSButton(title: title, target: self, action: #selector(changeOption))
-        button.isBordered = false
-        button.setButtonType(.pushOnPushOff)
-        button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 6
-        addSubview(button)
-        return button
+    private func section(_ title: String, _ labels: [String]) -> [NSMenuItem] {
+        if !menuOptions.items.isEmpty { menuOptions.addItem(.separator()) }
+        menuOptions.addItem(.sectionHeader(title: localized(title)))
+        return labels.map {
+            let item = menuOptions.addItem(withTitle: localized($0), action: #selector(changeOption), keyEquivalent: "")
+            item.target = self
+            return item
+        }
+    }
+
+    @objc private func showFilters() {
+        menuOptions.popUp(positioning: nil, at: NSPoint(x: 0, y: filter.bounds.maxY + 4), in: filter)
+    }
+
+    private func updateChips() {
+        chips.forEach { $0.removeFromSuperview() }
+        chips = conditions.enumerated().compactMap { index, item in
+            guard item.state == .on else { return nil }
+            let label = toggles.firstIndex(of: item).map { symbols[$0] } ?? item.title
+            let chip = NSButton(title: label + " ×", target: self, action: #selector(removeChip))
+            chip.tag = index
+            chip.toolTip = item.title
+            chip.setAccessibilityLabel(String(format: localized("Remove %@"), item.title))
+            chip.font = .systemFont(ofSize: 10.5, weight: .medium)
+            chip.isBordered = false
+            chip.lineBreakMode = .byTruncatingMiddle
+            chip.wantsLayer = true
+            chip.layer?.cornerRadius = 9
+            addSubview(chip)
+            return chip
+        }
+        filter.contentTintColor = chips.isEmpty ? .secondaryLabelColor : .controlAccentColor
+        needsLayout = true
+    }
+
+    @objc private func removeChip(_ sender: NSButton) {
+        let item = conditions[sender.tag]
+        changeOption(scopes.contains(item) ? scopes[0] : sorts.contains(item) ? sorts[0] : item)
     }
 
     override func layout() {
@@ -162,44 +220,28 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         let width = bounds.width
         box.frame = NSRect(x: 10, y: 10, width: width - 20, height: 32)
         icon.frame = NSRect(x: 18, y: 19, width: 14, height: 14)
-        field.frame = NSRect(x: 35, y: 17, width: width - (clear.isHidden ? 124 : 144), height: 19)
-        clear.frame = NSRect(x: width - 108, y: 16, width: 19, height: 20)
-        track.frame = NSRect(x: 10, y: 49, width: width - 20, height: 27)
-        divider.frame = NSRect(x: 12, y: 107, width: width - 24, height: 1 / (window?.backingScaleFactor ?? 2))
-        for (index, button) in toggles.enumerated() {
-            button.frame = NSRect(x: width - 88 + CGFloat(index * 25), y: 15, width: 24, height: 22)
-        }
-        let widths = scopes.map { ceil(($0.title as NSString).size(withAttributes: [.font: $0.font!]).width) }
-        let padding = (width - 24 - widths.reduce(0, +)) / CGFloat(scopes.count)
-        var x: CGFloat = 12
-        for (button, size) in zip(scopes, widths) {
-            button.frame = NSRect(x: x.rounded(), y: 51, width: (x + size + padding).rounded() - x.rounded(), height: 23)
-            x += size + padding
-        }
-        status.frame = NSRect(x: 14, y: 85, width: width - 78, height: 17)
-        expand.frame = NSRect(x: width - 59, y: 81, width: 24, height: 22)
-        sort.frame = NSRect(x: width - 34, y: 81, width: 24, height: 22)
-        scroll.frame = NSRect(x: 0, y: 112, width: width, height: max(0, bounds.height - 112))
-        message.frame = NSRect(x: 10, y: max(106, bounds.midY), width: width - 20, height: 20)
-        updateColors()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateColors()
-    }
-
-    private func updateColors() {
-        for button in toggles + scopes {
-            let active = button.state == .on
-            if scopes.contains(button) {
-                button.contentTintColor = active ? .labelColor : .secondaryLabelColor
-                button.layer?.backgroundColor = active ? NSColor.controlBackgroundColor.withAlphaComponent(0.88).cgColor : nil
-                continue
+        filter.frame = NSRect(x: width - 40, y: 14, width: 24, height: 24)
+        clear.frame = NSRect(x: width - 63, y: 16, width: 19, height: 20)
+        field.frame = NSRect(x: 35, y: 17, width: max(0, width - (clear.isHidden ? 78 : 101)), height: 19)
+        var y: CGFloat = 46
+        if !chips.isEmpty {
+            var x: CGFloat = 12
+            let available = width - 24 - CGFloat(chips.count - 1) * 4
+            let sizes = chips.map { ceil($0.intrinsicContentSize.width) + 10 }
+            let total = sizes.reduce(0, +)
+            for (chip, size) in zip(chips, sizes) {
+                let w = min(size, floor(size * available / total))
+                chip.frame = NSRect(x: x, y: y, width: w, height: 19)
+                chip.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.11).cgColor
+                x += w + 4
             }
-            button.contentTintColor = active ? .controlAccentColor : .secondaryLabelColor
-            button.layer?.backgroundColor = active ? NSColor.controlAccentColor.withAlphaComponent(0.14).cgColor : nil
+            y += 23
         }
+        status.frame = NSRect(x: 14, y: y + 3, width: width - 55, height: 17)
+        expand.frame = NSRect(x: width - 38, y: y, width: 24, height: 21)
+        if !groups.isEmpty { y += 22 }
+        scroll.frame = NSRect(x: 0, y: y, width: width, height: max(0, bounds.height - y))
+        message.frame = NSRect(x: 10, y: max(y, bounds.midY), width: width - 20, height: 20)
     }
 
     func searchTag(_ tag: String) {
@@ -246,11 +288,20 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         return true
     }
 
-    @objc private func changeOption(_ sender: NSButton) {
-        if scopes.contains(sender) {
-            for button in scopes { button.state = button === sender ? .on : .off }
+    @objc func changeOption(_ sender: NSMenuItem) {
+        if let index = sorts.firstIndex(of: sender), let order = Engine.Order(rawValue: index) {
+            self.order = order
+            for item in sorts { item.state = item === sender ? .on : .off }
+            if !groups.isEmpty { display(groups, empty: localized("No Results")) }
+        } else {
+            if scopes.contains(sender) {
+                for item in scopes { item.state = item === sender ? .on : .off }
+            } else {
+                sender.state = sender.state == .on ? .off : .on
+            }
+            refresh()
         }
-        refresh()
+        updateChips()
     }
 
     private func refresh() {
@@ -259,7 +310,6 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         openFirstWhenReady = false
         clear.isHidden = field.stringValue.isEmpty
         needsLayout = true
-        updateColors()
         let query = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty, let root else {
             display([], empty: localized("Project Search"))
@@ -292,26 +342,28 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     }
 
     private func display(_ results: [Engine.Group], empty: String) {
-        groups = Engine.Group.sorted(results, by: order).map { Node($0) }
+        groups = Engine.Group.sorted(results, by: order)
+        rows = groups.flatMap(Node.rows)
+        needsLayout = true
         message.stringValue = empty
         message.isHidden = !results.isEmpty
-        status.stringValue = String(format: localized("%ld files · %ld matches"), results.count, results.reduce(0) { $0 + $1.count })
-        for view in [status, expand, sort, scroll, divider] { view.isHidden = results.isEmpty }
+        status.stringValue = String(format: localized("%ld files"), results.count)
+        for view in [status, expand, scroll] { view.isHidden = results.isEmpty }
         outline.reloadData()
         updateExpansion()
     }
 
     private func updateExpansion() {
         guard !expandingAll else { return }
-        let expanded = outline.numberOfRows > groups.count
-        expand.isEnabled = groups.contains { !$0.file.hits.isEmpty }
+        let expanded = outline.numberOfRows > rows.count
+        expand.isHidden = !groups.contains { $0.hits.count > 2 }
         expand.toolTip = localized(expanded ? "Collapse All" : "Expand All")
         expand.image = NSImage(systemSymbolName: expanded ? "chevron.up.chevron.down" : "chevron.down",
                                accessibilityDescription: expand.toolTip)
     }
 
     @objc private func toggleExpansion() {
-        setExpanded(outline.numberOfRows == groups.count)
+        setExpanded(outline.numberOfRows == rows.count)
     }
 
     private func setExpanded(_ expanded: Bool) {
@@ -325,27 +377,15 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         updateExpansion()
     }
 
-    @objc private func showSort() {
-        let menu = NSMenu()
-        for (index, title) in ["Relevance", "Recently Modified", "File Name"].enumerated() {
-            let item = menu.addItem(withTitle: localized(title), action: #selector(changeSort), keyEquivalent: "")
-            item.tag = index
-            item.target = self
-            item.state = order.rawValue == index ? .on : .off
-        }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sort.bounds.maxY), in: sort)
-    }
-
-    @objc private func changeSort(_ sender: NSMenuItem) {
-        guard let order = Engine.Order(rawValue: sender.tag) else { return }
-        self.order = order
-        display(groups.map(\.file), empty: localized("No Results"))
-    }
-
     @objc private func clicked() { open(row: outline.clickedRow) }
 
     private func open(row: Int) {
         guard row >= 0, let node = outline.item(atRow: row) as? Node else { return }
+        if node.remaining > 0 {
+            if outline.isItemExpanded(node) { outline.collapseItem(node) }
+            else { outline.expandItem(node) }
+            return
+        }
         onOpen?(node.file.url, node.hit, NSApp.currentEvent?.modifierFlags.contains(.command) == true)
     }
 
@@ -353,12 +393,12 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     func outlineViewItemDidCollapse(_ notification: Notification) { updateExpansion() }
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        guard let node = item as? Node else { return groups.count }
-        return node.hit == nil ? node.file.hits.count : 0
+        guard let node = item as? Node else { return rows.count }
+        return node.remaining
     }
 
     func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        (item as? Node)?.children[index] ?? groups[index]
+        (item as? Node)?.children[index] ?? rows[index]
     }
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
@@ -367,11 +407,18 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
 
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         guard let node = item as? Node else { return 26 }
-        return node.hit == nil ? (node.file.parent.isEmpty ? 39 : 50) : 27
+        if node.remaining > 0 { return 23 }
+        return node.hit == nil ? (node.file.parent.isEmpty ? 31 : 45) : 22
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? Node else { return nil }
+        if node.remaining > 0 {
+            let label = NSTextField(labelWithString: String(format: localized("%ld more matches"), node.remaining))
+            label.font = .systemFont(ofSize: 11)
+            label.textColor = .secondaryLabelColor
+            return label
+        }
         let id = NSUserInterfaceItemIdentifier("ProjectSearchRow")
         let row = outlineView.makeView(withIdentifier: id, owner: self) as? SearchRow ?? SearchRow()
         row.identifier = id
@@ -399,8 +446,6 @@ final class SearchRow: NSTableCellView {
         badge.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
         badge.textColor = .secondaryLabelColor
         badge.alignment = .center
-        badge.wantsLayer = true
-        badge.layer?.cornerRadius = 7.5
         icon.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
         icon.contentTintColor = .secondaryLabelColor
     }
@@ -431,13 +476,14 @@ final class SearchRow: NSTableCellView {
     func configure(_ file: ProjectSearchEngine.Group, hit: ProjectSearchEngine.Hit?) {
         result = (file, hit)
         let selected = backgroundStyle == .emphasized
-        icon.isHidden = hit != nil
+        icon.isHidden = true
+        path.textColor = selected ? .alternateSelectedControlTextColor : .tertiaryLabelColor
         path.stringValue = hit == nil ? file.parent : ""
         switch hit?.kind {
         case .heading(let level, _): badge.stringValue = "H\(level)"
         case .tag: badge.stringValue = "#"
         case .body: badge.stringValue = ""
-        case nil: badge.stringValue = String(file.count)
+        case nil: badge.stringValue = file.count > 99 ? "99+" : String(file.count)
         }
         badge.isHidden = badge.stringValue.isEmpty
         guide.isHidden = !badge.isHidden
@@ -448,7 +494,7 @@ final class SearchRow: NSTableCellView {
             .foregroundColor: selected ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor
         ])
         for range in hit?.ranges ?? file.filenameRanges {
-            text.addAttributes([.foregroundColor: selected ? NSColor.alternateSelectedControlTextColor : NSColor.linkColor,
+            text.addAttributes([.backgroundColor: selected ? NSColor.white.withAlphaComponent(0.18) : NSColor.systemOrange.withAlphaComponent(0.23),
                                 .font: NSFont.systemFont(ofSize: size, weight: .bold)], range: range)
         }
         title.attributedStringValue = text
@@ -459,13 +505,13 @@ final class SearchRow: NSTableCellView {
     override func layout() {
         super.layout()
         let y = floor(bounds.midY) - 8
-        let width = icon.isHidden ? 24 : max(22, badge.intrinsicContentSize.width + 9)
-        guide.frame = NSRect(x: 12, y: y, width: 1, height: 16)
-        badge.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.065).cgColor
-        badge.frame = NSRect(x: icon.isHidden ? 0 : bounds.width - width - 3, y: y, width: width, height: 15)
+        let snippet = result?.1 != nil
+        let width = snippet ? 20 : max(22, badge.intrinsicContentSize.width + 5)
+        guide.frame = NSRect(x: 10, y: y, width: 1, height: 16)
+        badge.frame = NSRect(x: snippet ? 0 : bounds.width - width - 3, y: y, width: width, height: 15)
         icon.frame = NSRect(x: 0, y: y, width: 16, height: 16)
-        let left = icon.isHidden ? width + 4 : 21
-        let right = icon.isHidden || badge.isHidden ? bounds.width : badge.frame.minX - 3
+        let left = snippet ? width + 3 : (icon.isHidden ? 0 : 21)
+        let right = snippet || badge.isHidden ? bounds.width : badge.frame.minX - 3
         let twoLines = !path.stringValue.isEmpty
         title.frame = NSRect(x: left, y: y + (twoLines ? 8 : 0), width: max(0, right - left), height: 17)
         path.frame = NSRect(x: left, y: y - 9, width: max(0, right - left), height: 14)

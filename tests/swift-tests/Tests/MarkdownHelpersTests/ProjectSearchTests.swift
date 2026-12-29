@@ -100,7 +100,7 @@ final class ProjectSearchTests: XCTestCase {
     }
 
     @MainActor
-    func testSearchStartsWithOneRowPerFile() async throws {
+    func testSearchShowsTwoSnippetsBeforeExpansion() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -114,35 +114,43 @@ final class ProjectSearchTests: XCTestCase {
         let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
         let outline = try XCTUnwrap(scroll.documentView as? NSOutlineView)
         view.field.stringValue = "agent"
-        view.scopes[Engine.Scope.headings.rawValue].performClick(nil)
+        view.changeOption(view.scopes[Engine.Scope.headings.rawValue])
         view.root = root
         for _ in 0..<100 where outline.numberOfRows == 0 {
             try await Task.sleep(for: .milliseconds(20))
         }
 
-        XCTAssertEqual(outline.numberOfRows, 2)
-        let first = try XCTUnwrap(outline.item(atRow: 0))
+        XCTAssertEqual(outline.numberOfRows, 6)
+        var line: Int?
+        view.onOpen = { _, hit, _ in line = hit?.line }
+        outline.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        let enter = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                   timestamp: 0, windowNumber: 0, context: nil, characters: "\r",
+                                                   charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        outline.keyDown(with: enter)
+        XCTAssertEqual(line, 2)
+        let first = try XCTUnwrap(outline.item(atRow: 3))
         XCTAssertFalse(outline.isItemExpanded(first))
         outline.expandItem(first)
-        XCTAssertEqual(outline.numberOfRows, 29)
+        XCTAssertEqual(outline.numberOfRows, 31)
         let toggle = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
             $0.toolTip == NSLocalizedString("Collapse All", comment: "")
         })
         toggle.performClick(nil)
-        XCTAssertEqual(outline.numberOfRows, 2)
+        XCTAssertEqual(outline.numberOfRows, 6)
         toggle.performClick(nil)
-        XCTAssertEqual(outline.numberOfRows, 30)
+        XCTAssertEqual(outline.numberOfRows, 31)
 
         view.field.stringValue = "Agent 27"
         view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.field))
-        XCTAssertEqual(outline.numberOfRows, 30)
+        XCTAssertEqual(outline.numberOfRows, 31)
         var opened: URL?
         view.onOpen = { file, _, _ in opened = file }
         XCTAssertTrue(view.control(view.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))))
         XCTAssertNil(opened)
         for _ in 0..<100 where opened == nil { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(opened?.lastPathComponent, "A.md")
-        XCTAssertEqual(outline.numberOfRows, 1)
+        XCTAssertEqual(outline.numberOfRows, 2)
         let clear = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
             $0.action == NSSelectorFromString("clearSearch")
         })
@@ -164,7 +172,7 @@ final class ProjectSearchTests: XCTestCase {
             row.layoutSubtreeIfNeeded()
             let title = try XCTUnwrap(row.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "work" })
             origins.insert(title.frame.minX)
-            XCTAssertNil(title.attributedStringValue.attribute(.backgroundColor, at: 0, effectiveRange: nil))
+            XCTAssertNotNil(title.attributedStringValue.attribute(.backgroundColor, at: 0, effectiveRange: nil))
             row.backgroundStyle = .emphasized
             XCTAssertEqual(title.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor,
                            .alternateSelectedControlTextColor)
@@ -198,12 +206,24 @@ final class ProjectSearchTests: XCTestCase {
         XCTAssertEqual(search.bounds.width, 250)
         XCTAssertFalse(search.isHidden)
         XCTAssertTrue(navigator.isHidden)
-        for button in search.scopes + search.toggles {
-            XCTAssertTrue(search.bounds.contains(button.frame))
-            XCTAssertGreaterThanOrEqual(button.bounds.width, ceil((button.title as NSString).size(withAttributes: [.font: button.font!]).width))
-        }
-        XCTAssertEqual(Set(search.scopes.map { $0.frame.minY }).count, 1)
-        XCTAssertLessThan(search.field.frame.maxX, search.toggles[0].frame.minX)
+        XCTAssertTrue(search.chips.isEmpty)
+        XCTAssertLessThan(search.field.frame.maxX, search.filter.frame.minX)
+        XCTAssertTrue(search.bounds.contains(search.filter.frame))
+        XCTAssertEqual(search.menuOptions.items.filter { $0.action != nil }.count, 11)
+        search.changeOption(search.scopes[Engine.Scope.headings.rawValue])
+        for item in search.toggles { search.changeOption(item) }
+        let recent = try XCTUnwrap(search.menuOptions.items.last(where: { $0.title == NSLocalizedString("Recently Modified", comment: "") }))
+        search.changeOption(recent)
+        search.layoutSubtreeIfNeeded()
+        XCTAssertEqual(search.chips.count, 5)
+        XCTAssertTrue(search.chips.allSatisfy { search.bounds.contains($0.frame) && $0.frame.width > 0 })
+        XCTAssertEqual(search.filter.contentTintColor, .controlAccentColor)
+        for _ in 0..<5 { search.chips.first?.performClick(nil) }
+        XCTAssertTrue(search.chips.isEmpty)
+        XCTAssertEqual(search.scopes[0].state, .on)
+        XCTAssertEqual(recent.state, .off)
+        search.searchTag("work notes")
+        XCTAssertEqual(search.field.stringValue, "tag:\"#work notes\"")
         search.field.stringValue = "routing"
         controller.focusRows(returnToDocument: {})
         XCTAssertEqual(search.field.currentEditor()?.selectedRange, NSRange(location: 0, length: 7))
