@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import XCTest
 @testable import MarkdownHelpers
@@ -117,5 +118,52 @@ final class FileReferenceTests: XCTestCase {
     func testPreviewStartsAtHeading() {
         let preview = PreviewBlock.parse("# Title\n\nFirst\n\n## Notes\n\n**Hello**", start: 1)
         XCTAssertEqual(preview.map { String($0.text.characters) }, ["Notes", "Hello"])
+    }
+}
+
+extension FileReferenceTests {
+    func testPreviewStylesAndInertLinks() throws {
+        let preview = PreviewBlock.content("""
+        ---
+        tags: [work, notes, reading, design, extra]
+        ---
+        > quoted **text**
+
+        ---
+
+        [Go](relative.md) and https://example.org/page plus `code`
+
+        ~~~
+        let value = 1
+        ~~~
+        """)
+        XCTAssertEqual(preview.tags, ["work", "notes", "reading", "design"])
+        XCTAssertEqual(preview.blocks.count, 4)
+        XCTAssertTrue(preview.blocks[0].isQuote)
+        XCTAssertEqual(String(preview.blocks[0].text.characters), "quoted text")
+        XCTAssertTrue(preview.blocks[1].isDivider)
+        XCTAssertTrue(preview.blocks[3].isCode)
+        let text = preview.blocks[2].text
+        XCTAssertTrue(text.runs.allSatisfy { $0.link == nil })
+        for label in ["Go", "https://example.org/page"] {
+            let range = try XCTUnwrap(text.range(of: label))
+            XCTAssertEqual(text[range].swiftUI.foregroundColor, Color.accentColor)
+        }
+        let code = try XCTUnwrap(text.range(of: "code"))
+        XCTAssertNotNil(text[code].swiftUI.backgroundColor)
+        XCTAssertNotNil(text[code].swiftUI.font)
+    }
+
+    func testPreviewFitsShortAndLongDocuments() {
+        _ = NSApplication.shared
+        func size(_ count: Int) -> CGSize {
+            let blocks = PreviewBlock.parse(Array(repeating: "One short paragraph.", count: count).joined(separator: "\n\n"))
+            return ReferenceCard(file: URL(filePath: "/work/book.md"), path: "work/book.md",
+                                 blocks: blocks, open: { _ in }).size
+        }
+        XCTAssertEqual(size(1), CGSize(width: 396, height: 148))
+        XCTAssertGreaterThan(size(6).height, 148)
+        XCTAssertLessThan(size(6).height, 330)
+        XCTAssertEqual(size(100).height, 330)
     }
 }

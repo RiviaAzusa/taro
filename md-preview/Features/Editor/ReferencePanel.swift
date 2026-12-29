@@ -19,7 +19,7 @@ final class ReferencePanel: NSPanel {
     }
 
     func present<Content: View>(_ content: Content, size: CGSize, at anchor: CGRect, parent: NSWindow,
-                                focus: Bool = false, key: @escaping (NSEvent) -> Bool) {
+                                focus: Bool = false, animated: Bool = false, key: @escaping (NSEvent) -> Bool) {
         dismiss()
         acceptsKeys = focus
         let host = NSHostingView(rootView: content)
@@ -43,8 +43,23 @@ final class ReferencePanel: NSPanel {
         }
         let screen = parent.screen?.visibleFrame ?? parent.frame
         setFrame(SlashMenuPlacement.frame(anchor: anchor, size: size, visibleFrame: screen), display: true)
+        let animate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        alphaValue = animate ? 0 : 1
         parent.addChildWindow(self, ordered: .above)
         if focus { makeKeyAndOrderFront(nil) } else { orderFront(nil) }
+        if animate {
+            let shift = CABasicAnimation(keyPath: "transform.translation.y")
+            shift.fromValue = frame.midY > anchor.midY ? -3 : 3
+            shift.toValue = 0
+            shift.duration = 0.12
+            shift.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            host.layer?.add(shift, forKey: "entrance")
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().alphaValue = 1
+            }
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel]) {
             [weak self] event in
             let handled = MainActor.assumeIsolated {
