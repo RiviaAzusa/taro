@@ -122,12 +122,12 @@ private struct PreviewAction: View {
         Button(action: perform) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(hovered ? .primary : .secondary)
-        .background(.primary.opacity(hovered ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
+        .background(.primary.opacity(hovered ? 0.08 : 0), in: Circle())
         .onHover { hovered = $0 }
         .help(Text(title)).accessibilityLabel(Text(title))
     }
@@ -143,16 +143,18 @@ struct ReferenceCard: View {
     var image: NSImage?
     let open: (Bool) -> Void
     var edit: (() -> Void)?
+    @State private var moreAbove = false
     @State private var moreBelow = false
-    private var hairline: some View { theme.text.opacity(0.12).frame(height: 0.5) }
+    private static let inset = EdgeInsets(top: 4, leading: 18, bottom: 18, trailing: 18)
 
     var size: CGSize {
         let width: CGFloat = 396
         let measured = NSHostingView(rootView: VStack(spacing: 0) {
             header
-            hairline
             if let image {
-                Color.clear.frame(height: min(270, 24 + image.size.height * min(1, 372 / max(1, image.size.width))))
+                let inset = Self.inset
+                let scale = min(1, (width - inset.leading - inset.trailing) / max(1, image.size.width))
+                Color.clear.frame(height: min(270, inset.top + inset.bottom + image.size.height * scale))
             } else if blocks.isEmpty {
                 Color.clear.frame(height: 105)
             } else {
@@ -160,7 +162,7 @@ struct ReferenceCard: View {
                     ForEach(blocks.indices.prefix(16), id: \.self) { row($0) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
+                .padding(Self.inset)
             }
         }.frame(width: width).fixedSize(horizontal: false, vertical: true))
         return CGSize(width: width, height: min(330, max(148, ceil(measured.fittingSize.height))))
@@ -169,9 +171,9 @@ struct ReferenceCard: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            hairline
             if let image {
-                Image(nsImage: image).resizable().scaledToFit().padding(12)
+                Image(nsImage: image).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 8)).padding(Self.inset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !blocks.isEmpty {
                 ScrollView {
@@ -179,18 +181,20 @@ struct ReferenceCard: View {
                         ForEach(blocks.indices, id: \.self) { row($0) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
+                    .padding(Self.inset)
                 }
                 .textSelection(.enabled)
-                .scrollIndicators(.hidden)
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.visibleRect.maxY + 1 < geometry.contentSize.height
-                } action: { _, value in moreBelow = value }
+                .scrollIndicators(.never)
+                .onScrollGeometryChange(for: [Bool].self) { geometry in
+                    [geometry.visibleRect.minY > 1, geometry.visibleRect.maxY + 1 < geometry.contentSize.height]
+                } action: { _, more in (moreAbove, moreBelow) = (more[0], more[1]) }
                 .mask {
                     VStack(spacing: 0) {
+                        LinearGradient(colors: [moreAbove ? .clear : .black, .black],
+                                       startPoint: .top, endPoint: .bottom).frame(height: 16)
                         Color.black
                         LinearGradient(colors: [.black, moreBelow ? .clear : .black],
-                                       startPoint: .top, endPoint: .bottom).frame(height: 20)
+                                       startPoint: .top, endPoint: .bottom).frame(height: 28)
                     }
                 }
             } else {
@@ -201,12 +205,8 @@ struct ReferenceCard: View {
             }
         }
         .foregroundStyle(theme.text)
-        .background(theme.page)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14).strokeBorder(theme.text.opacity(0.12), lineWidth: 0.5)
-                .allowsHitTesting(false)
-        }
+        .background(theme.page.opacity(0.7))
+        .clipShape(RoundedRectangle(cornerRadius: ReferencePanel.pageRadius))
     }
 
     private var header: some View {
@@ -234,8 +234,7 @@ struct ReferenceCard: View {
             }
         }
         .lineLimit(1)
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(theme.text.opacity(0.025))
+        .padding(EdgeInsets(top: 13, leading: 18, bottom: 9, trailing: 12))
     }
 
     private var breadcrumb: String {

@@ -176,7 +176,7 @@ extension FileReferenceTests {
         XCTAssertFalse(above.contains(CGPoint(x: 0, y: 210)))
     }
 
-    func testPagePanelAllowsSelectionWithoutTakingFocusOnHover() {
+    func testPagePanelAllowsSelectionWithoutTakingFocusOnHover() throws {
         _ = NSApplication.shared
         let parent = NSWindow(contentRect: NSRect(x: -2000, y: 0, width: 600, height: 600),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -187,7 +187,11 @@ extension FileReferenceTests {
         page.present(card, size: card.size, at: parent.frame, parent: parent) { _ in false }
         XCTAssertTrue(page.canBecomeKey)
         XCTAssertFalse(page.isKeyWindow)
-        XCTAssertTrue(page.contentView is NSHostingView<ReferenceCard>)
+        if #available(macOS 26, *) {
+            let glass = try XCTUnwrap(page.contentView as? NSGlassEffectView)
+            XCTAssertTrue(glass.contentView is NSHostingView<ReferenceCard>)
+            XCTAssertEqual(glass.cornerRadius, ReferencePanel.pageRadius)
+        }
         XCTAssertTrue(page.hasShadow)
         page.contentView?.layoutSubtreeIfNeeded()
         func supportsCopy(_ view: NSView) -> Bool {

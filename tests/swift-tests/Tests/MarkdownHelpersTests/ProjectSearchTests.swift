@@ -97,6 +97,10 @@ final class ProjectSearchTests: XCTestCase {
         XCTAssertLessThan(hit.text.count, 50)
         XCTAssertLessThan(range.location, 12)
         XCTAssertEqual(try search("routing", text: "   Routing")?.hits.first?.text, "Routing")
+        let cell = try XCTUnwrap(search("agent", text: "| Layer | Multi-Agent 层   | Agent |")?.hits.first)
+        XCTAssertEqual(cell.text, "Multi-Agent 层")
+        XCTAssertEqual(cell.ranges, [NSRange(location: 6, length: 5)])
+        XCTAssertEqual(try search("a | b", text: "| a | b | c |")?.hits.first?.text, "a | b")
     }
 
     @MainActor
@@ -112,51 +116,70 @@ final class ProjectSearchTests: XCTestCase {
 
         let view = ProjectSearchView(frame: NSRect(x: 0, y: 0, width: 300, height: 600))
         let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
-        let outline = try XCTUnwrap(scroll.documentView as? NSOutlineView)
+        let table = try XCTUnwrap(scroll.documentView as? NSTableView)
         view.field.stringValue = "agent"
         view.changeOption(view.scopes[Engine.Scope.headings.rawValue])
         view.root = root
-        for _ in 0..<100 where outline.numberOfRows == 0 {
+        for _ in 0..<100 where table.numberOfRows == 0 {
             try await Task.sleep(for: .milliseconds(20))
         }
 
-        XCTAssertEqual(outline.numberOfRows, 6)
+        XCTAssertEqual(table.numberOfRows, 5)
         var line: Int?
         view.onOpen = { _, hit, _ in line = hit?.line }
-        outline.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
         let enter = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                    timestamp: 0, windowNumber: 0, context: nil, characters: "\r",
                                                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
-        outline.keyDown(with: enter)
+        table.keyDown(with: enter)
         XCTAssertEqual(line, 2)
-        let first = try XCTUnwrap(outline.item(atRow: 3))
-        XCTAssertFalse(outline.isItemExpanded(first))
-        outline.expandItem(first)
-        XCTAssertEqual(outline.numberOfRows, 31)
+        func press(_ code: UInt16) throws {
+            table.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)))
+        }
+        try press(124)
+        XCTAssertEqual(table.numberOfRows, 30)
+        XCTAssertEqual(table.selectedRow, 2)
+        table.selectRowIndexes(IndexSet(integer: 20), byExtendingSelection: false)
+        try press(123)
+        XCTAssertEqual(table.numberOfRows, 5)
+        XCTAssertEqual(table.selectedRow, 0)
+        func disclosure(_ row: Int) throws -> NSButton {
+            let cell = try XCTUnwrap(table.view(atColumn: 0, row: row, makeIfNecessary: true))
+            return try XCTUnwrap(cell.subviews.compactMap { $0 as? NSButton }.first)
+        }
+        XCTAssertEqual(try disclosure(0).title, "27")
+        XCTAssertTrue(try disclosure(1).isHidden)
+        XCTAssertTrue(try disclosure(3).isHidden)
+        line = nil
+        try disclosure(0).performClick(nil)
+        XCTAssertNil(line)
+        XCTAssertEqual(table.numberOfRows, 30)
         let toggle = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
             $0.toolTip == NSLocalizedString("Collapse All", comment: "")
         })
         toggle.performClick(nil)
-        XCTAssertEqual(outline.numberOfRows, 6)
+        XCTAssertEqual(table.numberOfRows, 5)
         toggle.performClick(nil)
-        XCTAssertEqual(outline.numberOfRows, 31)
+        XCTAssertEqual(table.numberOfRows, 30)
 
         view.field.stringValue = "Agent 27"
         view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.field))
-        XCTAssertEqual(outline.numberOfRows, 31)
+        XCTAssertEqual(table.numberOfRows, 30)
         var opened: URL?
         view.onOpen = { file, _, _ in opened = file }
         XCTAssertTrue(view.control(view.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))))
         XCTAssertNil(opened)
         for _ in 0..<100 where opened == nil { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(opened?.lastPathComponent, "A.md")
-        XCTAssertEqual(outline.numberOfRows, 2)
+        XCTAssertEqual(table.numberOfRows, 2)
         let clear = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
             $0.action == NSSelectorFromString("clearSearch")
         })
         clear.performClick(nil)
         XCTAssertEqual(view.field.stringValue, "")
-        XCTAssertEqual(outline.numberOfRows, 0)
+        XCTAssertEqual(table.numberOfRows, 0)
         XCTAssertTrue(clear.isHidden)
     }
 

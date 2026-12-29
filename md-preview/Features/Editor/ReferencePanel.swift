@@ -8,6 +8,8 @@ final class ReferencePanel: NSPanel {
     var onDismiss: (() -> Void)?
     private var monitor: Any?
     private var acceptsKeys = false
+    static let pageRadius: CGFloat = 20
+    private var radius: CGFloat { style == .page ? Self.pageRadius : 14 }
     override var canBecomeKey: Bool { acceptsKeys }
     override var canBecomeMain: Bool { false }
 
@@ -30,11 +32,11 @@ final class ReferencePanel: NSPanel {
         host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
-        if style == .page {
-            contentView = host
-        } else if #available(macOS 26, *) {
-            let glass = NSGlassEffectView(frame: host.bounds)
-            glass.cornerRadius = 14
+        appearance = parent.effectiveAppearance
+        if #available(macOS 26, *) {
+            let glass = contentView as? NSGlassEffectView ?? NSGlassEffectView()
+            glass.frame = host.bounds
+            glass.cornerRadius = radius
             glass.contentView = host
             contentView = glass
         } else {
@@ -42,7 +44,7 @@ final class ReferencePanel: NSPanel {
             effect.material = .popover
             effect.state = .active
             effect.wantsLayer = true
-            effect.layer?.cornerRadius = 14
+            effect.layer?.cornerRadius = radius
             effect.layer?.masksToBounds = true
             effect.addSubview(host)
             contentView = effect
@@ -60,7 +62,7 @@ final class ReferencePanel: NSPanel {
             shift.toValue = 0
             shift.duration = 0.12
             shift.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            host.layer?.add(shift, forKey: "entrance")
+            contentView?.layer?.add(shift, forKey: "entrance")
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.12
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)

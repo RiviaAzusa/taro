@@ -4,65 +4,30 @@ private func localized(_ key: String) -> String {
     NSLocalizedString(key, comment: "Project search")
 }
 
-private final class SearchOutline: NSOutlineView {
+private final class SearchTable: NSTableView {
     var open: ((Int) -> Void)?
+    var disclose: ((Int, Bool) -> Void)?
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 36, 76: open?(selectedRow)
-        case 123:
-            guard let item = item(atRow: selectedRow) else { return }
-            let group = parent(forItem: item) ?? item
-            collapseItem(group)
-            selectRowIndexes(IndexSet(integer: row(forItem: group)), byExtendingSelection: false)
-        case 124: expandItem(item(atRow: selectedRow))
+        case 123: disclose?(selectedRow, false)
+        case 124: disclose?(selectedRow, true)
         default: super.keyDown(with: event)
         }
     }
 }
 
-final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSource, NSOutlineViewDelegate {
+final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     typealias Engine = ProjectSearchEngine
 
-    private final class Node {
-        let file: Engine.Group
-        let hit: Engine.Hit?
-        let preview: [Int]
-        var remaining: Int { preview.isEmpty ? 0 : file.hits.count - preview.count }
-        lazy var children = file.hits.indices.compactMap { index in
-            preview.contains(index) ? nil : Node(file, hit: file.hits[index])
-        }
-
-        init(_ file: Engine.Group, hit: Engine.Hit? = nil, preview: [Int] = []) {
-            self.file = file
-            self.hit = hit
-            self.preview = preview
-        }
-
-        static func rows(_ file: Engine.Group) -> [Node] {
-            // Pick the first two by relevance. Defer the rest until expansion.
-            var preview: [Int] = []
-            for priority in [2, 1, 0] {
-                for index in file.hits.indices where rank(file.hits[index]) == priority {
-                    preview.append(index)
-                    if preview.count == 2 { break }
-                }
-                if preview.count == 2 { break }
-            }
-            var rows = [Node(file)]
-            rows += preview.map { Node(file, hit: file.hits[$0]) }
-            if file.hits.count > 2 { rows.append(Node(file, preview: preview)) }
-            return rows
-        }
-
-        private static func rank(_ hit: Engine.Hit) -> Int {
-            switch hit.kind {
-            case .heading: 2
-            case .tag: 1
-            case .body: 0
-            }
-        }
+    /// One visible line: a file, or one of its hits.
+    private struct Row: Equatable {
+        let group: Int
+        var hit: Int?
     }
+
+    private static let summaryLimit = 2
 
     var onOpen: ((URL, Engine.Hit?, Bool) -> Void)?
     var root: URL? {
@@ -75,8 +40,8 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     private var task: Task<Void, Never>?
     private var openFirstWhenReady = false
     private var groups: [Engine.Group] = []
-    private var rows: [Node] = []
-    private var expandingAll = false
+    private var rows: [Row] = []
+    private var expanded = Set<Int>()
     private var order = Engine.Order.relevance
     private let box = NSBox()
     private let clear = NSButton()
@@ -94,7 +59,7 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
     private let expand = NSButton()
     private let message = NSTextField(labelWithString: "")
     private let scroll = NSScrollView()
-    private let outline = SearchOutline()
+    private let table = SearchTable()
 
     override var isFlipped: Bool { true }
 
@@ -151,23 +116,22 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        outline.style = .sourceList
-        outline.backgroundColor = .clear
-        outline.headerView = nil
-        outline.indentationPerLevel = 0
-        outline.intercellSpacing = .zero
-        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.style = .sourceList
+        table.backgroundColor = .clear
+        table.headerView = nil
+        table.intercellSpacing = .zero
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         let column = NSTableColumn(identifier: .init("result"))
         column.isEditable = false
         column.resizingMask = .autoresizingMask
-        outline.addTableColumn(column)
-        outline.outlineTableColumn = column
-        outline.delegate = self
-        outline.dataSource = self
-        outline.target = self
-        outline.action = #selector(clicked)
-        outline.open = { [weak self] in self?.open(row: $0) }
-        scroll.documentView = outline
+        table.addTableColumn(column)
+        table.delegate = self
+        table.dataSource = self
+        table.target = self
+        table.action = #selector(clicked)
+        table.open = { [weak self] in self?.open(row: $0) }
+        table.disclose = { [weak self] in self?.disclose(row: $0, expanded: $1) }
+        scroll.documentView = table
         refresh()
     }
 
@@ -278,10 +242,10 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
         guard !groups.isEmpty else { return false }
         switch command {
         case #selector(moveDown(_:)), #selector(moveUp(_:)):
-            let row = command == #selector(moveDown(_:)) ? 0 : outline.numberOfRows - 1
-            window?.makeFirstResponder(outline)
-            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-            outline.scrollRowToVisible(row)
+            let row = command == #selector(moveDown(_:)) ? 0 : table.numberOfRows - 1
+            window?.makeFirstResponder(table)
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            table.scrollRowToVisible(row)
         case #selector(insertNewline(_:)): open(row: 0)
         default: return false
         }
@@ -343,87 +307,113 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSOutlineViewDataSou
 
     private func display(_ results: [Engine.Group], empty: String) {
         groups = Engine.Group.sorted(results, by: order)
-        rows = groups.flatMap(Node.rows)
+        expanded = []
+        rows = groups.indices.flatMap(lines)
         needsLayout = true
         message.stringValue = empty
         message.isHidden = !results.isEmpty
         status.stringValue = String(format: localized("%ld files"), results.count)
         for view in [status, expand, scroll] { view.isHidden = results.isEmpty }
-        outline.reloadData()
+        table.reloadData()
         updateExpansion()
+    }
+
+    /// The most relevant hits of a file, in document order.
+    private func summary(_ file: Engine.Group) -> [Int] {
+        func rank(_ index: Int) -> Int {
+            switch file.hits[index].kind {
+            case .heading: 0
+            case .tag: 1
+            case .body: 2
+            }
+        }
+        return file.hits.indices.sorted { (rank($0), $0) < (rank($1), $1) }.prefix(Self.summaryLimit).sorted()
+    }
+
+    private func isExpandable(_ group: Int) -> Bool { groups[group].hits.count > Self.summaryLimit }
+
+    private func lines(_ group: Int) -> [Row] {
+        let file = groups[group]
+        let hits = expanded.contains(group) ? Array(file.hits.indices) : summary(file)
+        return [Row(group: group)] + hits.map { Row(group: group, hit: $0) }
     }
 
     private func updateExpansion() {
-        guard !expandingAll else { return }
-        let expanded = outline.numberOfRows > rows.count
-        expand.isHidden = !groups.contains { $0.hits.count > 2 }
-        expand.toolTip = localized(expanded ? "Collapse All" : "Expand All")
-        expand.image = NSImage(systemSymbolName: expanded ? "chevron.up.chevron.down" : "chevron.down",
-                               accessibilityDescription: expand.toolTip)
+        let title = localized(expanded.isEmpty ? "Expand All" : "Collapse All")
+        expand.isHidden = !groups.indices.contains(where: isExpandable)
+        expand.toolTip = title
+        expand.image = NSImage(systemSymbolName: expanded.isEmpty ? "chevron.down" : "chevron.up.chevron.down",
+                               accessibilityDescription: title)
     }
 
     @objc private func toggleExpansion() {
-        setExpanded(outline.numberOfRows == rows.count)
-    }
-
-    private func setExpanded(_ expanded: Bool) {
-        expandingAll = true
-        if expanded {
-            outline.expandItem(nil, expandChildren: true)
-        } else {
-            outline.collapseItem(nil, collapseChildren: true)
+        let selected = rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil
+        expanded = expanded.isEmpty ? Set(groups.indices.filter(isExpandable)) : []
+        rows = groups.indices.flatMap(lines)
+        table.reloadData()
+        if let selected, let row = rows.firstIndex(of: selected) ?? rows.firstIndex(of: Row(group: selected.group)) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
-        expandingAll = false
         updateExpansion()
     }
 
-    @objc private func clicked() { open(row: outline.clickedRow) }
+    private func disclose(row: Int, expanded value: Bool) {
+        guard rows.indices.contains(row) else { return }
+        let group = rows[row].group
+        guard let top = rows.firstIndex(of: Row(group: group)) else { return }
+        if !value { table.selectRowIndexes(IndexSet(integer: top), byExtendingSelection: false) }
+        setExpanded(group, value, top: top)
+    }
+
+    private func setExpanded(_ group: Int, _ value: Bool, top: Int) {
+        guard isExpandable(group), expanded.contains(group) != value else { return }
+        let file = groups[group]
+        let old = lines(group).count
+        let kept = Set(summary(file))
+        let extra = IndexSet(file.hits.indices.filter { !kept.contains($0) }.map { top + 1 + $0 })
+        if !value, extra.contains(table.selectedRow) {
+            table.selectRowIndexes(IndexSet(integer: top), byExtendingSelection: false)
+        }
+        if value { expanded.insert(group) } else { expanded.remove(group) }
+        rows.replaceSubrange(top..<top + old, with: lines(group))
+        if value {
+            table.insertRows(at: extra, withAnimation: .effectFade)
+        } else {
+            table.removeRows(at: extra, withAnimation: .effectFade)
+        }
+        (table.view(atColumn: 0, row: top, makeIfNecessary: false) as? SearchRow)?.setDisclosure(value)
+        updateExpansion()
+    }
+
+    @objc private func clicked() { open(row: table.clickedRow) }
 
     private func open(row: Int) {
-        guard row >= 0, let node = outline.item(atRow: row) as? Node else { return }
-        if node.remaining > 0 {
-            if outline.isItemExpanded(node) { outline.collapseItem(node) }
-            else { outline.expandItem(node) }
-            return
-        }
-        onOpen?(node.file.url, node.hit, NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+        guard rows.indices.contains(row) else { return }
+        let file = groups[rows[row].group]
+        onOpen?(file.url, rows[row].hit.map { file.hits[$0] },
+                NSApp.currentEvent?.modifierFlags.contains(.command) == true)
     }
 
-    func outlineViewItemDidExpand(_ notification: Notification) { updateExpansion() }
-    func outlineViewItemDidCollapse(_ notification: Notification) { updateExpansion() }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        guard let node = item as? Node else { return rows.count }
-        return node.remaining
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        guard rows[row].hit == nil else { return 22 }
+        return groups[rows[row].group].parent.isEmpty ? 31 : 45
     }
 
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        (item as? Node)?.children[index] ?? rows[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        self.outlineView(outlineView, numberOfChildrenOfItem: item) > 0
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-        guard let node = item as? Node else { return 26 }
-        if node.remaining > 0 { return 23 }
-        return node.hit == nil ? (node.file.parent.isEmpty ? 31 : 45) : 22
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        guard let node = item as? Node else { return nil }
-        if node.remaining > 0 {
-            let label = NSTextField(labelWithString: String(format: localized("%ld more matches"), node.remaining))
-            label.font = .systemFont(ofSize: 11)
-            label.textColor = .secondaryLabelColor
-            return label
-        }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let id = NSUserInterfaceItemIdentifier("ProjectSearchRow")
-        let row = outlineView.makeView(withIdentifier: id, owner: self) as? SearchRow ?? SearchRow()
-        row.identifier = id
-        row.configure(node.file, hit: node.hit)
-        return row
+        let view = tableView.makeView(withIdentifier: id, owner: self) as? SearchRow ?? SearchRow()
+        view.identifier = id
+        let group = rows[row].group
+        let file = groups[group]
+        view.configure(file, hit: rows[row].hit.map { file.hits[$0] })
+        view.setDisclosure(rows[row].hit == nil && isExpandable(group) ? expanded.contains(group) : nil)
+        view.onDisclose = { [weak self] in
+            guard let self, let top = rows.firstIndex(of: Row(group: group)) else { return }
+            setExpanded(group, !expanded.contains(group), top: top)
+        }
+        return view
     }
 }
 
@@ -431,14 +421,19 @@ final class SearchRow: NSTableCellView {
     private let title = NSTextField(labelWithString: "")
     private let path = NSTextField(labelWithString: "")
     private let badge = NSTextField(labelWithString: "")
-    private let guide = HairlineSeparator()
+    private let disclosure = NSButton()
     private let icon = NSImageView()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        for view in [title, path, badge, icon, guide] { addSubview(view) }
-        guide.isHidden = true
-        guide.alphaValue = 0.55
+        for view in [title, path, badge, icon, disclosure] { addSubview(view) }
+        disclosure.isHidden = true
+        disclosure.isBordered = false
+        disclosure.imagePosition = .imageTrailing
+        disclosure.imageHugsTitle = true
+        disclosure.symbolConfiguration = .init(pointSize: 8, weight: .semibold)
+        disclosure.target = self
+        disclosure.action = #selector(disclose)
         title.lineBreakMode = .byTruncatingTail
         path.lineBreakMode = .byTruncatingMiddle
         path.font = .systemFont(ofSize: 10.5)
@@ -452,6 +447,33 @@ final class SearchRow: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var onDisclose: (() -> Void)?
+
+    @objc private func disclose() { onDisclose?() }
+
+    /// Turns the match count into a disclosure control. `nil` leaves a plain count.
+    func setDisclosure(_ expanded: Bool?) {
+        disclosure.isHidden = expanded == nil
+        badge.isHidden = expanded != nil || badge.stringValue.isEmpty
+        needsLayout = true
+        guard let expanded, let file = result?.0 else { return }
+        let label = expanded ? localized("Show Fewer Matches")
+            : String(format: localized("Show All %ld Matches"), file.count)
+        disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right",
+                                   accessibilityDescription: nil)
+        disclosure.toolTip = label
+        disclosure.setAccessibilityLabel(label)
+        styleDisclosure()
+    }
+
+    private func styleDisclosure() {
+        let color = badge.textColor ?? .secondaryLabelColor
+        disclosure.contentTintColor = color
+        disclosure.attributedTitle = NSAttributedString(string: badge.stringValue, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: color
+        ])
+    }
+
     private var result: (ProjectSearchEngine.Group, ProjectSearchEngine.Hit?)?
 
     override var backgroundStyle: NSView.BackgroundStyle {
@@ -462,7 +484,7 @@ final class SearchRow: NSTableCellView {
 
     func configure(document path: String) {
         result = nil
-        guide.isHidden = true
+        disclosure.isHidden = true
         icon.isHidden = false
         let file = path as NSString
         title.stringValue = file.lastPathComponent
@@ -485,13 +507,16 @@ final class SearchRow: NSTableCellView {
         case .body: badge.stringValue = ""
         case nil: badge.stringValue = file.count > 99 ? "99+" : String(file.count)
         }
-        badge.isHidden = badge.stringValue.isEmpty
-        guide.isHidden = !badge.isHidden
+        badge.isHidden = badge.stringValue.isEmpty || !disclosure.isHidden
         badge.textColor = selected ? .alternateSelectedControlTextColor : .secondaryLabelColor
+        styleDisclosure()
         let size: CGFloat = hit == nil ? 12.5 : 12
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
         let text = NSMutableAttributedString(string: hit?.text ?? file.name, attributes: [
             .font: NSFont.systemFont(ofSize: size, weight: hit == nil ? .semibold : .regular),
-            .foregroundColor: selected ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor
+            .foregroundColor: selected ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor,
+            .paragraphStyle: paragraph
         ])
         for range in hit?.ranges ?? file.filenameRanges {
             text.addAttributes([.backgroundColor: selected ? NSColor.white.withAlphaComponent(0.18) : NSColor.systemOrange.withAlphaComponent(0.23),
@@ -507,11 +532,17 @@ final class SearchRow: NSTableCellView {
         let y = floor(bounds.midY) - 8
         let snippet = result?.1 != nil
         let width = snippet ? 20 : max(22, badge.intrinsicContentSize.width + 5)
-        guide.frame = NSRect(x: 10, y: y, width: 1, height: 16)
         badge.frame = NSRect(x: snippet ? 0 : bounds.width - width - 3, y: y, width: width, height: 15)
+        let control = ceil(disclosure.intrinsicContentSize.width) + 6
+        disclosure.frame = NSRect(x: bounds.width - control, y: y - 2, width: control, height: 20)
         icon.frame = NSRect(x: 0, y: y, width: 16, height: 16)
         let left = snippet ? width + 3 : (icon.isHidden ? 0 : 21)
-        let right = snippet || badge.isHidden ? bounds.width : badge.frame.minX - 3
+        var right = bounds.width
+        if !disclosure.isHidden {
+            right = disclosure.frame.minX - 3
+        } else if !snippet, !badge.isHidden {
+            right = badge.frame.minX - 3
+        }
         let twoLines = !path.stringValue.isEmpty
         title.frame = NSRect(x: left, y: y + (twoLines ? 8 : 0), width: max(0, right - left), height: 17)
         path.frame = NSRect(x: left, y: y - 9, width: max(0, right - left), height: 14)

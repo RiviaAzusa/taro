@@ -632,7 +632,8 @@
 "Match Options" = "Match Options";
 "Remove %@" = "Remove %@";
 "%ld files" = "%ld files";
-"%ld more matches" = "%ld more matches";
+"Show All %ld Matches" = "Show All %ld Matches";
+"Show Fewer Matches" = "Show Fewer Matches";
 "Filter tags" = "Filter tags";
 "By Document Count" = "By Document Count";
 "By Name" = "By Name";

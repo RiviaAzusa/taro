@@ -236,9 +236,19 @@ nonisolated struct ProjectSearchEngine: Sendable {
         while let marker = prefix.prefixMatch(of: /(?:[-+*>]|[0-9]+[.)])\s+/) {
             prefix = prefix[marker.range.upperBound...]
         }
+        var limit = text.endIndex
+        // A table row reads as its matching cell.
+        if text.first(where: { !$0.isWhitespace }) == "|" {
+            if let bar = prefix.lastIndex(of: "|") {
+                prefix = prefix[prefix.index(after: bar)...].drop(while: \.isWhitespace)
+            }
+            let matchEnd = String.Index(utf16Offset: matches[0].upperBound, in: text)
+            limit = text[matchEnd...].firstIndex(of: "|") ?? limit
+            while limit > matchEnd, text[text.index(before: limit)].isWhitespace { limit = text.index(before: limit) }
+        }
         let context = prefix.suffix(6)
         let start = context.startIndex
-        let end = text[first...].prefix(36).endIndex
+        let end = text[first..<limit].prefix(36).endIndex
         let ellipsis = prefix.startIndex == start ? "" : "…"
         let visible = NSRange(start..<end, in: text)
         let ranges = matches.compactMap { match -> NSRange? in
@@ -246,7 +256,7 @@ nonisolated struct ProjectSearchEngine: Sendable {
             return NSRange(location: range.location - visible.location + ellipsis.utf16.count, length: range.length)
         }
         return Hit(kind: .body, line: line, bodyLine: line - offset,
-                   text: ellipsis + text[start..<end] + (end == text.endIndex ? "" : "…"),
+                   text: ellipsis + text[start..<end] + (end == limit ? "" : "…"),
                    ranges: ranges)
     }
 }
