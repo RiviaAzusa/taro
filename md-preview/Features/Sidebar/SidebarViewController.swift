@@ -15,11 +15,14 @@ final class SidebarViewController: NSViewController {
     enum Mode: Int {
         case outline = 0
         case files = 1
+        case search = 2
+        case tags = 3
     }
 
     var headingAtIndex: ((Int) -> HeadingMenuTarget?)?
     var onReturnToDocument: (() -> Void)?
     var onSelectHeading: ((Int, Int) -> Void)?
+    var onSearchResult: ((URL, ProjectSearchEngine.Hit?, Bool) -> Void)?
     var onSelectFile: ((URL) -> Void)?
     var onSelectPendingDocument: ((UUID) -> Void)?
 
@@ -60,15 +63,24 @@ final class SidebarViewController: NSViewController {
     func attachNavigator(_ navigator: ProjectNavigatorView) {
         loadViewIfNeeded()
         projectNavigator = navigator
-        navigator.removeFromSuperview()
-        contentContainer.addSubview(navigator)
-        navigator.translatesAutoresizingMaskIntoConstraints = false
-        navigatorConstraints = [
-            navigator.topAnchor.constraint(equalTo: contentContainer.topAnchor),
-            navigator.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            navigator.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            navigator.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
-        ]
+        navigator.searchView.onOpen = { [weak self] in self?.onSearchResult?($0, $1, $2) }
+        navigator.tagsView.onOpen = { [weak self] in self?.onSearchResult?($0, nil, $1) }
+        navigator.tagsView.onSearch = { [weak self] tag in
+            self?.setMode(.search)
+            self?.projectNavigator.searchView.searchTag(tag)
+        }
+        navigatorConstraints = [navigator.searchView, navigator.tagsView, navigator].flatMap { (pane: NSView) in
+            pane.removeFromSuperview()
+            contentContainer.addSubview(pane)
+            pane.translatesAutoresizingMaskIntoConstraints = false
+            let top = pane === navigator.searchView ? contentContainer.safeAreaLayoutGuide.topAnchor : contentContainer.topAnchor
+            return [
+                pane.topAnchor.constraint(equalTo: top),
+                pane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+                pane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+                pane.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
+            ]
+        }
         NSLayoutConstraint.activate(navigatorConstraints)
         navigator.outlineView.returnToDocument = onReturnToDocument
         navigator.setLoadingFile(loadingFileURL)
@@ -163,6 +175,14 @@ final class SidebarViewController: NSViewController {
     }
 
     func focusRows(returnToDocument: @escaping () -> Void) {
+        if currentMode == .tags {
+            projectNavigator.tagsView.focus()
+            return
+        }
+        if currentMode == .search {
+            projectNavigator.searchView.focus()
+            return
+        }
         func navigator(in root: NSView) -> NavigatorOutlineView? {
             if let tree = root as? NavigatorOutlineView { return tree }
             for child in root.subviews {
@@ -199,8 +219,10 @@ final class SidebarViewController: NSViewController {
     }
 
     private func applyMode() {
-        scrollView.isHidden = currentMode == .files
+        scrollView.isHidden = currentMode != .outline
         guard ownsNavigator else { return }
+        projectNavigator.tagsView.isHidden = currentMode != .tags
+        projectNavigator.searchView.isHidden = currentMode != .search
         projectNavigator.isHidden = currentMode != .files
         projectNavigator.accessoriesActive = currentMode == .files
     }

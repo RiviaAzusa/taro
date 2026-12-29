@@ -35,9 +35,12 @@ nonisolated enum MarkdownTOC {
         // Share the renderer's CommonMark parsing so container nesting and fence
         // delimiters cannot turn code-block contents into outline entries.
         let split = MarkdownFrontmatter.split(markdown)
-        let body = split.body
-        var collector = HeadingCollector(body: body, sourceLineOffset: split.bodyLineOffset)
-        collector.visit(Document(parsing: body))
+        return extractHeadings(in: Document(parsing: split.body), body: split.body, offset: split.bodyLineOffset)
+    }
+
+    static func extractHeadings(in document: Document, body: String, offset: Int) -> [RawHeading] {
+        var collector = HeadingCollector(body: body, sourceLineOffset: offset)
+        collector.visit(document)
         return collector.headings
     }
 

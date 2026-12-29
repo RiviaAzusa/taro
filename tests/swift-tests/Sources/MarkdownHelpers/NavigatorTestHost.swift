@@ -42,3 +42,20 @@ enum MainSplitViewController {
     func openInNewTab(_ url: URL) {}
     func openInNewWindow(_ url: URL) {}
 }
+
+extension DocumentSession {
+    static let findDebounceDelay: TimeInterval = 0.1
+    var documentWindow: NSWindow? { nil }
+    var hasLoadedDocument: Bool { false }
+    var headings: [EditorOutline.Heading] { [] }
+}
+
+enum MarkdownDocumentController {
+    static let recentDocumentsDidClear = Notification.Name("recentDocumentsDidClear")
+}
+
+enum MarkdownDocument {
+    static func readMarkdown(from url: URL) throws -> String {
+        try String(contentsOf: url, encoding: .utf8)
+    }
+}

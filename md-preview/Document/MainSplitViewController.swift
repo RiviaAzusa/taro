@@ -61,7 +61,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         inspectorCollapseObservation = inspector.observe(\.isCollapsed, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { [weak self] in
                 (self?.view.window?.windowController as? DocumentWindowController)?.refreshInspectorToggleItem()
-                guard let self, self.isInspectorVisible else { return }
+                guard let self else { return }
+                guard self.isInspectorVisible else {
+                    self.panes?.inspectorViewController.input = nil
+                    return
+                }
                 self.panes?.onLiveMetadataNeedsRefresh?()
             }
         }
@@ -78,6 +82,7 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         panes?.sidebarViewController.detachNavigator()
         panes?.inspectorCollapsed = inspector.isCollapsed && temporarilyHidden != .inspector
         panes?.prefersInspector = preferredPanel == .inspector
+        panes?.inspectorViewController.input = nil
         panes?.split = nil
         panes = next
         next.split = self

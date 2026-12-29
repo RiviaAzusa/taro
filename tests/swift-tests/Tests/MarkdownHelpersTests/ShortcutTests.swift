@@ -19,6 +19,8 @@ final class ShortcutTests: XCTestCase {
         }
         XCTAssertEqual(ShortcutRegistry.byID["reopenClosedTab"]?.defaults, [.init("t", [.command, .shift])])
         XCTAssertEqual(ShortcutRegistry.byID["exportPDF"]?.defaults, [.init("e", [.command, .option])])
+        XCTAssertEqual(ShortcutRegistry.byID["tags"]?.defaults, [.init("l", [.shift, .command])])
+        XCTAssertEqual(ShortcutRegistry.byID["searchProject"]?.defaults, [.init("f", [.option, .command])])
         XCTAssertEqual(ShortcutRegistry.byID["codeBlock"]?.defaults, [.init("c", [.command, .option])])
     }
 
@@ -71,7 +73,7 @@ final class ShortcutTests: XCTestCase {
         let grouped = Dictionary(grouping: results.filter { $0.category == .customizable }, by: \.group).mapValues { $0.map(\.id) }
         XCTAssertEqual(grouped, [
             .file: ["exportPDF", "reopenClosedTab", "pinTab", "settings", "searchDocument"] + (1...9).map { "tab.\($0)" },
-            .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "inspector",
+            .view: ["actualSize", "zoomIn", "zoomOut", "alwaysOnTop", "sidebar", "outline", "navigator", "searchProject", "tags", "inspector",
                     "mode.wysiwyg", "mode.readonly", "mode.source", "toggleSource",
                     "appearance.automatic", "appearance.light", "appearance.dark", "width.normal", "width.fullWidth"],
             .navigation: ["back", "forward", "revealFile", "showInFinder", "previousHeading", "nextHeading"],

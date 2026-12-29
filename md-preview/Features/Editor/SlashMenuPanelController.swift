@@ -424,6 +424,7 @@ extension SlashMenuItem {
     var title: String {
         if let snippetName { return "/\(snippetName)" }
         return switch id {
+        case "file": NSLocalizedString("File Reference", comment: "Slash menu item")
         case "date": NSLocalizedString("Date", comment: "Slash menu item")
         case "time": NSLocalizedString("Time", comment: "Slash menu item")
         case "table": NSLocalizedString("Table", comment: "Slash menu item")
@@ -444,6 +445,7 @@ extension SlashMenuItem {
     var symbol: String {
         if snippetName != nil { return "text.alignleft" }
         return switch id {
+        case "file": "doc.badge.plus"
         case "date": "calendar"
         case "time": "clock"
         case "table": "tablecells"

@@ -2,6 +2,11 @@ import Cocoa
 
 private final class DocumentWindow: NSWindow {
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .otherMouseDown, attachedSheet == nil,
+           let host = windowController as? DocumentWindowController {
+            if event.buttonNumber == 3 { host.navigateBack(nil); return }
+            if event.buttonNumber == 4 { host.navigateForward(nil); return }
+        }
         if event.type == .leftMouseDown, EditorToolbarBackdrop.beginDrag(in: self, with: event) {
             return
         }
@@ -53,7 +58,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     var backHistory: [DocumentSession.HistoryEntry] { selected?.backHistory ?? [] }
     var forwardHistory: [DocumentSession.HistoryEntry] { selected?.forwardHistory ?? [] }
 
-    weak var navigationItem: NSToolbarItemGroup?
+    weak var navigationItem: NSToolbarItem?
     private let fullscreenToolbarTheme = FullscreenToolbarTheme()
     private var chromeAppearanceObservation: NSKeyValueObservation?
     private var accessibilityDisplayObserver: NSObjectProtocol?
@@ -235,6 +240,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        (window?.contentViewController as? DocumentContentController)?.updateBadge.offerToast()
         applyChromeTheme()
     }
 

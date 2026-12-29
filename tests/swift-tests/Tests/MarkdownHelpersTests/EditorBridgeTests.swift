@@ -163,6 +163,9 @@ final class EditorBridgeTests: XCTestCase {
         let relative = try XCTUnwrap(URL(string: "file:///tmp/notes/one.md#first"))
         XCTAssertEqual(target("../notes/one.md#first"), .markdownFile(relative))
         XCTAssertEqual(target("#first"), .fragment("first"))
+        XCTAssertEqual(target("report.pdf"), .file(base.appending(path: "report.pdf")))
+        XCTAssertEqual(target("mailto:me@example.org"), .external(try XCTUnwrap(URL(string: "mailto:me@example.org"))))
+        XCTAssertNil(target("/tmp/file.pdf"))
         XCTAssertEqual(target("https://example.test"), .external(try XCTUnwrap(URL(string: "https://example.test"))))
         XCTAssertNil(target("file:///tmp/notes/one.md"))
         XCTAssertNil(target("md-asset:///tmp/notes/one.md"))
@@ -192,6 +195,17 @@ final class EditorBridgeTests: XCTestCase {
 
         let unsized = try decode(["type": "imageSizeClicked", "payload": payload.merging(["width": NSNull()]) { _, value in value }])
         XCTAssertNil(unsized.payload.width)
+    }
+
+    func testTagClickIsScopedToTheDocument() throws {
+        let event = try decode([
+            "type": "tagClicked",
+            "payload": ["docVersion": 7, "tag": "工作/需求"]
+        ])
+        XCTAssertEqual(event.type, .tagClicked)
+        XCTAssertEqual(event.payload.tag, "工作/需求")
+        XCTAssertTrue(event.applies(to: 7))
+        XCTAssertFalse(event.applies(to: 8))
     }
 
     func testLinkAndCodeLanguageEventsDecodeInteractionPayloads() throws {

@@ -1,3 +1,5 @@
+import { InlineTags } from './inline-tags.ts'
+import { DOMSerializer } from '@tiptap/pm/model'
 import { Editor, Extension, mergeAttributes, type JSONContent, type Mark, type Node as TiptapNode } from '@tiptap/core'
 import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
 import { closeHistory } from '@tiptap/pm/history'
@@ -623,6 +625,7 @@ export function createEditor(
     enableInputRules: false,
     enablePasteRules: false,
     extensions: [
+      InlineTags,
       NativeMenuStarterKit.configure({
         code: false,
         codeBlock: false,
@@ -633,6 +636,24 @@ export function createEditor(
         link: { openOnClick: false },
         trailingNode: false,
         underline: false,
+      }),
+      Extension.create({
+        name: 'fileReferenceView',
+        addProseMirrorPlugins() {
+          return [new Plugin({
+            props: {
+              markViews: {
+                link(mark) {
+                  const { dom } = DOMSerializer.renderSpec(document, mark.type.spec.toDOM!(mark, true))
+                  return {
+                    dom,
+                    ignoreMutation: mutation => mutation.type === 'attributes' && mutation.attributeName === 'data-link-kind',
+                  }
+                },
+              },
+            },
+          })]
+        },
       }),
       MarkdownParagraph,
       IMEKeyGuard,

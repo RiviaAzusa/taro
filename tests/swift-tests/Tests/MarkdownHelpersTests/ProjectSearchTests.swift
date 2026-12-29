@@ -1,0 +1,173 @@
+import AppKit
+import XCTest
+@testable import MarkdownHelpers
+
+final class ProjectSearchTests: XCTestCase {
+    typealias Engine = ProjectSearchEngine
+
+    private func search(_ query: String, _ options: Engine.Options = .init(),
+                        text: String = "---\ntags: [work, 设计]\n---\n## Architecture\nRouting routes") throws -> Engine.Group? {
+        try Engine(query: query, options: options).match(url: URL(filePath: "/Docs/PRD.md"), path: "Docs/PRD.md") { text }
+    }
+
+    func testOptionsAndScopes() throws {
+        XCTAssertNil(try search("routing", .init(caseSensitive: true)))
+        XCTAssertNil(try search("rout", .init(wholeWord: true)))
+        XCTAssertEqual(try search("routing", .init(wholeWord: true))?.count, 1)
+        XCTAssertEqual(try search("rou(tes|ting)", .init(regex: true))?.count, 2)
+        XCTAssertThrowsError(try search("[", .init(regex: true)))
+        XCTAssertNil(try search("routing", .init(scope: .headings)))
+        XCTAssertNil(try search("work", .init(scope: .body)))
+        XCTAssertNil(try search("Architecture", .init(scope: .body)))
+        XCTAssertNil(try search("PRD", .init(scope: .tags)))
+        XCTAssertEqual(try search("Docs", .init(scope: .files))?.parent, "Docs")
+        XCTAssertEqual(try search("设计", .init(scope: .tags))?.hits.first?.line, 2)
+        XCTAssertEqual(try search("Architecture", .init(scope: .headings))?.hits.first?.line, 4)
+        let body = try XCTUnwrap(search("routes", .init(scope: .body))?.hits.first)
+        XCTAssertEqual(body.line, 5)
+        XCTAssertEqual(body.bodyLine, 2)
+        XCTAssertEqual(try search("tag:work")?.hits.first?.bodyLine, 1)
+        XCTAssertEqual(try search("tag:work", text: "---\ntitle: A\n---\nIntro\n#work")?.hits.first?.bodyLine, 2)
+    }
+
+    func testPrefixesRequireAllTermsInOneFile() throws {
+        XCTAssertEqual(try search("file:prd")?.filenameRanges, [NSRange(location: 0, length: 3)])
+        XCTAssertEqual(try search("tag:work routing")?.hits.map(\.line), [2, 5])
+        XCTAssertEqual(try search("file:prd heading:arch tag:work routing")?.count, 4)
+        XCTAssertNil(try search("routing tag:missing"))
+        XCTAssertNil(try search("heading:routing"))
+    }
+
+    func testTags() {
+        let text = """
+        ---
+        tags:
+          - work
+          - '设计'
+        ---
+        # Title
+        #inline and `#ignored` https://example.org/#anchor [link](#fragment)
+        ~~~swift
+        #hidden
+        ~~~
+        #中文/笔记
+        """
+        let tags = MarkdownTagParser.parse(text)
+        XCTAssertEqual(tags.map(\.name), ["work", "设计", "inline", "中文/笔记"])
+        XCTAssertEqual(tags.map(\.line), [3, 4, 7, 11])
+        XCTAssertEqual(MarkdownTagParser.parse("---\ntags: [a, \"b\"]\n---").map(\.name), ["a", "b"])
+        XCTAssertEqual(MarkdownTagParser.parse("---\ntags: personal\n---").map(\.name), ["personal"])
+    }
+
+    func testInlineTagCountsOnceAlongsideProse() throws {
+        let result = try XCTUnwrap(search("work", text: "设计 #work for work"))
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result.hits.count, 2)
+        XCTAssertEqual(result.hits.last?.ranges.count, 1)
+    }
+
+    @MainActor
+    func testProjectSnapshotAndOrdering() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["B-work.md", "A.markdown", "ignored.txt"] {
+            let file = root.appending(path: name)
+            try "## Work\nWork".write(to: file, atomically: true, encoding: .utf8)
+            let date = Date(timeIntervalSince1970: name.hasPrefix("A") ? 200 : 100)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
+        let results = try await Engine.search(root: root, query: "work", options: .init())
+        XCTAssertEqual(results.count, 2)
+        XCTAssertEqual(Engine.Group.sorted(results, by: .relevance).first?.name, "B-work.md")
+        XCTAssertEqual(Engine.Group.sorted(results, by: .recent).first?.name, "A.markdown")
+        XCTAssertEqual(Engine.Group.sorted(results, by: .name).first?.name, "A.markdown")
+    }
+
+    func testSnippet() throws {
+        let text = "     " + String(repeating: "内容🍎", count: 100) + "Routing" + String(repeating: "x", count: 200)
+        let hit = try XCTUnwrap(search("routing", text: text)?.hits.first)
+        let range = try XCTUnwrap(hit.ranges.first)
+        XCTAssertEqual((hit.text as NSString).substring(with: range), "Routing")
+        XCTAssertLessThan(hit.text.count, 50)
+        XCTAssertLessThan(range.location, 12)
+        XCTAssertEqual(try search("routing", text: "   Routing")?.hits.first?.text, "Routing")
+    }
+
+    @MainActor
+    func testSearchStartsWithOneRowPerFile() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (name, count) in [("A.md", 27), ("B.md", 1)] {
+            let text = (1...count).map { "## Agent \($0)" }.joined(separator: "\n")
+            try text.write(to: root.appending(path: name), atomically: true, encoding: .utf8)
+        }
+
+        let view = ProjectSearchView(frame: NSRect(x: 0, y: 0, width: 300, height: 600))
+        let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
+        let outline = try XCTUnwrap(scroll.documentView as? NSOutlineView)
+        view.field.stringValue = "agent"
+        view.scopes[Engine.Scope.headings.rawValue].performClick(nil)
+        view.root = root
+        for _ in 0..<100 where outline.numberOfRows == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        XCTAssertEqual(outline.numberOfRows, 2)
+        let first = try XCTUnwrap(outline.item(atRow: 0))
+        XCTAssertFalse(outline.isItemExpanded(first))
+        outline.expandItem(first)
+        XCTAssertEqual(outline.numberOfRows, 29)
+        let toggle = try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first {
+            $0.toolTip == NSLocalizedString("Collapse All", comment: "")
+        })
+        toggle.performClick(nil)
+        XCTAssertEqual(outline.numberOfRows, 2)
+        toggle.performClick(nil)
+        XCTAssertEqual(outline.numberOfRows, 30)
+    }
+
+    @MainActor
+    func testSidebarSearchAtNarrowWidth() throws {
+        _ = NSApplication.shared
+        let navigator = ProjectNavigatorView()
+        let controller = SidebarViewController(navigator: navigator)
+        let saved = UserDefaults.standard.object(forKey: "Sidebar.Mode")
+        defer { UserDefaults.standard.set(saved, forKey: "Sidebar.Mode") }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 250, height: 640),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentViewController = controller
+        window.setContentSize(NSSize(width: 250, height: 640))
+        controller.attachNavigator(navigator)
+        controller.setMode(.search)
+        controller.view.layoutSubtreeIfNeeded()
+        let search = navigator.searchView
+        for inset: CGFloat in [48, 64, 0] {
+            controller.view.additionalSafeAreaInsets.top = inset
+            controller.view.layoutSubtreeIfNeeded()
+            let pane = search.convert(search.bounds, to: controller.view)
+            XCTAssertEqual(controller.view.bounds.maxY - pane.maxY, inset, accuracy: 1)
+            XCTAssertEqual(pane.minY, 0, accuracy: 1)
+        }
+        XCTAssertEqual(search.bounds.width, 250)
+        XCTAssertFalse(search.isHidden)
+        XCTAssertTrue(navigator.isHidden)
+        for button in search.scopes + search.toggles {
+            XCTAssertTrue(search.bounds.contains(button.frame))
+            XCTAssertGreaterThanOrEqual(button.bounds.width, ceil((button.title as NSString).size(withAttributes: [.font: button.font!]).width))
+        }
+        XCTAssertEqual(Set(search.scopes.map { $0.frame.minY }).count, 1)
+        XCTAssertLessThan(search.field.frame.maxX, search.toggles[0].frame.minX)
+        search.field.stringValue = "routing"
+        controller.focusRows(returnToDocument: {})
+        XCTAssertEqual(search.field.currentEditor()?.selectedRange, NSRange(location: 0, length: 7))
+        controller.setMode(.files)
+        XCTAssertTrue(search.isHidden)
+        XCTAssertFalse(navigator.isHidden)
+        controller.setMode(.outline)
+        XCTAssertTrue(search.isHidden)
+        XCTAssertTrue(navigator.isHidden)
+    }
+}

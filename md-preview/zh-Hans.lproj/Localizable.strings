@@ -50,9 +50,9 @@
 "Editing Mode" = "编辑模式";
 "Editing mode: %@" = "编辑模式：%@";
 "Rich Text" = "所见即所得";
-"Read Mode" = "纯阅读";
-"Markdown Source" = "Markdown 源码";
-"Toggle Markdown Source" = "切换 Markdown 源码";
+"Read Mode" = "只读";
+"Markdown Source" = "源码";
+"Toggle Markdown Source" = "切换源码模式";
 "The Markdown editor could not load." = "无法载入 Markdown 编辑器。";
 "Save Recovery Copy…" = "导出恢复副本…";
 "The recovery copy contains the last draft Taro received. Recent edits may be missing." = "恢复副本包含 Taro 最后收到的草稿，最近的编辑可能未包含在内。";
@@ -310,7 +310,6 @@
 "Later" = "稍后";
 
 /* Settings — appearance */
-"Open Markdown links in new windows" = "在新窗口中打开 Markdown 链接";
 "Zooming a document window with ⌘+ and ⌘− changes the text size. Fonts and reading layout live in the toolbar's Themes (aA) popover." = "使用 ⌘+ 和 ⌘− 缩放文稿窗口可更改文本大小。字体和阅读布局可在工具栏的“主题与设置”（aA）浮窗中调整。";
 "This theme uses a fixed appearance. Choose Original to change it." = "此主题使用固定外观。选择“Original”主题即可更改外观。";
 "%@:" = "%@：";
@@ -318,7 +317,7 @@
 "Default opening mode" = "默认打开模式";
 "Favorite folder modes" = "收藏工作区模式";
 "Use Default" = "使用默认模式";
-"Read-Only" = "只读预览";
+"Read-Only" = "只读";
 "WYSIWYG" = "所见即所得";
 "Source" = "源码";
 "Takes effect after you reopen Taro." = "重新打开 Taro 后生效。";
@@ -475,8 +474,8 @@
 "Move to Start or End of Line" = "移到行首或行尾";
 "Delete Text" = "删除文本";
 "Start a New Paragraph or List Item" = "新建段落或列表项";
-"Indent or Outdent in Rich Text" = "调整富文本文字缩进";
-"Indent in Markdown Source" = "在 Markdown 源码中缩进";
+"Indent or Outdent in Rich Text" = "在所见即所得模式中调整缩进";
+"Indent in Markdown Source" = "在源码模式中缩进";
 "Exit Inline Code" = "退出行内代码";
 "Exit Code Block" = "退出代码块";
 "Convert Empty Code Block to Paragraph" = "将空代码块转为段落";
@@ -611,5 +610,40 @@
 "Software Update" = "软件更新";
 "Check for Updates…" = "检查更新…";
 "Automatically check for updates" = "自动检查更新";
-"Download updates and install on quit" = "后台下载更新，退出时安装";
+"Automatically download updates in the background" = "后台自动下载更新";
+"Taro %@ ready to install" = "Taro %@ 已就绪";
+"Taro %@ Ready" = "Taro %@ 已就绪";
+"Restart" = "重启更新";
+"Restart and Update" = "重启并更新";
+"View Release Notes" = "查看更新说明";
 "Last checked" = "上次检查";
+"File Reference" = "引用文件";
+"Backlinks" = "反向链接";
+"Outgoing Links" = "出链";
+"Open in Current Tab" = "在当前标签页中打开";
+"File link hover preview" = "文件引用悬停预览";
+"Direct hover" = "直接悬停";
+"Hold ⌘ + hover" = "按住 ⌘ 悬停";
+"Off" = "关闭";
+
+"Project Search" = "搜索";
+"Files" = "文件";
+"Tags" = "标签";
+"Case Sensitive" = "区分大小写";
+"Whole Word" = "全字匹配";
+"Regular Expression" = "正则表达式";
+"Sort" = "排序";
+"Collapse All" = "全部折叠";
+"Expand All" = "全部展开";
+"Relevance" = "相关度";
+"Recently Modified" = "最近修改";
+"Searching…" = "正在搜索…";
+"No Results" = "无结果";
+"Invalid Regular Expression" = "正则表达式无效";
+"%ld files · %ld matches" = "%ld 个文件 · %ld 处匹配";
+"Filter tags" = "筛选标签";
+"By Document Count" = "按文档数量";
+"By Name" = "按名称";
+"Search in Project" = "在搜索中查看";
+"No tags" = "暂无标签";
+"No matching tags" = "没有匹配的标签";

@@ -255,7 +255,7 @@ nonisolated struct EditorScrollUpdate: Decodable {
 
 nonisolated struct EditorBridgeEvent: Decodable {
     enum Kind: String, Decodable {
-        case contextMenu, ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, linkClicked, headingClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, foldedHeadingsChanged, copyCode, copyImage, contentError
+        case contextMenu, ready, dirtyChanged, contentChanged, saveConfirmed, findResultChanged, compositionChanged, selectionChanged, outlineChanged, activeHeadingChanged, modeChanged, checkLinks, fileReference, linkHover, navigateHistory, tagClicked, linkClicked, headingClicked, codeLanguageClicked, imageSizeClicked, mermaidEditClicked, codeWrapChanged, foldedHeadingsChanged, copyCode, copyImage, contentError
     }
 
     struct DropTarget: Decodable {
@@ -281,6 +281,10 @@ nonisolated struct EditorBridgeEvent: Decodable {
     struct Payload: Decodable {
         let bookmark: Bookmark?
         let cellBookmark: Bookmark?
+        let back: Bool?
+        let tag: String?
+        let query: String?
+        let label: String?
         let localMarkdown: Bool?
         let localImage: Bool?
         let hit: ContextMenuHitTarget?
@@ -362,15 +366,14 @@ nonisolated struct EditorBridgeEvent: Decodable {
         switch target {
         case .fragment:
             return target
-        case .markdownFile:
-            return URL(string: href)?.scheme == nil ? target : nil
+        case .markdownFile, .file:
+            return !href.hasPrefix("/") && URL(string: href)?.scheme == nil ? target : nil
         case .external(let url):
+            if url.scheme?.lowercased() == "mailto" { return .external(url) }
             guard let resolvedHref, let resolved = URL(string: resolvedHref),
                   let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
                   resolved.scheme?.lowercased() == scheme, resolved.host != nil else { return nil }
             return .external(resolved)
-        case .file:
-            return nil
         }
     }
 

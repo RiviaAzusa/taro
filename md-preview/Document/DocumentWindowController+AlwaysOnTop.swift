@@ -87,10 +87,17 @@ extension DocumentWindowController {
         }
         if menuItem.action == #selector(toggleSidebarFromMenu(_:)) {
             menuItem.title = ViewMenuToggle.sidebar.title(isVisible: sidebarMenuState.sidebarVisible)
-        } else if menuItem.action == #selector(selectOutlineMode(_:)) || menuItem.action == #selector(selectFilesMode(_:)) {
+        } else {
+            let mode: SidebarViewController.Mode
+            switch menuItem.action {
+            case #selector(selectOutlineMode(_:)): mode = .outline
+            case #selector(selectFilesMode(_:)): mode = .files
+            case #selector(showTags(_:)): mode = .tags
+            case #selector(searchProject(_:)): mode = .search
+            default: return true
+            }
             let state = sidebarMenuState
-            let outline = menuItem.action == #selector(selectOutlineMode(_:))
-            menuItem.state = state.sidebarVisible && outline == (state.mode == .outline) ? .on : .off
+            menuItem.state = state.sidebarVisible && mode == state.mode ? .on : .off
         }
         return true
     }

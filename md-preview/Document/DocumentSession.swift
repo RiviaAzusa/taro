@@ -36,10 +36,10 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
 
     var fileSearchPalette: FileSearchPanelController?
 
-    enum NavigationIntent {
+    enum NavigationIntent: Equatable {
         case normal
-        case back
-        case forward
+        case back(Int)
+        case forward(Int)
     }
 
     enum EditedMarkdownSaveResult {
@@ -117,6 +117,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
             updateWindowSubtitle()
         }
     }
+    weak var linkSource: DocumentSession?
     var linkPopover: NSPopover?
     var findBar: FindBar?
     weak var findBarOverlay: FindBarOverlay?
@@ -138,6 +139,17 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
             self?.editorDidLoad()
             self?.recordSuccessfulRead()
         }
+        panes.inspectorViewController.revealTag = { [weak self] in self?.host.revealTag($0) }
+        panes.sidebarViewController.onSearchResult = { [weak self] url, hit, newTab in
+            let heading: Int?
+            if case .heading(_, let index) = hit?.kind { heading = index } else { heading = nil }
+            let line = heading == nil ? hit?.bodyLine : nil
+            if newTab {
+                self?.openDocumentWindow(for: url, placement: .newTab, heading: heading, line: line)
+            } else {
+                self?.present(url: url, intent: .normal, heading: heading, line: line)
+            }
+        }
         panes.onSelectFile = { [weak self] url in
             self?.present(url: url, intent: .normal, focusEditor: false)
         }
@@ -148,11 +160,16 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
             guard let self, let url = self.currentFileURL else { return }
             _ = self.commitNavigation(to: url, intent: .normal)
         }
+        panes.inspectorViewController.openReference = { [weak self] entry in
+            if MarkdownLinkTarget.isMarkdownDocument(entry.url) {
+                self?.present(url: entry.url, intent: .normal, heading: entry.heading, line: entry.line)
+            } else {
+                self?.activeHost?.previewFile(entry.url)
+            }
+        }
         panes.onOpenMarkdownLink = { [weak self] url, openInNewTab in
             if openInNewTab || self?.tabID.isPinned == true {
-                self?.openInNewTab(url)
-            } else if SettingsModel.shared.opensMarkdownLinksInNewWindows {
-                self?.openInNewWindow(url)
+                self?.openDocumentWindow(for: url, placement: .newTab, returningToSource: true)
             } else {
                 self?.present(url: url)
             }
@@ -234,7 +251,7 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
     }
 
     func present(url: URL, intent: NavigationIntent, focusEditor: Bool = true, newlyCreated: Bool = false,
-                 heading: Int? = nil) {
+                 heading: Int? = nil, line: Int? = nil) {
         activeHost?.previewFile(nil)
         navigationRequestID = nil
         cancelFileLoadIndicator()
@@ -259,13 +276,14 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
                 panes.editorViewController.restoreNavigationScroll(to: .history(entry))
             }
             if let heading { target.panes.scrollToHeadingWhenReady(heading) }
+            if let line { target.panes.scrollToLineWhenReady(line) }
             if let fragment { target.panes.scrollToAnchorWhenReady(fragment) }
             return true
         }
         func redirectPinnedNavigation() -> Bool {
             guard tabID.requiresNewTab(current: currentFileURL, target: url)
                     || PinnedTabsStore.shared.contains(url) else { return false }
-            openDocumentWindow(for: destination, placement: .newTab, heading: heading, newlyCreated: newlyCreated)
+            openDocumentWindow(for: destination, placement: .newTab, heading: heading, line: line, newlyCreated: newlyCreated)
             return true
         }
         guard !activateExisting(), !redirectPinnedNavigation(), !panes.editorViewController.isComposing else { return }
@@ -289,14 +307,14 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
                     self.navigationRequestID = nil
                     self.presentResolvedFile(url, intent: intent, fragment: fragment,
                                              loadedMarkdown: markdown, focusEditor: focusEditor, newlyCreated: newlyCreated,
-                                             heading: heading)
+                                             heading: heading, line: line)
                 }
             }
         }
     }
 
     private func presentResolvedFile(_ url: URL, intent: NavigationIntent, fragment: String?,
-                                     loadedMarkdown: String, focusEditor: Bool, newlyCreated: Bool, heading: Int?) {
+                                     loadedMarkdown: String, focusEditor: Bool, newlyCreated: Bool, heading: Int?, line: Int?) {
         let split = panes
         host.closedTabs.navigated(to: url)
         let restoredScrollPosition = commitNavigation(to: url, intent: intent)
@@ -320,6 +338,8 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         activeHost?.updateEditToolbarItem()
         if let heading {
             split.prepareToScrollAfterNavigation(to: .heading(heading))
+        } else if let line {
+            split.prepareToScrollAfterNavigation(to: .line(line))
         } else if let fragment {
             split.prepareToScrollAfterNavigation(to: .anchor(fragment))
         } else if let restoredScrollPosition {
@@ -343,27 +363,17 @@ final class DocumentSession: NSObject, NSSearchFieldDelegate, TabCloseSession {
         defer { activeHost?.updateNavigationItem() }
         switch intent {
         case .normal:
-            Self.appendHistory(departed, to: &backHistory)
+            backHistory.append(departed)
+            if backHistory.count > 100 { backHistory.removeFirst() }
             forwardHistory.removeAll()
             return nil
-        case .back:
-            guard let target = backHistory.last,
-                  target.url == url.standardizedFileURL else { return nil }
-            backHistory.removeLast()
-            Self.appendHistory(departed, to: &forwardHistory)
-            return target
-        case .forward:
-            guard let target = forwardHistory.last,
-                  target.url == url.standardizedFileURL else { return nil }
-            forwardHistory.removeLast()
-            Self.appendHistory(departed, to: &backHistory)
-            return target
+        case .back(let steps):
+            return NavigationHistory.restore(steps: steps, departed: departed, from: &backHistory,
+                                             to: &forwardHistory) { $0.url == url.standardizedFileURL }
+        case .forward(let steps):
+            return NavigationHistory.restore(steps: steps, departed: departed, from: &forwardHistory,
+                                             to: &backHistory) { $0.url == url.standardizedFileURL }
         }
-    }
-
-    private static func appendHistory(_ entry: HistoryEntry, to history: inout [HistoryEntry]) {
-        history.append(entry)
-        if history.count > 100 { history.removeFirst() }
     }
 
     static func fileURLWithoutFragment(_ url: URL) -> URL {

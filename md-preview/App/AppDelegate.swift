@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private weak var sidebarToggleMenuItem: NSMenuItem?
     private weak var outlineMenuItem: NSMenuItem?
+    private weak var tagsMenuItem: NSMenuItem?
+    private weak var searchMenuItem: NSMenuItem?
     private weak var filesMenuItem: NSMenuItem?
     private var themePresetMenuItems: [(preset: ThemePreset, item: NSMenuItem)] = []
     private weak var automaticAppearanceMenuItem: NSMenuItem?
@@ -61,6 +63,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let version = UserDefaults.standard.string(forKey: "TaroPreviewUpdateBadge") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                SoftwareUpdateCoordinator.shared.ready(version: version,
+                    releaseNotesURL: URL(string: "https://github.com/RiviaAzusa/taro/releases")) {}
+                let content = NSApp.orderedWindows.compactMap { $0.contentViewController as? DocumentContentController }.first
+                if UserDefaults.standard.bool(forKey: "TaroPreviewUpdatePopover") {
+                    content?.view.layoutSubtreeIfNeeded()
+                    content?.updateBadge.showPopover()
+                } else {
+                    content?.updateBadge.showToast()
+                }
+            }
+        }
+        #endif
         NotificationCenter.default.addObserver(self, selector: #selector(favoriteFoldersDidChange),
                                                name: FavoriteFolders.didChangeNotification, object: nil)
         // Read this synchronously: currentAppleEvent is only meaningful while
@@ -412,7 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case .autoSaveInterval:
             DocumentSession.all.forEach { $0.applyAutoSaveIntervalSetting() }
             syncAutoSaveMenuState()
-        case .opensDocumentsInTabs, .opensMarkdownLinksInNewWindows, .openingMode:
+        case .fileLinkHover, .opensDocumentsInTabs, .openingMode:
             break
         case .externalReload(let change):
             syncAppearanceMenuState()
@@ -511,6 +528,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncSidebarViewMenuState()
     }
 
+    @objc private func showTags(_ sender: Any?) {
+        activeDocumentWindowController?.showTags(sender)
+        syncSidebarViewMenuState()
+    }
+
+    @objc private func searchProject(_ sender: Any?) {
+        activeDocumentWindowController?.searchProject(sender)
+        syncSidebarViewMenuState()
+    }
+
     @objc private func selectFilesMode(_ sender: Any?) {
         activeDocumentWindowController?.selectFilesMode(sender)
         syncSidebarViewMenuState()
@@ -545,6 +572,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(toggleSidebarFromMenu(_:)),
              #selector(selectOutlineMode(_:)),
              #selector(selectFilesMode(_:)),
+             #selector(showTags(_:)),
+             #selector(searchProject(_:)),
              #selector(performFindPanelAction(_:)),
              #selector(performTextFinderAction(_:)):
             return activeDocumentWindowController != nil
@@ -1122,6 +1151,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         viewMenu.insertItem(files, at: insertIndex + 2)
         filesMenuItem = files
 
+        let search = makeViewMenuItem(title: L("Project Search"),
+                                      symbol: "magnifyingglass",
+                                      shortcut: "searchProject",
+                                      action: #selector(searchProject(_:)))
+        viewMenu.insertItem(search, at: insertIndex + 3)
+        searchMenuItem = search
+
+        let tags = makeViewMenuItem(title: L("Tags"), symbol: "number", shortcut: "tags",
+                                    action: #selector(showTags(_:)))
+        viewMenu.insertItem(tags, at: insertIndex + 4)
+        tagsMenuItem = tags
+
         // No target: the item travels the responder chain like Always on Top,
         // so it disables itself when no document window can take it and the
         // document window titles it — see `DocumentWindowController`.
@@ -1130,9 +1171,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                          shortcut: "inspector",
                                          action: #selector(DocumentWindowController.toggleInspector(_:)))
         inspector.target = nil
-        viewMenu.insertItem(inspector, at: insertIndex + 3)
+        viewMenu.insertItem(inspector, at: insertIndex + 5)
 
-        viewMenu.insertItem(.separator(), at: insertIndex + 4)
+        viewMenu.insertItem(.separator(), at: insertIndex + 6)
     }
 
     private func installEditorModeMenu() {
@@ -1276,10 +1317,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             sidebarToggleMenuItem?.title = ViewMenuToggle.sidebar.title(isVisible: false)
             outlineMenuItem?.state = .off
             filesMenuItem?.state = .off
+            tagsMenuItem?.state = .off
+            searchMenuItem?.state = .off
             return
         }
         sidebarToggleMenuItem?.title = ViewMenuToggle.sidebar.title(isVisible: state.sidebarVisible)
         outlineMenuItem?.state = (state.sidebarVisible && state.mode == .outline) ? .on : .off
+        tagsMenuItem?.state = (state.sidebarVisible && state.mode == .tags) ? .on : .off
+        searchMenuItem?.state = (state.sidebarVisible && state.mode == .search) ? .on : .off
         filesMenuItem?.state = (state.sidebarVisible && state.mode == .files) ? .on : .off
     }
 

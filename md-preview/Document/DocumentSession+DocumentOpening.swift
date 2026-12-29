@@ -18,12 +18,13 @@ extension DocumentSession {
     }
 
     func openDocumentWindow(for fileURL: URL, placement: DocumentOpenPlacements.Strategy? = nil,
-                            heading: Int? = nil, newlyCreated: Bool = false) {
+                            heading: Int? = nil, line: Int? = nil, newlyCreated: Bool = false, returningToSource: Bool = false) {
         let fragment = fileURL.fragment?.removingPercentEncoding
         let url = Self.fileURLWithoutFragment(fileURL)
         if let target = Self.openController(for: url) {
             target.focusTab()
             if let heading { target.panes.scrollToHeadingWhenReady(heading) }
+            if let line { target.panes.scrollToLineWhenReady(line) }
             if let fragment { target.panes.scrollToAnchorWhenReady(fragment) }
             return
         }
@@ -38,6 +39,8 @@ extension DocumentSession {
             }
             if let document = document as? MarkdownDocument {
                 if document.session == nil || alreadyOpen { document.showWindows() }
+                if returningToSource && !alreadyOpen { document.session?.linkSource = self }
+                if let line { document.session?.panes.scrollToLineWhenReady(line) }
                 if let heading { document.session?.panes.scrollToHeadingWhenReady(heading) }
                 if let fragment { document.session?.panes.scrollToAnchorWhenReady(fragment) }
             }
