@@ -33,10 +33,17 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSourc
     var root: URL? {
         didSet {
             guard root != oldValue else { return }
+            warmup?.cancel()
+            if let root {
+                warmup = Task(priority: .utility) {
+                    _ = try? await WorkspaceContentIndex.shared.snapshot(for: root)
+                }
+            }
             display([], empty: localized("Project Search"))
             refresh()
         }
     }
+    private var warmup: Task<Void, Never>?
     private var task: Task<Void, Never>?
     private var openFirstWhenReady = false
     private var groups: [Engine.Group] = []
@@ -137,7 +144,7 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSourc
 
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit { task?.cancel() }
+    deinit { warmup?.cancel(); task?.cancel() }
 
     private func section(_ title: String, _ labels: [String]) -> [NSMenuItem] {
         if !menuOptions.items.isEmpty { menuOptions.addItem(.separator()) }
@@ -295,9 +302,16 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSourc
             }
             do {
                 try await Task.sleep(for: .milliseconds(85))
-                let results = try await Engine.search(root: root, query: query, options: options)
+                let order = self?.order
+                var previewed = false
+                let results = try await Engine.search(root: root, query: query, options: options, order: order) { [weak self] partial in
+                    guard !Task.isCancelled else { return }
+                    previewed = true
+                    self?.display(partial, empty: "", sortedBy: order)
+                    self?.status.stringValue = localized("Searching…")
+                }
                 guard !Task.isCancelled else { return }
-                self?.display(results, empty: localized("No Results"))
+                self?.display(results, empty: localized("No Results"), sortedBy: order, preserve: previewed)
                 if self?.openFirstWhenReady == true, !results.isEmpty { self?.open(row: 0) }
             } catch {
                 if !Task.isCancelled { self?.display([], empty: localized("Invalid Regular Expression")) }
@@ -305,9 +319,12 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSourc
         }
     }
 
-    private func display(_ results: [Engine.Group], empty: String) {
-        groups = Engine.Group.sorted(results, by: order)
-        expanded = []
+    private func display(_ results: [Engine.Group], empty: String, sortedBy: Engine.Order? = nil, preserve: Bool = false) {
+        let selected = preserve && rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil
+        let selectedURL = selected.map { groups[$0.group].url }
+        let opened = preserve ? Set(expanded.map { groups[$0].url }) : []
+        groups = sortedBy == order ? results : Engine.Group.sorted(results, by: order)
+        expanded = opened.isEmpty ? [] : Set(groups.indices.filter { opened.contains(groups[$0].url) })
         rows = groups.indices.flatMap(lines)
         needsLayout = true
         message.stringValue = empty
@@ -315,6 +332,13 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSourc
         status.stringValue = String(format: localized("%ld files"), results.count)
         for view in [status, expand, scroll] { view.isHidden = results.isEmpty }
         table.reloadData()
+        if let selected, let group = groups.firstIndex(where: { $0.url == selectedURL }),
+           let row = rows.firstIndex(of: Row(group: group, hit: selected.hit)) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            table.scrollRowToVisible(row)
+        } else {
+            table.deselectAll(nil)
+        }
         updateExpansion()
     }
 
@@ -327,7 +351,14 @@ final class ProjectSearchView: NSView, NSTextFieldDelegate, NSTableViewDataSourc
             case .body: 2
             }
         }
-        return file.hits.indices.sorted { (rank($0), $0) < (rank($1), $1) }.prefix(Self.summaryLimit).sorted()
+        var indices: [Int] = []
+        for priority in 0...2 {
+            for index in file.hits.indices where rank(index) == priority {
+                indices.append(index)
+                if indices.count == Self.summaryLimit { return indices.sorted() }
+            }
+        }
+        return indices.sorted()
     }
 
     private func isExpandable(_ group: Int) -> Bool { groups[group].hits.count > Self.summaryLimit }
@@ -513,17 +544,18 @@ final class SearchRow: NSTableCellView {
         let size: CGFloat = hit == nil ? 12.5 : 12
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        let text = NSMutableAttributedString(string: hit?.text ?? file.name, attributes: [
+        let presentation = hit?.presentation
+        let text = NSMutableAttributedString(string: presentation?.text ?? file.name, attributes: [
             .font: NSFont.systemFont(ofSize: size, weight: hit == nil ? .semibold : .regular),
             .foregroundColor: selected ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor,
             .paragraphStyle: paragraph
         ])
-        for range in hit?.ranges ?? file.filenameRanges {
+        for range in presentation?.ranges ?? file.filenameRanges {
             text.addAttributes([.backgroundColor: selected ? NSColor.white.withAlphaComponent(0.18) : NSColor.systemOrange.withAlphaComponent(0.23),
                                 .font: NSFont.systemFont(ofSize: size, weight: .bold)], range: range)
         }
         title.attributedStringValue = text
-        toolTip = hit?.text ?? file.url.path
+        toolTip = presentation?.text ?? file.url.path
         needsLayout = true
     }
 
