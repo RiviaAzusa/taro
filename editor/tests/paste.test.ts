@@ -339,7 +339,7 @@ it('Taro 内部复制与粘贴往返保留 Mermaid、数学块和脚注原文', 
 })
 
 it('复制单元格并粘贴到选定表格，整次替换可独立撤销', () => {
-  const original = '| A | B |\n| --- | --- |\n| C | D |'
+  const original = '| A | B |\n| ---: | :--- |\n| C | D |'
   const { controller } = controllerFixture(original)
   const { view } = controller.editor
   const cells: number[] = []
@@ -348,10 +348,15 @@ it('复制单元格并粘贴到选定表格，整次替换可独立撤销', () =
   })
   view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, cells[2]!, cells[3]!)))
   const { text, dom } = view.serializeForClipboard(view.state.selection.content())
-  expect(dom.querySelector('[data-taro-clipboard]')).not.toBeNull()
+  expect(text).toBe('C\tD')
+  expect(dom.querySelectorAll('table td')).toHaveLength(2)
   view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, cells[0]!, cells[1]!)))
   paste(controller, text, dom.innerHTML)
   expect(view.state.doc.firstChild?.firstChild?.textContent).toBe('CD')
+  expect(view.state.doc.firstChild?.firstChild?.children.map(cell => cell.type.name))
+    .toEqual(['tableHeader', 'tableHeader'])
+  expect(view.state.doc.firstChild?.firstChild?.children.map(cell => cell.attrs.align))
+    .toEqual(['right', 'left'])
   expect(undoDepth(view.state)).toBe(1)
   expect(controller.execCommand('undo')).toBe(true)
   expect(controller.getMarkdown()).toBe(original)
@@ -393,4 +398,35 @@ it('连续的末尾换行仅清理最后一个占位符', () => {
   const { controller } = controllerFixture('')
   paste(controller, '', '<p>first<br><br></p><p>next</p>')
   expect(controller.editor.state.doc.firstChild?.children.map(node => node.type.name)).toEqual(['text', 'hardBreak'])
+})
+
+it('单格复制保留行内格式，整表复制保留 Markdown 表头', () => {
+  const { controller } = controllerFixture('| A | B |\n| --- | --- |\n| **9** | 14 |')
+  const { view } = controller.editor
+  const doc = view.state.doc
+  const cells = TableMap.get(doc.firstChild!).map.map(pos => pos + 1)
+  for (const selection of [
+    CellSelection.create(doc, cells[2]!),
+    TextSelection.create(doc, cells[2]! + 2, cells[2]! + 3),
+  ]) {
+    view.dispatch(view.state.tr.setSelection(selection))
+    const { text, dom } = view.serializeForClipboard(selection.content())
+    expect(text).toBe('**9**')
+    expect(dom.querySelector('table')).toBeNull()
+    expect(dom.querySelector('strong')?.textContent).toBe('9')
+  }
+  view.dispatch(view.state.tr.setSelection(CellSelection.create(doc, cells[0]!, cells[3]!)))
+  const { text, dom } = view.serializeForClipboard(view.state.selection.content())
+  expect(text).toMatch(/\| A +\| B +\|\n\| -+/)
+  expect(dom.querySelectorAll('tr')).toHaveLength(2)
+})
+
+it('表格中的 TSV 从光标所在格开始，保留空单元格和相邻列', () => {
+  const { controller } = controllerFixture('| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |')
+  const { view } = controller.editor
+  const table = view.state.doc.firstChild!
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3 + TableMap.get(table).map[3]!)))
+  paste(controller, 'x\ty\r\n\tz\r\n')
+  expect(view.state.doc.firstChild!.children.map(row => row.children.map(cell => cell.textContent)))
+    .toEqual([['A', 'B', 'C'], ['x', 'y', '3'], ['', 'z', '6']])
 })

@@ -47,6 +47,15 @@ export const MarkdownTable = Table.extend({
               return props.handleDOMEvents?.mousedown?.call(this, view, event)
             },
           },
+          handleDoubleClickOn(view, _pos, node, start, event) {
+            if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey ||
+                (node.type.name !== 'tableCell' && node.type.name !== 'tableHeader')) return false
+            const { doc, tr } = view.state
+            const from = doc.resolve(start + 1)
+            const to = doc.resolve(start + node.nodeSize - 1)
+            view.dispatch(tr.setSelection(TextSelection.between(from, to)))
+            return true
+          },
           handleTripleClick: () => false,
           handleKeyDown(view, event) {
             if (event.shiftKey && event.key.startsWith('Arrow') && !(view.state.selection instanceof CellSelection)) {
@@ -225,7 +234,8 @@ function createActiveCellPlugin(editor: Editor): Plugin<ActiveCellState> {
         const focused = meta?.focused ?? previous.focused
         const editable = meta?.editable ?? previous.editable
         const position = focused && editable ? selectionCellPosition(state) : null
-        if (position === previous.position && focused === previous.focused && editable === previous.editable) {
+        if (!transaction.docChanged && position === previous.position &&
+            focused === previous.focused && editable === previous.editable) {
           return previous
         }
         return {

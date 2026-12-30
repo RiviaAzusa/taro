@@ -121,7 +121,7 @@ test('Option-drag explicitly selects rectangular cells', async ({ page }) => {
   await page.keyboard.up('Alt')
   await expect(page.locator('.selectedCell')).toHaveCount(4)
   const text = await copied(page)
-  for (const value of ['Alpha', 'Beta', 'Gamma', 'Delta']) expect(text).toContain(value)
+  expect(text).toBe('Alpha\tBeta\nGamma\tDelta')
 })
 
 for (const backwards of [false, true]) {
@@ -169,4 +169,38 @@ test('Shift+ArrowRight extends text across a cell boundary', async ({ page }) =>
   for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight')
   await expect.poll(() => page.evaluate(() => window.__taroEditor.getState().selectionText)).toBe('ma De')
   await expect(page.locator('.selectedCell')).toHaveCount(0)
+})
+
+test('cell copy inserts at a caret and replaces a double-clicked cell', async ({ page }) => {
+  await open(page)
+  const markdown = '| A | B |\n| --- | --- |\n| 8 | 9 |\n| 13 | 14 |\n| two words | 19 |'
+  await page.evaluate(markdown => window.__taroEditor.loadDocument({ markdown, mode: 'wysiwyg', docVersion: 18 }), markdown)
+  const cells = page.locator('.tiptap td')
+  await cells.nth(1).dblclick()
+  expect(await copied(page)).toBe('9')
+  const caret = await point(page, 'tr:nth-child(3) td:last-child p', 1)
+  await page.mouse.click(caret.x, caret.y)
+  await page.keyboard.press(`${mod}+v`)
+  await expect(cells.nth(3)).toHaveText('194')
+  await cells.nth(3).dblclick()
+  await page.keyboard.press(`${mod}+v`)
+  await expect(cells).toHaveText(['8', '9', '13', '9', 'two words', '19'])
+  await expect(page.locator('.is-active-cell')).toHaveText(['9'])
+  await page.keyboard.press(`${mod}+z`)
+  await expect(cells.nth(3)).toHaveText('194')
+  await cells.nth(4).dblclick({ position: { x: 18, y: 16 } })
+  expect(await copied(page)).toBe('two words')
+})
+
+test('menu paste fills a TSV rectangle and keeps the header row', async ({ page }) => {
+  await open(page)
+  await page.locator('th').first().click()
+  expect(await page.evaluate(() => {
+    const editor = window.__taroEditor
+    return editor.applyAtBookmark(editor.captureSelectionBookmark(), {
+      type: 'paste', text: '1\t2\n3\t4', literal: false,
+    })
+  })).toBe(true)
+  await expect(page.locator('th')).toHaveText(['1', '2'])
+  await expect(page.locator('td')).toHaveText(['3', '4', '', 'Epsilon'])
 })

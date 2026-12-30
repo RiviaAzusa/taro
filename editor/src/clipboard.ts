@@ -1,5 +1,6 @@
 import { type Editor, Extension } from '@tiptap/core'
-import { DOMSerializer, Fragment } from '@tiptap/pm/model'
+import { DOMSerializer, Fragment, Slice } from '@tiptap/pm/model'
+import { CellSelection, cellAround } from '@tiptap/pm/tables'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { isBodyParagraphNode } from './line-breaks.ts'
 import { pasteContent, taroClipboardAttribute } from './paste.ts'
@@ -75,6 +76,26 @@ export const MarkdownClipboard = Extension.create({
     return [new Plugin({
       props: {
         clipboardSerializer: serializer,
+        transformCopied(slice, view) {
+          const { selection } = view.state
+          if (selection instanceof TextSelection) {
+            const { $from, $to } = selection
+            const cell = cellAround($from)
+            if (!cell || !slice.eq(selection.content())) return slice
+            if ($from.sameParent($to)) {
+              const paragraph = $from.parent.cut($from.parentOffset, $to.parentOffset)
+              return new Slice(Fragment.from(paragraph), 1, 1)
+            }
+            const table = slice.content.firstChild
+            if (slice.content.childCount === 1 && table?.type.name === 'table' && !table.eq(cell.node(-1))) {
+              return new Slice(table.content, 1, 1)
+            }
+          }
+          if (selection instanceof CellSelection && selection.$anchorCell.pos === selection.$headCell.pos) {
+            return new Slice(selection.$anchorCell.nodeAfter!.content, 1, 1)
+          }
+          return slice
+        },
         handleDOMEvents: {
           paste: (_view, event) => {
             const data = event.clipboardData
@@ -88,6 +109,11 @@ export const MarkdownClipboard = Extension.create({
           },
         },
         clipboardTextSerializer: (slice, view) => {
+          if (slice.content.firstChild?.type.name === 'tableRow') {
+            return slice.content.content.map(row => row.children.map(cell =>
+              cell.textBetween(0, cell.content.size, ' ', ' ').replace(/[\t\r\n]/g, ' '),
+            ).join('\t')).join('\n')
+          }
           const markdown = this.editor.markdown!
           const { selection } = view.state
           if (selection instanceof TextSelection) {
