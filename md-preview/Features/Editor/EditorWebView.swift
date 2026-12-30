@@ -120,6 +120,13 @@ final class EditorWebView: WKWebView {
         super.mouseDown(with: event)
     }
 
+    /// AppKit sends willOpenMenu to the view a menu pops up in, and this view
+    /// rebuilds every such menu as a context menu. Present from the superview.
+    func popUp(_ menu: NSMenu, at point: NSPoint) {
+        guard let superview else { return }
+        menu.popUp(positioning: nil, at: convert(point, to: superview), in: superview)
+    }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
         menu.allowsContextMenuPlugIns = false

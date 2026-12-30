@@ -9,11 +9,11 @@ npm install
 npm run typecheck   # tsc --noEmit
 npm test            # Vitest
 npm run build       # 输出 ./dist，使用相对资源路径
-npm run test:e2e    # 先 build，再用本机 Chrome 跑 Playwright
+npm run test:e2e    # 先 build，再用 WebKit 跑 Playwright
 npm run dev         # 本地预览
 ```
 
-Playwright 使用 `channel: 'chrome'`，不下载浏览器。测试服务是 Vite preview，绑定 `127.0.0.1` 随机空闲端口，`globalSetup` 返回的 teardown 会关闭它。截图默认写入 `../build/editor-snapshots/`，可用 `TARO_EDITOR_SNAPSHOT_DIR` 覆盖。
+Playwright 默认使用 WebKit，优先复用 `~/Library/Caches/ms-playwright/` 中匹配的缓存，缺少时在 `editor/` 运行 `npx playwright install webkit`。设置 `TARO_EDITOR_BROWSER=chrome` 可改用本机 Chrome。测试服务是 Vite preview，绑定 `127.0.0.1` 随机空闲端口，`globalSetup` 返回的 teardown 会关闭它。截图默认写入 `../build/editor-snapshots/`，可用 `TARO_EDITOR_SNAPSHOT_DIR` 覆盖。
 
 ## 纯文档画布与离线加载
 

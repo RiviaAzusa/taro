@@ -129,35 +129,19 @@ test('diagram editing routes all entries to the bridge, commits once and shows c
 
   const block = page.locator('.mermaid-block')
   const svg = block.locator('.mermaid-preview svg')
-  const edit = block.getByRole('button', { name: 'Edit' })
+  const menu = block.getByRole('button', { name: 'More actions' })
   const actions = block.locator('.block-actions')
-  const copy = page.locator('.code-copy')
   await expect(svg.getByText('Draft')).toBeVisible()
   await expect(actions).toHaveCSS('opacity', '0')
-  await expect(edit).toHaveText('')
-  await expect(edit.locator('svg')).toHaveAttribute('aria-hidden', 'true')
-  await expect(edit).toHaveAttribute('title', 'Edit')
-  const style = (button: typeof edit) => button.evaluate(node => {
-    const { width, height, borderRadius, borderColor, backgroundColor, color } = getComputedStyle(node)
-    return { width, height, borderRadius, borderColor, backgroundColor, color }
-  })
-  expect(await style(actions)).toEqual(await style(page.locator('pre .block-actions')))
-  await copy.locator('xpath=ancestor::pre').hover()
-  await copy.hover()
-  const hoveredCopy = await style(copy)
   await block.hover()
   await expect(actions).toHaveCSS('opacity', '1')
-  await edit.hover()
-  expect(await style(edit)).toEqual(hoveredCopy)
-  await page.mouse.move(0, 0)
-  await expect(actions).toHaveCSS('opacity', '0')
+  await expect(menu).toHaveAttribute('aria-haspopup', 'menu')
   await page.evaluate(() => window.__taroEditor.setLanguage('zh-Hans'))
-  await expect(block.getByRole('button', { name: '编辑' })).toHaveAttribute('title', '编辑')
+  await expect(block.getByRole('button', { name: '更多操作' })).toHaveAttribute('title', '更多操作')
   await page.evaluate(() => window.__taroEditor.setLanguage('en'))
-
-  await edit.focus()
-  await expect(actions).toHaveCSS('opacity', '1')
-  await edit.click()
+  await svg.dblclick()
+  expect(requests).toHaveLength(0)
+  await page.keyboard.press('Meta+Enter')
   await expect.poll(() => requests.length).toBe(1)
   const request = requests[0]!
   expect(request).toEqual({
@@ -177,6 +161,7 @@ test('diagram editing routes all entries to the bridge, commits once and shows c
   await expectClean(page, markdown)
 
   await svg.dblclick()
+  await page.keyboard.press('Meta+Enter')
   await expect.poll(() => requests.length).toBe(2)
   expect(requests[1]?.source).toBe(flowchart)
   expect(requests[1]?.target.contentRevision).toBe(2)
@@ -184,8 +169,7 @@ test('diagram editing routes all entries to the bridge, commits once and shows c
   expect(await apply(invalid, requests[1]!.target)).toBe(true)
   await expect(block.getByRole('status')).toContainText(/line \d+/i)
   await expect(svg).toHaveCount(0)
-  await expect(block.locator('.mermaid-copy')).toBeHidden()
-  await expect(block.locator('.mermaid-copy')).toBeDisabled()
+  await expect(block.locator('.mermaid-expand')).toBeHidden()
   await expect(block.locator('pre')).toBeVisible()
   await expect(block.locator('pre')).toContainText(invalid)
   expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(true)
@@ -198,13 +182,13 @@ test('diagram editing routes all entries to the bridge, commits once and shows c
   await expect.poll(() => requests.length).toBe(3)
   expect(requests[2]?.source).toBe(invalid)
   await page.evaluate(() => window.__taroEditor.setMode('readonly'))
-  await expect(edit).toBeHidden()
+  await expect(menu).toBeVisible()
   await block.locator('pre').dblclick()
   expect(await apply(flowchart, requests[2]!.target)).toBe(false)
   expect(requests).toHaveLength(3)
 })
 
-test('file URL renders offline, allows horizontal scrolling and shows initial errors as source', async ({ page }) => {
+test('file URL renders offline, fits wide diagrams and shows initial errors as source', async ({ page }) => {
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
   const links: unknown[] = []
@@ -234,11 +218,11 @@ test('file URL renders offline, allows horizontal scrolling and shows initial er
   await expect(preview.locator('svg')).toBeVisible()
   await expect(preview.getByText('Offline asset')).toBeVisible()
   await expect(preview.locator('image')).toHaveCount(0)
-  await expect.poll(() => preview.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(300)
+  await expect.poll(() => preview.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
   expect(await preview.evaluate(element => {
     element.scrollLeft = 200
     return element.scrollLeft
-  })).toBeGreaterThan(0)
+  })).toBe(0)
 
   const link = preview.locator('a').first()
   expect(await link.evaluate(anchor => anchor.dispatchEvent(new MouseEvent('click', {
@@ -298,11 +282,10 @@ test('Copy image in file WebKit writes a padded 2x PNG of the displayed dark dia
   await expect(block.locator('.block-actions')).toHaveCSS('opacity', '0')
   await block.hover()
   await expect(block.getByRole('button', { name: 'Edit' })).toBeHidden()
-  const copy = block.getByRole('button', { name: 'Copy image' })
-  await copy.click()
+  await page.evaluate(() => window.__taroEditor.performNodeAction({
+    kind: 'mermaid', docVersion: 1, contentRevision: 0, pos: 'Review workflow'.length + 2,
+  }, 'copyDiagram'))
   await page.mouse.move(0, 0)
-  await expect(block.getByRole('button', { name: 'Copied' })).toBeVisible()
-  await expect(block.locator('.block-actions')).toHaveCSS('opacity', '1')
   await expect.poll(() => copies.length).toBe(1)
   expect(copies[0]!.docVersion).toBe(1)
   const png = Buffer.from(copies[0]!.png, 'base64')
@@ -324,7 +307,6 @@ test('Copy image in file WebKit writes a padded 2x PNG of the displayed dark dia
     }
   }, copies[0]!.png)
   expect(pixels).toEqual({ background: [48, 45, 40, 255], hasDiagram: true })
-  await expect(copy).toHaveAttribute('title', 'Copy image')
   await page.mouse.click(0, 0)
   await expect(block.locator('.block-actions')).toHaveCSS('opacity', '0')
   await expectClean(page, markdown)
@@ -345,9 +327,10 @@ test('Copy image uses the browser PNG clipboard item outside the host', async ({
   await loadMarkdown(page, fence(sequence))
   await expect(block.locator('.mermaid-preview svg')).toBeVisible()
   await block.hover()
-  await block.getByRole('button', { name: 'Copy image' }).click()
+  await page.evaluate(() => window.__taroEditor.performNodeAction({
+    kind: 'mermaid', docVersion: 1, contentRevision: 0, pos: 0,
+  }, 'copyDiagram'))
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-type', 'image/png')
-  await expect(block.getByRole('button', { name: 'Copied' })).toBeVisible()
 })
 
 test('紧凑流程图在阅读时允许选词，在编辑时选块并通过方向键离开', async ({ page }) => {
@@ -368,7 +351,7 @@ test('紧凑流程图在阅读时允许选词，在编辑时选块并通过方�
   const size = (await rect.boundingBox())!
   expect(size.width).toBeLessThan(115)
   expect(size.height).toBeLessThan(48)
-  expect(await svg.evaluate(el => el.clientWidth > el.parentElement!.clientWidth)).toBe(true)
+  expect(await svg.evaluate(el => el.clientWidth <= el.parentElement!.clientWidth)).toBe(true)
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(theme => window.__taroEditor.setTheme(theme), theme)
     await expect(rect).toHaveCSS('fill', theme === 'dark' ? 'rgb(38, 38, 38)' : 'rgb(249, 249, 249)')
@@ -467,7 +450,7 @@ test('子图的内联配色随主题变化，保留节点语义色与原文', as
   }
 })
 
-test('分组流程图适度缩放，窄窗口保留滚动与文字大小', async ({ page }) => {
+test('分组流程图始终按正文宽度等比缩小', async ({ page }) => {
   await openEditor(page)
   const markdown = fence([
     'flowchart TD',
@@ -487,8 +470,47 @@ test('分组流程图适度缩放，窄窗口保留滚动与文字大小', async
   for (const fraction of [0.9, 0.5]) {
     await preview.evaluate((el, size) => { el.style.width = size + 'px' }, width * fraction)
     const size = await svg.boundingBox()
-    expect(size!.width).toBeCloseTo(width * Math.max(fraction, 0.74), 0)
-    expect(await preview.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(fraction < 0.74)
+    expect(size!.width).toBeCloseTo(width * fraction, 0)
+    expect(await preview.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(false)
   }
+  await expectClean(page, markdown)
+})
+
+test('small diagrams retain natural width, tall diagrams use document scrolling and expanded SVG preserves position', async ({ page }) => {
+  await openEditor(page)
+  const actions: NativeEventPayloads['diagramAction'][] = []
+  await page.exposeFunction('recordDiagram', (payload: NativeEventPayloads['diagramAction']) => actions.push(payload))
+  await page.evaluate(() => {
+    window.webkit = { messageHandlers: { taroEditor: { postMessage(event) {
+      if (event.type === 'diagramAction') void (window as Window & {
+        recordDiagram?: (payload: NativeEventPayloads['diagramAction']) => Promise<number>
+      }).recordDiagram?.(event.payload)
+    } } } }
+  })
+  const markdown = [fence('graph LR\nA --> B'), fence('graph TD\n' +
+    Array.from({ length: 20 }, (_, i) => 'Step' + i).join(' --> '))].join('\n\n')
+  await loadMarkdown(page, markdown, 'readonly')
+  const diagrams = page.locator('.mermaid-preview > svg')
+  await expect(diagrams).toHaveCount(2)
+  for (const svg of await diagrams.all()) {
+    const size = await svg.evaluate((el: SVGSVGElement) => {
+      const { width, height } = el.viewBox.baseVal
+      return { width, height, actual: el.getBoundingClientRect().toJSON() }
+    })
+    expect(size.actual.width).toBeCloseTo(size.width, 0)
+    expect(size.actual.height).toBeCloseTo(size.height, 0)
+  }
+  expect((await diagrams.last().boundingBox())!.height).toBeGreaterThan(900)
+  const block = page.locator('.mermaid-block').last()
+  await block.hover({ position: { x: 10, y: 10 } })
+  await block.locator('.mermaid-menu').click()
+  await block.locator('.mermaid-expand').click()
+  await expect.poll(() => actions.length).toBe(2)
+  expect(actions.map(action => action.expand)).toEqual([false, true])
+  const target = actions[1]!.target
+  const source = await page.evaluate(target => window.__taroEditor.exportDiagram(target, 'svg'), target)
+  expect(source).toContain('Step19')
+  expect(source).toContain('viewBox=')
+  expect(await page.evaluate(target => window.__taroEditor.exportDiagram({ ...target, contentRevision: 42 }, 'png'), target)).toBeNull()
   await expectClean(page, markdown)
 })

@@ -761,13 +761,12 @@ html.has-toolbar .workspace { --source-overlap: var(--workspace-top); }
   user-select: none;
 }
 .mermaid-preview {
-  overflow-x: auto;
-  padding: 12px 0;
+  padding: 0 0 12px;
 }
 .mermaid-preview > svg {
   display: block;
   width: auto;
-  max-width: none;
+  max-width: 100%;
   margin-inline: auto;
 }
 .mermaid-preview a { pointer-events: none; }
@@ -777,14 +776,10 @@ html.has-toolbar .workspace { --source-overlap: var(--workspace-top); }
   font-size: 0.82em;
 }
 .mermaid-block > .block-actions {
-  position: absolute;
-  top: 5px;
-  inset-inline-end: 6px;
+  width: fit-content;
+  margin-bottom: 4px;
 }
-.editor-mount:not([data-mode="wysiwyg"]) .mermaid-edit { display: none; }
-.editor-mount[data-mode="readonly"] .mermaid-block > .block-actions:has(.mermaid-copy[hidden]) {
-  display: none;
-}
+.mermaid-block .block-actions button[hidden] { display: none; }
 
 .taro-heading-folded-content { display: none !important; }
 .tiptap > :is(h1, h2, h3, h4, h5, h6) { position: relative; }

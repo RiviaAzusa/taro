@@ -596,7 +596,6 @@ export interface CreateEditorOptions {
   onContentError?: (error: Error) => void
   onCopyCode?: (text: string) => boolean
   onToggleCodeWrap?: (pos: number) => void
-  onCopyImage?: (png: Promise<Blob>) => Promise<boolean>
   getSlashConfig?: () => SlashConfig
   isSlashComposing?: () => boolean
   getSlashContext?: () => { docVersion: number; contentRevision: number; mode: EditorMode }
@@ -679,7 +678,7 @@ export function createEditor(
       }),
       MarkdownTaskList,
       MarkdownTaskItem.configure({ nested: true }),
-      ...rawMarkdownExtensions(options.onCopyImage),
+      ...rawMarkdownExtensions(),
       Find,
       MarkdownWithCodeSpans.configure({ markedOptions: { gfm: true } }),
       MarkdownClipboard,
