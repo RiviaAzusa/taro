@@ -197,7 +197,8 @@ body {
   --heading-line-height: calc(1lh / var(--heading-lh-scale, 1));
   scroll-margin-top: 32px;
 }
-.tiptap :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, pre) {
+.tiptap :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, pre, blockquote),
+.tiptap :is(h1, h2, h3, h4, h5, h6) + .tableWrapper {
   margin-top: 16px;
 }
 .tiptap h1 { font-size: 2em; }
@@ -253,6 +254,10 @@ body {
   margin: 12px 2px 0;
   vertical-align: bottom;
   border-radius: 8px;
+}
+/* ProseMirror adds these separators only where an image has no adjacent text. */
+.tiptap .ProseMirror-separator:first-child + .image-block:has(+ .ProseMirror-separator + .ProseMirror-trailingBreak) {
+  margin-top: 0;
 }
 .tiptap .image-block > img { display: block; user-select: none; }
 .tiptap.ProseMirror-focused .image-block:is(.ProseMirror-selectednode, .taro-selected-block)::after {
@@ -523,7 +528,7 @@ body {
 
 .tiptap blockquote {
   position: relative;
-  margin: 18px 0 0;
+  margin: 12px 0 0;
   padding: 0.4em 1em;
   padding-inline-start: round(calc(1.5 * var(--mdp-body-em, 1em)), 1px);
   border: 0;
@@ -545,7 +550,7 @@ body {
 .tiptap .tableWrapper {
   width: fit-content;
   max-width: 100%;
-  margin: 24px 0 0;
+  margin: 12px 0 0;
   overflow-x: auto;
 }
 .tiptap table {
