@@ -1,12 +1,11 @@
 import { NodeSelection } from '@tiptap/pm/state'
 import type { NodeViewRendererProps } from '@tiptap/core'
 import type { NodeView } from '@tiptap/pm/view'
-import { bindCopyAction, blockAction } from '../block-actions.ts'
-import { copyPNG } from '../clipboard.ts'
+import { blockAction } from '../block-actions.ts'
 import { loadMermaid } from './bundle.ts'
 import { mermaidFence } from './fence.ts'
-import { diagramPNG } from './png.ts'
 
+export const requestDiagramAction = 'taro-diagram-action'
 export const openMermaidSource = 'taro-open-mermaid-source'
 export const requestMermaidEdit = 'taro-request-mermaid-edit'
 
@@ -22,10 +21,7 @@ function errorMessage(error: unknown): string {
   return first.replace(/:\s*$/, '').slice(0, 180)
 }
 
-export function mermaidNodeView(
-  { node, editor, getPos }: NodeViewRendererProps,
-  copyImage: (png: Promise<Blob>) => Promise<boolean> = copyPNG,
-): NodeView {
+export function mermaidNodeView({ node, editor, getPos }: NodeViewRendererProps): NodeView {
   let current = node
   let raw = String(node.attrs.raw)
   let fence = mermaidFence(raw)
@@ -44,22 +40,27 @@ export function mermaidNodeView(
   const error = element('p', 'mermaid-error')
   error.setAttribute('role', 'status')
   const actions = element('div', 'block-actions')
-  const edit = blockAction('editDiagram', 'mermaid-edit')
-  const copy = blockAction('copyImage', 'mermaid-copy')
-  copy.hidden = copy.disabled = true
-  actions.append(edit, copy)
-  dom.append(preview, fallback, error, actions)
-  bindCopyAction(copy, () => {
-    if (copy.disabled) return false
-    const diagram = preview.querySelector('svg')
-    return diagram !== null && copyImage(diagramPNG(diagram, dom))
-  })
-  preview.hidden = error.hidden = true
+  const more = blockAction('diagramMenu', 'mermaid-menu')
+  const expand = blockAction('expandDiagram', 'mermaid-expand')
+  more.setAttribute('aria-haspopup', 'menu')
+  actions.append(more, expand)
+  dom.append(actions, preview, fallback, error)
+  for (const button of [more, expand]) {
+    button.addEventListener('click', () => {
+      const pos = getPos()
+      if (pos === undefined) return
+      dom.dispatchEvent(new CustomEvent(requestDiagramAction, {
+        bubbles: true, detail: { pos, expand: button === expand, rect: button.getBoundingClientRect() },
+      }))
+    })
+  }
+  preview.hidden = expand.hidden = error.hidden = true
 
   let mode: string | undefined
   let render: AbortController | undefined
   function queueRender() {
     render?.abort()
+    expand.hidden = true
     render = undefined
     if (!dom.isConnected || mode === 'source' || !fence) return
     render = new AbortController()
@@ -71,23 +72,20 @@ export function mermaidNodeView(
         if (signal.aborted) return
         preview.innerHTML = svg
         const diagram = preview.querySelector('svg')
-        // Mermaid's responsive SVGs record their measured width in max-width.
-        // Use that width as the intrinsic size so the viewport can scroll.
-        if (diagram?.style.maxWidth.endsWith('px')) {
-          diagram.style.width = diagram.style.maxWidth
+        if (diagram) {
+          const width = diagram.viewBox?.baseVal.width
+          if (width) diagram.style.width = width + 'px'
+          else if (diagram.style.maxWidth.endsWith('px')) diagram.style.width = diagram.style.maxWidth
           diagram.style.removeProperty('max-width')
-        }
-        // Fit modest overflow without shrinking large charts into unreadable text.
-        if (diagram?.querySelector('.clusters > .cluster') && diagram.viewBox.baseVal.width > 0) {
-          diagram.style.maxWidth = `max(100%, ${diagram.viewBox.baseVal.width * 0.74}px)`
           diagram.style.height = 'auto'
         }
-        preview.hidden = copy.hidden = copy.disabled = false
+        preview.hidden = false
+        expand.hidden = !diagram
         fallback.hidden = error.hidden = true
       }, reason => {
         if (signal.aborted) return
         preview.replaceChildren()
-        preview.hidden = copy.hidden = copy.disabled = true
+        preview.hidden = expand.hidden = true
         error.textContent = `Mermaid · ${errorMessage(reason)}`
         fallback.hidden = error.hidden = false
       })
@@ -99,13 +97,7 @@ export function mermaidNodeView(
     dom.dispatchEvent(new CustomEvent(requestMermaidEdit, { bubbles: true, detail: pos }))
   }
 
-  edit.addEventListener('click', requestEdit)
   dom.addEventListener(openMermaidSource, requestEdit)
-  dom.addEventListener('dblclick', event => {
-    if (!editor.isEditable || actions.contains(event.target as Node)) return
-    event.preventDefault()
-    requestEdit()
-  })
   preview.addEventListener('dragstart', event => event.preventDefault())
   preview.addEventListener('click', event => {
     if (!(event.target as Element).closest('a')) return
@@ -140,6 +132,7 @@ export function mermaidNodeView(
       if (!updatedFence) return false
       current = updated
       if (updatedRaw === raw) return true
+      preview.replaceChildren()
       raw = updatedRaw
       fence = updatedFence
       code.textContent = raw

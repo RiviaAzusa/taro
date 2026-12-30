@@ -64,7 +64,7 @@ describe('Mermaid fences', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
     const markdown = 'Before\r\n\r\n~~~~mermaid\r\ngraph LR\r\nA --> B\r\n~~~~\r\n\r\nAfter\r\n'
     const { editor, controller, events } = controllerFixture(markdown)
-    editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    editor.querySelector('.mermaid-block')!.dispatchEvent(new Event('taro-open-mermaid-source'))
     const event = events.find(event => event.type === 'mermaidEditClicked')!
     const { target, source } = event.payload
     expect(source).toBe('graph LR\nA --> B')
@@ -86,7 +86,7 @@ describe('Mermaid fences', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
     const markdown = 'Before\n\n```mermaid\ngraph LR\nA --> B\n```\n\n```math\nx\n```'
     const { editor, controller, events } = controllerFixture(markdown, { docVersion: 7 })
-    editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    editor.querySelector('.mermaid-block')!.dispatchEvent(new Event('taro-open-mermaid-source'))
     const { target } = events.find(event => event.type === 'mermaidEditClicked')!.payload
     const { pos } = target
     const action = { kind: 'mermaid', source: 'graph LR\nA --> C' } as const
@@ -97,31 +97,35 @@ describe('Mermaid fences', () => {
     for (const mode of ['readonly', 'source'] as const) {
       controller.setMode(mode)
       expect(controller.applyAtNodeTarget(target, action)).toBe(false)
-      editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+      editor.querySelector('.mermaid-block')!.dispatchEvent(new Event('taro-open-mermaid-source'))
     }
     expect(controller.getMarkdown()).toBe(markdown)
     expect(controller.getState().dirty).toBe(false)
     expect(events.filter(event => event.type === 'mermaidEditClicked')).toHaveLength(1)
   })
 
-  it('routes the localized icon, double click and selection shortcut to the same edit event', () => {
+  it('opens the localized menu and only edits via a menu action or selection shortcut', () => {
     window.__taroMermaid = { render: async () => '<svg></svg>' }
     const markdown = '> - ```mermaid\n>   graph LR\n>   A --> B\n>   ```'
     const { editor, controller, events } = controllerFixture(markdown, { docVersion: 9 })
     controller.setLanguage('en')
     const block = editor.querySelector('.mermaid-block')!
-    const button = block.querySelector<HTMLButtonElement>('.mermaid-edit')!
+    const button = block.querySelector<HTMLButtonElement>('.mermaid-menu')!
     expect(button.textContent?.trim()).toBe('')
     expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
-    expect(button.title).toBe('Edit')
-    expect(button.getAttribute('aria-label')).toBe('Edit')
+    expect(button.title).toBe('More actions')
+    expect(button.getAttribute('aria-label')).toBe('More actions')
     controller.setLanguage('zh-Hans')
-    expect(button.title).toBe('编辑')
-    expect(button.getAttribute('aria-label')).toBe('编辑')
+    expect(button.title).toBe('更多操作')
+    expect(button.getAttribute('aria-label')).toBe('更多操作')
     controller.setLanguage('en')
 
     button.click()
     block.querySelector('.mermaid-preview')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(events.some(event => event.type === 'mermaidEditClicked')).toBe(false)
+    const request = events.find(event => event.type === 'diagramAction')!
+    expect(request.payload.expand).toBe(false)
+    expect(controller.performNodeAction(request.payload.target, 'edit')).toBe(true)
     const { view } = controller.editor
     const pos = view.posAtDOM(block, 0)
     view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
@@ -129,7 +133,7 @@ describe('Mermaid fences', () => {
     const key = new KeyboardEvent('keydown', { key: 'Enter', metaKey: apple, ctrlKey: !apple, bubbles: true })
     view.dom.dispatchEvent(key)
     expect(events.filter(event => event.type === 'mermaidEditClicked')).toEqual(
-      Array(3).fill({ type: 'mermaidEditClicked', payload: { docVersion: 9, target: { docVersion: 9, contentRevision: 0, pos, kind: 'mermaid' }, source: 'graph LR\nA --> B' } }),
+      Array(2).fill({ type: 'mermaidEditClicked', payload: { docVersion: 9, target: { docVersion: 9, contentRevision: 0, pos, kind: 'mermaid' }, source: 'graph LR\nA --> B' } }),
     )
     expect(block.querySelector('.mermaid-source, textarea')).toBeNull()
     expect(controller.getMarkdown()).toBe(markdown)
@@ -145,10 +149,10 @@ describe('Mermaid fences', () => {
     }
     const { editor, controller, events } = controllerFixture('```mermaid\ngraph LR\nA --> B\n```')
     const preview = editor.querySelector<HTMLElement>('.mermaid-preview')!
-    const copy = editor.querySelector<HTMLButtonElement>('.mermaid-copy')!
+    const expand = editor.querySelector<HTMLButtonElement>('.mermaid-expand')!
     await vi.waitFor(() => expect(preview.querySelector('svg')).not.toBeNull())
-    expect(copy.disabled).toBe(false)
-    editor.querySelector<HTMLButtonElement>('.mermaid-edit')!.click()
+    expect(expand.hidden).toBe(false)
+    editor.querySelector('.mermaid-block')!.dispatchEvent(new Event('taro-open-mermaid-source'))
     const { target } = events.find(event => event.type === 'mermaidEditClicked')!.payload
     expect(controller.applyAtNodeTarget(target, { kind: 'mermaid', source: 'invalid' })).toBe(true)
 
@@ -160,8 +164,8 @@ describe('Mermaid fences', () => {
     expect(fallback.textContent).toContain('invalid')
     expect(preview.hidden).toBe(true)
     expect(preview.querySelector('svg')).toBeNull()
-    expect(copy.hidden).toBe(true)
-    expect(copy.disabled).toBe(true)
+    expect(expand.hidden).toBe(true)
+    expect(controller.performNodeAction(target, 'copyDiagram')).toBe(false)
   })
 
   it('keeps a Mermaid fence directly after list item text when editing elsewhere', () => {

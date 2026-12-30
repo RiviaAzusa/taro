@@ -1,6 +1,7 @@
 import Cocoa
 import os
 import WebKit
+import UniformTypeIdentifiers
 
 final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenuItemValidation {
     private let assetScheme = MarkdownAssetScheme()
@@ -26,6 +27,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     private var loadingOverlay: DocumentLoadingOverlayView?
     private var codeLanguagePopover: CodeLanguagePopoverController?
     private var imageSizePopover: ImageSizePopoverController?
+    private var diagramViewer: DiagramViewer?
     private var mermaidEditorSheet: MermaidEditorSheetController?
     var projectRoot: () -> URL? = { nil }
     private let picker = ReferencePanel()
@@ -220,6 +222,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     }
 
     private func invalidateDocument() {
+        diagramViewer?.onClose?()
         picker.dismiss()
         preview.dismiss()
         closeSlashMenu()
@@ -394,6 +397,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
 
     private func applyMode(_ mode: EditorMode) {
         if self.mode != mode {
+            diagramViewer?.onClose?()
             picker.dismiss()
             preview.dismiss()
         }
@@ -524,6 +528,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                 completion(.versionMismatch)
                 return
             }
+            self.diagramViewer?.onClose?()
             self.docVersion = next
             if let y = reload.scrollY { self.scrollPosition = y }
             self.imageSizePopover?.close()
@@ -1035,6 +1040,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             if let dirty = payload.dirty { onDirtyChange?(dirty) }
         case .contentChanged:
             guard let dirty = payload.dirty, documentContent.acceptEdit(payload) else { return }
+            diagramViewer?.onClose?()
             revision += 1
             onContentChange?(dirty)
         case .saveConfirmed:
@@ -1103,7 +1109,7 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
                 self.apply(at: target, values: ["level": level])
             }
             let anchor = rect.appKitRect(in: webView.viewportBounds, isFlipped: webView.isFlipped)
-            menu.popUp(positioning: nil, at: NSPoint(x: anchor.maxX, y: anchor.midY), in: webView)
+            webView.popUp(menu, at: NSPoint(x: anchor.maxX, y: anchor.midY))
             focusEditor()
         case .codeLanguageClicked:
             guard mode == .wysiwyg, let target = event.nodeTarget(for: .codeBlock), let language = payload.language,
@@ -1113,6 +1119,15 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             guard mode == .wysiwyg, let target = event.nodeTarget(for: .image), let rect = payload.rect,
                   let naturalWidth = payload.naturalWidth else { return }
             showImageSizePopover(target: target, width: payload.width, naturalWidth: naturalWidth, viewportRect: rect)
+        case .diagramAction:
+            guard let target = event.nodeTarget(for: .mermaid), diagramIsCurrent(target),
+                  let width = payload.width, let height = payload.height else { return }
+            if payload.expand == true {
+                guard width > 0, height > 0 else { return }
+                showDiagram(target, size: CGSize(width: CGFloat(width), height: height.rounded(.up)))
+            } else if let rect = payload.rect, let source = payload.source {
+                showDiagramMenu(target, source: source, rendered: width > 0 && height > 0, rect: rect)
+            }
         case .mermaidEditClicked:
             guard mode == .wysiwyg, let target = event.nodeTarget(for: .mermaid), let source = payload.source else { return }
             showMermaidEditor(target: target, source: source)
@@ -1502,5 +1517,101 @@ extension EditorViewController {
                       open: { [weak self] newTab in
             self?.openLink(href, resolvedHref: nil, openInNewTab: newTab)
         }, edit: edit)
+    }
+}
+
+extension EditorViewController {
+    private func diagramIsCurrent(_ target: EditorNodeTarget) -> Bool {
+        hasLoadedDocument && pendingReloadVersion == nil && mode != .source && !isComposing &&
+            target.docVersion == docVersion && target.contentRevision == documentContent.details?.contentRevision
+    }
+
+    private func showDiagramMenu(_ target: EditorNodeTarget, source: String, rendered: Bool, rect: EditorViewportRect) {
+        let actions = DiagramMenu()
+        actions.add("Copy as Code", "doc.on.doc") { [weak self] in
+            guard self?.diagramIsCurrent(target) == true else { return }
+            ContextMenuPasteboard.copyText(source)
+        }
+        if rendered {
+            actions.add("Copy Diagram as Image", "photo.on.rectangle") { [weak self] in
+                self?.nodeAction("copyDiagram", target)
+            }
+            actions.add("Download Image…", "square.and.arrow.down") { [weak self] in
+                self?.downloadDiagram(target)
+            }
+        }
+        if mode == .wysiwyg {
+            actions.menu.addItem(.separator())
+            actions.add("Edit Source…", "chevron.left.forwardslash.chevron.right") { [weak self] in
+                self?.nodeAction("edit", target)
+            }
+        }
+        let anchor = rect.appKitRect(in: webView.viewportBounds, isFlipped: webView.isFlipped)
+        let point = NSPoint(x: anchor.maxX - actions.menu.size.width, y: webView.isFlipped ? anchor.maxY : anchor.minY)
+        withExtendedLifetime(actions) { webView.popUp(actions.menu, at: point) }
+    }
+
+    private func downloadDiagram(_ target: EditorNodeTarget) {
+        guard let window = view.window, diagramIsCurrent(target) else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "Mermaid.png"
+        panel.accessoryView = DiagramFormatPicker(panel: panel)
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let self, let url = panel.url, self.diagramIsCurrent(target) else { return }
+            let format = url.pathExtension.lowercased()
+            guard format == "svg" || format == "png" else { return }
+            self.call("return await window.__taroEditor.exportDiagram(target, format)",
+                      ["target": target.arguments, "format": format]) { [weak self] value in
+                guard self?.diagramIsCurrent(target) == true else { return }
+                do {
+                    guard let text = value as? String,
+                          let data = format == "svg" ? text.data(using: .utf8) : Data(base64Encoded: text)
+                    else { throw CocoaError(.fileWriteUnknown) }
+                    try data.write(to: url, options: .atomic)
+                } catch { NSApp.presentError(error) }
+            }
+        }
+    }
+
+    private func showDiagram(_ target: EditorNodeTarget, size: CGSize) {
+        guard diagramViewer == nil else { return }
+        call("return await window.__taroEditor.exportDiagram(target, 'svg')", ["target": target.arguments]) { [weak self] value in
+            guard let svg = value as? String else { return }
+            Task {
+                do {
+                    let image = try await DiagramRenderer.image(svg: svg, size: size)
+                    self?.presentDiagram(target, image: image)
+                } catch {
+                    self?.logger.error("Diagram preview failed: \(error.localizedDescription, privacy: .private)")
+                }
+            }
+        }
+    }
+
+    private func presentDiagram(_ target: EditorNodeTarget, image: NSImage) {
+        guard diagramViewer == nil, diagramIsCurrent(target), let window = view.window else { return }
+        let scheme: ThemeColorScheme = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+        let background = ThemeColorsSetting.current.color(.windowBackground, scheme)
+            ?? ThemeColorsSetting.defaultColor(.windowBackground, scheme)
+        let viewer = DiagramViewer(image: image, background: background)
+        diagramViewer = viewer
+        viewer.onClose = { [weak self, weak viewer] in
+            guard let self, let viewer, self.diagramViewer === viewer else { return }
+            self.diagramViewer = nil
+            viewer.removeFromSuperview()
+            self.view.window?.makeFirstResponder(self.webView)
+        }
+        viewer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(viewer)
+        NSLayoutConstraint.activate([
+            viewer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            viewer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            viewer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            viewer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        viewer.alphaValue = 0
+        viewer.animator().alphaValue = 1
+        window.makeFirstResponder(viewer)
     }
 }

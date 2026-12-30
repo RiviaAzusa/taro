@@ -123,6 +123,28 @@ final class EditorWebViewMenuTests: XCTestCase {
         }
     }
 
+    func testPresentedMenuKeepsItsItems() {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let view = EditorWebView(frame: container.bounds, configuration: .init())
+        container.addSubview(view)
+        window.contentView = container
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Copy", action: nil, keyEquivalent: "")
+        let timer = Timer(timeInterval: 0.05, target: menu, selector: #selector(NSMenu.cancelTracking),
+                          userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        defer { timer.invalidate() }
+        view.popUp(menu, at: NSPoint(x: 20, y: 20))
+        XCTAssertEqual(menu.items.map(\.title), ["Copy"])
+    }
+
     func testRebuildKeepsNativeTargetsAndConsumesSnapshotOnce() throws {
         _ = NSApplication.shared
         let view = EditorWebView(frame: .zero, configuration: .init())

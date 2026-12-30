@@ -655,3 +655,9 @@
 "Search in Project" = "在搜索中查看";
 "No tags" = "暂无标签";
 "No matching tags" = "没有匹配的标签";
+"Copy as Code" = "复制为代码";
+"Copy Diagram as Image" = "复制为图像";
+"Download Image…" = "下载图像…";
+"Edit Source…" = "编辑源码…";
+"Close Preview" = "关闭预览";
+"Fit Diagram" = "显示全图";

@@ -53,7 +53,9 @@ import { requestImageSize, updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings } from './language.ts'
 import { MarkdownSource } from './markdown-source.ts'
 import { mermaidFence } from './mermaid/fence.ts'
-import { requestMermaidEdit } from './mermaid/node-view.ts'
+import { diagramSVG, diagramPNG } from './mermaid/png.ts'
+import { readDiagramPalette } from './mermaid/theme.ts'
+import { requestDiagramAction, requestMermaidEdit } from './mermaid/node-view.ts'
 import { correspondingRange, VisibleText } from './mode-position.ts'
 import { markdownImageDestination, MermaidOrMathFence } from './raw-nodes.ts'
 import { SourceLayout } from './source-layout.ts'
@@ -366,6 +368,19 @@ export class TaroEditorController implements TaroEditorBridge {
         },
       })
     }, { signal })
+    this.elements.editor.addEventListener(requestDiagramAction, event => {
+      if (this.mode === 'source' || this.composing || !(event instanceof CustomEvent)) return
+      const { pos, expand, rect } = event.detail
+      const node = this.nodeAt(pos)
+      const fence = node?.type.name === MermaidOrMathFence.name ? mermaidFence(node.attrs.raw) : null
+      if (!fence || !(event.target instanceof HTMLElement) || this.currentEditor.view.nodeDOM(pos) !== event.target) return
+      const svg = event.target.querySelector<SVGSVGElement>('.mermaid-preview svg')
+      const { width, height } = svg?.viewBox?.baseVal ?? { width: 0, height: 0 }
+      this.sendEvent({ type: 'diagramAction', payload: {
+        docVersion: this.docVersion, target: this.nodeTarget(pos, 'mermaid'), source: fence.source,
+        expand, width: Math.ceil(width), height, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      } })
+    }, { signal })
     this.elements.editor.addEventListener(requestMermaidEdit, event => {
       if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
       const pos = event.detail as number
@@ -675,13 +690,6 @@ export class TaroEditorController implements TaroEditorBridge {
         mode: this.mode,
       }),
       onSlashEvent: event => this.sendEvent(event),
-      onCopyImage: async png => {
-        if (!window.webkit?.messageHandlers?.taroEditor) return copyPNG(png)
-        const docVersion = this.docVersion
-        const data = await pngBase64(await png)
-        if (docVersion !== this.docVersion || this.mode === 'source') return false
-        return this.sendEvent({ type: 'copyImage', payload: { docVersion, png: data } }) !== false
-      },
       onTransaction: ({ state }, transaction) => {
         if (!ready) return
         const keys = foldedKeys(state)
@@ -1891,6 +1899,27 @@ export class TaroEditorController implements TaroEditorBridge {
     return { docVersion: this.docVersion, contentRevision: this.contentRevision, pos, kind }
   }
 
+  private diagramAt(target: NodeTarget) {
+    if (target.kind !== 'mermaid' || this.composing || this.mode === 'source' ||
+        target.docVersion !== this.docVersion || target.contentRevision !== this.contentRevision ||
+        this.nodeAt(target.pos)?.type.name !== MermaidOrMathFence.name) return null
+    const block = this.currentEditor.view.nodeDOM(target.pos)
+    return block instanceof HTMLElement ? block.querySelector<SVGSVGElement>('.mermaid-preview svg') : null
+  }
+
+  async exportDiagram(target: NodeTarget, format: 'png' | 'svg'): Promise<string | null> {
+    const svg = this.diagramAt(target)
+    if (!svg) return null
+    const origin = svg.parentElement!
+    if (format === 'svg') {
+      const { copy } = diagramSVG(svg)
+      copy.style.backgroundColor = readDiagramPalette(origin).canvas
+      return new XMLSerializer().serializeToString(copy)
+    }
+    const data = await pngBase64(await diagramPNG(svg, origin))
+    return this.diagramAt(target) === svg ? data : null
+  }
+
   performNodeAction(target: NodeTarget, action: 'edit' | 'delete' | 'wrap' | 'copyImage' | 'copyDiagram'): boolean {
     if (this.composing || this.mode === 'source' || target.docVersion !== this.docVersion ||
         target.contentRevision !== this.contentRevision) return false
@@ -1918,9 +1947,18 @@ export class TaroEditorController implements TaroEditorBridge {
       return !!png && this.sendEvent({ type: 'copyImage', payload: { docVersion: this.docVersion, png } }) !== false
     }
     if (action === 'copyDiagram') {
-      const button = dom.querySelector<HTMLButtonElement>('.mermaid-copy')
-      if (!button || button.disabled) return false
-      button.click()
+      const svg = this.diagramAt(target)
+      if (!svg) return false
+      const png = diagramPNG(svg, dom)
+      if (window.webkit?.messageHandlers?.taroEditor) {
+        void png.then(pngBase64).then(data => {
+          if (this.diagramAt(target) === svg) {
+            this.sendEvent({ type: 'copyImage', payload: { docVersion: this.docVersion, png: data } })
+          }
+        }).catch(() => {})
+      } else {
+        void copyPNG(png)
+      }
       return true
     }
     if (this.mode !== 'wysiwyg') return false

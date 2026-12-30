@@ -264,6 +264,7 @@ export interface TaroEditorBridge {
   findNext(): FindResult
   findPrev(): FindResult
   clearFind(cancel?: boolean): FindResult
+  exportDiagram(target: NodeTarget, format: 'png' | 'svg'): Promise<string | null>
   performNodeAction(target: NodeTarget, action: 'edit' | 'delete' | 'wrap' | 'copyImage' | 'copyDiagram'): boolean
   applyAtNodeTarget(target: NodeTarget, action: NodeTargetAction): boolean
   execCommand(command: EditorCommand, payload?: CommandPayload): boolean
@@ -324,6 +325,15 @@ export interface NativeEventPayloads {
     width: number | null
     naturalWidth: number
     rect: ViewportRect
+  }
+  diagramAction: {
+    docVersion: number
+    target: NodeTarget
+    source: string
+    rect: ViewportRect
+    expand: boolean
+    width: number
+    height: number
   }
   mermaidEditClicked: {
     docVersion: number
