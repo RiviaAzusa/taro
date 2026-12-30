@@ -2,7 +2,7 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { handlePaste as pasteIntoTable, isInTable } from '@tiptap/pm/tables'
+import { CellSelection, handlePaste as pasteIntoTable, isInTable } from '@tiptap/pm/tables'
 import { isVirtualEnd } from './end-of-document.ts'
 
 export const taroClipboardAttribute = 'data-taro-clipboard'
@@ -280,6 +280,35 @@ function textSlice(state: EditorState, text: string, inlineCode = false): Slice 
   return new Slice(Fragment.fromArray(nodes), 1, 1)
 }
 
+function tabularText(schema: Schema, text: string): Slice | null {
+  if (!text.includes('\t')) return null
+  const rows = text.replace(/\n$/, '').split('\n').map(line => line.split('\t'))
+  if (rows.some(row => row.length !== rows[0]!.length)) return null
+  const nodes = rows.map(row => {
+    const cells = row.map(value => {
+      const paragraph = schema.node('paragraph', null, value ? schema.text(value) : undefined)
+      return schema.node('tableCell', null, paragraph)
+    })
+    return schema.node('tableRow', null, cells)
+  })
+  return new Slice(Fragment.fromArray(nodes), 1, 1)
+}
+
+function preserveTableHeader(state: EditorState, tr: Transaction) {
+  const { selection } = tr
+  if (!(selection instanceof CellSelection)) return
+  const tableStart = selection.$anchorCell.start(-1)
+  const header = state.doc.nodeAt(tableStart - 1)?.firstChild
+  selection.forEachCell((cell, pos) => {
+    const $cell = tr.doc.resolve(pos)
+    const type = state.schema.nodes[$cell.index(-1) === 0 ? 'tableHeader' : 'tableCell']!
+    const align = header?.maybeChild($cell.index())?.attrs.align ?? null
+    if (cell.type !== type || cell.attrs.align !== align) {
+      tr.setNodeMarkup(pos, type, { ...cell.attrs, align })
+    }
+  })
+}
+
 function blockSlice(content: Fragment): Slice {
   return new Slice(content,
     Number(content.firstChild?.type.name === 'paragraph'),
@@ -336,8 +365,13 @@ export function pasteContent(
     }
   }
 
+  const inTable = isInTable(state)
+  const grid = inTable && !rich && !sourceText && !literal && !inlineCode && !code
+    ? tabularText(state.schema, text) : null
   let slice: Slice
-  if (literal || inlineCode || code || (!rich && /^\n+$/.test(text))) {
+  if (grid) {
+    slice = grid
+  } else if (literal || inlineCode || code || (!rich && /^\n+$/.test(text))) {
     slice = textSlice(state, text, Boolean(inlineCode))
   } else if (rich && (!text || (!sourceText && !isSourceHTML(rich)))) {
     slice = blockSlice(richTextLines(cleanHTML(document, rich, state.schema), text))
@@ -351,11 +385,12 @@ export function pasteContent(
   }
 
   if (!slice.size) return Boolean(text || html)
-  if (event && isInTable(state)) {
+  if (inTable && !literal) {
     let failure: { error: unknown } | undefined
     const tablePaste = editor.captureTransaction(() => {
       try {
-        pasteIntoTable(view, event, slice)
+        // Native menu actions supply clipboard data without a DOM paste event.
+        pasteIntoTable(view, event ?? new ClipboardEvent('paste'), slice)
       } catch (error) {
         // TipTap clears its capture state only when the callback returns normally.
         failure = { error }
@@ -363,6 +398,7 @@ export function pasteContent(
     })
     if (failure) throw failure.error
     if (tablePaste) {
+      preserveTableHeader(state, tablePaste)
       dispatch(tablePaste)
       return true
     }
