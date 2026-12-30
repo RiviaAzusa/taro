@@ -67,25 +67,31 @@ extension ContextMenuBlueprint {
         ]
     }
 
+    private static var copyTable: ContextMenuItemSpec {
+        .init(id: .copyTableAsText, titleKey: "Copy Table as Plain Text")
+    }
+
     static func editor(_ context: ContextMenuContext, localMarkdown: Bool = false,
-                       localImage: Bool = false, linked: Bool = false, inTable: Bool = false, wrapping: Bool = false) -> Self {
+                       localImage: Bool = false, sizedImage: Bool = false, linked: Bool = false,
+                       inTable: Bool = false, wrapping: Bool = false) -> Self {
         typealias Item = ContextMenuItemSpec
         let rich = context.editorMode == .richText
         let edit = Item(id: .editLink, titleKey: "Edit Link…")
         let remove = Item(id: .removeLink, titleKey: "Remove Link")
         switch context.hitTarget {
         case .table where rich:
-            return Self(sections: tableActions + [[.cut, .copy, .paste]])
+            return Self(sections: tableActions + [[.cut, .copy, copyTable, .paste]])
         case .link:
             let address = Item(id: .copyLinkAddress, titleKey: "Copy Link Address")
             return Self(sections: [
                 [Item(id: .openLink, titleKey: "Open Link")] + (localMarkdown ? [.newTab] : []),
                 rich ? [edit, address, remove] : [address],
-                rich && inTable ? [Item(id: .tableActions, titleKey: "Table", submenu: Self(sections: tableActions))] : []
+                !inTable ? [] : rich ? [Item(id: .tableActions, titleKey: "Table",
+                                             submenu: Self(sections: tableActions + [[copyTable]]))] : [copyTable]
             ])
         case .image:
             return Self(sections: [
-                (rich ? [Item(id: .adjustImageSize, titleKey: "Adjust Image Size…")] : []) +
+                (rich && sizedImage ? [Item(id: .restoreImageSize, titleKey: "Restore Original Size")] : []) +
                     [Item(id: .copyImage, titleKey: "Copy Image"), Item(id: .copyImagePath, titleKey: "Copy Image Path")] +
                     (localImage ? [.finder] : []),
                 rich ? [Item(id: .deleteImage, titleKey: "Delete Image")] : []
@@ -121,6 +127,7 @@ extension ContextMenuBlueprint {
         let paste: [Item] = [.paste, source ? Item(id: .selectAll, titleKey: "Select All") :
                                 Item(id: .pasteAsPlainText, titleKey: "Paste as Plain Text")]
         return Self(sections: [
+            context.hitTarget == .table ? [copyTable] : [],
             rich || source ? paste : [],
             rich ? [Item(id: .insert, titleKey: "Insert", submenu: .insert)] : [],
             [Item(id: .editMode, titleKey: "Editing Mode")],

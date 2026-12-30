@@ -168,11 +168,6 @@
 "No frontmatter" = "No frontmatter";
 "Untitled" = "Untitled";
 
-/* Image size popover */
-"Image Width" = "Image Width";
-"Reset to Original" = "Reset to Original";
-"Original width: %lld px" = "Original width: %lld px";
-
 /* Document state and save dialogs */
 "Edited" = "Edited";
 "Edited · Auto-save off" = "Edited · Auto-save off";
@@ -487,7 +482,7 @@
 "Remove Link" = "Remove Link";
 "Open Link" = "Open Link";
 "Copy Link Address" = "Copy Link Address";
-"Adjust Image Size…" = "Adjust Image Size…";
+"Restore Original Size" = "Restore Original Size";
 "Copy Image" = "Copy Image";
 "Copy Image Path" = "Copy Image Path";
 "Delete Image" = "Delete Image";
@@ -511,6 +506,7 @@
 "Delete Row" = "Delete Row";
 "Delete Column" = "Delete Column";
 "Delete Table" = "Delete Table";
+"Copy Table as Plain Text" = "Copy Table as Plain Text";
 "Copy Section Markdown" = "Copy Section Markdown";
 "Copy Heading" = "Copy Heading";
 "Copy Anchor Link" = "Copy Anchor Link";

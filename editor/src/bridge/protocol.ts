@@ -207,6 +207,8 @@ export interface EditorMenuContext {
   cellBookmark?: SelectionBookmark
   localMarkdown?: boolean
   localImage?: boolean
+  sizedImage?: boolean
+  tableText?: string
   hit: 'canvas' | 'image' | 'codeBlock' | 'mermaid' | 'link' | 'table'
   selectionText: string
   markdown?: string
@@ -317,13 +319,6 @@ export interface NativeEventPayloads {
     docVersion: number
     target: NodeTarget
     language: string
-    rect: ViewportRect
-  }
-  imageSizeClicked: {
-    docVersion: number
-    target: NodeTarget
-    width: number | null
-    naturalWidth: number
     rect: ViewportRect
   }
   diagramAction: {

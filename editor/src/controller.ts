@@ -49,7 +49,7 @@ import { editTable } from './table-ux.ts'
 import { pasteContent } from './paste.ts'
 import { foldedKeys, revealPosition, setFolds } from './heading-fold.ts'
 import { clearFind, findPluginKey, findTextRanges, getFindResult, moveFind, nearestMatchIndex, setFind } from './find.ts'
-import { requestImageSize, updateImageWidth } from './image.ts'
+import { updateImageWidth } from './image.ts'
 import { editorLanguage, editorStrings } from './language.ts'
 import { MarkdownSource } from './markdown-source.ts'
 import { mermaidFence } from './mermaid/fence.ts'
@@ -345,25 +345,6 @@ export class TaroEditorController implements TaroEditorBridge {
           docVersion: this.docVersion,
           target: this.nodeTarget(pos, 'codeBlock'),
           language: node.attrs.language ?? '',
-          rect: { x, y, width, height },
-        },
-      })
-    }, { signal })
-    this.elements.editor.addEventListener(requestImageSize, event => {
-      if (this.mode !== 'wysiwyg' || !(event instanceof CustomEvent)) return
-      const pos = event.detail as number
-      const node = this.nodeAt(pos)
-      if (node?.type.name !== 'image') return
-      const block = this.currentEditor.view.nodeDOM(pos)
-      if (!(block instanceof HTMLElement) || block !== event.target) return
-      const image = block.querySelector('img')
-      if (!image) return
-      const { x, y, width, height } = image.getBoundingClientRect()
-      this.sendEvent({
-        type: 'imageSizeClicked',
-        payload: {
-          docVersion: this.docVersion, target: this.nodeTarget(pos, 'image'),
-          width: node.attrs.width, naturalWidth: image.naturalWidth,
           rect: { x, y, width, height },
         },
       })
@@ -1967,8 +1948,8 @@ export class TaroEditorController implements TaroEditorBridge {
       view.focus()
       return true
     }
-    if (action !== 'edit') return false
-    const name = kind === 'image' ? requestImageSize : kind === 'mermaid' ? requestMermaidEdit : requestCodeLanguage
+    if (action !== 'edit' || (kind !== 'mermaid' && kind !== 'codeBlock')) return false
+    const name = kind === 'mermaid' ? requestMermaidEdit : requestCodeLanguage
     const trigger = dom.querySelector('.code-language') ?? dom
     trigger.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: pos }))
     return true

@@ -73,7 +73,7 @@ for (const [zoom, corner, delta] of [[1, 'se', 101], [1.5, 'nw', -60]] as const)
   })
 }
 
-test('Escape cancels the preview and read mode hides handles and ignores double-click', async ({ page }) => {
+test('Escape cancels the preview and read mode hides handles', async ({ page }) => {
   const image = await openImage(page)
   await image.click()
   const handle = (await page.locator('[data-corner="ne"]').boundingBox())!
@@ -87,18 +87,7 @@ test('Escape cancels the preview and read mode hides handles and ignores double-
   await expect(image).toHaveCSS('height', '80px')
   expect(await changes(page)).toHaveLength(0)
 
-  await image.dblclick()
-  const event = await page.evaluate(() => window.imageResizeEvents.find(event => event.type === 'imageSizeClicked'))
-  expect(event?.payload).toMatchObject({ docVersion: 7, target: { docVersion: 7, pos: 1, kind: 'image' }, width: 120, naturalWidth: expect.any(Number) })
-  if (event?.type !== 'imageSizeClicked') throw new Error('Image size event is missing')
-  expect(event.payload.rect.width).toBe(120)
-  expect(event.payload.rect.height).toBe(80)
-
-  await page.evaluate(() => {
-    window.__taroEditor.setMode('readonly')
-    window.imageResizeEvents.length = 0
-  })
-  await image.dblclick()
+  await page.evaluate(() => window.__taroEditor.setMode('readonly'))
+  await image.click()
   await expect(page.locator('.image-resize-handle:visible')).toHaveCount(0)
-  expect(await page.evaluate(() => window.imageResizeEvents.some(event => event.type === 'imageSizeClicked'))).toBe(false)
 })

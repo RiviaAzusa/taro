@@ -75,7 +75,7 @@ enum ContextMenuItemID: String, CaseIterable {
     case readMode
     case markdownSourceMode
 
-    case adjustImageSize
+    case restoreImageSize
     case copyImage
     case copyImagePath
     case deleteImage
@@ -96,6 +96,7 @@ enum ContextMenuItemID: String, CaseIterable {
     case deleteRow
     case deleteColumn
     case deleteTable
+    case copyTableAsText
 
     case copyHeading
     case copySectionMarkdown

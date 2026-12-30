@@ -173,28 +173,22 @@ final class EditorBridgeTests: XCTestCase {
         XCTAssertNil(target("https://example.test", resolved: "file:///tmp/notes/one.md"))
     }
 
-    func testImageSizeEventDecodesAuthoredSizeNaturalSizeAndAnchor() throws {
+    func testMenuSnapshotCarriesImageSizeTableTextAndTarget() throws {
         let payload: [String: Any] = [
-            "docVersion": 56, "target": ["docVersion": 56, "contentRevision": 3, "pos": 8, "kind": "image"], "width": 221, "naturalWidth": 1600,
-            "rect": ["x": 10.5, "y": 20.25, "width": 331.5, "height": 210],
+            "docVersion": 56, "target": ["docVersion": 56, "contentRevision": 3, "pos": 8, "kind": "image"],
+            "hit": "image", "sizedImage": true, "tableText": "A  B\n-  -",
         ]
-        let event = try decode(["type": "imageSizeClicked", "payload": payload])
-        XCTAssertEqual(event.type, .imageSizeClicked)
+        let event = try decode(["type": "contextMenu", "payload": payload])
+        XCTAssertEqual(event.payload.sizedImage, true)
+        XCTAssertEqual(event.payload.tableText, "A  B\n-  -")
         XCTAssertTrue(event.applies(to: 56))
         XCTAssertFalse(event.applies(to: 57))
         let target = try XCTUnwrap(event.nodeTarget(for: .image))
         XCTAssertEqual(target.pos, 8)
         XCTAssertEqual(target.arguments["contentRevision"] as? Int, 3)
         XCTAssertNil(event.nodeTarget(for: .codeBlock))
-        let stale = try decode(["type": "imageSizeClicked", "payload": payload.merging(["docVersion": 57]) { _, value in value }])
+        let stale = try decode(["type": "contextMenu", "payload": payload.merging(["docVersion": 57]) { _, value in value }])
         XCTAssertNil(stale.nodeTarget(for: .image))
-        XCTAssertEqual(event.payload.width, 221)
-        XCTAssertEqual(event.payload.naturalWidth, 1600)
-        let anchor = try XCTUnwrap(event.payload.rect).appKitRect(viewHeight: 500)
-        XCTAssertEqual(anchor, NSRect(x: 10.5, y: 269.75, width: 331.5, height: 210))
-
-        let unsized = try decode(["type": "imageSizeClicked", "payload": payload.merging(["width": NSNull()]) { _, value in value }])
-        XCTAssertNil(unsized.payload.width)
     }
 
     func testTagClickIsScopedToTheDocument() throws {

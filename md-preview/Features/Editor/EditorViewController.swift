@@ -26,7 +26,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
     private var revision = 0
     private var loadingOverlay: DocumentLoadingOverlayView?
     private var codeLanguagePopover: CodeLanguagePopoverController?
-    private var imageSizePopover: ImageSizePopoverController?
     private var diagramViewer: DiagramViewer?
     private var mermaidEditorSheet: MermaidEditorSheetController?
     var projectRoot: () -> URL? = { nil }
@@ -228,8 +227,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         closeSlashMenu()
         codeLanguagePopover?.close()
         codeLanguagePopover = nil
-        imageSizePopover?.close()
-        imageSizePopover = nil
         docVersion = issueDocVersion()
         documentContent.details = nil
         mermaidEditorSheet?.cancel(nil)
@@ -407,8 +404,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             closeSlashMenu()
             codeLanguagePopover?.close()
             codeLanguagePopover = nil
-            imageSizePopover?.close()
-            imageSizePopover = nil
             mermaidEditorSheet?.cancel(nil)
         }
         onModeChange?()
@@ -531,7 +526,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             self.diagramViewer?.onClose?()
             self.docVersion = next
             if let y = reload.scrollY { self.scrollPosition = y }
-            self.imageSizePopover?.close()
             self.activeHeadingIndex = -1
             self.onActiveHeadingChange?(-1)
             self.documentContent.diskMarkdown = markdown
@@ -1115,10 +1109,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
             guard mode == .wysiwyg, let target = event.nodeTarget(for: .codeBlock), let language = payload.language,
                   let rect = payload.rect else { return }
             showCodeLanguagePopover(target: target, language: language, viewportRect: rect)
-        case .imageSizeClicked:
-            guard mode == .wysiwyg, let target = event.nodeTarget(for: .image), let rect = payload.rect,
-                  let naturalWidth = payload.naturalWidth else { return }
-            showImageSizePopover(target: target, width: payload.width, naturalWidth: naturalWidth, viewportRect: rect)
         case .diagramAction:
             guard let target = event.nodeTarget(for: .mermaid), diagramIsCurrent(target),
                   let width = payload.width, let height = payload.height else { return }
@@ -1257,24 +1247,6 @@ final class EditorViewController: NSViewController, WKNavigationDelegate, NSMenu
         }
     }
 
-    private func showImageSizePopover(target: EditorNodeTarget, width: Int?, naturalWidth: Int, viewportRect: EditorViewportRect) {
-        guard hasLoadedDocument, webView.window != nil, pendingReloadVersion == nil else { return }
-        codeLanguagePopover?.close()
-        imageSizePopover?.close()
-        let picker = ImageSizePopoverController(width: width, naturalWidth: naturalWidth)
-        let anchor = viewportRect.appKitRect(in: webView.viewportBounds, isFlipped: webView.isFlipped)
-        picker.onApply = { [weak self] width in
-            self?.apply(at: target, values: ["width": width.map { $0 as Any } ?? NSNull()])
-        }
-        picker.onClose = { [weak self, weak picker] in
-            guard let self, self.imageSizePopover === picker else { return }
-            self.imageSizePopover = nil
-            self.focusEditor()
-        }
-        imageSizePopover = picker
-        picker.show(relativeTo: anchor, of: webView)
-    }
-
     private func showMermaidEditor(target: EditorNodeTarget, source: String) {
         guard hasLoadedDocument, mermaidEditorSheet == nil,
               let parent = view.window, parent.attachedSheet == nil else { return }
@@ -1380,12 +1352,14 @@ extension EditorViewController {
         let localMarkdown: Bool
         if case .markdownFile = link { localMarkdown = snapshot.localMarkdown == true } else { localMarkdown = false }
         let selected = snapshot.selectionText?.isEmpty == false
-        let external = !selected && snapshot.hit == .canvas ? file.flatMap { window.contextMenuEditorItems(for: $0).first } : nil
+        let onPage = snapshot.hit == .canvas || (snapshot.hit == .table && mode == .readonly)
+        let external = !selected && onPage ? file.flatMap { window.contextMenuEditorItems(for: $0).first } : nil
         let context = ContextMenuContext(surface: .editorCanvas, fileURL: file, hasExternalEditor: external?.isEnabled == true,
                                          editorMode: mode == .source ? .markdownSource : mode == .readonly ? .readOnly : .richText,
                                          hasSelection: selected, hitTarget: snapshot.hit, docVersion: docVersion)
         let blueprint = ContextMenuBlueprint.editor(context, localMarkdown: localMarkdown, localImage: local != nil,
-                                                    linked: snapshot.href != nil, inTable: snapshot.cellBookmark != nil,
+                                                    sizedImage: snapshot.sizedImage == true,
+                                                    linked: snapshot.href != nil, inTable: snapshot.tableText != nil,
                                                     wrapping: snapshot.wrapping == true)
         let revision = revision
         let built = AppKitContextMenuBuilder.menu(blueprint, in: context, override: { id in
@@ -1420,7 +1394,10 @@ extension EditorViewController {
             case .copyMermaidAsImage: self.nodeAction("copyDiagram", snapshot.target)
             case .toggleCodeWrapping: self.nodeAction("wrap", snapshot.target)
             case .deleteImage, .deleteCodeBlock, .deleteMermaid: self.nodeAction("delete", snapshot.target)
-            case .adjustImageSize, .changeCodeLanguage, .editMermaid: self.nodeAction("edit", snapshot.target)
+            case .restoreImageSize:
+                if let target = snapshot.target { self.apply(at: target, values: ["width": NSNull()]) }
+            case .copyTableAsText: ContextMenuPasteboard.copyText(snapshot.tableText ?? "")
+            case .changeCodeLanguage, .editMermaid: self.nodeAction("edit", snapshot.target)
             case .findSelection: window.selected?.findSelection(snapshot.selectionText ?? "")
             case .addLink, .editLink, .insertLink:
                 window.selected?.showLinkEditor(at: bookmark.arguments)
