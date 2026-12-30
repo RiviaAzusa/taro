@@ -164,7 +164,7 @@ body {
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
 .tiptap strong { font-weight: 600; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
-.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child, .taro-break-caret)):where(:not(.taro-end-caret)) {
+.tiptap :is(h1, h2, h3, h4, h5, h6, p):not(:empty):not(:has(> br:only-child, .taro-break-caret)):where(:not(.taro-end-caret, table p)) {
   transform: translateZ(0);
 }
 .tiptap.ProseMirror-focused[contenteditable="true"] :is(p, h1, h2, h3, h4, h5, h6):has(.taro-break-caret) { caret-color: transparent; }
