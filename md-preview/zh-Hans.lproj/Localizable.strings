@@ -177,11 +177,6 @@
 "No frontmatter" = "无前置元数据";
 "Untitled" = "未命名";
 
-/* Image size popover */
-"Image Width" = "图像宽度";
-"Reset to Original" = "重置原始大小";
-"Original width: %lld px" = "原始宽度：%lld px";
-
 /* Document state and save dialogs */
 "Edited" = "已编辑";
 "Edited · Auto-save off" = "已编辑 · 自动保存已关闭";
@@ -496,7 +491,7 @@
 "Remove Link" = "移除链接";
 "Open Link" = "打开链接";
 "Copy Link Address" = "拷贝链接地址";
-"Adjust Image Size…" = "调整图片尺寸…";
+"Restore Original Size" = "恢复原始大小";
 "Copy Image" = "拷贝图片";
 "Copy Image Path" = "拷贝图片路径";
 "Delete Image" = "删除图片";
@@ -520,6 +515,7 @@
 "Delete Row" = "删除行";
 "Delete Column" = "删除列";
 "Delete Table" = "删除表格";
+"Copy Table as Plain Text" = "拷贝为纯文本表格";
 "Copy Section Markdown" = "拷贝本节 Markdown";
 "Copy Heading" = "拷贝标题";
 "Copy Anchor Link" = "拷贝锚点链接";

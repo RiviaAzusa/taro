@@ -40,6 +40,24 @@ test('right click captures the target before WebKit changes selection', async ({
   await expect(page.locator('.tiptap td')).toHaveText('one')
 })
 
+test('read mode right click captures the whole table as text', async ({ page }) => {
+  await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+  await page.waitForFunction(() => window.__taroEditor)
+  await page.evaluate(() => {
+    window.menuSnapshots = []
+    window.webkit = { messageHandlers: { taroEditor: { postMessage(event) {
+      if (event.type === 'contextMenu') window.menuSnapshots.push(event.payload)
+    } } } }
+    window.__taroEditor.loadDocument({
+      markdown: '| 项目 | Owner |\n| --- | --- |\n| **设计** | Li |', mode: 'readonly', docVersion: 100,
+    })
+  })
+  await page.locator('.tiptap td').last().click({ button: 'right' })
+  expect(await page.evaluate(() => window.menuSnapshots)).toMatchObject([
+    { hit: 'table', mode: 'readonly', tableText: '项目  Owner\n----  -----\n设计  Li' },
+  ])
+})
+
 test('code selection survives right click inside its range only', async ({ page }) => {
   await page.goto(process.env.TARO_EDITOR_BASE_URL!)
   await page.waitForFunction(() => window.__taroEditor)

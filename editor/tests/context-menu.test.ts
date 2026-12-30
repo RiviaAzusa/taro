@@ -26,16 +26,17 @@ it.each([
   const { controller, editor, events } = controllerFixture('first\n\n' + markdown)
   const menu = context(editor.querySelector(selector)!, events)
   expect(menu).toMatchObject({ hit: kind, target: { kind, docVersion: 1 } })
-  if (kind === 'image') expect(menu).toMatchObject({ src: 'a.png', localImage: true })
+  if (kind === 'image') expect(menu).toMatchObject({ src: 'a.png', localImage: true, sizedImage: false })
   if (kind === 'codeBlock') {
     expect(menu.language).toBe('ts')
     expect(controller.performNodeAction(menu.target!, 'wrap')).toBe(true)
     expect(context(editor.querySelector(selector)!, events).wrapping).toBe(true)
     expect(controller.getMarkdown()).toBe('first\n\n' + markdown)
   }
-  expect(controller.performNodeAction(menu.target!, 'edit')).toBe(true)
-  expect(events.at(-1)?.type).toBe(kind === 'codeBlock' ? 'codeLanguageClicked' :
-    kind === 'image' ? 'imageSizeClicked' : 'mermaidEditClicked')
+  expect(controller.performNodeAction(menu.target!, 'edit')).toBe(kind !== 'image')
+  if (kind !== 'image') {
+    expect(events.at(-1)?.type).toBe(kind === 'codeBlock' ? 'codeLanguageClicked' : 'mermaidEditClicked')
+  }
   expect(controller.performNodeAction(menu.target!, 'delete')).toBe(true)
   expect(controller.getMarkdown()).not.toContain(markdown)
   expect(controller.performNodeAction(menu.target!, 'delete')).toBe(false)
@@ -114,6 +115,27 @@ it('cuts the clicked cell contents when there is no text selection', () => {
   expect(controller.applyAtBookmark(menu.cellBookmark!, { type: 'cut' })).toBe(true)
   expect(editor.querySelectorAll('td')[1]?.textContent).toBe('')
   expect(editor.querySelectorAll('td')[0]?.textContent).toBe('c')
+})
+
+it.each(['wysiwyg', 'readonly'] as const)('captures the whole table as text in %s mode', mode => {
+  const { editor, events } = controllerFixture(table.replace('| c |', '| [c](doc.md) |'), { mode })
+  const text = 'A  B\n-  -\nc  d\ne  f'
+  expect(context(editor.querySelectorAll('td')[1]!, events)).toMatchObject({ hit: 'table', tableText: text })
+  expect(context(editor.querySelector('td a')!, events)).toMatchObject({ hit: 'link', tableText: text })
+  expect(context(editor.querySelector('p')!, events).tableText).toBeUndefined()
+})
+
+it('restores the original size of a resized image', () => {
+  const markdown = '![pic|221x140](a.png)'
+  const { controller, editor, events } = controllerFixture(markdown)
+  const image = editor.querySelector('.image-block img')!
+  const menu = context(image, events)
+  expect(menu.sizedImage).toBe(true)
+  expect(controller.applyAtNodeTarget(menu.target!, { kind: 'image', width: null })).toBe(true)
+  expect(controller.getMarkdown()).toBe('![pic](a.png)')
+  expect(context(image, events).sizedImage).toBe(false)
+  expect(controller.execCommand('undo')).toBe(true)
+  expect(controller.getMarkdown()).toBe(markdown)
 })
 
 it('keeps external resources out of local actions', () => {

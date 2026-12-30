@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorMenuContext, SelectionBookmark } from './bridge/protocol.ts'
 import { mermaidFence } from './mermaid/fence.ts'
+import { tableText } from './table-text.ts'
 
 function localPath(value: string): string | null {
   if (!value || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value)) return null
@@ -30,6 +31,12 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
   if (point != null && (point < bookmark.from || point > bookmark.to || bookmark.from === bookmark.to)) {
     bookmark.from = bookmark.to = point
   }
+  if (cell && view.dom.contains(cell)) {
+    const $cell = state.doc.resolve(view.posAtDOM(cell, 0))
+    for (let depth = $cell.depth; depth > 0; depth -= 1) {
+      if ($cell.node(depth).type.name === 'table') context.tableText = tableText($cell.node(depth))
+    }
+  }
   const block = element?.closest('.mermaid-block') ?? element?.closest('.image-block, pre')
   if (block?.parentNode && view.dom.contains(block)) {
     const offset = Array.prototype.indexOf.call(block.parentNode.childNodes, block)
@@ -38,6 +45,7 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
     const target = { pos, docVersion, contentRevision }
     if (node?.type.name === 'image') {
       return { ...context, hit: 'image', src: node.attrs.src, localImage: localPath(node.attrs.src) !== null,
+        sizedImage: node.attrs.width !== null || node.attrs.height !== null,
         target: { ...target, kind: 'image' } }
     }
     if (node?.type.name === 'codeBlock') {
@@ -58,8 +66,8 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
     }
   }
 
-  if (cell && view.dom.contains(cell) && mode === 'wysiwyg' && bookmark.from === bookmark.to) {
-    context.hit = 'table'
+  if (cell && view.dom.contains(cell) && bookmark.from === bookmark.to) context.hit = 'table'
+  if (cell && context.hit === 'table' && mode === 'wysiwyg') {
     const start = view.posAtDOM(cell, 0)
     const end = view.posAtDOM(cell, cell.childNodes.length)
     if (bookmark.from <= start || bookmark.to >= end) {

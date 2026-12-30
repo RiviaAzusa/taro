@@ -4,11 +4,12 @@ import XCTest
 
 final class EditorContextMenuTests: XCTestCase {
     private func menu(_ mode: ContextMenuEditorMode, _ hit: ContextMenuHitTarget = .canvas,
-                      selection: Bool = false, local: Bool = false) -> [[ContextMenuItemID]] {
+                      selection: Bool = false, local: Bool = false, sized: Bool = false,
+                      inTable: Bool = false) -> [[ContextMenuItemID]] {
         let context = ContextMenuContext(surface: .editorCanvas, fileURL: local ? URL(fileURLWithPath: "/tmp/a.md") : nil,
                                          editorMode: mode, hasSelection: selection, hitTarget: hit)
         return ContextMenuResolution.resolve(context: context, blueprint: .editor(
-            context, localMarkdown: local, localImage: local, linked: local
+            context, localMarkdown: local, localImage: local, sizedImage: sized, linked: local, inTable: inTable
         )).itemIDsBySection
     }
 
@@ -39,7 +40,10 @@ final class EditorContextMenuTests: XCTestCase {
 
     func testSpecialTargets() {
         XCTAssertEqual(menu(.richText, .link, local: true), [[.openLink, .openInNewTab], [.editLink, .copyLinkAddress, .removeLink]])
-        XCTAssertEqual(menu(.richText, .image), [[.adjustImageSize, .copyImage, .copyImagePath], [.deleteImage]])
+        XCTAssertEqual(menu(.richText, .image), [[.copyImage, .copyImagePath], [.deleteImage]])
+        XCTAssertEqual(menu(.richText, .image, sized: true),
+                       [[.restoreImageSize, .copyImage, .copyImagePath], [.deleteImage]])
+        XCTAssertEqual(menu(.readOnly, .image, sized: true), [[.copyImage, .copyImagePath]])
         XCTAssertEqual(menu(.richText, .codeBlock), [[.copyCode, .changeCodeLanguage, .toggleCodeWrapping], [.deleteCodeBlock]])
         XCTAssertEqual(menu(.richText, .mermaid), [[.copyMermaidAsImage, .copyMermaidSource, .editMermaid], [.deleteMermaid]])
         XCTAssertEqual(menu(.readOnly, .link), [[.openLink], [.copyLinkAddress]])
@@ -47,9 +51,8 @@ final class EditorContextMenuTests: XCTestCase {
         XCTAssertEqual(menu(.readOnly, .codeBlock), [[.copyCode, .toggleCodeWrapping]])
         XCTAssertEqual(menu(.readOnly, .codeBlock, selection: true),
                        [[.copyAsPlainText, .findSelection], [.copyCode, .toggleCodeWrapping]])
-        let context = ContextMenuContext(surface: .editorCanvas, editorMode: .richText, hitTarget: .link)
-        XCTAssertEqual(ContextMenuResolution.resolve(context: context, blueprint: .editor(context, inTable: true))
-            .itemIDsBySection.last, [.tableActions])
+        XCTAssertEqual(menu(.richText, .link, inTable: true).last, [.tableActions])
+        XCTAssertEqual(menu(.readOnly, .link, inTable: true), [[.openLink], [.copyLinkAddress], [.copyTableAsText]])
         XCTAssertEqual(menu(.readOnly, .mermaid, selection: true).first, [.copy])
         XCTAssertEqual(menu(.readOnly, .mermaid), [[.copyMermaidAsImage, .copyMermaidSource]])
     }
@@ -75,11 +78,13 @@ extension EditorContextMenuTests {
     func testTableCommandsAndReadMode() {
         let table = menu(.richText, .table)
         XCTAssertEqual(table, [[.insertRowAbove, .insertRowBelow, .insertColumnLeft, .insertColumnRight],
-                               [.deleteRow, .deleteColumn, .deleteTable], [.cut, .copy, .paste]])
+                               [.deleteRow, .deleteColumn, .deleteTable], [.cut, .copy, .copyTableAsText, .paste]])
         XCTAssertEqual(table.flatMap { $0 }.compactMap(\.editorCommand),
                        ["addRowBefore", "addRowAfter", "addColumnBefore", "addColumnAfter",
                         "deleteRow", "deleteColumn", "deleteTable"])
-        XCTAssertEqual(menu(.readOnly, .table), [[.editMode]])
+        XCTAssertEqual(menu(.readOnly, .table), [[.copyTableAsText], [.editMode]])
+        XCTAssertEqual(menu(.readOnly, .table, local: true),
+                       [[.copyTableAsText], [.editMode], [.openWithExternalEditor, .showInFinder, .copyPath]])
     }
 
     func testDocumentSurfaces() {

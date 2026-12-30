@@ -81,7 +81,6 @@ export function markdownImageDestination(source: string): string {
 }
 
 const maxImageWidth = 10000
-export const requestImageSize = 'taro:requestImageSize'
 
 function imageDimension(value: string | null): number | null {
   if (!value || !/^[0-9]+$/.test(value)) return null
@@ -250,13 +249,6 @@ function imageNodeView({ node, editor, getPos }: NodeViewRendererProps) {
       if (drag?.pointerId === event.pointerId) finish()
     }, { signal })
   }
-  image.addEventListener('dblclick', event => {
-    if (!editor.isEditable) return
-    const pos = getPos()
-    if (pos === undefined) return
-    event.preventDefault()
-    dom.dispatchEvent(new CustomEvent(requestImageSize, { bubbles: true, detail: pos }))
-  }, { signal })
 
   return {
     dom,
