@@ -174,6 +174,7 @@ test('source gutter collapses and preserves selection, scroll, outline and find'
   await expect(gutter).toBeHidden()
   expect(await page.evaluate(() => window.__taroEditor.getState().dirty)).toBe(false)
 
+  await page.setViewportSize({ width: 820, height: 900 })
   const wrappingMarkdown = Array.from({ length: 25 }, (_, index) =>
     `# Heading ${index + 1}\n\n${'x'.repeat(77)}\n`).join('\n')
   await page.evaluate(markdown => {
