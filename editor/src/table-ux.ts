@@ -42,6 +42,8 @@ export const MarkdownTable = Table.extend({
           handleDOMEvents: {
             ...props.handleDOMEvents,
             mousedown(view, event) {
+              // Leave scrollbar presses to WebKit before ProseMirror starts a text selection.
+              if (event.target instanceof HTMLElement && event.target.matches('.tableWrapper')) return true
               // Ordinary dragging follows document order, including across table edges.
               // Option-drag explicitly requests a rectangular cell selection.
               if (!view.editable || !event.altKey) return false

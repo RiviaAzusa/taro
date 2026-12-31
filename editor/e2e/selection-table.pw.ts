@@ -444,3 +444,40 @@ test('空表头与连续空行保持列界、点击区和活跃单元格清晰',
   expect(active.background).toBe('rgba(0, 0, 0, 0)')
   expect(active.outline).toBe('1px')
 })
+
+test('拖动和点击宽表滚动条时保留单元格光标与页面位置', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 660 })
+  await openEditor(page)
+  // Reserve a track even when macOS hides overlay scrollbars.
+  await page.addStyleTag({ content: `
+    .tableWrapper::-webkit-scrollbar { height: 16px; background: silver; }
+    .tableWrapper::-webkit-scrollbar-thumb { background: gray; }
+  ` })
+  const row = (text: string) => '|' + Array(10).fill(text).join('|') + '|'
+  await loadMarkdown(page, [
+    row('heading'), row('---'), ...Array.from({ length: 22 }, (_, i) => row('row' + i)),
+  ].join('\n'))
+  const wrapper = page.locator('.tableWrapper')
+  const cell = page.locator('tr:nth-last-child(2) td').first()
+  await cell.click()
+  await expect(cell).toHaveClass(/is-active-cell/)
+  const { x, y, top } = await wrapper.evaluate(element => {
+    element.scrollIntoView({ block: 'end' })
+    const rect = element.getBoundingClientRect()
+    return { x: rect.left + 50, y: rect.bottom - 8, top: window.scrollY }
+  })
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 145, y, { steps: 12 })
+  await page.mouse.up()
+  const offset = () => wrapper.evaluate(element => element.scrollLeft)
+  await expect.poll(offset).toBeGreaterThan(0)
+  await expect(cell).toHaveClass(/is-active-cell/)
+  expect(await page.evaluate(() => window.scrollY)).toBe(top)
+
+  const left = await offset()
+  await page.mouse.click(x, y)
+  await expect.poll(offset).toBeLessThan(left)
+  await expect(cell).toHaveClass(/is-active-cell/)
+  expect(await page.evaluate(() => window.scrollY)).toBe(top)
+})
