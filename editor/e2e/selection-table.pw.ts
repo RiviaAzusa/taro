@@ -405,9 +405,6 @@ test('空表头与连续空行保持列界、点击区和活跃单元格清晰',
   await expect(table).toHaveCSS('width', /\d/)
   expect(await table.evaluate(element => getComputedStyle(element.parentElement!).width)).not.toBe('auto')
 
-  const tableBox = await table.boundingBox()
-  if (!tableBox) throw new Error('Table has no layout box')
-  expect(tableBox.width).toBeLessThan(400)
   for (const cell of [...await headers.all(), ...await cells.all()]) {
     const box = await cell.boundingBox()
     if (!box) throw new Error('Table cell has no layout box')

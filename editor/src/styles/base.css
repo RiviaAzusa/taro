@@ -553,13 +553,11 @@ body {
 .tiptap blockquote > :first-child { margin-top: 0; }
 
 .tiptap .tableWrapper {
-  width: fit-content;
-  max-width: 100%;
   margin: 12px 0 0;
   overflow-x: auto;
 }
 .tiptap table {
-  width: auto;
+  width: 100%;
   margin: 0;
   border-collapse: separate;
   border-spacing: 0;
@@ -574,6 +572,8 @@ body {
   text-align: start;
   vertical-align: top;
 }
+/* A shared minimum keeps short columns even in tables of up to three columns. */
+.tiptap table:not(:has(col:nth-child(4))) :is(th, td) { min-width: 7em; }
 .tiptap tr:last-child > :is(th, td) { border-bottom: 1px solid var(--grid); }
 .tiptap :is(th, td):not(:last-child) { border-inline-end: 1px solid var(--grid); }
 .tiptap th { font-weight: 600; }
@@ -587,7 +587,6 @@ body {
     white-space: break-spaces;
     overflow-wrap: anywhere;
   }
-  &:has(.taro-long-cell), &:has(.taro-long-cell) > table { width: 100%; }
   :is(th, td) p:has(.image-block) {
     width: max-content;
     max-width: 16em;
@@ -596,7 +595,6 @@ body {
   }
   [align="center"] p:has(.image-block) { margin-inline: auto; }
   [align="right"] p:has(.image-block) { margin-inline-start: auto; }
-  table:not(:has(col:nth-child(4))) :is(th, td) { min-width: 7em; }
 }
 
 .tiptap [align="center"] { text-align: center; }

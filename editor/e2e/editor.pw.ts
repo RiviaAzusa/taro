@@ -166,7 +166,7 @@ test('跨目录改名会重新请求相对图片并保持 Markdown 原样', asyn
   expect(await page.evaluate(() => window.__taroEditor.getState().docVersion)).toBe(45)
 })
 
-test('新建 2×2 表格紧凑呈现并支持高亮与完整键盘导航', async ({ page }) => {
+test('新建 2×2 表格支持高亮与完整键盘导航', async ({ page }) => {
   await openEditor(page)
   expect(await page.evaluate(() => {
     const editor = window.__taroEditor
@@ -184,9 +184,6 @@ test('新建 2×2 表格紧凑呈现并支持高亮与完整键盘导航', async
   expect(await page.evaluate(() => window.__taroEditor.getMarkdown().trim()))
     .toBe('| Column 1 | Column 2 |\n| --- | --- |\n|  |  |')
 
-  const tableBox = await table.boundingBox()
-  if (!tableBox) throw new Error('Table has no layout box')
-  expect(tableBox.width).toBeLessThan(400)
   const columnWidths = await headers.evaluateAll(columns => (
     columns.map(column => column.getBoundingClientRect().width)
   ))

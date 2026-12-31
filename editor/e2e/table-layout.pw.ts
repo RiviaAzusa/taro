@@ -12,7 +12,7 @@ const markdown = `项目进展
 | 周三 | 设计评审 | 李四 |`
 
 for (const mode of ['readonly', 'wysiwyg'] as const) {
-  test(`${mode}: 宽表在正文内横向滚动，短列保持单行，小表与正文左对齐`, async ({ page }) => {
+  test(`${mode}: 宽表在正文内横向滚动，短列保持单行，小表铺满正文`, async ({ page }) => {
     await page.setViewportSize({ width: 940, height: 780 })
     await page.goto(process.env.TARO_EDITOR_BASE_URL!)
     await page.evaluate(({ markdown, mode }) => {
@@ -32,7 +32,7 @@ for (const mode of ['readonly', 'wysiwyg'] as const) {
       return {
         width: table.offsetWidth,
         aligned: rect.left === prose.left && rect.right === prose.right,
-        compact: small.left === prose.left && small.width >= 300 && small.width < prose.width,
+        smallAligned: small.left === prose.left && small.right === prose.right,
         headers: Array.from(table.rows[0]!.cells, lines),
         date: lines(table.rows[2]!.cells[8]!),
         notes: lines(table.rows[2]!.cells[7]!),
@@ -42,7 +42,7 @@ for (const mode of ['readonly', 'wysiwyg'] as const) {
     })
     const initial = await geometry()
     expect(initial).toMatchObject({
-      aligned: true, compact: true, headers: Array(9).fill(1), date: 1, pageOverflow: 0,
+      aligned: true, smallAligned: true, headers: Array(9).fill(1), date: 1, pageOverflow: 0,
     })
     expect(initial.overflow).toBeGreaterThan(0)
     expect(initial.notes).toBeLessThanOrEqual(4)
@@ -94,7 +94,7 @@ for (const mode of ['readonly', 'wysiwyg'] as const) {
   })
 }
 
-test('编辑后为变长的内容重新分配列宽，撤销恢复紧凑布局', async ({ page }) => {
+test('编辑后为变长的内容重新分配列宽，撤销恢复原列宽', async ({ page }) => {
   await page.goto(process.env.TARO_EDITOR_BASE_URL!)
   await page.evaluate(markdown => {
     window.__taroEditor.loadDocument({ markdown, mode: 'wysiwyg', docVersion: 1 })
