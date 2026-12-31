@@ -263,7 +263,7 @@ export class MarkdownSource {
         const gapEnd = original?.start ?? oldEnd
         const content = original && nodes.slice(original.start - oldStart, original.end - oldStart)
         if (!nodes.slice(offset - oldStart, gapEnd - oldStart).every(emptyParagraph) ||
-            (content && content.every(emptyParagraph))) break
+            (content && (emptyParagraph(content[0]!) || emptyParagraph(content.at(-1)!)))) break
         parts.push(gap(this.gaps[index]!))
         if (!original || !content) return parts
         const rendered = render(content)
@@ -273,10 +273,18 @@ export class MarkdownSource {
     }
 
     const terminalInsertion = start === end && left && !right
-    const leading = terminalInsertion
+    let leading = terminalInsertion
       ? nodes.findIndex(node => !emptyParagraph(node))
       : start < end && first ? first.start - oldStart : 0
     let trailing = start < end && last ? oldEnd - last.end : 0
+    if (start < end && first && last) {
+      // The same line breaks stand for one more empty paragraph next to text than next to other blocks.
+      const extra = (outer: boolean | null, old: Node, side: Node[], count: number) =>
+        !isParagraph(old) && isParagraph(side.find(node => !emptyParagraph(node))) &&
+        (outer || count > 0) && side.slice(0, count + 1).every(emptyParagraph) ? 1 : 0
+      leading += extra(leftIsPara, this.nodes[first.start]!, nodes, leading)
+      trailing += extra(rightIsPara, this.nodes[last.end - 1]!, nodes.slice().reverse(), trailing)
+    }
     if (terminalInsertion) {
       while (emptyParagraph(nodes[nodes.length - 1 - trailing]!)) trailing += 1
     }

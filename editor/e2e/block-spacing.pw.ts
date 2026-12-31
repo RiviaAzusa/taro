@@ -36,6 +36,28 @@ for (const mode of ['wysiwyg', 'readonly'] as const) {
     }
   })
 
+  test(`${mode}: 多图段落与上下文字各隔一个空行`, async ({ page }) => {
+    await openMarkdown(page, `Text\n\n${image} ${image}\n\nText`, mode)
+    const gaps = await page.locator('.tiptap').evaluate(root => {
+      const [above, blank, row, , below] = Array.from(root.children)
+      const picture = row!.querySelector('.image-block > img')!.getBoundingClientRect()
+      return {
+        line: blank!.getBoundingClientRect().height,
+        above: picture.top - above!.getBoundingClientRect().bottom,
+        below: below!.getBoundingClientRect().top - picture.bottom,
+      }
+    })
+    expect(gaps.above).toBeCloseTo(gaps.line, 0)
+    expect(gaps.below).toBeCloseTo(gaps.line, 0)
+  })
+
+  test(`${mode}: 含图片的段落使用 pre-wrap，保证图片后的空格参与排版`, async ({ page }) => {
+    await openMarkdown(page, `Text\n${image} \n\n| A |\n| --- |\n| ${image} |`, mode)
+    for (const paragraph of await page.locator('.tiptap p:has(.image-block)').all()) {
+      await expect(paragraph).toHaveCSS('white-space', 'pre-wrap')
+    }
+  })
+
   test(`${mode}: 单元格图片上下留白相等，同段多图与图文混排保留行距`, async ({ page }) => {
     await openMarkdown(page, '| A |\n| --- |\n| ![Mountain](./sample-image.svg) |', mode)
     const cell = await page.locator('.tiptap td').evaluate(cell => {

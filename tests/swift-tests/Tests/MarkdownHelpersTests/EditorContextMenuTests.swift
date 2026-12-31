@@ -5,11 +5,12 @@ import XCTest
 final class EditorContextMenuTests: XCTestCase {
     private func menu(_ mode: ContextMenuEditorMode, _ hit: ContextMenuHitTarget = .canvas,
                       selection: Bool = false, local: Bool = false, sized: Bool = false,
-                      inTable: Bool = false) -> [[ContextMenuItemID]] {
+                      arrangeable: Bool = false, inTable: Bool = false) -> [[ContextMenuItemID]] {
         let context = ContextMenuContext(surface: .editorCanvas, fileURL: local ? URL(fileURLWithPath: "/tmp/a.md") : nil,
                                          editorMode: mode, hasSelection: selection, hitTarget: hit)
         return ContextMenuResolution.resolve(context: context, blueprint: .editor(
-            context, localMarkdown: local, localImage: local, sizedImage: sized, linked: local, inTable: inTable
+            context, localMarkdown: local, localImage: local, sizedImage: sized,
+            arrangeableImages: arrangeable, linked: local, inTable: inTable
         )).itemIDsBySection
     }
 
@@ -44,6 +45,11 @@ final class EditorContextMenuTests: XCTestCase {
         XCTAssertEqual(menu(.richText, .image, sized: true),
                        [[.restoreImageSize, .copyImage, .copyImagePath], [.deleteImage]])
         XCTAssertEqual(menu(.readOnly, .image, sized: true), [[.copyImage, .copyImagePath]])
+        XCTAssertEqual(menu(.richText, .image, arrangeable: true),
+                       [[.arrangeImages], [.copyImage, .copyImagePath], [.deleteImage]])
+        XCTAssertEqual(menu(.richText, selection: true, arrangeable: true).first, [.arrangeImages])
+        XCTAssertEqual(menu(.richText, arrangeable: true).first, [.arrangeImages])
+        XCTAssertEqual(menu(.readOnly, .image, arrangeable: true), [[.copyImage, .copyImagePath]])
         XCTAssertEqual(menu(.richText, .codeBlock), [[.copyCode, .changeCodeLanguage, .toggleCodeWrapping], [.deleteCodeBlock]])
         XCTAssertEqual(menu(.richText, .mermaid), [[.copyMermaidAsImage, .copyMermaidSource, .editMermaid], [.deleteMermaid]])
         XCTAssertEqual(menu(.readOnly, .link), [[.openLink], [.copyLinkAddress]])

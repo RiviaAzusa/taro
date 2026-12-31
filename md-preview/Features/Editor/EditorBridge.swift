@@ -288,6 +288,7 @@ nonisolated struct EditorBridgeEvent: Decodable {
         let localMarkdown: Bool?
         let localImage: Bool?
         let sizedImage: Bool?
+        let arrangeableImages: Bool?
         let tableText: String?
         let hit: ContextMenuHitTarget?
         let src: String?
