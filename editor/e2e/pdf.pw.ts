@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const zoom of [1, 0.9]) {
-  test(`PDF 在 ${zoom} 倍缩放下完整展开，图表与代码适配页宽`, async ({ page }) => {
+  test(`PDF 在 ${zoom} 倍缩放下完整展开，图表、表格与代码适配页宽`, async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 600 })
     await page.goto(process.env.TARO_EDITOR_BASE_URL!)
     const layout = await page.evaluate(async zoom => {
@@ -12,6 +12,7 @@ for (const zoom of [1, 0.9]) {
         '```mermaid\nflowchart LR\n' + Array.from({ length: 12 }, (_, i) => 'N' + i).join('-->') + '\n```',
         '```mermaid\ngraph LR\nA-->B\n```',
         '|' + row + '|\n|' + '---|'.repeat(17) + '\n|' + row + '|',
+        '|A|B|\n|---|---|\n|1|2|',
         '```ts\n' + 'long'.repeat(2500) + '\n```', '#### Last',
       ].join('\n\n')
       api.loadDocument({ markdown, docVersion: 1, mode: 'readonly', foldedHeadings: ['L1:Overview#0'] })
@@ -32,6 +33,7 @@ for (const zoom of [1, 0.9]) {
         overflowY: getComputedStyle(document.documentElement).overflowY,
         gutter: getComputedStyle(document.documentElement).scrollbarGutter,
         tableRight: rect('table').right, columnRight: rect('.tiptap').right,
+        smallTable: Array.from(document.querySelectorAll('.tiptap table')).at(-1)!.getBoundingClientRect().width,
         codeOverflow: code.scrollWidth - code.clientWidth,
         bottom: rect('h4').bottom, folded: api.getFoldedHeadings(),
         controls: [...document.querySelectorAll('.block-actions,.fold-chevron,.fold-pill')].some(el => el.getClientRects().length),
@@ -50,6 +52,7 @@ for (const zoom of [1, 0.9]) {
     expect(layout.shapes[1]!.width).toBeLessThan(layout.column / 2)
     for (const shape of layout.shapes) expect(shape.heightError).toBeLessThan(1)
     expect(layout.tableRight).toBeLessThanOrEqual(layout.columnRight + 1)
+    expect(layout.smallTable).toBeCloseTo(layout.column, 0)
     expect(layout.codeOverflow).toBe(0)
   })
 }

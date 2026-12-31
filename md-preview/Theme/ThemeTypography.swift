@@ -47,17 +47,17 @@ extension ThemePreset {
         switch design {
         case .original: nil
         case .paper:
-            Rhythm(width: 600, title: 1.8, section: 1.35, weight: 600, before: 2.1, after: 0.85, blank: 1.12, radius: 2)
+            Rhythm(width: 760, title: 1.8, section: 1.35, weight: 600, before: 2.1, after: 0.85, blank: 1.12, radius: 2)
         case .editorial:
-            Rhythm(width: 700, title: 2.15, section: 1.45, weight: 600, before: 2.5, after: 0.75, blank: 1, radius: 0)
+            Rhythm(width: 860, title: 2.15, section: 1.45, weight: 600, before: 2.5, after: 0.75, blank: 1, radius: 0)
         case .graphite:
-            Rhythm(width: 800, title: 1.65, section: 1.25, weight: 600, before: 1.45, after: 0.5, blank: 1, radius: 4)
+            Rhythm(width: 960, title: 1.65, section: 1.25, weight: 600, before: 1.45, after: 0.5, blank: 1, radius: 4)
         case .frost:
-            Rhythm(width: 720, title: 1.9, section: 1.4, weight: 500, before: 2, after: 0.8, blank: 1.3, radius: 12)
+            Rhythm(width: 880, title: 1.9, section: 1.4, weight: 500, before: 2, after: 0.8, blank: 1.3, radius: 12)
         case .smoke:
-            Rhythm(width: 640, title: 1.75, section: 1.35, weight: 500, before: 2.15, after: 0.9, blank: 1.2, radius: 8)
+            Rhythm(width: 800, title: 1.75, section: 1.35, weight: 500, before: 2.15, after: 0.9, blank: 1.2, radius: 8)
         case .taro:
-            Rhythm(width: 620, title: 1.95, section: 1.4, weight: 700, before: 2.1, after: 0.8, blank: 1.2, radius: 12)
+            Rhythm(width: 780, title: 1.95, section: 1.4, weight: 700, before: 2.1, after: 0.8, blank: 1.2, radius: 12)
         }
     }
 
