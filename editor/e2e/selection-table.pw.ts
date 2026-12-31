@@ -430,7 +430,7 @@ test('空表头与连续空行保持列界、点击区和活跃单元格清晰',
   await expect(page.locator('.is-active-cell')).toHaveCount(1)
   const active = await headers.first().evaluate(cell => ({
     background: getComputedStyle(cell).backgroundColor,
-    shadow: getComputedStyle(cell).boxShadow,
+    outline: getComputedStyle(cell, '::after').borderTopWidth,
   }))
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(theme => window.__taroEditor.setTheme(theme), theme)
@@ -444,6 +444,6 @@ test('空表头与连续空行保持列界、点击区和活跃单元格清晰',
   expect(boundary.border).toBe('1px')
   expect(boundary.color).not.toBe('rgb(0, 0, 0)')
   expect(boundary.color).not.toBe('rgba(0, 0, 0, 0)')
-  expect(active.background).not.toBe('rgba(0, 0, 0, 0)')
-  expect(active.shadow).not.toBe('none')
+  expect(active.background).toBe('rgba(0, 0, 0, 0)')
+  expect(active.outline).toBe('1px')
 })

@@ -196,9 +196,7 @@ test('新建 2×2 表格紧凑呈现并支持高亮与完整键盘导航', async
   await expect(table).toHaveCSS('margin-top', '0px')
   await expect(table.locator('..')).toHaveCSS('margin-top', '0px')
   await expect(cells.first()).toHaveClass(/is-active-cell/)
-  const activeBackground = await cells.first().evaluate(cell => getComputedStyle(cell).backgroundColor)
-  expect(activeBackground).not.toBe('transparent')
-  expect(activeBackground).not.toBe('rgba(0, 0, 0, 0)')
+  expect(await cells.first().evaluate(cell => getComputedStyle(cell, '::after').borderTopWidth)).toBe('1px')
   await mkdir(snapshotDir, { recursive: true })
   await page.screenshot({ path: resolve(snapshotDir, 'table-after.png'), fullPage: true, animations: 'disabled' })
 

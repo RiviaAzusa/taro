@@ -46,6 +46,9 @@ export function revealPosition(view: EditorView, pos: number) {
   }
 }
 
+const chevronIcon = '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 3.25 5 6.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const pillIcon = '<svg width="12" height="4" viewBox="0 0 12 4" fill="currentColor"><circle cx="2" cy="2" r="1.15"/><circle cx="6" cy="2" r="1.15"/><circle cx="10" cy="2" r="1.15"/></svg>'
+
 function control(section: Section, folded: boolean, pill = false) {
   return Decoration.widget(section.from - 1, view => {
     const button = document.createElement('button')
@@ -55,8 +58,7 @@ function control(section: Section, folded: boolean, pill = false) {
     button.tabIndex = -1
     button.setAttribute('aria-expanded', String(!folded))
     button.setAttribute('aria-label', section.title)
-    if (pill) button.textContent = '…'
-    else button.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    button.innerHTML = pill ? pillIcon : chevronIcon
     button.onmousedown = event => {
       event.preventDefault()
       event.stopPropagation()
@@ -64,14 +66,15 @@ function control(section: Section, folded: boolean, pill = false) {
     button.onclick = event => {
       event.stopPropagation()
       const keys = foldedKeys(view.state)
-      setFolds(view, folded ? keys.filter(key => key !== section.key) : [...keys, section.key])
+      setFolds(view, keys.includes(section.key) ? keys.filter(key => key !== section.key) : [...keys, section.key])
     }
     return button
   }, {
     side: 1,
     ignoreSelection: true,
     stopEvent: () => true,
-    key: JSON.stringify([section.key, folded, pill]),
+    // The chevron outlives a toggle so that its rotation can animate.
+    key: JSON.stringify([section.key, pill]),
   })
 }
 
@@ -152,6 +155,15 @@ export const HeadingFold = Extension.create({
           ? Selection.near(doc.resolve(parent.to)) : TextSelection.create(doc, parent.from - 1)
         return state.tr.setSelection(next)
       },
+      view: () => ({
+        update(view, previous) {
+          if (!plugin.getState(view.state)?.folded.length && !plugin.getState(previous)?.folded.length) return
+          for (const button of view.dom.querySelectorAll('.fold-chevron')) {
+            const expanded = String(!button.parentElement!.classList.contains('taro-heading-is-folded'))
+            if (button.getAttribute('aria-expanded') !== expanded) button.setAttribute('aria-expanded', expanded)
+          }
+        },
+      }),
       props: {
         decorations: state => plugin.getState(state)?.decorations,
         handleKeyDown(view, event) {

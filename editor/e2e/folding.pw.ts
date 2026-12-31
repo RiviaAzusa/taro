@@ -158,3 +158,19 @@ test('缩放后标题改级标、折叠箭头与胶囊沿首行居中', async ({
     for (const error of errors) expect(error).toBeLessThan(1)
   }
 })
+
+test('折叠切换沿用同一个箭头，并同步展开状态', async ({ page }) => {
+  await load(page)
+  const toggle = page.locator('h2 .fold-chevron').first()
+  await page.locator('h2').first().hover()
+  await toggle.evaluate(element => { element.dataset.original = 'true' })
+  for (const expanded of ['false', 'true', 'false']) {
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', expanded)
+    await expect(toggle).toHaveAttribute('data-original', 'true')
+    await expect(page.locator('h3')).toBeVisible({ visible: expanded === 'true' })
+  }
+  await page.locator('h2 .fold-pill').click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await unchanged(page)
+})
