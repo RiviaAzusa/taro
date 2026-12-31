@@ -50,6 +50,7 @@ import { pasteContent } from './paste.ts'
 import { foldedKeys, revealPosition, setFolds } from './heading-fold.ts'
 import { clearFind, findPluginKey, findTextRanges, getFindResult, moveFind, nearestMatchIndex, setFind } from './find.ts'
 import { updateImageWidth } from './image.ts'
+import { arrangeImages } from './image-arrange.ts'
 import { editorLanguage, editorStrings } from './language.ts'
 import { MarkdownSource } from './markdown-source.ts'
 import { mermaidFence } from './mermaid/fence.ts'
@@ -2185,7 +2186,7 @@ export class TaroEditorController implements TaroEditorBridge {
         source.select()
         return true
       }
-      if (action.type === 'command') return false
+      if (action.type === 'command' || action.type === 'arrangeImages') return false
       if (action.type === 'cut' || action.type === 'paste') {
         source.focus()
         source.setSelectionRange(bookmark.from, bookmark.to)
@@ -2228,6 +2229,7 @@ export class TaroEditorController implements TaroEditorBridge {
     const to = Math.min(Math.max(from, bookmark.to), maximum)
     const range = { from, to }
     if (action.type === 'selectAll') return this.currentEditor.commands.selectAll()
+    if (action.type === 'arrangeImages') return arrangeImages(this.currentEditor.view, from, to)
     if (action.type === 'command' || action.type === 'paste' || action.type === 'cut') {
       const editor = this.currentEditor
       editor.commands.setTextSelection(range)

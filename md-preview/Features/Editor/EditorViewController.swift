@@ -1359,6 +1359,7 @@ extension EditorViewController {
                                          hasSelection: selected, hitTarget: snapshot.hit, docVersion: docVersion)
         let blueprint = ContextMenuBlueprint.editor(context, localMarkdown: localMarkdown, localImage: local != nil,
                                                     sizedImage: snapshot.sizedImage == true,
+                                                    arrangeableImages: snapshot.arrangeableImages == true,
                                                     linked: snapshot.href != nil, inTable: snapshot.tableText != nil,
                                                     wrapping: snapshot.wrapping == true)
         let revision = revision
@@ -1394,6 +1395,7 @@ extension EditorViewController {
             case .copyMermaidAsImage: self.nodeAction("copyDiagram", snapshot.target)
             case .toggleCodeWrapping: self.nodeAction("wrap", snapshot.target)
             case .deleteImage, .deleteCodeBlock, .deleteMermaid: self.nodeAction("delete", snapshot.target)
+            case .arrangeImages: self.applyMenuAction(["type": "arrangeImages"], bookmark)
             case .restoreImageSize:
                 if let target = snapshot.target { self.apply(at: target, values: ["width": NSNull()]) }
             case .copyTableAsText: ContextMenuPasteboard.copyText(snapshot.tableText ?? "")

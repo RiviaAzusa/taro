@@ -63,6 +63,37 @@ for (const mode of ['readonly', 'wysiwyg'] as const) {
   })
 }
 
+for (const mode of ['readonly', 'wysiwyg'] as const) {
+  test(`${mode}: 含长单元格的表格占满正文宽度，短列保持单行`, async ({ page }) => {
+    const markdown = `正文
+
+| 日期 | 状态 | 说明 |
+| --- | --- | --- |
+| 2026-01-10 | 已完成 | 调研覆盖三个部门，访谈十二人，结论已经同步到群里，等待产品确认优先级。 |`
+    await page.goto(process.env.TARO_EDITOR_BASE_URL!)
+    await page.evaluate(({ markdown, mode }) => {
+      window.__taroEditor.loadDocument({ markdown, mode, docVersion: 1 })
+    }, { markdown, mode })
+    const layout = await page.locator('.tiptap').evaluate(root => {
+      const table = root.querySelector('table')!
+      const cells = Array.from(table.rows[1]!.cells)
+      return {
+        table: table.offsetWidth,
+        prose: root.querySelector<HTMLElement>(':scope > p')!.offsetWidth,
+        widths: cells.map(cell => cell.offsetWidth),
+        lines: cells.map(cell => {
+          const p = cell.querySelector('p')!
+          return Math.round(p.offsetHeight / parseFloat(getComputedStyle(p).lineHeight))
+        }),
+      }
+    })
+    expect(layout.table).toBe(layout.prose)
+    expect(layout.lines.slice(0, 2)).toEqual([1, 1])
+    expect(layout.widths[2]).toBeGreaterThan(layout.prose / 2)
+    expect(await page.evaluate(() => window.__taroEditor.getMarkdown())).toBe(markdown)
+  })
+}
+
 test('编辑后为变长的内容重新分配列宽，撤销恢复紧凑布局', async ({ page }) => {
   await page.goto(process.env.TARO_EDITOR_BASE_URL!)
   await page.evaluate(markdown => {

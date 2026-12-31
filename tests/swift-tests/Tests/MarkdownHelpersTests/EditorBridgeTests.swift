@@ -176,10 +176,11 @@ final class EditorBridgeTests: XCTestCase {
     func testMenuSnapshotCarriesImageSizeTableTextAndTarget() throws {
         let payload: [String: Any] = [
             "docVersion": 56, "target": ["docVersion": 56, "contentRevision": 3, "pos": 8, "kind": "image"],
-            "hit": "image", "sizedImage": true, "tableText": "A  B\n-  -",
+            "hit": "image", "sizedImage": true, "arrangeableImages": true, "tableText": "A  B\n-  -",
         ]
         let event = try decode(["type": "contextMenu", "payload": payload])
         XCTAssertEqual(event.payload.sizedImage, true)
+        XCTAssertEqual(event.payload.arrangeableImages, true)
         XCTAssertEqual(event.payload.tableText, "A  B\n-  -")
         XCTAssertTrue(event.applies(to: 56))
         XCTAssertFalse(event.applies(to: 57))

@@ -72,12 +72,14 @@ extension ContextMenuBlueprint {
     }
 
     static func editor(_ context: ContextMenuContext, localMarkdown: Bool = false,
-                       localImage: Bool = false, sizedImage: Bool = false, linked: Bool = false,
+                       localImage: Bool = false, sizedImage: Bool = false,
+                       arrangeableImages: Bool = false, linked: Bool = false,
                        inTable: Bool = false, wrapping: Bool = false) -> Self {
         typealias Item = ContextMenuItemSpec
         let rich = context.editorMode == .richText
         let edit = Item(id: .editLink, titleKey: "Edit Link…")
         let remove = Item(id: .removeLink, titleKey: "Remove Link")
+        let arrange = rich && arrangeableImages ? [Item(id: .arrangeImages, titleKey: "Arrange Images in a Row")] : []
         switch context.hitTarget {
         case .table where rich:
             return Self(sections: tableActions + [[.cut, .copy, copyTable, .paste]])
@@ -91,6 +93,7 @@ extension ContextMenuBlueprint {
             ])
         case .image:
             return Self(sections: [
+                arrange,
                 (rich && sizedImage ? [Item(id: .restoreImageSize, titleKey: "Restore Original Size")] : []) +
                     [Item(id: .copyImage, titleKey: "Copy Image"), Item(id: .copyImagePath, titleKey: "Copy Image Path")] +
                     (localImage ? [.finder] : []),
@@ -121,12 +124,13 @@ extension ContextMenuBlueprint {
             let clipboard: [Item] = rich ? [.cut, .copy, plain, .paste] : source ? [.cut, .copy, .paste] : [.copy, plain]
             let formatting = [Item(id: .format, titleKey: "Format", submenu: .format)] +
                 (linked ? [edit, remove] : [Item(id: .addLink, titleKey: "Add Link…")])
-            return Self(sections: [clipboard, rich ? formatting : [],
+            return Self(sections: [arrange, clipboard, rich ? formatting : [],
                                    [Item(id: .findSelection, titleKey: "Find Selection in Document")]])
         }
         let paste: [Item] = [.paste, source ? Item(id: .selectAll, titleKey: "Select All") :
                                 Item(id: .pasteAsPlainText, titleKey: "Paste as Plain Text")]
         return Self(sections: [
+            arrange,
             context.hitTarget == .table ? [copyTable] : [],
             rich || source ? paste : [],
             rich ? [Item(id: .insert, titleKey: "Insert", submenu: .insert)] : [],

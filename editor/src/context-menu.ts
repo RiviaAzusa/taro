@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorMenuContext, SelectionBookmark } from './bridge/protocol.ts'
+import { prepareImageRow } from './image-arrange.ts'
 import { mermaidFence } from './mermaid/fence.ts'
 import { tableText } from './table-text.ts'
 
@@ -44,6 +45,14 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
     const node = state.doc.nodeAt(pos)
     const target = { pos, docVersion, contentRevision }
     if (node?.type.name === 'image') {
+      const selected = bookmark.from <= pos && bookmark.to > pos
+      const row = mode === 'wysiwyg' &&
+        prepareImageRow(view, selected ? bookmark.from : pos, selected ? bookmark.to : pos + 1)
+      if (row) {
+        context.arrangeableImages = true
+        bookmark.from = row.from
+        bookmark.to = row.to
+      }
       return { ...context, hit: 'image', src: node.attrs.src, localImage: localPath(node.attrs.src) !== null,
         sizedImage: node.attrs.width !== null || node.attrs.height !== null,
         target: { ...target, kind: 'image' } }
@@ -100,6 +109,7 @@ export function menuContext(editor: Editor, source: HTMLTextAreaElement, bookmar
     const selection = TextSelection.between(state.doc.resolve(bookmark.from), state.doc.resolve(bookmark.to))
     context.selectionText = state.doc.textBetween(selection.from, selection.to, '\n')
     context.markdown = view.serializeForClipboard(selection.content()).text
+    if (mode === 'wysiwyg' && prepareImageRow(view, bookmark.from, bookmark.to)) context.arrangeableImages = true
   }
   return context
 }

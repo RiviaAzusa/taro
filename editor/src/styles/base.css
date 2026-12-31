@@ -161,6 +161,11 @@ body {
 .tiptap > p + p { margin-top: 0; }
 .tiptap > p + p:has(> .image-block),
 .tiptap > p:has(> .image-block) + p { margin-top: var(--paragraph-gap); }
+/* A blank line is the whole gap around a row of images. The negative margin cancels the images' own. */
+.tiptap > p:has(> br:only-child) + p:has(> .ProseMirror-separator:first-child + .image-block ~ .image-block) { margin-top: -12px; }
+.tiptap > p:has(> .ProseMirror-separator:first-child + .image-block ~ .image-block) + p:has(> br:only-child) { margin-top: 0; }
+/* With break-spaces, WebKit can leave a space after an image without a box, so the caret has nothing to align to. */
+.tiptap p:has(.image-block) { white-space: pre-wrap; }
 .tiptap p :where(a, code, strong, em, s, span) { line-height: inherit; }
 .tiptap strong { font-weight: 600; }
 /* Composite text selection without clipping ink. Empty blocks keep native caret painting. */
@@ -575,11 +580,22 @@ body {
 .tiptap :is(th, td) p { margin: 0; }
 
 :root:not([data-export="pdf"]) .tiptap .tableWrapper {
-  table { width: max-content; }
-  :is(th, td) p {
-    max-width: 16em;
+  /* Short cells stay on one line. Long cells share the remaining width. */
+  :is(th, td) p { white-space: pre; }
+  .taro-long-cell p {
+    min-width: 14em;
+    white-space: break-spaces;
     overflow-wrap: anywhere;
   }
+  &:has(.taro-long-cell), &:has(.taro-long-cell) > table { width: 100%; }
+  :is(th, td) p:has(.image-block) {
+    width: max-content;
+    max-width: 16em;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  [align="center"] p:has(.image-block) { margin-inline: auto; }
+  [align="right"] p:has(.image-block) { margin-inline-start: auto; }
   table:not(:has(col:nth-child(4))) :is(th, td) { min-width: 7em; }
 }
 

@@ -208,6 +208,7 @@ export interface EditorMenuContext {
   localMarkdown?: boolean
   localImage?: boolean
   sizedImage?: boolean
+  arrangeableImages?: boolean
   tableText?: string
   hit: 'canvas' | 'image' | 'codeBlock' | 'mermaid' | 'link' | 'table'
   selectionText: string
@@ -226,6 +227,7 @@ export type BookmarkAction =
   | { type: 'paste'; text: string; html?: string; literal: boolean }
   | { type: 'cut' }
   | { type: 'selectAll' }
+  | { type: 'arrangeImages' }
   | { type: 'insertText'; text: string }
   | { type: 'insertLink'; href: string; text?: string; moveCaretAfter?: boolean }
   | { type: 'insertImage'; src: string; alt?: string; title?: string; additionalSources?: string[] }
