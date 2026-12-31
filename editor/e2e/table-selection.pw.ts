@@ -204,3 +204,23 @@ test('menu paste fills a TSV rectangle and keeps the header row', async ({ page 
   await expect(page.locator('th')).toHaveText(['1', '2'])
   await expect(page.locator('td')).toHaveText(['3', '4', '', 'Epsilon'])
 })
+
+test('editing outlines a cell on its grid lines and double-click fills it', async ({ page }) => {
+  await open(page)
+  const cell = page.locator('td').first()
+  const background = () => cell.evaluate(element => getComputedStyle(element).backgroundColor)
+  await cell.click()
+  await expect(cell).toHaveClass(/is-active-cell/)
+  expect(await background()).toBe('rgba(0, 0, 0, 0)')
+  const outline = await cell.evaluate(element => {
+    const style = getComputedStyle(element, '::after')
+    return [style.top, style.right, style.bottom, style.left, style.borderTopWidth]
+  })
+  expect(outline).toEqual(['-1px', '-1px', '-1px', '0px', '1px'])
+  await cell.dblclick()
+  await expect(cell).toHaveClass(/is-active-cell/)
+  await expect(cell).toHaveClass(/taro-selected-cell/)
+  expect(await background()).not.toBe('rgba(0, 0, 0, 0)')
+  expect(await page.locator('.tableWrapper').evaluate(element =>
+    [element.scrollWidth - element.clientWidth, element.scrollHeight - element.clientHeight])).toEqual([0, 0])
+})

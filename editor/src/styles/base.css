@@ -586,12 +586,23 @@ body {
 .tiptap [align="center"] { text-align: center; }
 .tiptap [align="right"] { text-align: right; }
 .tiptap [align="left"] { text-align: left; }
+/* Outline: editing inside the cell. Fill: the whole cell is selected. */
 .tiptap :is(th, td).is-active-cell {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    /* Grid lines on the left and bottom belong to the neighboring cells. */
+    inset: -1px;
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  &:first-child::after { left: 0; }
+  &:last-child::after { right: 0; }
 }
 .tiptap :is(th, td):is(.selectedCell, .taro-selected-cell) {
-  background: color-mix(in srgb, var(--link) 24%, transparent);
+  background: color-mix(in srgb, var(--link) 14%, transparent);
 }
 
 .md-frontmatter { margin: 0 0 1.4em; }
@@ -791,7 +802,6 @@ html.has-toolbar .workspace { --source-overlap: var(--workspace-top); }
 .tiptap :is(.fold-chevron, .fold-pill) {
   border: none;
   padding: 0;
-  color: var(--secondary);
   background: transparent;
   cursor: pointer;
   -webkit-user-select: none;
@@ -806,6 +816,17 @@ html.has-toolbar .workspace { --source-overlap: var(--workspace-top); }
   height: 1lh;
   display: none;
   place-items: center;
+  color: var(--tertiary);
+  svg {
+    box-sizing: content-box;
+    padding: 5px;
+    border-radius: 5px;
+  }
+  path { transform-origin: center; }
+  &:hover {
+    color: var(--text);
+    svg { background: color-mix(in srgb, var(--text) 7%, transparent); }
+  }
 }
 .editor-mount[data-mode="readonly"] .fold-chevron::after {
   content: "";
@@ -816,22 +837,35 @@ html.has-toolbar .workspace { --source-overlap: var(--workspace-top); }
 .editor-mount[data-mode="wysiwyg"]:not(.has-fold-margin) .fold-chevron { display: none; }
 .tiptap > :is(:hover, .taro-heading-is-folded) > .fold-chevron,
 .tiptap.ProseMirror-focused > .heading-caret > .fold-chevron { display: grid; }
-.taro-heading-is-folded > .fold-chevron svg { transform: rotate(-90deg); }
+.taro-heading-is-folded > .fold-chevron path { transform: rotate(-90deg); }
+@keyframes fold-chevron-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tiptap .fold-chevron {
+    animation: fold-chevron-in 120ms ease-out;
+    transition: color 120ms ease-out;
+    svg { transition: background-color 120ms ease-out; }
+    path { transition: transform 150ms ease-out; }
+  }
+  .tiptap .fold-pill { transition: color 120ms ease-out, background-color 120ms ease-out; }
+}
 .tiptap .fold-pill {
   margin-inline-start: 0.6em;
-  padding: 0 0.55em 0.15em;
   display: inline-grid;
   place-content: center;
-  width: 26px;
-  height: 18px;
+  width: 24px;
+  height: 16px;
   vertical-align: top;
-  font: 600 13px system-ui;
+  font: 13px system-ui;
   line-height: var(--heading-line-height);
-  transform: translateY(calc(0.5lh - 9px));
-  border-radius: 1em;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  transform: translateY(calc(0.5lh - 8px));
+  border-radius: 8px;
+  color: var(--secondary);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  &:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+  }
 }
-.tiptap :is(.fold-chevron, .fold-pill):hover { color: var(--text); }
 
 :root[data-export="pdf"] {
   scrollbar-gutter: auto;

@@ -89,6 +89,7 @@ nonisolated enum TaroThemeStyle {
     .tiptap :not(pre) > code { border-radius: 6px; }
     .tiptap :is(th,td):not(:last-child) { border-inline-end: 0; }
     .tiptap th { border-top: 0; background-color: var(--code-bg); }
+    .tiptap th.is-active-cell::after { top: 0; }
     .tiptap th:first-child { border-start-start-radius: 10px; border-end-start-radius: 10px; }
     .tiptap th:last-child { border-start-end-radius: 10px; border-end-end-radius: 10px; }
     .tiptap tr:has(> th) + tr > td { border-top: 0; }
